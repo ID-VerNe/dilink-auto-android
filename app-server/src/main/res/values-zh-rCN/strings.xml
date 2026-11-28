@@ -180,4 +180,30 @@
     <string name="connecting">连接中</string>
     <string name="connected_waiting_for_data">已连接 — 等待数据</string>
     <string name="home_allowlist_empty">未选择任何应用。请在手机端打开 应用设置 &gt; 车机应用白名单 中选择。</string>
+    <!-- 空调控制（issue #278-PA 温度档 / #278-PB 全量控制） -->
+    <string name="ac_title">空调</string>
+    <string name="ac_chip_off">关</string>
+    <string name="ac_state_on">开</string>
+    <string name="ac_state_off">关</string>
+    <string name="ac_write_failed">设置未生效，请重试</string>
+    <string name="ac_temp_down">降低温度</string>
+    <string name="ac_temp_up">调高温度</string>
+    <string name="ac_action_turn_on">开启</string>
+    <string name="ac_action_turn_off">关闭</string>
+    <string name="ac_wind_level">风量</string>
+    <string name="ac_wind_up">调高风量</string>
+    <string name="ac_wind_down">调低风量</string>
+    <string name="ac_wind_mode">出风</string>
+    <string name="ac_wind_mode_face">吹面</string>
+    <string name="ac_wind_mode_face_foot">吹面+吹脚</string>
+    <string name="ac_wind_mode_foot">吹脚</string>
+    <string name="ac_wind_mode_foot_defrost">吹脚+除霜</string>
+    <string name="ac_wind_mode_defrost">除霜</string>
+    <string name="ac_wind_mode_face_foot_defrost">吹面+吹脚+除霜</string>
+    <string name="ac_wind_mode_face_defrost">吹面+除霜</string>
+    <string name="ac_cycle">循环</string>
+    <string name="ac_cycle_inner">内循环</string>
+    <string name="ac_cycle_outer">外循环</string>
+    <string name="ac_ventilation">通风</string>
+    <string name="ac_compressor">A/C</string>
 </resources>

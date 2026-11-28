@@ -191,4 +191,23 @@
     <string name="ac_write_failed">Setting not applied, please retry</string>
     <string name="ac_temp_down">Lower temperature</string>
     <string name="ac_temp_up">Raise temperature</string>
+    <!-- AC full control (issue #278-PB) -->
+    <string name="ac_action_turn_on">Turn on</string>
+    <string name="ac_action_turn_off">Turn off</string>
+    <string name="ac_wind_level">Fan</string>
+    <string name="ac_wind_up">Raise fan level</string>
+    <string name="ac_wind_down">Lower fan level</string>
+    <string name="ac_wind_mode">Airflow</string>
+    <string name="ac_wind_mode_face">Face</string>
+    <string name="ac_wind_mode_face_foot">Face+Feet</string>
+    <string name="ac_wind_mode_foot">Feet</string>
+    <string name="ac_wind_mode_foot_defrost">Feet+Defrost</string>
+    <string name="ac_wind_mode_defrost">Defrost</string>
+    <string name="ac_wind_mode_face_foot_defrost">Face+Feet+Defrost</string>
+    <string name="ac_wind_mode_face_defrost">Face+Defrost</string>
+    <string name="ac_cycle">Circulation</string>
+    <string name="ac_cycle_inner">Inner</string>
+    <string name="ac_cycle_outer">Outer</string>
+    <string name="ac_ventilation">Vent</string>
+    <string name="ac_compressor">A/C</string>
 </resources>
