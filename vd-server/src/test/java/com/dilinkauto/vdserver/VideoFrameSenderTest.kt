@@ -10,6 +10,7 @@ import java.io.IOException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.locks.ReentrantLock
 
 /**
  * 钉住 issue #3 的发送队列契约：
@@ -158,6 +159,63 @@ class VideoFrameSenderTest {
         } finally {
             sender.close()
         }
+    }
+
+    /**
+     * 钉住 issue #170 的发布顺序：看到 `lastWriteNanos` 更新，就必须保证同一次写入
+     * 已进入 `maxWriteNanos` 统计。
+     *
+     * 用「写动作闸门」制造确定的窗口：写线程卡在 `writeFrame` 里时，测试线程先拿住
+     * 统计锁，再放行写动作，于是写线程必然停在 `onItemSent` 的加锁点前。
+     * - 修复前：`lastWriteNanos` 在锁外先写，此处会读到非 0 → 红；
+     * - 修复后：两者在同一临界区内按 `maxWriteNanos` → `lastWriteNanos` 顺序发布，
+     *   写线程被锁挡住，此处仍为 0 → 绿。
+     */
+    @Test
+    fun lastWriteNanosIsNotVisibleBeforeStatsAreUpdated() {
+        val enteredWrite = CountDownLatch(1)
+        val releaseWrite = CountDownLatch(1)
+        val sender = VideoFrameSender(writeFrame = { _ ->
+            enteredWrite.countDown()
+            // 保证本次写耗时超过断言阈值（20ms），同时把写线程留在 writeFrame 内。
+            Thread.sleep(30)
+            releaseWrite.await(5, TimeUnit.SECONDS)
+        })
+        sender.start()
+        try {
+            assertTrue(sender.offer(VideoMsg.FRAME, frame(), false))
+            assertTrue("写动作应在超时前开始", enteredWrite.await(5, TimeUnit.SECONDS))
+
+            val statsLock = statsLockOf(sender)
+            statsLock.lock()
+            try {
+                // 放行写动作：写线程随后进入 onItemSent；统计锁在本线程手里，它只能停在加锁点。
+                releaseWrite.countDown()
+                Thread.sleep(100)
+                assertEquals(
+                    "lastWriteNanos 不能在 maxWriteNanos 更新前对外可见（issue #170）",
+                    0L,
+                    sender.lastWriteNanos
+                )
+            } finally {
+                statsLock.unlock()
+            }
+
+            // 放锁后写线程完成统计发布：lastWriteNanos 与 maxWriteNanos 必须同时就绪。
+            waitUntil { sender.lastWriteNanos >= 20_000_000L }
+            assertTrue(sender.sampleStats().maxWriteNanos >= 20_000_000L)
+        } finally {
+            releaseWrite.countDown()
+            sender.close()
+        }
+    }
+
+    /** 反射取 [VideoFrameSender] 内部 [AsyncSocketSender] 的统计锁，只在本测试内使用。 */
+    private fun statsLockOf(sender: VideoFrameSender): ReentrantLock {
+        val senderField = VideoFrameSender::class.java.getDeclaredField("sender").apply { isAccessible = true }
+        val inner = senderField.get(sender)
+        val lockField = inner.javaClass.getDeclaredField("lock").apply { isAccessible = true }
+        return lockField.get(inner) as ReentrantLock
     }
 
     @Test
