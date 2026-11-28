@@ -18,6 +18,9 @@
 # Shell scripts must be LF
 gradlew text eol=lf
 *.sh text eol=lf
+# mock adb 无 .sh 后缀，不会被上面的 *.sh 规则覆盖：Windows 上按 text=auto 会检出
+# CRLF，`bash -n`（非 MSYS 解释器）与层③回放会直接语法报错（issue #242 第 2 项）。
+scripts/lib/mock-adb/adb text eol=lf
 
 # Binary files
 *.png binary

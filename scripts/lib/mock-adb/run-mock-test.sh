@@ -43,10 +43,28 @@ python -c "import PIL" 2>/dev/null && ok "PIL 在位（screencap 方差判据依
   || bad "PIL 缺失——pip install pillow（mock 与非纯黑断言都要它）"
 
 step "1/4 层①语法：bash -n 全部 + py_compile"
-for f in scripts/lib/*.sh scripts/e2e-dual-device.sh scripts/scenarios/*.sh; do
+# 覆盖清单显式列全（issue #242 第 2 项）：`scripts/lib/*.sh` 这类 glob 不递归，
+# 漏掉了子目录 mock-adb 的 run-mock-test.sh 与**无 .sh 后缀**的 mock `adb` 入口。
+# 后者语法坏掉只会在层③ 回放时以「mock adb 语法错误/未实现」的形式暴露，定位成本高；
+# 这里把它并进静态门，并保留一条「未覆盖清单」自检防止同类漏检再发生。
+SH_FILES=(scripts/*.sh scripts/lib/*.sh scripts/lib/mock-adb/*.sh scripts/lib/mock-adb/adb scripts/scenarios/*.sh)
+for f in "${SH_FILES[@]}"; do
   bash -n "$f" || bad "bash -n 失败：$f"
 done
-ok "bash -n 全部通过（$(ls scripts/lib/*.sh scripts/e2e-dual-device.sh scripts/scenarios/*.sh | wc -l | tr -d ' ') 个文件）"
+ok "bash -n 全部通过（${#SH_FILES[@]} 个文件）"
+UNCOVERED=""
+for f in scripts/* scripts/lib/* scripts/lib/mock-adb/* scripts/scenarios/*; do
+  [ -f "$f" ] || continue
+  case " ${SH_FILES[*]} " in *" $f "*) continue ;; esac
+  # 只认 bash 脚本（explore.py / make-fixtures.py 这类 python 脚本不归层①管）
+  head -1 "$f" 2>/dev/null | grep -q 'bash' || continue
+  UNCOVERED+="$f "
+done
+if [ -n "$UNCOVERED" ]; then
+  bad "层①漏检脚本（未纳入 bash -n）：$UNCOVERED"
+else
+  ok "层①覆盖清单完整（无漏检 bash 脚本）"
+fi
 for f in scripts/lib/*.py; do
   [ -f "$f" ] || continue
   python -m py_compile "$f" || bad "py_compile 失败：$f"
@@ -65,6 +83,12 @@ bash scripts/lib/test-asserts.sh > /dev/null 2>&1 \
 # 可达时仍走 UI 主路径（mock 回放的 S01 靠它建流）；收敛超时 rc/记账语义不变。
 bash scripts/lib/test-op-connect.sh > /dev/null 2>&1 \
   && ok "op_connect 接缝单测通过" || bad "op_connect 接缝单测失败"
+
+# WiFi 网卡契约单测（issue #242 第 8 项，源于 #104）：mock 的 `ip -4 route` /
+# `ip -4 addr` 两条分支 ↔ devices.sh 的 active_wifi_iface 解析对齐（含 Meizu 的
+# wlan1 与「无默认路由回落 addr 枚举」两态），防 3/9 preflight 取不到 IP 再阻塞回放。
+bash scripts/lib/test-active-wifi-iface.sh > /dev/null 2>&1 \
+  && ok "active_wifi_iface 契约单测通过" || bad "active_wifi_iface 契约单测失败"
 
 step "2/4 层②构造：--list / --dry-run"
 bash scripts/e2e-dual-device.sh --list > /dev/null 2>&1 && ok "--list 通过" || bad "--list 失败"

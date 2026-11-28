@@ -37,6 +37,11 @@
 # 授权闸」——所以只把两端拉到可建流位（client→WAITING、server 起来）。
 # 主操作判向同 S21 偏差①：op_connect 的 rc 只覆盖 UI 驱动链路，产品级
 # 成败改看 60s 收敛窗口（与 expect_fail 语义等价）。
+#
+# 失败时序（issue #242 第 3 项，2026-11-28 校准）：patch 前「ManualConnectBox 不可达」
+# 是秒级失败；PA 后该路径先走「重启 app」兜底，再经 120s 自动等待 + 180s 收敛窗口，
+# 最坏 ≈300s 才判失败（本场景另加 60s 判向窗，@budget_s 360）。失败文案统一按
+# 「重启兜底后收敛仍失败」口径。
 
 scenario_setup() {
   run_op neutral || return 1
@@ -61,7 +66,7 @@ scenario_ops() {
   }
   # 撤销后 PC↔B 的 USB 通道可能已断（见文件头运营陷阱）；connect 只驱动 A 的
   # UI，不依赖 PC↔B（授权框代点失败会被 op 内部的 || true 吞掉）。
-  run_op connect || { log_err "connect 的 UI 驱动链路失败（A 侧 dump/定位）——非预期失败面"; return 1; }
+  run_op connect || { log_err "connect 失败（重启兜底后收敛仍失败：UI 不可达 → 重启 app 兜底 → 180s 收敛窗口内仍未收敛 STREAMING）——非预期失败面"; return 1; }
   local deadline=$((SECONDS + 60)) cur=""
   while [ "$SECONDS" -lt "$deadline" ]; do
     cur=$(car_state_now)

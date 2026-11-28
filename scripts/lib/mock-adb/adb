@@ -57,15 +57,22 @@ exec_shell() {
       esac ;;
     ip\ -4\ route\ show\ table\ all*)
       # devices.sh active_wifi_iface 优先读默认路由（issue #104 后不再写死网卡名）。
-      # mock 固定走 wlan0；缺这条分支会让 preflight 拿不到活动 WiFi IP，
-      # 整个层③回放在 3/9 就 abort，S01 的 op_connect 路径根本跑不到。
-      echo "default via 192.168.3.1 dev wlan0 proto static" ;;
+      # 缺这条分支会让 preflight 拿不到活动 WiFi IP，整个层③回放在 3/9 就 abort，
+      # S01 的 op_connect 路径根本跑不到。
+      # 两条口径可配（issue #242 第 8 项契约测试）：
+      #   MOCK_WIFI_IFACE=wlan1   Meizu 20 Inf 实测网卡名（MI9 是 wlan0）
+      #   MOCK_NO_DEFAULT_ROUTE=1 无默认路由 → 走 devices.sh 的 `ip -4 addr show` 回落枚举
+      [ "${MOCK_NO_DEFAULT_ROUTE:-0}" = "1" ] || \
+        echo "default via 192.168.3.1 dev ${MOCK_WIFI_IFACE:-wlan0} proto static" ;;
     ip\ -4\ addr\ show*)
       # active_wifi_iface 的 fallback（无默认路由时枚举 wlan*）；放在 wlan0 分支之后，
       # 精确匹配优先，不影响上面的 per-iface 查询。
+      # MOCK_NO_ADDR=1：关掉 addr 分支（契约测试单独钉 route 解析用——否则 addr 回落
+      # 会把 route 侧的漂移掩盖成假绿）。
+      [ "${MOCK_NO_ADDR:-0}" = "1" ] && exit 0
       if [ "$SERIAL" = "$PHONE" ] || is_phone_tcp "$SERIAL"; then _ip=192.168.3.12; else _ip=192.168.3.20; fi
-      echo "3: wlan0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500"
-      echo "    inet $_ip/24 brd 192.168.3.255 scope global wlan0" ;;
+      echo "3: ${MOCK_WIFI_IFACE:-wlan0}: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500"
+      echo "    inet $_ip/24 brd 192.168.3.255 scope global ${MOCK_WIFI_IFACE:-wlan0}" ;;
     "wm size")
       if [ "$(flag session)" = "1" ]; then echo "Physical size: 1080x1920"; else echo "Physical size: 1080x2340"; fi ;;
     wm\ size\ -d*)
