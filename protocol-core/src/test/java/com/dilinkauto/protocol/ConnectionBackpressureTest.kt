@@ -73,6 +73,11 @@ class ConnectionBackpressureTest {
 
             assertTrue("前若干帧应成功入队", accepted > 0)
             assertTrue("写队列塞满后 trySendData 必须返回 false", rejected > 0)
+            // 拒绝路径必须回滚 pendingSendCount，不能让计数越过容量继续涨。
+            assertTrue(
+                "pendingSends 不得超过 QUEUE_CAPACITY，实际 ${clientConn.pendingSends}",
+                clientConn.pendingSends <= Connection.QUEUE_CAPACITY
+            )
         } finally {
             clientScope.cancel()
             serverScope.cancel()

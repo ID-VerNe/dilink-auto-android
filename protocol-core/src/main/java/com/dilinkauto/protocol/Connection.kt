@@ -411,8 +411,9 @@ class Connection(
      * - true → 帧已按调用顺序进入 FIFO，由 writer 写出。
      *
      * 只给「整帧可丢弃后重试」的轻量状态消息用（目前是手机电量 `PHONE_STATUS`）。
-     * 它不经过 [sendDispatcher]，因此不承担「视频入队顺序」约束 —— VIDEO/AUDIO
-     * 仍走 [sendVideo]/[sendAudio]，DATA 与 VIDEO 本就在不同连接上。
+     * 它不经过 [sendDispatcher]/`sendMutex`，因此不承担「视频入队顺序」约束 ——
+     * VIDEO/AUDIO 仍走 [sendVideo]/[sendAudio]；同连接的 CONTROL 与其他 DATA 若并发
+     * 调用 [sendFrame]，本方法与它们之间也不再有调用顺序保证（电量帧对此不敏感）。
      */
     fun trySendData(messageType: Byte, payload: ByteArray): Boolean {
         if (!connected.get()) return false
