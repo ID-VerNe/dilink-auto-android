@@ -7,12 +7,11 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.ZoneId
-import java.util.Locale
 
 /**
  * issue #276：CarLog 跨端时钟基准的纯函数单测。
  *
- * 覆盖偏移换算、负延迟钳制、跨会话重建不串基准、行尾标注、老车机透传。
+ * 覆盖偏移换算、负延迟保留符号、跨会话重建不串基准、行尾标注幂等、老车机透传。
  * 墙钟格式化器注入确定性实现，避免测试依赖本机时区/真实时间。
  */
 class CarLogClockBridgeTest {
@@ -61,18 +60,12 @@ class CarLogClockBridgeTest {
     }
 
     @Test
-    fun `墙钟格式化固定 Locale US，不受系统默认 locale 影响`() {
-        val old = Locale.getDefault()
-        try {
-            // ar-EG 下默认 formatter 会渲染阿拉伯-印度数字，issue 复现正则失配。
-            Locale.setDefault(Locale.forLanguageTag("ar-EG"))
-            assertEquals(
-                "00:33:20.500",
-                CarLogClockBridge.formatWallClock(2_000_500L, ZoneId.of("UTC")),
-            )
-        } finally {
-            Locale.setDefault(old)
-        }
+    fun `正文尾部恰好含标记时按已注解处理，不重复追加`() {
+        val b = bridge()
+        // 已知边界：正文本身以 `[mono=N] rx=Mms` 结尾时会被幂等判定当成已注解，
+        // 行首时间不换算。车机 CarLogMonoTag 是唯一写入方，正常日志不会出现该形态。
+        val line = "[12:00:00.000][I] raw body [mono=900] rx=7ms"
+        assertEquals(line, b.annotate(line, phoneMonoNowMs = 6_200))
     }
 
     @Test

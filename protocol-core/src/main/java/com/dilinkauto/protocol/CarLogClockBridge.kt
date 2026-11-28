@@ -37,7 +37,7 @@ object CarLogMonoTag {
  *
  * ```
  * monoOffsetMs = phoneMonoAtBaseline - carMonoAtBaseline
- * 延迟 = max(0, phoneMonoNow - carMono - monoOffsetMs)
+ * 延迟 = phoneMonoNow - carMono - monoOffsetMs（保留符号，便于区分真 0 与采样误差）
  * ```
  *
  * 类不可变，跨会话由调用方重建（旧基准一行都不能带进新会话）。
