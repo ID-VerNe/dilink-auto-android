@@ -120,8 +120,9 @@ class CarLogClockBridge(
         /** 已带 ` rx=` 的行（幂等判定；允许负号）。 */
         private val ANNOTATED = Regex("""\[mono=\d+] rx=-?\d+ms\s*$""")
 
-        // 与 FileLog.kt:41 同口径固定 Locale.US：ar-EG 等 locale 下默认 formatter
-        // 会渲染非 ASCII 数字，issue 的复现正则失配（issue #294）。
+        // 与 FileLog.kt:41 同口径固定 Locale.US：防御性固定数字/符号形态。
+        // 实测 ofPattern 用 DecimalStyle.STANDARD，ar-EG 下本就是 ASCII；这里只是
+        // 防止未来换 formatter 实现时悄悄漂移（issue #294 评审结论）。
         private val WALL_CLOCK = DateTimeFormatter.ofPattern("HH:mm:ss.SSS", Locale.US)
 
         /** `HH:mm:ss.SSS`，按手机本地时区渲染（与 FileLog 的格式一致）。 */
