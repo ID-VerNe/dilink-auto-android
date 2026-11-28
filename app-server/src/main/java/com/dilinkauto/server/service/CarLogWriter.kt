@@ -114,7 +114,14 @@ internal class CarLogWriter(
                         // issue #206：先量「产生 → 写出」的延迟，再真正写出。
                         reportBacklogIfAny(entry.enqueuedMs)
                         val ts = LocalTime.now().format(tsFormatter)
-                        val line = com.dilinkauto.protocol.LogLine.bracketed(ts, entry.level, entry.msg)
+                        // issue #276：行尾带上产生时刻的车机单调时钟，手机用它 +
+                        // 握手基准换算「产生 → 落盘」延迟；行首 [ts][level] 格式不变。
+                        // 离线 buffered 行存的也是这条已格式化串，mono 仍是产生时刻。
+                        val line = com.dilinkauto.protocol.LogLine.bracketed(
+                            ts,
+                            entry.level,
+                            com.dilinkauto.protocol.CarLogMonoTag.append(entry.msg, entry.enqueuedMs),
+                        )
                         val conn = controlConnectionProvider()
                         if (conn != null && conn.isConnected) {
                             // Flush any buffered messages first.

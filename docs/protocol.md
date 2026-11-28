@@ -78,10 +78,14 @@ The DATA channel multiplexes on the same TCP socket as CONTROL. VIDEO, INPUT and
 | dpiOverride          | int32  |  trailing field, default 0
 | bitrate              | int32  |  trailing field, target bitrate in bps, default 0
 | vdAreaTier           | int32  |  trailing field, VD 合成面积档位（0=AUTO / 1=COMPAT_2560），default 0
+| carMonoAtHandshakeMs | int64  |  尾字段（issue #276），车机握手时刻的 `elapsedRealtime()`，0 = 未提供
+| carWallAtHandshakeMs | int64  |  尾字段（issue #276），同一时刻的 `currentTimeMillis()`，0 = 未提供
 +----------------------+--------+
 ```
 
-All three trailing fields are appended after `appVersionName` and decode as `0` when absent, so older peers interoperate: a missing `dpiOverride` means auto-calibrate, a missing `bitrate` means the 4 Mbps default, a missing `vdAreaTier` means the default area tier ([VdAreaTier.AUTO]).
+All trailing fields are appended after `appVersionName` and decode as `0` when absent, so older peers interoperate: a missing `dpiOverride` means auto-calibrate, a missing `bitrate` means the 4 Mbps default, a missing `vdAreaTier` means the default area tier ([VdAreaTier.AUTO]), and missing clock fields mean "no cross-device CarLog baseline".
+
+`carMonoAtHandshakeMs` / `carWallAtHandshakeMs`（issue #276）追加在 `vdAreaTier` 之后，是 CarLog 跨端时钟基准：两端 `elapsedRealtime()` 各自从开机起算，直接相减没有意义；手机收到握手的同一刻采样自己的单调/墙钟，建立 `monoOffset = phoneMono - carMono`，再用 `max(0, phoneMonoNow - carMono - monoOffset)` 换算每行日志的「产生 → 落盘」延迟。墙钟只用于把行首时间戳换算成手机侧可读时刻，**不参与延迟计算**。老手机只读自己认识的字段、忽略多出来的 16 字节；老车机不带这两个字段时手机解出 `0`，`CAR_LOG` 行原样透传。不 bump `PROTOCOL_VERSION`。
 
 `vdAreaTier` (issue #153 PB) 是**会话级**档位：车机在握手时下发 `0` 或 `1`，手机在本次建 VD 时把它交给 `VdDimensions.compute` 决定 anti-crop 放大上限（默认档 `max(carW*1.6, 1600)`、兼容档 2560）。它**不是**运行期尺寸同步消息，切档靠下次连接 / 旋转重握手，不在会话中 `resize`。老手机忽略尾部 4B；老车机不带该字段时手机解出 `0` = 默认档。注意车机 ADB 部署路径（`VdServerDeployer`）本来就用 car-native 视口建 VD、不消费 `HandshakeResponse.vdWidth/vdHeight`，因此档位对它是 no-op；真正消费方是 Shizuku 路径与桌面端 `AdbDeploy`。
 
@@ -330,6 +334,8 @@ Navigation state data. Reserved for navigation widget integration.
 ### CAR_LOG (0x30) -- Car -> Phone
 
 UTF-8 text line. Car routes all logs (including VideoDecoder and UsbAdbConnection) through this channel. Phone writes to FileLog (`/sdcard/DiLinkAuto/client.log`) with tag `CarLog`.
+
+行格式（issue #276）：车机写出 `[HH:mm:ss.SSS][级别] message [mono=<产生时刻单调毫秒>]`，行首 `[ts][level]` 契约不变。手机收到后，若本会话已有握手时钟基准，会把行首时间戳换算成手机墙钟的「产生时刻」，并在行尾追加 ` rx=<延迟>ms`（延迟由单调时钟算，负值钳 0）；老车机没有 `[mono=]` 时原样落盘。现场的 `CarLog backlog=N delay=Xms` 文本与 5s 限流不受影响。
 
 ### LOG_TOGGLE (0x31) -- Phone <-> Car
 
