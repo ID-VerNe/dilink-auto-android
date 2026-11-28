@@ -9,6 +9,8 @@
 #   ② 网卡名可配：MOCK_WIFI_IFACE=wlan1 → route / per-iface addr 两侧都按 wlan1
 #      （Meizu 20 Inf 实测是 wlan1，写死 wlan0 就会取不到 IP）
 #   ③ 无默认路由回落：MOCK_NO_DEFAULT_ROUTE=1 → devices.sh 枚举 `ip -4 addr show`
+#   ④ 隔离开关自身：MOCK_NO_ADDR=1 对 wlan0 的 per-iface 分支同样生效
+#      （只关通用分支时隔离失效，评审 P2-3）
 # 再核对 active_wifi_ip 取到的是该网卡的 IPv4（解析链不被改坏）。
 #
 # 跑法：bash scripts/lib/test-active-wifi-iface.sh
@@ -51,6 +53,14 @@ export MOCK_NO_DEFAULT_ROUTE=1
 ck "$(active_wifi_iface mockA)" "wlan1" "addr 回落：无默认路由时枚举 wlan1 → 解析 wlan1"
 ck "$(active_wifi_ip mockA)" "192.168.3.12" "addr 回落链路的 IP 解析仍可用"
 unset MOCK_NO_DEFAULT_ROUTE MOCK_WIFI_IFACE
+
+# ── ④ MOCK_NO_ADDR 对 wlan0 的 per-iface 分支同样生效（评审 P2-3）──────
+# 只关「通用」分支时 `ip -4 addr show wlan0` 仍返回内容，② 的 route 隔离就形同虚设
+# （网卡是 wlan0 的机器上隔离完全失效）。这里直接钉 mock 侧行为与生产侧结果。
+export MOCK_NO_ADDR=1
+ck "$(adb -s mockA shell 'ip -4 addr show wlan0' | tr -d '\r\n ')" "" "MOCK_NO_ADDR=1：per-iface addr 分支（wlan0）也不返回内容"
+ck "$(active_wifi_ip mockA)" "" "隔离生效后 active_wifi_ip 取不到 IP（证明走的是被关掉的分支）"
+unset MOCK_NO_ADDR
 
 echo
 if [ "$fail" = "0" ]; then

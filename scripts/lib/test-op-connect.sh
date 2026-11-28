@@ -172,24 +172,28 @@ ck "$(has '「重启 app」原语失败' "$OUT")" "1" "失败文案由 _connect_
 ck "$(xcount "$OUT")" "1" "原语失败只产生 1 条 ✗（不重复记账）"
 DCAR_FAIL_FORCE_STOP=0
 
-# ── 用例⑦：_a_dump 的降级口径（issue #242 P3-1）────────────────────────
-# 生产 _a_dump 在 soft 模式下打 ▶ 而不是 ✗（降级不是最终失败）；非 soft 调用
-# （op_disconnect / op_switch_app）仍保留 ✗，现场定位不受影响。这里用 PATH 桩
-# 让 dump 恒空，直接测生产实现（不受上面的 _a_dump 替身影响）。
+# ── 用例⑦：_a_dump 的诊断通道与降级口径（issue #242 P3-1 / 评审 P2-2）──
+# 生产 _a_dump 的调用点是 `ui=$(_a_dump …)`：只捕获 stdout、丢弃后仅用 UI XML。
+# 所以诊断必须走 stderr 才能在控制台可见（评审指出的「无可观测效果」）：
+#   · stdout：失败时为空（不得把诊断文本混进 UI XML 返回值）；
+#   · stderr：soft 打 1 条 ▶、非 soft 打 1 条 ✗。
+# 这里用 PATH 桩让 dump 恒空，直接测生产实现（不受上面的 _a_dump 替身影响）。
 DUMP_BIN="$TMPD/dump-bin"; mkdir -p "$DUMP_BIN"
 printf '#!/bin/sh\nexit 0\n' > "$DUMP_BIN/adb"
 chmod +x "$DUMP_BIN/adb"
 (
   PATH="$DUMP_BIN:$PATH"; export PATH
   . "$ROOT/scripts/lib/ops.sh"
-  out=$(_a_dump soft 2>&1); echo "$?" > "$TMPD/dump-soft.rc"; printf '%s\n' "$out" > "$TMPD/dump-soft.out"
-  out=$(_a_dump 2>&1);      echo "$?" > "$TMPD/dump-hard.rc"; printf '%s\n' "$out" > "$TMPD/dump-hard.out"
+  out=$(_a_dump soft 2>"$TMPD/dump-soft.err"); echo "$?" > "$TMPD/dump-soft.rc"; printf '%s' "$out" > "$TMPD/dump-soft.out"
+  out=$(_a_dump 2>"$TMPD/dump-hard.err");      echo "$?" > "$TMPD/dump-hard.rc"; printf '%s' "$out" > "$TMPD/dump-hard.out"
 )
 ck "$(cat "$TMPD/dump-soft.rc")" "1" "soft 模式：dump 失败仍返回 1（调用方照常降级）"
-ck "$(xcount "$TMPD/dump-soft.out")" "0" "soft 模式：不打 ✗ 行（降级不是最终失败）"
-ck "$(grep -c '▶' "$TMPD/dump-soft.out" || true)" "1" "soft 模式：打 1 条 ▶ 信息行"
+ck "$(wc -c < "$TMPD/dump-soft.out" | tr -d ' ')" "0" "soft 模式：stdout 为空（诊断不混进 UI XML 返回值）"
+ck "$(xcount "$TMPD/dump-soft.err")" "0" "soft 模式：stderr 不打 ✗ 行（降级不是最终失败）"
+ck "$(grep -c '▶' "$TMPD/dump-soft.err" || true)" "1" "soft 模式：stderr 打 1 条 ▶（控制台可见）"
 ck "$(cat "$TMPD/dump-hard.rc")" "1" "非 soft 模式：dump 失败返回 1"
-ck "$(xcount "$TMPD/dump-hard.out")" "1" "非 soft 模式：保留 1 条 ✗ 行（现场定位可见）"
+ck "$(wc -c < "$TMPD/dump-hard.out" | tr -d ' ')" "0" "非 soft 模式：stdout 同样为空（诊断只走 stderr）"
+ck "$(xcount "$TMPD/dump-hard.err")" "1" "非 soft 模式：stderr 保留 1 条 ✗（现场定位可见）"
 
 echo
 if [ "$fail" = "0" ]; then

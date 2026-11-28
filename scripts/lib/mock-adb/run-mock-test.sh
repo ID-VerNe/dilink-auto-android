@@ -48,10 +48,13 @@ step "1/4 层①语法：bash -n 全部 + py_compile"
 # 后者语法坏掉只会在层③ 回放时以「mock adb 语法错误/未实现」的形式暴露，定位成本高；
 # 这里把它并进静态门，并保留一条「未覆盖清单」自检防止同类漏检再发生。
 SH_FILES=(scripts/*.sh scripts/lib/*.sh scripts/lib/mock-adb/*.sh scripts/lib/mock-adb/adb scripts/scenarios/*.sh)
+SH_FAIL=0
 for f in "${SH_FILES[@]}"; do
-  bash -n "$f" || bad "bash -n 失败：$f"
+  bash -n "$f" || { bad "bash -n 失败：$f"; SH_FAIL=1; }
 done
-ok "bash -n 全部通过（${#SH_FILES[@]} 个文件）"
+# 条件化 ok（issue #242 评审 P1-1）：失败时绝不能同时出现「✗ bash -n 失败」和
+# 「✓ 全部通过」——那是自相矛盾的假绿。
+if [ "$SH_FAIL" = "0" ]; then ok "bash -n 全部通过（${#SH_FILES[@]} 个文件）"; fi
 UNCOVERED=""
 for f in scripts/* scripts/lib/* scripts/lib/mock-adb/* scripts/scenarios/*; do
   [ -f "$f" ] || continue
@@ -65,11 +68,12 @@ if [ -n "$UNCOVERED" ]; then
 else
   ok "层①覆盖清单完整（无漏检 bash 脚本）"
 fi
+PY_FAIL=0
 for f in scripts/lib/*.py; do
   [ -f "$f" ] || continue
-  python -m py_compile "$f" || bad "py_compile 失败：$f"
+  python -m py_compile "$f" || { bad "py_compile 失败：$f"; PY_FAIL=1; }
 done
-ok "py_compile 通过"
+if [ "$PY_FAIL" = "0" ]; then ok "py_compile 通过"; fi
 
 # 接缝单测（issue #31 回归钉子）：CAR_STATE_SAMPLER 注入验证 car_state_now 边界
 bash scripts/lib/test-car-state-now.sh > /dev/null 2>&1 \
@@ -89,6 +93,15 @@ bash scripts/lib/test-op-connect.sh > /dev/null 2>&1 \
 # wlan1 与「无默认路由回落 addr 枚举」两态），防 3/9 preflight 取不到 IP 再阻塞回放。
 bash scripts/lib/test-active-wifi-iface.sh > /dev/null 2>&1 \
   && ok "active_wifi_iface 契约单测通过" || bad "active_wifi_iface 契约单测失败"
+
+# 层①有失败即收口（issue #242 评审 P1-1）：层②/③ 依赖同一批脚本，语法坏了继续跑
+# 只会产出同一缺陷的次生失败、把真正的红签名淹掉。
+if [ "$FAIL" != "0" ]; then
+  echo "  - 层①已有 $FAIL 个失败项：跳过层②/③（后续失败只会是同一缺陷的次生现象）"
+  echo
+  echo "mock 回放自测有 $FAIL 个失败项"
+  exit 1
+fi
 
 step "2/4 层②构造：--list / --dry-run"
 bash scripts/e2e-dual-device.sh --list > /dev/null 2>&1 && ok "--list 通过" || bad "--list 失败"

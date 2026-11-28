@@ -50,6 +50,9 @@ exec_shell() {
     "getprop ro.product.name") echo "mock" ;;
     ip\ -4\ addr\ show\ wlan0*)
       # 调用方两种用法：裸看（打印整行，inspect 用）或管道 sed 抽 IP（只打印 IP）
+      # MOCK_NO_ADDR 也要管这里（issue #242 评审 P2-3）：否则网卡是 wlan0 时
+      # per-iface 查询仍会返回内容，契约测试的 route 隔离形同虚设。
+      [ "${MOCK_NO_ADDR:-0}" = "1" ] && exit 0
       if [ "$SERIAL" = "$PHONE" ] || is_phone_tcp "$SERIAL"; then _ip=192.168.3.12; else _ip=192.168.3.20; fi
       case "$cmd" in
         *sed*) echo "$_ip" ;;

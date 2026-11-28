@@ -30,10 +30,14 @@ op_log() { # harness 自己的记账（[neutral] force-kill 等），不进产�
 
 # ── A 侧 UI 驱动helper（uiautomator dump + bounds 解析）─────────────────
 _a_dump() { # [soft] → stdout 打印 UI XML；失败返回 1（timeout 包裹 + 重试一次，T9）
-  # 记账口径（issue #242 第 1 项 / P3-1 统一）：控制台 ✗ 只对应「最终 rc=1」的失败。
-  # 调用方会降级（op_connect 的「重启 app」兜底）时传 soft，改打成 ▶ 信息行，避免
-  # 出现「有 ✗ 但 op 成功」的表述张力。两套台账语义不变：dfail 只由 bad() 累加
-  # （e2e-dual-device.sh:114/585），log_err / log_step 都不进账。
+  # 记账口径（issue #242 第 1 项 / P3-1，2026-11-28 评审修正）：
+  #   · ✗ 行数 ≠ FAIL 台账——FAIL 只由 bad() 累加（e2e-dual-device.sh:592），
+  #     log_err / log_step 都不进账；且 ✗ 可以出现在 rc=0 的路径上（如 op_neutral
+  #     的 WiFi 恢复失败仍继续，ops.sh:141-142；op_connect 超时先 log_err，场景再
+  #     bad 一次 → 1 FAIL / 2 ✗）。所以这里不能声称「✗ 只对应最终 rc=1」。
+  #   · P3-1 的真实问题：调用点 `ui=$(_a_dump …)` 把 stdout 全部捕获后丢弃，诊断
+  #     在控制台根本看不到。故诊断统一写 stderr（>&2）：被捕获的 stdout 只留 UI XML，
+  #     诊断照常上控制台；降级语境传 soft 用 ▶ 区分「原语失败但不构成最终失败」。
   local ui i soft="${1:-}"
   for i in 1 2; do
     ui=$(timeout 10 adb -s "$CAR_SERIAL" shell "uiautomator dump /sdcard/ui_op.xml && cat /sdcard/ui_op.xml" 2>/dev/null | tr -d '\r')
@@ -41,9 +45,9 @@ _a_dump() { # [soft] → stdout 打印 UI XML；失败返回 1（timeout 包裹 
     sleep 1
   done
   if [ "$soft" = "soft" ]; then
-    log_step "A 侧 uiautomator dump 失败（UI 驱动链路不通）——调用方走降级路径，不记 ✗"
+    log_step "A 侧 uiautomator dump 失败（UI 驱动链路不通）——调用方走降级路径，不记 ✗" >&2
   else
-    log_err "A 侧 uiautomator dump 失败（connect/switch_app 等 UI 驱动链路不通）"
+    log_err "A 侧 uiautomator dump 失败（connect/switch_app 等 UI 驱动链路不通）" >&2
   fi
   return 1
 }
@@ -198,8 +202,8 @@ op_launch_server() { # A 上 monkey 拉起 server
 # 不引入 bad()、不改 rc 语义（e2e-dual-device.sh:103-115 的记账不变量）。
 _connect_manual_ui() { # <ip> → 0 已点「连接」；1 ManualConnectBox 不可达（调用方走重启兜底）
   local ip=$1 ui eb cb cand i
-  # dump 失败由 soft 口径记 ▶：本函数失败会交给 _connect_restart_fallback 降级，
-  # 不是最终失败，不打 ✗（issue #242 P3-1）。
+  # dump 失败由 soft 口径记 ▶（诊断走 stderr，不会被 ui=$(...) 捕获吞掉）：本函数
+  # 失败会交给 _connect_restart_fallback 降级，不是最终失败，故不打 ✗（issue #242 P3-1）。
   ui=$(_a_dump soft) || return 1
   # 先验证 ManualConnectBox 可见性（「连接」按钮 = 存在性标志）——不可见时**不碰任何
   # 输入框**。S19 实证：竖屏 1080x2152 下该卡片被挤出屏幕外；任何 EditText 都是设置卡
@@ -227,8 +231,9 @@ _connect_restart_fallback() { # <car_state> → 0 已发起重启（继续 ③ �
     log_step "已发起 app 重启，继续收敛窗口等待 STREAMING"
     return 0
   fi
-  # issue #242 第 1 项：op_reconnect 已返回真实 rc，本行不再是死代码——✗ 与
-  # op_connect 的 rc=1 严格配对；台账仍只由 bad 记账函数累加（log_err 不进账）。
+  # issue #242 第 1 项：op_reconnect 已返回真实 rc，本行不再是死代码。注意 ✗ 与
+  # FAIL 不是一一对应——本行 ✗ 之后 op_connect 整体 rc=1，但超时路径也会先打一条
+  # ✗ 再由场景 bad 一次（1 FAIL / 2 ✗），FAIL 只由 bad 记账函数累加。
   log_err "「重启 app」原语失败（ManualConnectBox 不可达，car_state=$1）"
   return 1
 }

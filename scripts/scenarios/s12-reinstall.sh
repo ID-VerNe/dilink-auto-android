@@ -23,10 +23,14 @@
 # 分叉用「无记账轮询」判定走向：wait_state_eq 超时会记 bad，而路径 B 是合法
 # 路径、不能污染记账——所以先只读轮询 30s 分叉，再用 wait_state_eq 收敛。
 #
-# 失败时序（issue #242 第 3 项，2026-11-28 校准）：patch 前「ManualConnectBox 不可达」
-# 是秒级失败；PA 后该路径先走「重启 app」兜底，再经 120s 自动等待 + 180s 收敛窗口，
-# 最坏 ≈300s 才判失败（@budget_s 300 即按此设）。故失败文案统一按「重启兜底后收敛
-# 仍失败」口径，不再暗示「按钮不可达即秒级失败」。
+# 失败时序（issue #242 第 3 项，2026-11-28 评审按当前代码逐段核算）：
+# patch 前「ManualConnectBox 不可达」是秒级失败；PA 后路径 B 的 `run_op connect`
+# 最坏 ≈235s —— ① 自动连接窗 30s（ops.sh:257 E2E_CONNECT_AUTO_WAIT_S 默认）
+# + ② dump 重试 2×10s + 1s ≈ 21s（ops.sh:38-42）+ op_reconnect 重启原语 ≈ 4s
+# + ③ 收敛窗 180s（ops.sh:258 E2E_CONNECT_SETTLE_WAIT_S 默认）；随后本场景的
+# 两条收敛断言仍各等满 120s（s12:89-90 wait_state_eq），合计 ≈ 475s 才判失败。
+# @budget_s 300 只是展示用预算（e2e-dual-device.sh:530 打印，不做超时打断），
+# 因此失败轮必然超预算——这不是 bug。文案统一按「重启兜底后收敛仍失败」口径。
 #
 # op_reinstall 内部已是确定性策略：install -r（会先停 app）→ force-stop 压掉
 # START_STICKY 的 ~18s 迟到重启 → monkey 单次拉起（op_launch_client 内含
@@ -84,7 +88,7 @@ scenario_asserts() {
     ok "路径 A：产品自动重连（reinstall 后未经 harness 介入回 STREAMING）"
   else
     log_step "路径 B：30s 观测窗内未自动重连（phone=$(phone_state_now)）——补一次 connect"
-    run_op connect || { bad "路径 B 补 connect 失败（重启兜底后收敛仍失败：op_connect 已先「重启 app」再等 STREAMING，最坏 ≈300s）"; rc=1; }
+    run_op connect || { bad "路径 B 补 connect 失败（重启兜底后收敛仍失败：op_connect 已先「重启 app」再等 STREAMING，op 本身最坏 ≈235s、连同后续两条 120s 收敛断言 ≈475s）"; rc=1; }
   fi
   wait_state_eq phone STREAMING 120 || rc=1
   wait_state_eq car   STREAMING 120 || rc=1
