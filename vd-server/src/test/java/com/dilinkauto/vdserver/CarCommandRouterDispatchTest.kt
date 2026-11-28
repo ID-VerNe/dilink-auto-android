@@ -423,8 +423,8 @@ Display #7 (activities from top to bottom):
 
     @Test
     fun `ensure content issues nothing when recents only has self and launcher`() {
-        // 没有可恢复的应用（只剩自家控制端/launcher）→ 只记日志，不发 am 命令；
-        // 该场景首次帧仍是纯黑，留给后续 issue。
+        // 没有可恢复的应用（只剩自家控制端/launcher）且白名单未下传（空集合）→ 只记日志，
+        // 不发 am 命令：不猜用户意图（issue #111 只在白名单可用时才降级启动）。
         val r = Rig()
         r.activitiesDump = emptyDisplayDump
         r.recentsDump = """
@@ -438,6 +438,80 @@ Display #7 (activities from top to bottom):
         r.router.ensureDisplayHasContent(7)
 
         assertTrue("无可恢复目标时不得发 am start", r.execOuts.none { it.startsWith("am start") })
+    }
+
+    // ─── issue #111：空 VD 降级启动「最近用过的白名单 App」───────────────
+
+    /** 活任务只剩自家控制端/launcher，外加两条 hasTask=false 的历史条目（淘宝、高德）。 */
+    private val recentsOnlyDeadAllowlisted = """
+  * RecentTaskInfo #0: 
+    id=2040 userId=0 hasTask=true lastActiveTime=849625054
+    baseIntent=Intent { cmp=com.dilinkauto.client/.MainActivity }
+  * RecentTaskInfo #1: 
+    id=3000 userId=0 hasTask=true lastActiveTime=849625000
+    baseIntent=Intent { cmp=com.meizu.flyme.launcher/com.android.launcher3.uioverrides.QuickstepLauncher }
+  * RecentTaskInfo #2: 
+    id=34024 userId=0 hasTask=false lastActiveTime=849600000
+    baseIntent=Intent { cmp=com.taobao.taobao/com.taobao.tao.welcome.Welcome }
+  * RecentTaskInfo #3: 
+    id=34033 userId=0 hasTask=false lastActiveTime=849590000
+    baseIntent=Intent { cmp=com.autonavi.minimap/com.autonavi.map.activity.SplashActivity }
+"""
+
+    @Test
+    fun `ensure content launches the recent allowlisted app when every live task is filtered out`() {
+        // issue #111（候选 1）：没有可迁移的活任务时，白名单内「最近用过但当前没有活跃
+        // task」的应用用 am start -n 降级拉起，避免 VD 首帧纯黑；白名单外的淘宝不得被碰。
+        val r = Rig(allowedPackages = setOf("com.autonavi.minimap"))
+        r.activitiesDump = emptyDisplayDump
+        r.recentsDump = recentsOnlyDeadAllowlisted
+        r.router.ensureDisplayHasContent(7)
+
+        assertTrue(
+            "白名单内的历史条目应被 am start -n 降级拉起: ${r.execOuts.filter { it.startsWith("am start") }}",
+            r.execOuts.contains("am start --display 7 -n 'com.autonavi.minimap/com.autonavi.map.activity.SplashActivity'")
+        )
+        assertTrue(
+            "降级不得用 --task 迁移已死任务",
+            r.execOuts.none { it.startsWith("am start --display 7 --task") }
+        )
+        assertTrue(
+            "白名单外的淘宝不得被拉起: ${r.execOuts.filter { it.startsWith("am start") }}",
+            r.execOuts.none { it.contains("com.taobao.taobao") }
+        )
+    }
+
+    @Test
+    fun `ensure content never falls back to the control app even when the allowlist contains it`() {
+        // 评审 P1：白名单「全选」会把自家控制端也勾进去。把它拉进 VD 会踩
+        // "no focused window" → ANR（见 moveTopApp 注释），降级路径必须同样排除。
+        val r = Rig(allowedPackages = setOf("com.dilinkauto.client"))
+        r.activitiesDump = emptyDisplayDump
+        r.recentsDump = """
+  * RecentTaskInfo #0: 
+    id=2040 userId=0 hasTask=false lastActiveTime=849625054
+    baseIntent=Intent { cmp=com.dilinkauto.client/.MainActivity }
+"""
+        r.router.ensureDisplayHasContent(7)
+
+        assertTrue(
+            "不得把自家控制端拉进 VD: ${r.execOuts.filter { it.startsWith("am start") }}",
+            r.execOuts.none { it.startsWith("am start") }
+        )
+    }
+
+    @Test
+    fun `ensure content keeps the black screen when the dead tasks are outside the allowlist`() {
+        // 只有白名单外的历史条目 → 不降级（隐私优先级高于"首帧非黑"，issue #21 口径）。
+        val r = Rig(allowedPackages = setOf("com.baidu.BaiduMap"))
+        r.activitiesDump = emptyDisplayDump
+        r.recentsDump = recentsOnlyDeadAllowlisted
+        r.router.ensureDisplayHasContent(7)
+
+        assertTrue(
+            "白名单外不得被拉进 VD: ${r.execOuts.filter { it.startsWith("am start") }}",
+            r.execOuts.none { it.startsWith("am start") }
+        )
     }
 
     // ─── issue #21：建屏恢复不得绕过车机白名单 ───
