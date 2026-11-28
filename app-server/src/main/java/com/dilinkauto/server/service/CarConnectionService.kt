@@ -206,8 +206,25 @@ class CarConnectionService : Service() {
     // issue #278-PA：空调弹出块的数据出入口（IO 由 provider 内部调度）。
     /** 弹出块打开前全量读一次初始状态（车况助手 initAutoData 模式）。 */
     fun refreshAcState() = acSettingsProvider?.refresh()
+    /** 空调轮询档位：弹窗打开 → 全量 1s；关闭 → 只刷 chip 温度/开关 5s（省掉不可见项的空转）。 */
+    fun setAcPollMode(sheetVisible: Boolean) =
+        acSettingsProvider?.setPollMode(if (sheetVisible) AcPollMode.SHEET else AcPollMode.IDLE)
     /** 温度步进 ±1：乐观更新 → 反射写 → 回读确认，失败回滚 + [acWriteFailed] 事件。 */
     fun adjustAcTemperature(delta: Int) = acSettingsProvider?.adjustTemperature(delta)
+
+    // issue #278-PB：全量控制入口（写链路同上，全部由 provider 内部串行 + 回读确认）。
+    /** 风量步进 ±1（0–7）。 */
+    fun adjustAcWindLevel(delta: Int) = acSettingsProvider?.stepWindLevel(delta)
+    /** 出风方向循环切换。 */
+    fun cycleAcWindMode() = acSettingsProvider?.cycleWindMode()
+    /** 内外循环切换。 */
+    fun toggleAcCycleMode() = acSettingsProvider?.toggleCycleMode()
+    /** 通风开/关。 */
+    fun toggleAcVentilation() = acSettingsProvider?.toggleVentilation()
+    /** A/C 压缩机开/关。 */
+    fun toggleAcCompressor() = acSettingsProvider?.toggleCompressor()
+    /** 空调开/关。 */
+    fun toggleAcPower() = acSettingsProvider?.togglePower()
 
     /** 用户点「重新连接」（issue #183）：从断开态重新发起发现/连接。 */
     fun reconnect() = sessionCoordinator.reconnect()

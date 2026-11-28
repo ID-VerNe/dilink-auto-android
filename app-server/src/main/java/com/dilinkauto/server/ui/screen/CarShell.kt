@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -79,6 +80,12 @@ fun CarShell(service: CarConnectionService) {
     // issue #278-PA：空调弹出设置块的开合。开合由用户点击驱动（本地状态即可，
     // 数据源是 service.acState），数据灌入在打开前先全量读一次（见 acChip 的 onClick）。
     var showAcSheet by remember { mutableStateOf(false) }
+
+    // issue #278-PB 实车反馈：弹窗打开才全量轮询；关闭后只刷 chip 温度，不空转不可见项。
+    DisposableEffect(showAcSheet) {
+        service.setAcPollMode(showAcSheet)
+        onDispose { service.setAcPollMode(false) }
+    }
 
     // issue #278-PA：空调 chip 文本本地化（「关」/Off；温度文本与语言无关）。
     val acOffText = stringResource(R.string.ac_chip_off)
@@ -178,7 +185,13 @@ fun CarShell(service: CarConnectionService) {
     if (showAcSheet) {
         AcControlSheet(
             state = acState,
-            onStep = { service.adjustAcTemperature(it) },
+            onStepTemp = { service.adjustAcTemperature(it) },
+            onStepWind = { service.adjustAcWindLevel(it) },
+            onCycleWindMode = { service.cycleAcWindMode() },
+            onToggleCycle = { service.toggleAcCycleMode() },
+            onToggleVentilation = { service.toggleAcVentilation() },
+            onToggleCompressor = { service.toggleAcCompressor() },
+            onTogglePower = { service.toggleAcPower() },
             onDismiss = { showAcSheet = false },
         )
     }

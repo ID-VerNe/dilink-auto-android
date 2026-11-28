@@ -89,4 +89,52 @@ class AcControlStateTest {
         assertEquals(null, AcControlState.parseStartState(-2147482648))
         assertEquals(null, AcControlState.parseStartState(null))
     }
+
+    // ---- issue #278-PB：全量控制的纯函数 ----
+
+    @Test
+    fun `wind bounds clamp and step gating`() {
+        assertEquals("AC_WINDLEVEL_0", 0, AcControlState.WIND_MIN)
+        assertEquals("AC_WINDLEVEL_7", 7, AcControlState.WIND_MAX)
+        assertEquals("负值钳到 0", 0, AcControlState.clampWind(-1))
+        assertEquals("8 钳到 7", 7, AcControlState.clampWind(8))
+        assertEquals(5, AcControlState.clampWind(5))
+        assertFalse("7 再 + 必须不可点", AcControlState.canWindUp(7))
+        assertTrue(AcControlState.canWindUp(6))
+        assertFalse("0 再 − 必须不可点", AcControlState.canWindDown(0))
+        assertTrue(AcControlState.canWindDown(1))
+        assertTrue(AcControlState.isValidWind(0))
+        assertTrue(AcControlState.isValidWind(7))
+        assertFalse("哨兵值不是合法风量", AcControlState.isValidWind(-10011))
+    }
+
+    @Test
+    fun `wind mode cycles through all seven modes and wraps`() {
+        assertEquals(
+            "1→2→3→4→5→6→7→1：出风按钮必须能循环一圈",
+            listOf(1, 2, 3, 4, 5, 6, 7, 1),
+            generateSequence(1) { AcWindMode.next(it).raw }.take(8).toList(),
+        )
+        assertEquals("读不到模式时从吹面起", AcWindMode.FACE, AcWindMode.next(null))
+        assertEquals("非法值从吹面起", AcWindMode.FACE, AcWindMode.next(99))
+        assertEquals(AcWindMode.FACE_FOOT, AcWindMode.from(2))
+        assertEquals(null, AcWindMode.from(0))
+    }
+
+    @Test
+    fun `cycle toggle flips inner and outer`() {
+        assertEquals(AcControlState.CYCLE_OUT, AcControlState.toggleCycle(AcControlState.CYCLE_IN))
+        assertEquals(AcControlState.CYCLE_IN, AcControlState.toggleCycle(AcControlState.CYCLE_OUT))
+        assertTrue(AcControlState.isValidCycle(0))
+        assertTrue(AcControlState.isValidCycle(1))
+        assertFalse(AcControlState.isValidCycle(2))
+    }
+
+    @Test
+    fun `parseOnOff maps 1 and 0 only`() {
+        assertEquals(true, AcControlState.parseOnOff(1))
+        assertEquals(false, AcControlState.parseOnOff(0))
+        assertEquals(null, AcControlState.parseOnOff(null))
+        assertEquals("哨兵值不得当成开/关", null, AcControlState.parseOnOff(65535))
+    }
 }

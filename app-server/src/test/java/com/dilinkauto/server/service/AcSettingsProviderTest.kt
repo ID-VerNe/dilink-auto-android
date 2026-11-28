@@ -1,6 +1,10 @@
 package com.dilinkauto.server.service
 
 import android.content.Context
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -158,16 +162,21 @@ class AcSettingsProviderTest {
         val h = newHarness()
         h.provider.readAllNow(reason = "test") // t=22
 
-        // 连点三次 +（writeMutex 串行）：必须依次 22→23→24→25，而不是乱序/丢失/重复。
+        // 并发三次 +（writeMutex 串行）：必须得到 23/24/25 三个值，不丢失、不重复；
+        // 顺序调用证明不了互斥，必须真并发（评审意见 3）。
         runBlocking {
-            repeat(3) { h.provider.adjustTemperatureNow(+1) }
+            coroutineScope {
+                (1..3).map {
+                    async(Dispatchers.Default) { h.provider.adjustTemperatureNow(+1) }
+                }.awaitAll()
+            }
         }
 
         val fake = AcSettingsProviderTestHarness.device!!
         assertEquals(
-            "三次连点 = 依次三条写，每条基于前一条的结果：${fake.writes}",
-            listOf(23, 24, 25).map { FakeAcDevice.AcWriteCall(1, it, 0, 1) },
-            fake.writes,
+            "并发三次 + 必须得到 23/24/25 三个值，不丢失不重复：${fake.writes}",
+            setOf(23, 24, 25),
+            fake.writes.map { it.value }.toSet(),
         )
         assertEquals(25, h.sink.value?.temperatureC)
         assertEquals(0, h.writeFailedCount)
@@ -285,6 +294,131 @@ class AcSettingsProviderTest {
         )
         assertEquals(22, h.sink.value?.temperatureC)
     }
+
+    // ---- issue #278-PB：全量控制写链路 ----
+
+    @Test
+    fun `wind step writes source0 and confirms by readback`() {
+        val h = newHarness()
+        h.provider.readAllNow(reason = "test") // wind=3
+        runBlocking { h.provider.stepWindLevelNow(+1) }
+
+        val fake = AcSettingsProviderTestHarness.device!!
+        assertEquals("风量写必须 source=0：${fake.calls}", listOf("setAcWindLevel" to listOf(0, 4)), fake.calls)
+        assertEquals(4, h.sink.value?.windLevel)
+        assertTrue(
+            "风量写确认行：${h.unconditionalLogs}",
+            h.unconditionalLogs.any { it.contains("write setAcWindLevel expect=4 ret=0 confirmed=4") },
+        )
+    }
+
+    @Test
+    fun `ventilation restores the wind level HAL pulls to 1`() {
+        val h = newHarness()
+        h.provider.readAllNow(reason = "test") // wind=3, vent=0
+        runBlocking { h.provider.toggleVentilationNow() }
+
+        val fake = AcSettingsProviderTestHarness.device!!
+        assertEquals(
+            "开通风后 HAL 把风量拉到 1，必须紧接着写回原风量 3",
+            listOf(
+                "setAcVentilationState" to listOf(0, 1),
+                "setAcWindLevel" to listOf(0, 3),
+            ),
+            fake.calls,
+        )
+        assertEquals("显示必须是被恢复后的 3，不是 HAL 拉到的 1", 3, h.sink.value?.windLevel)
+    }
+
+    @Test
+    fun `wind mode cycle cycle mode and compressor all write source0`() {
+        val h = newHarness()
+        h.provider.readAllNow(reason = "test") // mode=1, cycle=内, compressor=0
+        runBlocking {
+            h.provider.cycleWindModeNow()
+            h.provider.toggleCycleModeNow()
+            h.provider.toggleCompressorNow()
+        }
+
+        val fake = AcSettingsProviderTestHarness.device!!
+        assertEquals(
+            "出风 1→2、循环内→外(0)、A/C 0→1，source 恒 0",
+            listOf(
+                "setAcWindMode" to listOf(0, 2),
+                "setAcCycleMode" to listOf(0, 0),
+                "setAcCompressorMode" to listOf(0, 1),
+            ),
+            fake.calls,
+        )
+        assertEquals(2, h.sink.value?.windMode)
+        assertEquals(0, h.sink.value?.cycleMode)
+        assertEquals(true, h.sink.value?.compressor)
+    }
+
+    @Test
+    fun `power toggle sends stop then start`() {
+        val h = newHarness()
+        h.provider.readAllNow(reason = "test") // startState=1
+        runBlocking { h.provider.togglePowerNow() } // 关
+        runBlocking { h.provider.togglePowerNow() } // 开
+
+        val fake = AcSettingsProviderTestHarness.device!!
+        assertEquals(
+            "开→关→开：stop(0) 后 start(0)",
+            listOf("stop" to listOf(0), "start" to listOf(0)),
+            fake.calls,
+        )
+        assertEquals(true, h.sink.value?.started)
+    }
+
+    @Test
+    fun `ventilation with wind 0 does not restore wind`() {
+        val h = newHarness()
+        h.provider.readAllNow(reason = "test") // 先建 fake
+        AcSettingsProviderTestHarness.device!!.windLevel = 0
+        h.provider.readAllNow(reason = "test") // wind=0
+        runBlocking { h.provider.toggleVentilationNow() }
+
+        val fake = AcSettingsProviderTestHarness.device!!
+        assertEquals(
+            "原风量 0（空调关）时只写通风，不得回写 0（否则通风没风）",
+            listOf("setAcVentilationState" to listOf(0, 1)),
+            fake.calls,
+        )
+        assertEquals("HAL 把风量设为 1，显示跟随真实值", 1, h.sink.value?.windLevel)
+    }
+
+    @Test
+    fun `failed wind restore shows the real value and reports failure`() {
+        val h = newHarness()
+        h.provider.readAllNow(reason = "test") // wind=3
+        AcSettingsProviderTestHarness.device!!.setWindResult = -1 // 恢复写失败
+        runBlocking { h.provider.toggleVentilationNow() }
+
+        val fake = AcSettingsProviderTestHarness.device!!
+        assertTrue("必须尝试恢复风量：${fake.calls}", fake.calls.any { it.first == "setAcWindLevel" })
+        assertEquals("恢复失败时显示 HAL 拉到的真实值 1，不显示旧值 3", 1, h.sink.value?.windLevel)
+        assertEquals("恢复失败必须提示用户", 1, h.writeFailedCount)
+        assertTrue(
+            "失败必须留证据：${h.unconditionalLogs}",
+            h.unconditionalLogs.any { it.contains("vent wind restore FAILED") },
+        )
+    }
+
+    @Test
+    fun `chip read keeps sub-fields and only updates temp and power`() {
+        val h = newHarness()
+        h.provider.readAllNow(reason = "test")
+        val before = h.sink.value!!
+        AcSettingsProviderTestHarness.device!!.temperature = 30
+        h.provider.readChipNow()
+
+        assertEquals(30, h.sink.value?.temperatureC)
+        assertEquals("IDLE 档不得裁掉弹窗子项", before.windLevel, h.sink.value?.windLevel)
+        assertEquals(before.windMode, h.sink.value?.windMode)
+        assertEquals(before.ventilation, h.sink.value?.ventilation)
+        assertEquals(before.compressor, h.sink.value?.compressor)
+    }
 }
 
 /**
@@ -305,7 +439,71 @@ internal class FakeAcDevice {
     private var temperatureBeforeWrite = 22
 
     val writes = mutableListOf<AcWriteCall>()
+
+    /** PB 非温度写的调用记录（method → 参数列表）。 */
+    val calls = mutableListOf<Pair<String, List<Int>>>()
     var contextIsWrapper: Boolean = false
+
+    // ---- issue #278-PB：全量控制的读写方法（签名照抄实车反射清单）----
+
+    var windLevel: Int = 3
+    var windMode: Int = 1
+    var cycleMode: Int = AcControlState.CYCLE_IN
+    var ventilation: Int = 0
+    var compressor: Int = 0
+
+    fun getAcWindLevel(): Int = windLevel
+    fun getAcWindMode(): Int = windMode
+    fun getAcCycleMode(): Int = cycleMode
+    fun getAcVentilationState(): Int = ventilation
+    fun getAcCompressorMode(): Int = compressor
+
+    /** 风量写返回码（非 0 = 模拟恢复写失败，windLevel 不更新）。 */
+    var setWindResult: Int = 0
+
+    fun setAcWindLevel(source: Int, level: Int): Int {
+        calls += "setAcWindLevel" to listOf(source, level)
+        if (setWindResult == 0) windLevel = level
+        return setWindResult
+    }
+
+    fun setAcWindMode(source: Int, mode: Int): Int {
+        calls += "setAcWindMode" to listOf(source, mode)
+        windMode = mode
+        return 0
+    }
+
+    fun setAcCycleMode(source: Int, mode: Int): Int {
+        calls += "setAcCycleMode" to listOf(source, mode)
+        cycleMode = mode
+        return 0
+    }
+
+    fun setAcVentilationState(source: Int, state: Int): Int {
+        calls += "setAcVentilationState" to listOf(source, state)
+        ventilation = state
+        // 实车行为（2026-11-28）：开通风会被 HAL 顺手把风量拉到 1 档。
+        if (state == AcControlState.SWITCH_ON) windLevel = 1
+        return 0
+    }
+
+    fun setAcCompressorMode(source: Int, mode: Int): Int {
+        calls += "setAcCompressorMode" to listOf(source, mode)
+        compressor = mode
+        return 0
+    }
+
+    fun start(source: Int): Int {
+        calls += "start" to listOf(source)
+        startState = AcControlState.AC_START_ON
+        return 0
+    }
+
+    fun stop(source: Int): Int {
+        calls += "stop" to listOf(source)
+        startState = AcControlState.AC_START_OFF
+        return 0
+    }
 
     fun getTemprature(area: Int): Int {
         readBackOverrides?.let { q ->
