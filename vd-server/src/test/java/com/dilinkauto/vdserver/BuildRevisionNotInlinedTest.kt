@@ -19,7 +19,7 @@ class BuildRevisionNotInlinedTest {
 
     /** 与 `PipelineServer.main` 的拼接格式一致：`DiLink vd-server <version>+g<sha>[-dirty]`。 */
     private val inlineVersionPattern =
-        Regex("""DiLink vd-server [0-9][0-9A-Za-z.\-]*\+g[0-9a-f]{7,}(-dirty)?""")
+        Regex("""DiLink vd-server [0-9A-Za-z][0-9A-Za-z.\-]*\+g[0-9a-fA-F]{7,}(-dirty)?""")
 
     @Test
     fun `startup version string is not inlined into the Companion constant pool`() {
