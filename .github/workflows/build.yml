@@ -54,12 +54,14 @@ jobs:
           fi
 
       # 门禁命令与 docs/PR_GUIDE.md「开 PR 前自查」对齐：debug 编译 + 单测。
+      # :vd-server:testDebugUnitTest 承载 BuildRevisionNotInlinedTest（issue #178）：
+      # 版本串若被编译期内联进 PipelineServer$Companion，这里必须红。
       # 不注入任何签名 secret —— 这条 job 不产发布产物，audit B-09/F-09 的
       # 「secrets 不进 PR」要求在这里升级为「secrets 不进 build.yml」。
       - name: Build and test
         run: |
           chmod +x gradlew
-          ./gradlew :app-client:assembleDebug :app-client:testDebugUnitTest
+          ./gradlew :app-client:assembleDebug :app-client:testDebugUnitTest :vd-server:testDebugUnitTest
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4

@@ -74,7 +74,7 @@ git worktree add .tmp/wt-<issue> -b <type>/<issue>-<slug> main
 
 1. 本机跑与 CI 对齐的构建与单测，确认不是靠开发机私有状态绿出来的：
    ```powershell
-   .\gradlew.bat :app-client:assembleDebug :app-client:testDebugUnitTest
+   .\gradlew.bat :app-client:assembleDebug :app-client:testDebugUnitTest :vd-server:testDebugUnitTest
    ```
    改动涉及其他模块时，补跑对应模块单测（如 `:protocol-core:test :vd-server:test :app-server:test`）。
 2. **本机红线先跑基线**：同一检查在未打补丁 base 上复跑一遍，确认是代码问题还是环境问题 —— 环境问题不进修复，但要在 PR 里写明。
@@ -90,7 +90,7 @@ git worktree add .tmp/wt-<issue> -b <type>/<issue>-<slug> main
    ```
    - 输出**非空**（有 check）且**全部 success**（exit 0）才合格。输出为空 = CI 没跑（见下「fork 启用前置」），**不因按钮能点就合**。
    - 「CI 没跑」与「CI 红了」同等不合格；「本机等价门禁」不再代替 CI —— PR 正文「## 测试」段必须**同时**贴本机 `.\gradlew.bat` 原始输出与 CI run 链接，缺一即视为未验证。
-   - `.github/workflows/build.yml` 在 push 与 pull_request 上都执行 `:app-client:assembleDebug :app-client:testDebugUnitTest`，跑在 `ubuntu-latest`。
+   - `.github/workflows/build.yml` 在 push 与 pull_request 上都执行 `:app-client:assembleDebug :app-client:testDebugUnitTest :vd-server:testDebugUnitTest`，跑在 `ubuntu-latest`。
 
    **fork 启用前置**：本仓库是 fork，GitHub 默认不自动运行 fork 的 workflow。首次使用前，owner 必须在仓库 Actions 页点过「I understand my workflows, go ahead and enable them」按钮，否则任何 PR/push 都零 check（`gh pr checks` 输出为空）。启用只对未来事件生效，**不回溯补跑**已合并的 PR。`actions/permissions` 显示 `enabled:true` 与「Actions 页未启用」是两个不同开关，前者为 true 不代表后者已点。
 
