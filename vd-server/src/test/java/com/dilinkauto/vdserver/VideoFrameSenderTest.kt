@@ -189,9 +189,15 @@ class VideoFrameSenderTest {
             val statsLock = statsLockOf(sender)
             statsLock.lock()
             try {
-                // 放行写动作：写线程随后进入 onItemSent；统计锁在本线程手里，它只能停在加锁点。
+                // 放行写动作：写线程随后进入 onItemSent；统计锁在本线程手里，它必然阻塞在加锁点。
                 releaseWrite.countDown()
-                Thread.sleep(100)
+                // 不靠固定 sleep：轮询写线程是否真的停在统计锁上。
+                // ReentrantLock 的 park 在 JVM 里表现为 WAITING（不是 synchronized 的 BLOCKED）。
+                // 两种实现都会停住，区别是修复前 lastWriteNanos 已先发布、修复后尚未发布。
+                waitUntil {
+                    val state = writerThreadOf(sender)?.state
+                    state == Thread.State.WAITING || state == Thread.State.BLOCKED
+                }
                 assertEquals(
                     "lastWriteNanos 不能在 maxWriteNanos 更新前对外可见（issue #170）",
                     0L,
@@ -212,10 +218,21 @@ class VideoFrameSenderTest {
 
     /** 反射取 [VideoFrameSender] 内部 [AsyncSocketSender] 的统计锁，只在本测试内使用。 */
     private fun statsLockOf(sender: VideoFrameSender): ReentrantLock {
-        val senderField = VideoFrameSender::class.java.getDeclaredField("sender").apply { isAccessible = true }
-        val inner = senderField.get(sender)
+        val inner = innerSenderOf(sender)
         val lockField = inner.javaClass.getDeclaredField("lock").apply { isAccessible = true }
         return lockField.get(inner) as ReentrantLock
+    }
+
+    /** 反射取 [VideoFrameSender] 内部写线程，用于确定性地等待它阻塞在统计锁上。 */
+    private fun writerThreadOf(sender: VideoFrameSender): Thread? {
+        val inner = innerSenderOf(sender)
+        val writerField = inner.javaClass.getDeclaredField("writer").apply { isAccessible = true }
+        return writerField.get(inner) as Thread?
+    }
+
+    private fun innerSenderOf(sender: VideoFrameSender): Any {
+        val senderField = VideoFrameSender::class.java.getDeclaredField("sender").apply { isAccessible = true }
+        return senderField.get(sender)
     }
 
     @Test
