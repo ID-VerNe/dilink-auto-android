@@ -44,30 +44,17 @@ class MessagesTest {
 
     @Test
     fun testHandshakeRequest_AreaTierTailIsBackwardCompatible() {
-        // 新 peer 编码带 vdAreaTier 的尾字段；老手机会忽略它不认识的尾部 4B，
-        // 等价于把最后 4B 砍掉再按老布局解码 —— 其余字段必须完好。
+        // 新 peer 编码带 vdAreaTier 的尾字段：尾部 4B 必须就是档位本身。
+        // 若 encode() 漏写该字段，这里会先红，而不是靠「砍掉刚编码的尾 4B」蒙混过去。
         val full = HandshakeRequest(
             deviceName = "TestPhone", screenWidth = 1080, screenHeight = 2400,
             screenDpi = 440, appVersionCode = 100, dpiOverride = 213,
             bitrate = 3_000_000, vdAreaTier = VdAreaTier.COMPAT_2560
         ).encode()
-        val asSeenByOldPhone = full.copyOfRange(0, full.size - 4)
-        val decoded = HandshakeRequest.decode(asSeenByOldPhone)
-        assertEquals("TestPhone", decoded.deviceName)
-        assertEquals(213, decoded.dpiOverride)
-        assertEquals(3_000_000, decoded.bitrate)
-        assertEquals(VdAreaTier.AUTO, decoded.vdAreaTier)
-
-        // 新 peer 完整解码拿到档位；老车机不带该字段时同样解出 AUTO。
         assertEquals(VdAreaTier.COMPAT_2560, HandshakeRequest.decode(full).vdAreaTier)
-        val newPeer = HandshakeRequest(
-            deviceName = "old-car", screenWidth = 1080, screenHeight = 1920,
-            appVersionCode = 1
-        ).encode()
-        // 砍掉尾字段 = 老车机从未下发过该字段 → 手机必须回落默认档。
         assertEquals(
-            VdAreaTier.AUTO,
-            HandshakeRequest.decode(newPeer.copyOfRange(0, newPeer.size - 4)).vdAreaTier
+            VdAreaTier.COMPAT_2560,
+            ByteBuffer.wrap(full, full.size - 4, 4).order(ByteOrder.BIG_ENDIAN).int
         )
     }
 

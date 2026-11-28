@@ -111,6 +111,7 @@ client 和 server 都加了 `values-zh-rCN` / `values-zh`。这是面向中国�
 - **界面**:左侧导航栏三页 —— 镜像 / 应用(启动器) / 显示(DPI 覆盖、硬解开关、「应用并重连」、本机常亮、手机物理屏开关)。视频画面用 Swing `JPanel` 承载(见 `SwingVideoView`),所以只在"镜像"页组合。
 - **自愈**:持续 10 秒黑屏(编码器/VD 卡死但 TCP 仍通)会自动重连,每进程最多 2 次 —— 手机合法地停在暗色界面时不会陷入重连风暴。
 - **配置与日志**:`%APPDATA%\DiLinkAuto`(`config.json` / `desktop.log`),可用环境变量 `DILINK_DESKTOP_HOME` 覆盖;`DILINK_ADB` 可指定 adb 路径。
+- **VD 合成面积档位**:桌面端当前没有档位开关,`config.json` 也没有对应键,默认 AUTO(长边上限 `max(车机视口宽*1.6, 1600)`,不超过 2560)。需要完整 2560 宽以避开中文输入法裁切时,属程序化逃生口:在源码构造 `DesktopConfig` 时传 `vdAreaTier = VdAreaTier.COMPAT_2560`;改动只在下一次握手生效,不做会话内缩放。
 
 ```bash
 # 免安装 app-image(自带精简 JRE):复制 build/compose/binaries/main/app/DiLinkAuto 整个目录到没装过 JDK 的机器即可双击运行

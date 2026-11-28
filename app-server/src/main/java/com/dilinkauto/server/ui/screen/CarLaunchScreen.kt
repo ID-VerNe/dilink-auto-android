@@ -544,8 +544,9 @@ private fun ConnectionStatusCard(
                             style = MaterialTheme.typography.bodySmall
                         )
                     }
-                    // 不传 colors：material3 1.1.2 只给 containerColor 时 contentColor
-                    // 会默认 onPrimary，这里用主题默认色更安全。
+                    // 不传 colors：这里保持 Material3 默认的 track / thumb 配色。
+                    // 同文件的 devMode / 音频开关用 SwitchDefaults.colors(checkedTrackColor = …)
+                    // 只覆盖 track；本开关没有语义色需求，不引入无意义的 SwitchColors。
                     Switch(
                         checked = compatTier,
                         onCheckedChange = { enabled ->
