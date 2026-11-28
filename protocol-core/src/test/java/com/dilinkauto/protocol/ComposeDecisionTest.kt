@@ -88,10 +88,16 @@ class ComposeDecisionTest {
         // `* 1000` 反推 —— 一侧改单位时这条会红。
         assertEquals(500L, VideoConfig.KEEP_ALIVE_COMPOSE_INTERVAL_MS)
         assertEquals(500_000L, VideoConfig.KEEP_ALIVE_COMPOSE_INTERVAL_MICROS)
+        assertEquals(500_000_000L, VideoConfig.KEEP_ALIVE_COMPOSE_INTERVAL_NANOS)
         assertEquals(
             "ms→µs 必须单点换算，不能只改一侧造成「短路间隔 > 补帧间隔」的空窗",
             VideoConfig.KEEP_ALIVE_COMPOSE_INTERVAL_MS * 1000L,
             VideoConfig.KEEP_ALIVE_COMPOSE_INTERVAL_MICROS,
+        )
+        assertEquals(
+            "µs→ns 必须与 ms→µs 同源于同一毫秒常量",
+            VideoConfig.KEEP_ALIVE_COMPOSE_INTERVAL_MICROS * 1000L,
+            VideoConfig.KEEP_ALIVE_COMPOSE_INTERVAL_NANOS,
         )
     }
 }

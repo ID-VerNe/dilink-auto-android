@@ -115,8 +115,17 @@ class VideoEncoderSelectorTest {
     fun repeatPreviousFrameAfterComesFromVideoConfigMicros() {
         assertEquals(500_000L, VideoConfig.KEEP_ALIVE_COMPOSE_INTERVAL_MICROS)
         val src = sourceOf("vd-server/src/main/java/com/dilinkauto/vdserver/VideoEncoderSelector.kt")
-        val line = src.lineSequence().single { "repeat-previous-frame-after" in it }
-        assertTrue("必须写在 setLong 上", line.contains("format.setLong"))
+        // 只认「调用点」那一行：新增含该 key 的注释不会让这里抛无信息的异常。
+        val calls = src.lineSequence()
+            .filter { "repeat-previous-frame-after" in it && "format.setLong(" in it }
+            .toList()
+        assertEquals(
+            "VideoEncoderSelector.kt 里必须恰好有一处 `format.setLong(\"repeat-previous-frame-after\", ...)`，" +
+                "实际找到 ${calls.size} 处",
+            1,
+            calls.size,
+        )
+        val line = calls.single()
         assertTrue(
             "取值必须来自 VideoConfig.KEEP_ALIVE_COMPOSE_INTERVAL_MICROS（issue #244）",
             line.contains("VideoConfig.KEEP_ALIVE_COMPOSE_INTERVAL_MICROS"),

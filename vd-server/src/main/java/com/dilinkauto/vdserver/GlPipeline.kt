@@ -190,7 +190,7 @@ internal class GlPipeline(
         var lastComposeNanos = 0L
         var idleSkip = 0L
         var keepAliveCount = 0L
-        val keepAliveIntervalNanos = VideoConfig.KEEP_ALIVE_COMPOSE_INTERVAL_MS * 1_000_000L
+        val keepAliveIntervalNanos = VideoConfig.KEEP_ALIVE_COMPOSE_INTERVAL_NANOS
         val adaptive = AdaptiveBitrate(bitrate)
         // 有界队列 + 独立写线程（issue #3）：本线程只入队，写慢不再反压 updateTexImage。
         val sender = VideoFrameSender(
@@ -215,7 +215,8 @@ internal class GlPipeline(
                 // 短路范围到此为止 —— 下面的编码器输出排空、码率自适应、IDR 闸门、
                 // 写线程断线检查与周期日志每拍都必须照常执行，否则车机请求与补帧
                 // 会没人处理（这也是 7be74c1 那类「静止降帧率」不能复用的原因）。
-                // issue #244：这段契约由 PipelineTickPlan 承载为可测结构，对应标志恒为 true。
+                // issue #244：这段契约由 PipelineTickPlan 承载为可测结构；除 periodicLog
+                // 按拍数触发外，其余消费点都由计划标志守卫，与 compose 无关。
                 val plan = planPipelineTick(
                     hasNewFrame = hasNewFrame,
                     nowNanos = nowNanos,
