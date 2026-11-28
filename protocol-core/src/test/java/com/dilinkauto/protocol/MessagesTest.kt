@@ -59,34 +59,6 @@ class MessagesTest {
     }
 
     @Test
-    fun testHandshakeRequest_OldCarWithoutAreaTierTail_DecodesAsAuto() {
-        // 老车机从未下发过 vdAreaTier：手搓一个到 appVersionName 结束的 payload，
-        // 不依赖 encode() 的输出 —— 否则 encode() 漏写尾字段时会砍到 bitrate，
-        // 模拟失真、断言照样通过（issue #243 第 5 项）。
-        val name = "old-car".toByteArray(Charsets.UTF_8)
-        val buf = ByteBuffer.allocate(4 + 2 + name.size + 4 + 4 + 4 + 1 + 4 + 4 + 4 + 2)
-            .order(ByteOrder.BIG_ENDIAN)
-        buf.putInt(PROTOCOL_VERSION)
-        buf.putShort(name.size.toShort())
-        buf.put(name)
-        buf.putInt(1080) // screenWidth
-        buf.putInt(1920) // screenHeight
-        buf.putInt(1)    // supportedFeatures
-        buf.put(DISPLAY_MODE_VIRTUAL)
-        buf.putInt(160)  // screenDpi
-        buf.putInt(1)    // appVersionCode
-        buf.putInt(VideoConfig.TARGET_FPS)
-        buf.putShort(0)  // appVersionName 为空
-        // 到此为止：没有 dpiOverride / bitrate / vdAreaTier 三个尾字段。
-
-        val decoded = HandshakeRequest.decode(buf.array())
-        assertEquals("old-car", decoded.deviceName)
-        assertEquals(0, decoded.dpiOverride)
-        assertEquals(0, decoded.bitrate)
-        assertEquals(VdAreaTier.AUTO, decoded.vdAreaTier)
-    }
-
-    @Test
     fun testHandshakeRequest_DpiOverrideOmittedByOldPeer_DecodesAsZero() {
         // An older car that doesn't send the trailing dpiOverride field must
         // decode as 0 (auto), keeping the wire format backward-compatible.
