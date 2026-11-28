@@ -3,6 +3,36 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+// issue #178：BuildConfig 的字段是 Java 编译期常量（`static final String`），Kotlin 会把
+// 版本串折叠进调用点（`PipelineServer$Companion` 的常量池）。一旦该依赖类没有随
+// BuildConfig 重编，运行期就会一直打印旧版本串。这里改为生成一个 Kotlin object：
+// 普通 `val`（非 `const val`）在调用点是运行期 getstatic 读取，不参与常量折叠。
+val buildInfoDir = layout.buildDirectory.dir("generated/source/buildInfo")
+val generateBuildInfo = tasks.register("generateBuildInfo") {
+    val versionName = rootProject.extra["appVersionName"] as String
+    val revision = rootProject.extra["buildRevision"] as String
+    inputs.property("versionName", versionName)
+    inputs.property("revision", revision)
+    outputs.dir(buildInfoDir)
+    doLast {
+        val file = buildInfoDir.get().file("com/dilinkauto/vdserver/BuildInfo.kt").asFile
+        file.parentFile.mkdirs()
+        file.writeText(
+            """
+            |package com.dilinkauto.vdserver
+            |
+            |// 由 :vd-server:generateBuildInfo 生成，请勿手改（issue #178）。
+            |// 必须是普通 val 而不是 const val：const 会被内联到调用点，
+            |// 依赖类未随值变化重编时就会残留旧版本串。
+            |object BuildInfo {
+            |    /** 引擎启动日志第一行的完整版本串（issue #8）；dex 里保留整串便于反查（issue #178）。 */
+            |    @JvmField val STARTUP_VERSION: String = "DiLink vd-server $versionName+g$revision"
+            |}
+            |""".trimMargin()
+        )
+    }
+}
+
 android {
     namespace = "com.dilinkauto.vdserver"
     compileSdk = 34
@@ -21,6 +51,9 @@ android {
     buildFeatures {
         buildConfig = true
     }
+
+    // issue #178：生成的 BuildInfo.kt 参与 Kotlin 编译（任务依赖见文件末尾）。
+    sourceSets["main"].kotlin.srcDir(buildInfoDir)
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -48,4 +81,9 @@ dependencies {
     // (frame header layout, writeAll deadline, adaptive bitrate) completely
     // unguarded. Added so DRY-3 / SRP-4 can be done with a regression net.
     testImplementation("junit:junit:4.13.2")
+}
+
+// issue #178：确保 BuildInfo.kt 在 Kotlin 编译读取源码前已生成。
+tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
+    dependsOn(generateBuildInfo)
 }
