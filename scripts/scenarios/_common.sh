@@ -74,6 +74,33 @@ wait_stream_settled() { # [timeout_s=150] [quiet_s=30] [early_s=20]
   return 1
 }
 
+# 点车机 HOME 屏的第一个 App 磁贴（issue #173 根因修复：S01 建流的必需步骤）。
+# 背景：`MirrorScreen` 只在 `Screen.APP` 时组合（CarShell.kt `MirrorContent(visible =
+# currentScreen == Screen.APP)`），车机停在 HOME 时没有 SurfaceView → 解码器不启动 →
+# 状态永远 CONNECTED（车机日志 `[Video] waiting for surface Ns ... mirrorVisible=false`，
+# ~45s 后还会触发 rehandshakeForBlackScreen 重建）。这里模拟用户从首页选应用。
+# 识别规则：clickable=true 且宽高 ≥80px 的 View（实机磁贴 91x103；导航键/信息 chip
+# 更小），取 dump 序第一个。不写死应用名（白名单因机而异）。dump 失败或没有候选
+# 只记 ▶，由调用方的状态等待判定，不引入新的 ✗。
+_tap_home_app_tile() {
+  local ui cand b x1 y1 x2 y2 cx cy
+  ui=$(_a_dump soft) || return 1
+  while IFS= read -r cand; do
+    case "$cand" in *'clickable="true"'*) ;; *) continue ;; esac
+    b=$(printf '%s' "$cand" | grep -oE 'bounds="\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]"' | head -1)
+    [ -n "$b" ] || continue
+    [[ $b =~ \[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\] ]] || continue
+    x1=${BASH_REMATCH[1]}; y1=${BASH_REMATCH[2]}; x2=${BASH_REMATCH[3]}; y2=${BASH_REMATCH[4]}
+    [ $((x2 - x1)) -ge 80 ] && [ $((y2 - y1)) -ge 80 ] || continue
+    cx=$(( (x1 + x2) / 2 )); cy=$(( (y1 + y2) / 2 ))
+    dcar input tap "$cx" "$cy" > /dev/null 2>&1
+    log_step "已点车机首页磁贴（$((x2 - x1))x$((y2 - y1)) @ $cx,$cy）——等待进入镜像页"
+    return 0
+  done < <(printf '%s' "$ui" | tr '<' '\n')
+  log_step "车机首页未找到 App 磁贴（不在 HOME / 白名单为空？）——继续等状态"
+  return 1
+}
+
 # ── reach_streaming：中立态 → 健康会话（S01+x 类场景的 setup 骨架）───────
 # 语义即 S01 断言集；失败返回 1。约 30~90s（connect 90s 预算包住 Flyme 慢启动）。
 # 前置：调用方已执行 run_op neutral（本函数不重复中立化，setup/restore 同一实现原则）。
@@ -88,6 +115,15 @@ reach_streaming() {
   # 是产品级收敛判据（2026-10-17 批次 B 二跑实证：freeze 时刻已 STREAMING，
   # 仅因 op 内部 90s 窗口差几秒被误判）。
   run_op connect || log_err "connect op 未确认 STREAMING（继续等收敛，见下）"
+  # issue #173：车机停在 HOME 时不会有 SurfaceView（见 _tap_home_app_tile 注释），
+  # 必须点一个应用磁贴才会组合 MirrorScreen。两次尝试覆盖「CONNECTING → CONNECTED
+  # 后磁贴才出现」的窗口；已 STREAMING 则跳过。
+  local tb
+  for tb in 1 2; do
+    [ "$(car_state_now)" = "STREAMING" ] && break
+    _tap_home_app_tile && break
+    sleep 3
+  done
   wait_state_eq car   STREAMING 90 || return 1
   wait_state_eq phone STREAMING 90 || return 1
   # 建流后必然出现的黑屏误报重握手风暴（~40s，2 次重建）——等它自愈再往下走，
