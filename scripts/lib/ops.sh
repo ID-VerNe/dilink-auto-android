@@ -239,6 +239,33 @@ _connect_restart_fallback() { # <car_state> → 0 已发起重启（继续 ③ �
   return 1
 }
 
+# 点车机 HOME 屏的第一个 App 磁贴（issue #173 根因修复：S01 建流的必需步骤）。
+# 背景：`MirrorScreen` 只在 `Screen.APP` 时组合（CarShell.kt `MirrorContent(visible =
+# currentScreen == Screen.APP)`），车机停在 HOME 时没有 SurfaceView → 解码器不启动 →
+# 状态永远 CONNECTED（车机日志 `[Video] waiting for surface Ns ... mirrorVisible=false`，
+# ~45s 后还会触发 rehandshakeForBlackScreen 重建）。这里模拟用户从首页选应用。
+# 磁贴判据复用 devices.sh 的 `_grid_tile_bounds`（clickable + 非 EditText + 顶部
+# y<800，2026-10-17 真机校准），不写死应用名（白名单因机而异）。
+# 位置纪律（issue #173 复核 P1）：必须留在 ops.sh 动作层。`ops.sh` 的独立入口
+# （`bash scripts/lib/ops.sh run connect`，含 explore.py 委派）只 source
+# logging/devices/asserts，拿不到 scenarios/_common.sh 里的定义；若定义在场景层，
+# 本分支会在 CONNECTED 卡死时每 2s 打 `command not found` 而完全失效。
+_tap_home_app_tile() {
+  local ui b
+  ui=$(_a_dump soft) || return 1
+  b=$(_grid_tile_bounds "$ui" 1)
+  if [ -z "$b" ]; then
+    log_step "车机首页未找到 App 磁贴（不在 HOME / 白名单为空？）——继续等状态"
+    return 1
+  fi
+  _tap_bounds "$CAR_SERIAL" "$b" || {
+    log_step "磁贴 tap 下发失败（bounds=$b）——继续等状态"
+    return 1
+  }
+  log_step "已点车机首页磁贴（bounds=$b）——等待进入镜像页"
+  return 0
+}
+
 op_connect() {
   # 2026-10-16 真机校准（try4 取证）——A 的 app **自动连接是主路径**：
   # CarConnectionService.startConnection() 同时起 WiFi 轨（网关探测 + mDNS 发现）与
