@@ -78,6 +78,9 @@ internal class VirtualDisplayCreator(
     var displayId: Int = -1
         private set
 
+    /** 本次建屏请求的刷新率（Hz）；0 = 保持系统默认。测试用来钉默认值（issue #244）。 */
+    internal val requestedRefreshRate: Float get() = refreshRate
+
     /**
      * Create the VirtualDisplay. Does **not** touch system settings — see
      * [configureEnvironment], which the caller must invoke separately *after*
@@ -131,12 +134,11 @@ internal class VirtualDisplayCreator(
             // issue #153-PA：让 VD 的合成节拍与目标 fps 一致，避免内容按物理屏
             // 60/90Hz 反复触发合成。隐藏 Builder 上该方法在部分 ROM 不存在 ——
             // 缺失时只记日志、VD 照常创建，绝不阻断建屏。
-            if (refreshRate > 0f) {
-                if (applyRefreshRate(bld, bldClass, refreshRate, log = { log(it) })) {
-                    log("VD refreshRate=$refreshRate")
-                } else {
-                    log("VD setRequestedRefreshRate/setRefreshRate unavailable on this ROM — keeping default")
-                }
+            // issue #244：rate=0 的守卫抽进 applyRefreshRateIfEnabled，未启用时完全不碰 Builder。
+            when (applyRefreshRateIfEnabled(refreshRate, bld, bldClass, log = { log(it) })) {
+                null -> Unit // rate=0：不设置，保持系统默认（旧行为）
+                true -> log("VD refreshRate=$refreshRate")
+                false -> log("VD setRequestedRefreshRate/setRefreshRate unavailable on this ROM — keeping default")
             }
             val cfg = bldClass.getDeclaredMethod("build").apply { isAccessible = true }.invoke(bld)
             val cbClass = Class.forName("android.hardware.display.IVirtualDisplayCallback")
@@ -164,7 +166,7 @@ internal class VirtualDisplayCreator(
             val vd = dm.createVirtualDisplay("DiLinkAutoVD", displayWidth, displayHeight, dpi, surface, VD_FLAGS)
             displayId = try { vd.display.displayId } catch (_: Exception) { findDisplayId("DiLinkAutoVD") }
             log("VD via DisplayManager: id=$displayId")
-            if (refreshRate > 0f) {
+            if (shouldApplyRefreshRate(refreshRate)) {
                 // issue #203：公开的 createVirtualDisplay 没有刷新率形参，VD 的显示模式只能
                 // 按系统默认值建立（这一步无法更改）。退而求其次，在 VD 输出 Surface 上打
                 // 「期望帧率」提示（API 30+ 的 Surface.setFrameRate），由 SurfaceFlinger 在
@@ -283,6 +285,31 @@ internal class VirtualDisplayCreator(
         val out = execShellOutput("dumpsys display 2>/dev/null | grep -A 5 '$name' | grep 'mDisplayId=' | head -1")?.trim() ?: return -1
         return Regex("mDisplayId=(\\d+)").find(out)?.groupValues?.get(1)?.toIntOrNull() ?: -1
     }
+}
+
+/**
+ * 这条建屏路径是否需要应用刷新率（issue #153-PA 的守卫，抽取见 #244）。
+ *
+ * `refreshRate` 默认 0 表示「不设置、保持旧行为」；只有显式正值才继续走
+ * [applyRefreshRate] / [applySurfaceFrameRate]。抽成纯函数是为了纯 JVM 单测能钉住
+ * 「rate=0 不调用、不修改 Builder」，不必真的起 DisplayManager。
+ */
+internal fun shouldApplyRefreshRate(refreshRate: Float): Boolean = refreshRate > 0f
+
+/**
+ * 守卫通过后给 `VirtualDisplayConfig.Builder` 设刷新率，否则**完全不触碰 Builder**。
+ *
+ * @return null = 守卫未通过（rate <= 0）；true / false = [applyRefreshRate] 的结果。
+ *   单独抽出来是为 issue #244 的回归钉子：rate=0 时必须既不调用 setter、也不改 Builder。
+ */
+internal fun applyRefreshRateIfEnabled(
+    refreshRate: Float,
+    builder: Any,
+    builderClass: Class<*>,
+    log: (String) -> Unit = {},
+): Boolean? {
+    if (!shouldApplyRefreshRate(refreshRate)) return null
+    return applyRefreshRate(builder, builderClass, refreshRate, log)
 }
 
 /**

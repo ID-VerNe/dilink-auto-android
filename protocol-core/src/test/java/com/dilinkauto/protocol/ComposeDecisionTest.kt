@@ -83,10 +83,15 @@ class ComposeDecisionTest {
 
     @Test
     fun `keep alive constant is shared with encoder repeat interval`() {
-        // VideoEncoderSelector 用 ms * 1000 换算成 µs；这里钉住换算结果，
-        // 防止有人只改一侧造成「短路间隔 > 补帧间隔」的空窗。
+        // issue #244：ms→µs 的换算收进 VideoConfig.KEEP_ALIVE_COMPOSE_INTERVAL_MICROS，
+        // VideoEncoderSelector 直接引用它；这里断言的是同一个常量，不再由测试自算
+        // `* 1000` 反推 —— 一侧改单位时这条会红。
         assertEquals(500L, VideoConfig.KEEP_ALIVE_COMPOSE_INTERVAL_MS)
-        assertEquals(500_000L, VideoConfig.KEEP_ALIVE_COMPOSE_INTERVAL_MS * 1000L)
-        assertEquals(500_000_000L, VideoConfig.KEEP_ALIVE_COMPOSE_INTERVAL_MS * 1_000_000L)
+        assertEquals(500_000L, VideoConfig.KEEP_ALIVE_COMPOSE_INTERVAL_MICROS)
+        assertEquals(
+            "ms→µs 必须单点换算，不能只改一侧造成「短路间隔 > 补帧间隔」的空窗",
+            VideoConfig.KEEP_ALIVE_COMPOSE_INTERVAL_MS * 1000L,
+            VideoConfig.KEEP_ALIVE_COMPOSE_INTERVAL_MICROS,
+        )
     }
 }

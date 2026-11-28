@@ -67,7 +67,8 @@ internal object VideoEncoderSelector {
         format.setInteger(MediaFormat.KEY_MAX_B_FRAMES, 0)
         format.setInteger(MediaFormat.KEY_OPERATING_RATE, fps)
         // 单位是微秒；与 GlPipeline 的静止保活合成共用一个值（issue #153-PA）。
-        format.setLong("repeat-previous-frame-after", VideoConfig.KEEP_ALIVE_COMPOSE_INTERVAL_MS * 1000L)
+        // issue #244：ms→µs 换算收进 VideoConfig，调用点不再自己乘 1000。
+        format.setLong("repeat-previous-frame-after", VideoConfig.KEEP_ALIVE_COMPOSE_INTERVAL_MICROS)
 
         val tried = mutableListOf<String>()
         for (name in orderEncoderCandidates(candidates)) {

@@ -69,6 +69,16 @@ object VideoConfig {
      */
     const val KEEP_ALIVE_COMPOSE_INTERVAL_MS = 500L
 
+    /**
+     * [KEEP_ALIVE_COMPOSE_INTERVAL_MS] 的微秒口径（issue #244）。
+     *
+     * `MediaFormat` 的 `repeat-previous-frame-after` 只收微秒。此前换算写在
+     * `VideoEncoderSelector` 的调用点（`KEEP_ALIVE_COMPOSE_INTERVAL_MS * 1000L`），
+     * 测试只能自算 500_000 反推 —— 一侧改单位或系数时另一方毫无感知。现在
+     * ms→µs 收进单一来源，编码器与测试都引用本常量。
+     */
+    const val KEEP_ALIVE_COMPOSE_INTERVAL_MICROS = KEEP_ALIVE_COMPOSE_INTERVAL_MS * 1000L
+
     // ─── IDR 补帧请求闸门（两端单一来源 [SyncRequestGate]：issue #75 / #163）───
 
     /**
