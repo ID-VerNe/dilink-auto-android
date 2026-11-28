@@ -24,6 +24,13 @@ data class RecentTask(
     val component: String,
     /** [component] 的包名部分（`cmp=` 里 `/` 之前）。 */
     val packageName: String,
+    /**
+     * `dumpsys activity recents` 的 `hasTask=` 字段（issue #111）。true = 任务体仍在，
+     * `am start --task` 可以迁移；false = 只剩历史记录，`--task` 会失败，但可以用
+     * `am start -n <component>` 重新拉起 —— 建屏降级（[RecentsParser.pickFallbackTarget]）
+     * 挑选的正是后者。默认 true 保持既有构造点与行为不变。
+     */
+    val hasTask: Boolean = true,
 )
 
 object RecentsParser {
@@ -40,7 +47,18 @@ object RecentsParser {
      * `taskId=... rootTaskId=...` 概要段不参与解析（那些行不以 `id=` /
      * `hasTask=` 开头，与块内字段自然区分）。
      */
-    fun parse(dump: String): List<RecentTask> {
+    fun parse(dump: String): List<RecentTask> = parseEntries(dump).filter { it.hasTask }
+
+    /**
+     * issue #111：保留 `hasTask=false` 条目的解析入口。
+     *
+     * 建屏降级需要「最近用过、但当前没有活跃 task」的白名单应用，而 [parse] 会把
+     * 这类条目丢掉。这里与 [parse] 共用同一套块解析（同样只收 `id=` 合法且
+     * `cmp=` 过 [COMPONENT_REGEX] 的条目，顺序同样是 dump 原序），只是不做活任务过滤。
+     */
+    fun parseAll(dump: String): List<RecentTask> = parseEntries(dump)
+
+    private fun parseEntries(dump: String): List<RecentTask> {
         val out = ArrayList<RecentTask>()
         var id: Int? = null
         var hasTask = false
@@ -49,7 +67,7 @@ object RecentsParser {
         fun flush() {
             val c = component
             val i = id
-            if (hasTask && i != null && c != null) out += RecentTask(i, c, c.substringBefore('/'))
+            if (i != null && c != null) out += RecentTask(i, c, c.substringBefore('/'), hasTask)
             id = null; hasTask = false; component = null
         }
 
@@ -106,6 +124,25 @@ object RecentsParser {
             !t.packageName.contains("launcher", ignoreCase = true) &&
             !t.packageName.contains("systemui", ignoreCase = true) &&
             (allowedPackages.isEmpty() || t.packageName in allowedPackages)
+    }
+
+    /**
+     * issue #111 建屏降级的目标选择（纯函数）：从 recents 里挑「在白名单内、且有
+     * `hasTask=false`」的最近条目。
+     *
+     * 与 [pickQuickSwitchTarget] 的分工：
+     *  - 活任务（`hasTask=true`）由 [pickQuickSwitchTarget] 用 `am start --task`
+     *    直接迁进 VD（既有恢复路径）；
+     *  - 任务体已死、只剩历史记录的条目迁不动，但可以用 `am start -n <component>`
+     *    重新拉起 —— 这是本函数选出来的降级目标，至少让车机首帧不是纯黑。
+     *
+     * 白名单为空（车机/桌面 ADB 路径拿不到手机 prefs）/ 没有该形态的条目 / 条目都
+     * 不在白名单内 → null，调用方维持「黑屏待用户操作」，不绕过 #21 白名单。
+     * 顺序按 dump 原序（最近活跃在前），取第一条命中。
+     */
+    fun pickFallbackTarget(tasks: List<RecentTask>, allowedPackages: Set<String>): RecentTask? {
+        if (allowedPackages.isEmpty()) return null
+        return tasks.firstOrNull { !it.hasTask && it.packageName in allowedPackages }
     }
 
     /**

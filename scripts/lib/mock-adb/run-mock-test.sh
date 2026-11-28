@@ -130,6 +130,11 @@ if [ -n "$RUNDIR" ] && [ -f "$RUNDIR/summary.txt" ]; then
   ok "summary.txt 在位（$RUNDIR/summary.txt）"
   grep -E 'S01|S21|场景|断言' "$RUNDIR/summary.txt" | sed 's/^/     /'
   grep -q 'S01.*PASS' "$RUNDIR/summary.txt" && ok "S01 判定 PASS" || bad "S01 未判 PASS"
+  # issue #111：S01 归档的 vdlog 必须带「空 VD 降级启动白名单 App」的日志契约行
+  # （fixture 由 make-fixtures.py 提供）。产品日志串漂移时这里会红，提醒同步断言面。
+  grep -qF 'ensureContent: display=3 fallback: launching recent allowlisted app com.autonavi.minimap' \
+    "$RUNDIR/S01/vd-server.log" && ok "S01 vdlog 有 #111 降级启动契约行" \
+    || bad "S01 vdlog 缺 #111 降级启动契约行（见 $RUNDIR/S01/vd-server.log）"
   # S21（issue #31）：fixture 有连接尝试证据（WiFi track: trying / Failed to connect
   # ADB to / WiFi connect failed:），应判 PASS(expected)，不判 INCONCLUSIVE 也不 FAIL。
   grep -q 'S21.*PASS(expected)' "$RUNDIR/summary.txt" && ok "S21 判 PASS(expected)" \

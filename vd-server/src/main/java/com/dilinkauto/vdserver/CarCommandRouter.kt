@@ -192,6 +192,11 @@ internal class CarCommandRouter(
      *
      * 同步执行（创建期命令本来就在同一线程串行）：沉降窗口 ≤500ms + 2 次 dumpsys +
      * 1 次 am start + 400ms 复查，远小于 30s 的 car accept 超时；失败只记日志，绝不阻塞会话。
+     *
+     * issue #111：没有可迁移的活任务时再降一级 —— 从 recents 的 `hasTask=false` 条目里
+     * 挑白名单内的最近应用，用 `am start --display N -n <cmp>` 重新拉起（复用 [launchApp]
+     * 的组件启动命令面与 [fillLaunchedApp] 的铺满链路），避免空 VD 首帧纯黑；白名单为空
+     * 或没有可用条目时仍维持「黑屏待用户操作」。
      */
     fun ensureDisplayHasContent(id: Int) {
         if (id < 0) return
@@ -215,8 +220,11 @@ internal class CarCommandRouter(
                 return
             }
             val current = sec?.let { ActivityDumpParser.TOP_ACTIVITY_RE.find(it) }?.groupValues?.get(2)?.toIntOrNull()
-            val recents = execOut("dumpsys activity recents 2>/dev/null")
-                ?.let { RecentsParser.parse(it) } ?: emptyList()
+            // issue #111：一次 dumpsys 同时拿到活任务（建屏恢复用）与 hasTask=false 的
+            // 历史条目（降级启动用）—— 降级只发生在下面 target == null 的分支。
+            val recentsAll = execOut("dumpsys activity recents 2>/dev/null")
+                ?.let { RecentsParser.parseAll(it) } ?: emptyList()
+            val recents = recentsAll.filter { it.hasTask }
             // issue #21：建屏恢复属于系统替用户做的动作，只在车机白名单内挑选目标；
             // 白名单外的应用（银行/相册/Shizuku 管理器等）不得被拉到车机屏。
             val target = RecentsParser.pickQuickSwitchTarget(recents, current, SELF_PACKAGE, allowedPackages)
@@ -228,7 +236,26 @@ internal class CarCommandRouter(
                     (target?.let { "${it.packageName}#${it.taskId}" } ?: "<none>")
             )
             if (target == null) {
-                PipeLog.log("ensureContent: display=$id nothing to restore — first frames stay black until an app is launched")
+                // issue #111（候选 1）：没有可迁移的活任务时，降级启动「最近用过、但当前
+                // 没有活跃 task」的白名单应用（例如用户上次在车机上看过的高德）。只用
+                // allowedPackages 白名单内的条目；白名单为空 / 没有该形态的条目时维持
+                // 原行为（黑屏待用户操作）。启动失败只记日志，不 bad()、不阻塞会话。
+                val fallback = RecentsParser.pickFallbackTarget(recentsAll, allowedPackages)
+                if (fallback == null) {
+                    PipeLog.log("ensureContent: display=$id nothing to restore — first frames stay black until an app is launched")
+                    return
+                }
+                PipeLog.log(
+                    "ensureContent: display=$id fallback: launching recent allowlisted app " +
+                        "${fallback.packageName} (Task ${fallback.taskId} hasTask=false) via am start -n ${fallback.component}"
+                )
+                val fbOut = execOut("am start --display $id -n ${VdDeploy.shellQuote(fallback.component)}")
+                PipeLog.log(
+                    "ensureContent: fallback am start -> " +
+                        (fbOut?.trim()?.replace(Regex("\\s+"), " ")?.take(200) ?: "<no output>")
+                )
+                // 铺满与层树复查复用 launchApp 的后台链路（异步，不阻塞建屏线程）。
+                fillLaunchedApp(fallback.packageName)
                 return
             }
             val out = execOut("am start --display $id --task ${target.taskId} -n ${VdDeploy.shellQuote(target.component)}")

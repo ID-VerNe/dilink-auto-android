@@ -159,10 +159,14 @@ w("logcat-car-s21-fail.log", """10-28 08:24:47.792 I/CarConnectionService: WiFi 
 """)
 
 # ── vd-server.log（@FRAMES@/@TEX@ 由 mock 逐次读取时替换）──────────────
+# issue #111：附带一条「空 VD 降级启动白名单 App」的产品日志行（串与
+# CarCommandRouter.ensureDisplayHasContent 的 PipeLog 逐字一致），供 S01 产物断言
+# 校验日志契约面（run-mock-test.sh §4）。
 w("vd-server.log", """10-15 23:02:19.950 I/PipelineServer: Starting: VD=1080x1920 @480dpi, encode=1080x1920, phoneHost=192.168.3.12, fps=24, bitrate=4M, carHost=ANY
 10-15 23:02:19.960 I/PipelineServer: VD via DisplayManagerGlobal: id=3
 10-15 23:02:20.020 I/PipelineServer: Video on :9638
 10-15 23:02:20.080 I/PipelineServer: InputManager ready
+10-15 23:02:20.300 I/PipelineServer: ensureContent: display=3 fallback: launching recent allowlisted app com.autonavi.minimap (Task 34033 hasTask=false) via am start -n com.autonavi.minimap/com.autonavi.map.activity.SplashActivity
 10-15 23:02:20.500 I/PipelineServer: Pipeline: @FRAMES@ frames 4Mbps keys=5 tex=@TEX@ cb=@FRAMES@ swapFails=0 ts=1234567 glErr=0
 """)
 

@@ -1,6 +1,7 @@
 package com.dilinkauto.protocol
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -52,6 +53,17 @@ Activity manager recents dump:
         assertEquals(RecentTask(2048, "com.twitter.android/com.x.android.main.MainActivity", "com.twitter.android"), tasks[0])
         assertEquals(RecentTask(2040, "com.dilinkauto.client/.MainActivity", "com.dilinkauto.client"), tasks[1])
         assertEquals(RecentTask(2047, "com.xingin.xhs/.index.v2.IndexActivityV2", "com.xingin.xhs"), tasks[2])
+    }
+
+    @Test
+    fun parseAllKeepsDeadEntriesWithTheirHasTaskFlag() {
+        // issue #111：建屏降级要能看见 hasTask=false 的历史条目；parse() 仍只返回活任务。
+        val all = RecentsParser.parseAll(realSample)
+        assertEquals(6, all.size)
+        assertTrue("前 3 条是活任务", all.take(3).all { it.hasTask })
+        assertEquals(2023, all[3].taskId)
+        assertFalse("第 4 条是 hasTask=false 的历史记录", all[3].hasTask)
+        assertEquals(3, RecentsParser.parse(realSample).size)
     }
 
     @Test
@@ -140,5 +152,57 @@ Activity manager recents dump:
             RecentTask(2048, "com.twitter.android/com.x.android.main.MainActivity", "com.twitter.android"),
         )
         assertNull(RecentsParser.pickQuickSwitchTarget(list, currentTaskId = 2048, selfPackage = "com.dilinkauto.client"))
+    }
+
+    // ── pickFallbackTarget（issue #111：空 VD 降级启动白名单 App） ──
+
+    /**
+     * dump 原序 = 最近活跃在前：先两条活任务（`--task` 恢复路径的目标形态），
+     * 再两条 `hasTask=false` 的历史条目（先白名单外淘宝，后白名单内高德）。
+     */
+    private val fallbackRecents = listOf(
+        RecentTask(2048, "com.twitter.android/com.x.android.main.MainActivity", "com.twitter.android"),
+        RecentTask(2040, "com.dilinkauto.client/.MainActivity", "com.dilinkauto.client"),
+        RecentTask(34024, "com.taobao.taobao/com.taobao.tao.welcome.Welcome", "com.taobao.taobao", hasTask = false),
+        RecentTask(34033, "com.autonavi.minimap/com.autonavi.map.activity.SplashActivity", "com.autonavi.minimap", hasTask = false),
+    )
+
+    @Test
+    fun fallbackIsNullWhenNoAllowlistIsHandedDown() {
+        // 车机/桌面 ADB 路径拿不到手机 prefs（空集合）→ 不猜用户意图，维持黑屏。
+        assertNull(RecentsParser.pickFallbackTarget(fallbackRecents, emptySet()))
+    }
+
+    @Test
+    fun fallbackIsNullWhenThereIsNoRecentEntry() {
+        assertNull(RecentsParser.pickFallbackTarget(emptyList(), setOf("com.autonavi.minimap")))
+    }
+
+    @Test
+    fun fallbackIsNullWhenEveryDeadTaskIsOutsideTheAllowlist() {
+        // 白名单外的历史条目（淘宝）不得被拉起（不绕过 #21）。
+        assertNull(RecentsParser.pickFallbackTarget(fallbackRecents, setOf("com.baidu.BaiduMap")))
+    }
+
+    @Test
+    fun fallbackPicksTheMostRecentDeadTaskInsideTheAllowlist() {
+        // 两条历史都在白名单时取更近的淘宝；只允许高德时跳过淘宝命中高德。
+        assertEquals(
+            34024,
+            RecentsParser.pickFallbackTarget(fallbackRecents, setOf("com.autonavi.minimap", "com.taobao.taobao"))?.taskId
+        )
+        assertEquals(
+            34033,
+            RecentsParser.pickFallbackTarget(fallbackRecents, setOf("com.autonavi.minimap"))?.taskId
+        )
+    }
+
+    @Test
+    fun fallbackSkipsLiveTasksEvenWhenTheyAreAllowlisted() {
+        // 活任务归 pickQuickSwitchTarget 的 `--task` 迁移路径；降级只处理 hasTask=false。
+        val liveOnly = listOf(
+            RecentTask(2048, "com.autonavi.minimap/com.autonavi.map.activity.SplashActivity", "com.autonavi.minimap")
+        )
+        assertNull(RecentsParser.pickFallbackTarget(liveOnly, setOf("com.autonavi.minimap")))
     }
 }
