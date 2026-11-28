@@ -21,7 +21,7 @@
 | [Issue Guide](./ISSUE_GUIDE.md) | 贡献者 / Agent | 立单规范:标题 `type(scope)`、正文四要素、可粘贴的复现命令、`needs-repro` 与回签关闭 |
 | [PR Guide](./PR_GUIDE.md) | 贡献者 / Agent | 开 PR 规范:`Closes` / `Refs`、worktree 分支与命名、正文分段、基线验证、合并条件、对账与回签 |
 | [Release Guide](./release.md) | 维护者 / Agent | 正式签名 keystore 与 secrets、版本号与 tag 规则、发布步骤、`apksigner` 校验、**踩坑总账**与应急处置 |
-| [BYD 车辆数据反编译笔记](./byd-vehicle-data-notes.md) | 贡献者 / Agent | 车况助手 V1.5.6 静态分析:权限与签名、反射 raw FID、转速 GB 优先策略、FID 语义表、空调写矩阵,以及对 #188 / #189 / #278 的结论 |
+| [BYD 车辆数据反编译笔记](./byd-vehicle-data-notes.md) | 贡献者 / Agent | 车况助手 V1.5.6 静态分析:权限与签名、反射 raw FID、转速 GB 优先策略、FID 语义表、空调写矩阵,以及对 #188 / #189 / #280 / #278 / #223 / #195 的结论 |
 
 > Windows 接收端(`app-desktop/`)暂未单独成文档:模块说明、链路与打包命令见根目录 [README.md](../README.md) 的「Windows 接收端」一节,链路与设计决策见 [architecture.md](./architecture.md)。
 
