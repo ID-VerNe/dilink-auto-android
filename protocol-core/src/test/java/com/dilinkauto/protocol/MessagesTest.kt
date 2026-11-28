@@ -44,31 +44,46 @@ class MessagesTest {
 
     @Test
     fun testHandshakeRequest_AreaTierTailIsBackwardCompatible() {
-        // 新 peer 编码带 vdAreaTier 的尾字段；老手机会忽略它不认识的尾部 4B，
-        // 等价于把最后 4B 砍掉再按老布局解码 —— 其余字段必须完好。
+        // 新 peer 编码带 vdAreaTier 的尾字段：尾部 4B 必须就是档位本身。
+        // 若 encode() 漏写该字段，这里会先红，而不是靠「砍掉刚编码的尾 4B」蒙混过去。
         val full = HandshakeRequest(
             deviceName = "TestPhone", screenWidth = 1080, screenHeight = 2400,
             screenDpi = 440, appVersionCode = 100, dpiOverride = 213,
             bitrate = 3_000_000, vdAreaTier = VdAreaTier.COMPAT_2560
         ).encode()
-        val asSeenByOldPhone = full.copyOfRange(0, full.size - 4)
-        val decoded = HandshakeRequest.decode(asSeenByOldPhone)
-        assertEquals("TestPhone", decoded.deviceName)
-        assertEquals(213, decoded.dpiOverride)
-        assertEquals(3_000_000, decoded.bitrate)
-        assertEquals(VdAreaTier.AUTO, decoded.vdAreaTier)
-
-        // 新 peer 完整解码拿到档位；老车机不带该字段时同样解出 AUTO。
         assertEquals(VdAreaTier.COMPAT_2560, HandshakeRequest.decode(full).vdAreaTier)
-        val newPeer = HandshakeRequest(
-            deviceName = "old-car", screenWidth = 1080, screenHeight = 1920,
-            appVersionCode = 1
-        ).encode()
-        // 砍掉尾字段 = 老车机从未下发过该字段 → 手机必须回落默认档。
         assertEquals(
-            VdAreaTier.AUTO,
-            HandshakeRequest.decode(newPeer.copyOfRange(0, newPeer.size - 4)).vdAreaTier
+            VdAreaTier.COMPAT_2560,
+            ByteBuffer.wrap(full, full.size - 4, 4).order(ByteOrder.BIG_ENDIAN).int
         )
+    }
+
+    @Test
+    fun testHandshakeRequest_OldCarWithoutAreaTierTail_DecodesAsAuto() {
+        // 老车机从未下发过 vdAreaTier：手搓一个到 appVersionName 结束的 payload，
+        // 不依赖 encode() 的输出 —— 否则 encode() 漏写尾字段时会砍到 bitrate，
+        // 模拟失真、断言照样通过（issue #243 第 5 项）。
+        val name = "old-car".toByteArray(Charsets.UTF_8)
+        val buf = ByteBuffer.allocate(4 + 2 + name.size + 4 + 4 + 4 + 1 + 4 + 4 + 4 + 2)
+            .order(ByteOrder.BIG_ENDIAN)
+        buf.putInt(PROTOCOL_VERSION)
+        buf.putShort(name.size.toShort())
+        buf.put(name)
+        buf.putInt(1080) // screenWidth
+        buf.putInt(1920) // screenHeight
+        buf.putInt(1)    // supportedFeatures
+        buf.put(DISPLAY_MODE_VIRTUAL)
+        buf.putInt(160)  // screenDpi
+        buf.putInt(1)    // appVersionCode
+        buf.putInt(VideoConfig.TARGET_FPS)
+        buf.putShort(0)  // appVersionName 为空
+        // 到此为止：没有 dpiOverride / bitrate / vdAreaTier 三个尾字段。
+
+        val decoded = HandshakeRequest.decode(buf.array())
+        assertEquals("old-car", decoded.deviceName)
+        assertEquals(0, decoded.dpiOverride)
+        assertEquals(0, decoded.bitrate)
+        assertEquals(VdAreaTier.AUTO, decoded.vdAreaTier)
     }
 
     @Test
