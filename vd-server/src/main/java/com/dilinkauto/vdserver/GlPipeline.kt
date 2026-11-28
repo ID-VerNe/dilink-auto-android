@@ -190,7 +190,7 @@ internal class GlPipeline(
         var lastComposeNanos = 0L
         var idleSkip = 0L
         var keepAliveCount = 0L
-        val keepAliveIntervalNanos = VideoConfig.KEEP_ALIVE_COMPOSE_INTERVAL_MS * 1_000_000L
+        val keepAliveIntervalNanos = VideoConfig.KEEP_ALIVE_COMPOSE_INTERVAL_NANOS
         val adaptive = AdaptiveBitrate(bitrate)
         // 有界队列 + 独立写线程（issue #3）：本线程只入队，写慢不再反压 updateTexImage。
         val sender = VideoFrameSender(
@@ -215,16 +215,21 @@ internal class GlPipeline(
                 // 短路范围到此为止 —— 下面的编码器输出排空、码率自适应、IDR 闸门、
                 // 写线程断线检查与周期日志每拍都必须照常执行，否则车机请求与补帧
                 // 会没人处理（这也是 7be74c1 那类「静止降帧率」不能复用的原因）。
-                val action = ComposeDecision.decide(
+                // issue #244：这段契约由 PipelineTickPlan 承载为可测结构；除 periodicLog
+                // 按拍数触发外，其余消费点都由计划标志守卫，与 compose 无关。
+                val plan = planPipelineTick(
                     hasNewFrame = hasNewFrame,
                     nowNanos = nowNanos,
                     lastComposeNanos = lastComposeNanos,
                     keepAliveIntervalNanos = keepAliveIntervalNanos,
+                    tickCount = tickCount,
+                    lastLogTick = lastLogTick,
                 )
+                val action = plan.compose
                 if (action == ComposeDecision.Action.SKIP) {
                     idleSkip++
                 } else {
-                    if (hasNewFrame) {
+                    if (plan.updateTexture) {
                         st.updateTexImage()
                         st.getTransformMatrix(texMatrix)
                         texUpdates++
@@ -245,41 +250,46 @@ internal class GlPipeline(
                     if (action == ComposeDecision.Action.KEEP_ALIVE) keepAliveCount++
                 }
 
-                var drained = 0
-                while (true) {
-                    val idx = encoder.dequeueOutputBuffer(bufInfo, 0)
-                    if (idx < 0) break
-                    if (idx >= 0) {
-                        val buf = encoder.getOutputBuffer(idx)
-                        if (buf != null && bufInfo.size > 0) {
-                            val payload = ByteArray(bufInfo.size); buf.get(payload)
-                            val isConfig = (bufInfo.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG) != 0
-                            val msgType = if (isConfig) VideoMsg.CONFIG else VideoMsg.FRAME
-                            val isKey = (bufInfo.flags and MediaCodec.BUFFER_FLAG_KEY_FRAME) != 0
-                            if (isKey) keyFrameCount++
-                            // 入队即返回：写不进队列时按直播优先策略丢 P 帧，本线程不回退。
-                            sender.offer(msgType, payload, isKey)
-                            drained++; frameCount++
-                            // issue #254：只记第一帧（CONFIG 也计入，但要能证明建屏先于出帧）。
-                            if (frameCount == 1L) onFirstFrame()
+                // 排空编码器输出与「本拍是否合成」无关：SKIP 拍也必须把已产出的帧交给车机。
+                if (plan.drainEncoderOutput) {
+                    var drained = 0
+                    while (true) {
+                        val idx = encoder.dequeueOutputBuffer(bufInfo, 0)
+                        if (idx < 0) break
+                        if (idx >= 0) {
+                            val buf = encoder.getOutputBuffer(idx)
+                            if (buf != null && bufInfo.size > 0) {
+                                val payload = ByteArray(bufInfo.size); buf.get(payload)
+                                val isConfig = (bufInfo.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG) != 0
+                                val msgType = if (isConfig) VideoMsg.CONFIG else VideoMsg.FRAME
+                                val isKey = (bufInfo.flags and MediaCodec.BUFFER_FLAG_KEY_FRAME) != 0
+                                if (isKey) keyFrameCount++
+                                // 入队即返回：写不进队列时按直播优先策略丢 P 帧，本线程不回退。
+                                sender.offer(msgType, payload, isKey)
+                                drained++; frameCount++
+                                // issue #254：只记第一帧（CONFIG 也计入，但要能证明建屏先于出帧）。
+                                if (frameCount == 1L) onFirstFrame()
+                            }
+                            encoder.releaseOutputBuffer(idx, false)
                         }
-                        encoder.releaseOutputBuffer(idx, false)
                     }
                 }
 
                 // 采样写线程观测值：慢写驱动自适应码率，丢帧驱动一次（限流的）IDR。
                 // 原先这两件事都由「本帧写耗时」直接触发；现在写发生在别的线程上。
-                val stats = sender.sampleStats()
-                if (stats.maxWriteNanos > 0) {
-                    lastWriteMs = stats.maxWriteNanos / 1_000_000
-                    if (adaptive.onFrameWritten(stats.maxWriteNanos)) {
-                        applyBitrate(encoder, adaptive.currentBitrate)
-                        if (adaptive.needsSyncFrame) { requestSyncFrameThrottled(encoder, "bitrate drop"); adaptive.onBitrateApplied() }
+                if (plan.sampleSenderStats) {
+                    val stats = sender.sampleStats()
+                    if (plan.applyAdaptiveBitrate && stats.maxWriteNanos > 0) {
+                        lastWriteMs = stats.maxWriteNanos / 1_000_000
+                        if (adaptive.onFrameWritten(stats.maxWriteNanos)) {
+                            applyBitrate(encoder, adaptive.currentBitrate)
+                            if (adaptive.needsSyncFrame) { requestSyncFrameThrottled(encoder, "bitrate drop"); adaptive.onBitrateApplied() }
+                        }
                     }
-                }
-                if (stats.dropped > 0) {
-                    sendDrops += stats.dropped
-                    requestSyncFrameThrottled(encoder, "sendDrops")
+                    if (plan.applyAdaptiveBitrate && stats.dropped > 0) {
+                        sendDrops += stats.dropped
+                        requestSyncFrameThrottled(encoder, "sendDrops")
+                    }
                 }
                 // 车机端报告参考链断裂（issue #9）：它那边已经在丢 P 帧等 IDR 了，
                 // 这里尽快补一个同步帧，别让车机等到下一个自然 GOP 边界。
@@ -287,18 +297,18 @@ internal class GlPipeline(
                 // 日志必须区分「授予」与「被限流」：issue #75 之前这一行在限流**之前**
                 // 无条件打印，把被吞掉的请求也记成「car requested IDR」，导致 vd-server.log
                 // 里的计数与真实 IDR 数（22 vs 车机侧 0x33=22，其中 1 次并未产生 IDR）对不上。
-                if (consumeSyncRequest()) {
+                if (plan.consumeSyncRequest && consumeSyncRequest()) {
                     if (requestSyncFrameThrottled(encoder, "car request")) {
                         PipeLog.log("Pipeline: car requested IDR (granted)")
                     }
                 }
-                if (sender.failed) {
+                if (plan.checkSenderFailure && sender.failed) {
                     // 写线程 5s 无进展已退出：video 链路确实死了，结束管线交给会话层重连。
                     PipeLog.err("Pipeline: video send stalled, exiting for reconnect (frames=$frameCount sendDrops=$sendDrops)")
                     break
                 }
 
-                if (tickCount - lastLogTick >= 120) {
+                if (plan.periodicLog) {
                     lastLogTick = tickCount
                     // issue #206：窗口增量与墙钟基线统一由 PipelineWindowTracker 维护。
                     val callbacksNow = frameCbCount.get()

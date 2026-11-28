@@ -109,6 +109,63 @@ class VirtualDisplayRefreshRateTest {
         )
         assertEquals(-1, legacy.displayId)
         assertEquals(-1, explicit.displayId)
+        // issue #244：不能只断 displayId —— 默认构造必须真的「不启用刷新率」，
+        // 否则默认 0f 一旦被改成别的值，上面两条断言仍然全绿。
+        assertEquals("默认 refreshRate 必须是 0（保持系统默认）", 0f, legacy.requestedRefreshRate, 0f)
+        assertEquals(30f, explicit.requestedRefreshRate, 0f)
+    }
+
+    // ── issue #244：`refreshRate > 0f` 守卫抽成纯函数后补测 ──
+
+    @Test
+    fun `zero refresh rate never touches the builder`() {
+        // rate=0（默认）必须被守卫拦下：不调用任何 setter，也不改 Builder。
+        val builder = FakeBuilder()
+        assertEquals(null, applyRefreshRateIfEnabled(0f, builder, builder.javaClass))
+        assertEquals("rate=0 不得修改 Builder", -1f, builder.rate, 0f)
+    }
+
+    @Test
+    fun `negative refresh rate never touches the builder`() {
+        val builder = FakeBuilder()
+        assertEquals(null, applyRefreshRateIfEnabled(-5f, builder, builder.javaClass))
+        assertEquals("rate<0 不得修改 Builder", -1f, builder.rate, 0f)
+    }
+
+    @Test
+    fun `positive refresh rate goes through applyRefreshRate`() {
+        val builder = FakeRequestedRefreshRateBuilder()
+        assertEquals(true, applyRefreshRateIfEnabled(30f, builder, builder.javaClass))
+        assertEquals(30f, builder.rate, 0f)
+    }
+
+    @Test
+    fun `guard predicate only accepts positive rates`() {
+        assertFalse(shouldApplyRefreshRate(0f))
+        assertFalse(shouldApplyRefreshRate(-1f))
+        assertFalse(shouldApplyRefreshRate(Float.NaN))
+        assertTrue(shouldApplyRefreshRate(0.1f))
+        assertTrue(shouldApplyRefreshRate(30f))
+    }
+
+    /**
+     * 源码钉子（issue #244）：两条建屏路径必须共用同一个守卫，且不能再出现裸比较。
+     *
+     * `create()` 依赖真实的 `DisplayManagerGlobal` / `DisplayManager`，JVM 里跑不起来；
+     * 这里保证「守卫函数还在、两条路径都在用、旧写法没被顺手加回来」。
+     */
+    @Test
+    fun `both create paths share the refresh rate guard`() {
+        val src = sourceOf("vd-server/src/main/java/com/dilinkauto/vdserver/VirtualDisplayCreator.kt")
+        assertTrue(
+            "builder 路径必须走 applyRefreshRateIfEnabled",
+            src.contains("applyRefreshRateIfEnabled(refreshRate"),
+        )
+        assertTrue(
+            "Surface 兜底路径必须用 shouldApplyRefreshRate 守卫",
+            src.contains("if (shouldApplyRefreshRate(refreshRate))"),
+        )
+        assertFalse("不得再出现裸的 refreshRate > 0f 守卫", src.contains("if (refreshRate > 0f)"))
     }
 
     // ── issue #203：兜底分支的 Surface.setFrameRate 请求 ──
