@@ -70,9 +70,12 @@ internal class VideoFrameSender(
             }
         },
         onItemSent = { s, _, took ->
-            lastWriteNanos = took
             s.withLock {
                 if (took > maxWriteNanos) maxWriteNanos = took
+                // issue #170：lastWriteNanos 必须在同一临界区内、且在 maxWriteNanos 之后发布。
+                // 它是 volatile 写，读者一旦看到新值，就保证统计量已更新（不会被 sampleStats
+                // 读到 0）；若挪到锁外先写，就会出现「看到耗时、采样却是 0」的竞态窗口。
+                lastWriteNanos = took
             }
         }
     )
