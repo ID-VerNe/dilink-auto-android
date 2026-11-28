@@ -118,8 +118,7 @@ reach_streaming() {
   # issue #173：车机停在 HOME 时不会有 SurfaceView（见 _tap_home_app_tile 注释），
   # 必须点一个应用磁贴才会组合 MirrorScreen。两次尝试覆盖「CONNECTING → CONNECTED
   # 后磁贴才出现」的窗口；已 STREAMING 则跳过。
-  local tb
-  for tb in 1 2; do
+  for _ in 1 2; do
     [ "$(car_state_now)" = "STREAMING" ] && break
     _tap_home_app_tile && break
     sleep 3

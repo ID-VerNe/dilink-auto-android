@@ -115,14 +115,16 @@ parse_roles() {
 # 没有该字段，只有 `dumpsys window policy` 的 KeyguardServiceDelegate.showing=。
 # 旧实现只认 isKeyguardShowing，在车机上恒读不到 → 误判「锁着」→ 输错 PIN
 # 计数、解锁断言必然失败（issue #173 实测）。
-_keyguard_locked() { # <serial>
+# 名字带 _state 是为了不与 e2e.sh 里同名但语义相反的 _keyguard_locked（0=锁着）混淆。
+_keyguard_state() { # <serial>：0=未锁 1=锁着 2=无法判定
   local serial=$1 out
   out=$(adb -s "$serial" shell "dumpsys window | grep -oE 'isKeyguardShowing=(true|false)'" 2>/dev/null | head -1 | tr -d '\r\n')
   case "$out" in
     isKeyguardShowing=false) return 0 ;;
     isKeyguardShowing=true)  return 1 ;;
   esac
-  out=$(adb -s "$serial" shell "dumpsys window policy 2>/dev/null | grep -E '^[[:space:]]*showing=(true|false)'" 2>/dev/null | head -1 | tr -d '\r\n')
+  # policy 里 KeyguardServiceDelegate 段在最后，取 tail -1 避免误读更早的 showing=。
+  out=$(adb -s "$serial" shell "dumpsys window policy 2>/dev/null | grep -E '^[[:space:]]*showing=(true|false)'" 2>/dev/null | tail -1 | tr -d '\r\n')
   case "$out" in
     *showing=false) return 0 ;;
     *showing=true)  return 1 ;;
@@ -136,7 +138,7 @@ unlock_device() {
   local serial=$1 pin=$2 label=$3
 
   # 0) 先看是不是已经解锁了（幂等）
-  _keyguard_locked "$serial"
+  _keyguard_state "$serial"
   if [ "$?" = "0" ] && \
      [ "$(adb -s "$serial" shell "dumpsys power | grep -oE 'mWakefulness=Awake'" 2>/dev/null | tr -d '\r\n')" = "mWakefulness=Awake" ]; then
     log_ok "$label 已解锁（幂等跳过）"
@@ -164,7 +166,7 @@ unlock_device() {
   # 3) 断言真的解锁了（硬失败，见 .plan §4：input 失败是静默的）
   local i locked=2
   for i in $(seq 1 10); do
-    _keyguard_locked "$serial"; locked=$?
+    _keyguard_state "$serial"; locked=$?
     [ "$locked" = "0" ] && break
     sleep 1
   done
@@ -189,7 +191,7 @@ _unlock_via_direct_text() {
   adb -s "$serial" shell input text "$pin" > /dev/null 2>&1
   sleep 1.5
   # 是否生效由调用方的断言判定；这里只返回「是否可能已解锁」
-  _keyguard_locked "$serial"
+  _keyguard_state "$serial"
 }
 
 # Flyme / 通用密码框路径：密码框 password="true"，不先 tap 则 input text 被吞。
@@ -612,13 +614,13 @@ preflight_extended() {
   # F2 B 的 tcpip 5555 就绪（幂等）
   ensure_tcp_adb "$PHONE_SERIAL" "$PHONE_IP" || return 2
 
-  # F3 A→B 端口可达性分层语义
-  if a_to_b_reachable 5555; then
-    log_ok "A→B:5555 可达"
-  else
-    log_err "A→B:5555 不可达——A 的 app 将无法经 adb 部署引擎"
-    return 2
-  fi
+  # F3 A→B 端口可达性分层语义：0=可达 1=拒绝/不可达（硬失败）2=探测手段不可用（跳过）
+  a_to_b_reachable 5555
+  case $? in
+    0) log_ok "A→B:5555 可达" ;;
+    2) log_step "A 侧 nc/toybox nc 都不可用，跳过 A→B:5555 探测（不阻塞）" ;;
+    *) log_err "A→B:5555 不可达——A 的 app 将无法经 adb 部署引擎"; return 2 ;;
+  esac
   local p
   local dirty=0
   for p in 9637 9638 9639; do
@@ -722,7 +724,7 @@ lock_phones() {
   local s
   for s in "$PHONE_SERIAL" "$CAR_SERIAL"; do
     # 无法判定（rc=2）也按「已锁」处理：宁可不锁，也不要把已解锁的屏按灭。
-    if _keyguard_locked "$s"; then
+    if _keyguard_state "$s"; then
       adb -s "$s" shell input keyevent KEYCODE_SLEEP > /dev/null 2>&1
       log_ok "$s 已锁屏（KEYCODE_SLEEP）"
     else

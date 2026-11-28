@@ -85,7 +85,7 @@ scenario_setup() {
 }
 
 scenario_ops() {
-  # 建流时画面基线（A 在 HOME 应用网格）
+  # 建流时画面基线（reach_streaming 已点磁贴，A 在 APP 镜像面）
   local out
   out=$(screencap_variance car "$E2E_RUN_DIR/$E2E_SCENARIO_ID/screencap-before" 1.0)
   S15_SD_BEFORE=$out
@@ -115,7 +115,7 @@ scenario_asserts() {
   else
     local b=${S15_SD_BEFORE##*stddev=} a=${out##*stddev=}
     if [ -n "$b" ] && [ "$b" != "$a" ]; then
-      ok "画面发生变化（stddev $b → $a；HOME 网格 → APP 镜像）"
+      ok "画面发生变化（stddev $b → $a；APP 镜像 → 另一 App）"
     else
       bad "画面无变化（stddev before=${b:-采集失败} after=$a）——切换未生效或流静止"; rc=1
     fi
