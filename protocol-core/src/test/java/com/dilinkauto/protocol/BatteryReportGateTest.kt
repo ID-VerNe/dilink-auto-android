@@ -73,6 +73,43 @@ class BatteryReportGateTest {
     }
 
     @Test
+    fun `入队失败不推进基准 下一 tick 仍重试`() {
+        gate.markSent(level = 85, charging = false, nowMs = 0)
+        // 60s 兜底到点，但 sendData 返回 false（写队列满 / 写线程已断）：不能记已发
+        assertTrue(gate.shouldSend(level = 85, charging = false, nowMs = 60_000))
+        assertFalse(
+            gate.markSentIfEnqueued(
+                level = 85,
+                charging = false,
+                nowMs = 60_000,
+                enqueued = false
+            )
+        )
+        // 基准仍停在 0：1s 后重试仍放行，兜底等待按下限 1s 计而不是再等 60s
+        assertTrue(gate.shouldSend(level = 85, charging = false, nowMs = 61_000))
+        assertEquals(
+            BatteryReportGate.MIN_HEARTBEAT_TICK_MS,
+            gate.msUntilHeartbeat(61_000)
+        )
+    }
+
+    @Test
+    fun `入队成功才推进基准 并压住紧邻的重发`() {
+        gate.markSent(level = 85, charging = false, nowMs = 0)
+        assertTrue(
+            gate.markSentIfEnqueued(
+                level = 85,
+                charging = false,
+                nowMs = 60_000,
+                enqueued = true
+            )
+        )
+        // 基准已推进到 60s，61s 时电量没变 → 不发
+        assertFalse(gate.shouldSend(level = 85, charging = false, nowMs = 61_000))
+        assertEquals(BatteryReportGate.HEARTBEAT_MS - 1_000, gate.msUntilHeartbeat(61_000))
+    }
+
+    @Test
     fun `reset 后重新回到首次采样语义`() {
         gate.markSent(level = 85, charging = false, nowMs = 0)
         gate.reset()

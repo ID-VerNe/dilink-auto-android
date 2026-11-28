@@ -72,6 +72,22 @@ class BatteryReportGate(
         lastSentAtMs = nowMs
     }
 
+    /**
+     * 只有帧真正入队成功才推进基准（issue #245-A）。
+     *
+     * [Connection.sendData] 只把帧放进写队列并返回是否入队成功：队列满或写线程已断时
+     * 返回 false，帧其实没上线。此时若仍 [markSent]，下一次兜底要再等一个
+     * [heartbeatMs]，车机最长 120s 显示旧电量。返回 false 时保持旧基准，
+     * 调用方下一轮广播 / 1s 兜底重试。
+     *
+     * @return true 表示已推进基准（帧确实入队）
+     */
+    fun markSentIfEnqueued(level: Int, charging: Boolean, nowMs: Long, enqueued: Boolean): Boolean {
+        if (!enqueued) return false
+        markSent(level, charging, nowMs)
+        return true
+    }
+
     /** 清空基准（服务重启 / 断开重连），下一次采样必定发送。 */
     fun reset() {
         lastLevel = null

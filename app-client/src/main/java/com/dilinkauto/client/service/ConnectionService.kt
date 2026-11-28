@@ -163,8 +163,14 @@ class ConnectionService : Service() {
         PhoneBatteryReporter(
             scope = serviceScope,
             context = applicationContext,
+            // issue #245-C：isReady 的判据是「已收到 HANDSHAKE_REQUEST」而不是
+            // 「HANDSHAKE_RESPONSE 已发出」—— 本端在收帧回调里置 handshakeReceived，
+            // RESPONSE 随后异步发。这样 PHONE_STATUS 最多与 RESPONSE 同批上线，
+            // 老车机对未知类型静默忽略，不会造成误解析。
             isReady = { handshakeReceived && controlConnection?.isConnected == true },
-            send = { type, payload -> controlConnection?.sendData(type, payload) }
+            // issue #245-A：sendData 只把帧放进写队列，返回 false 表示没上线；
+            // 连接在判定后被断开（null）也按 false 处理，由 reporter 决定是否重试。
+            send = { type, payload -> controlConnection?.sendData(type, payload) == true }
         ).also {
             phoneBatteryReporter = it
             it.start()
