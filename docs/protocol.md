@@ -322,7 +322,7 @@ Navigation state data. Reserved for navigation widget integration.
 ```
 
 - 发送时机：手机端在**握手完成且控制连接可用**后，按 `BatteryReportGate` 节流上行 —— 首次采样必发、充电位翻转或 ≥2% 变化立即发、1% 变化需距上次 ≥5s、电量不变时**最迟** 60s 兜底一次（兜底节拍按上次成功上报对齐，issue #160）。未连接/未握手不发，发送失败（含 `sendData` 入队返回 false）只记日志并保留状态以便下一轮重试（issue #41、#245-A）。
-- 载荷长度必须恰好 3 字节：短于或长于 3 字节都抛 `ProtocolDecodeException`（定长状态向量多出字节说明组帧错位，不能静默按前 3 字节解析）。`level > 100` 同样判错；温度超出 `-40..100`（含哨兵 `-128`）解码头归 `null`，与编码侧对称（issue #245-D）。
+- 载荷长度必须恰好 3 字节：短于或长于 3 字节都抛 `ProtocolDecodeException`（定长状态向量多出字节说明组帧错位，不能静默按前 3 字节解析）。`level > 100` 同样判错；温度取值域与编码侧一致（`-40..100`，含哨兵 `-128` 在内的越界值解码头归 `null`，encode 侧则直接抛异常，issue #245-D）。
 - 车机端只用于信息栏 chip：`86%` / `86%+`（充电中）/ `—`（未收到或已断开）。文本由 `protocol-core` 的 `BatteryFormat` 生成，受横屏左栏 76dp 定宽约束，不加图标。
 
 **向后兼容**：车机端 `CarSessionCoordinator.handleDataFrame` 的 `when` 没有 else 分支，老版本收到 `0x21` 会直接忽略，不会误当作别的消息执行；手机端只在握手完成（`handshakeReceived`）后才发送，且未知类型不会影响老会话的其他帧。

@@ -168,9 +168,10 @@ class ConnectionService : Service() {
             // RESPONSE 随后异步发。这样 PHONE_STATUS 最多与 RESPONSE 同批上线，
             // 老车机对未知类型静默忽略，不会造成误解析。
             isReady = { handshakeReceived && controlConnection?.isConnected == true },
-            // issue #245-A：sendData 只把帧放进写队列，返回 false 表示没上线；
-            // 连接在判定后被断开（null）也按 false 处理，由 reporter 决定是否重试。
-            send = { type, payload -> controlConnection?.sendData(type, payload) == true }
+            // issue #245-A：`sendData` 只把入队动作交给派发器就返回 true，队列满/已关闭
+            // 的丢弃拿不到结果；这里用同步返回真实入队结果的 `trySendData`，
+            // 连接为空（判定后被断开）也按 false 处理，由 reporter 决定是否重试。
+            send = { type, payload -> controlConnection?.trySendData(type, payload) == true }
         ).also {
             phoneBatteryReporter = it
             it.start()

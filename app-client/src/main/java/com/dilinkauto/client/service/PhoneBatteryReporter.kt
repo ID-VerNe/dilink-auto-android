@@ -173,12 +173,12 @@ internal class PhoneBatteryReporter(
                 temperatureC = sample.temperatureC
             ).encode()
             val enqueued = send(DataMsg.PHONE_STATUS, payload)
-            // issue #245-A：sendData 只入队，队列满/写线程已断时返回 false。此时帧没上线，
-            // 不能推进基准（否则 60s 内不再重报），交给下一轮广播 / 1s 兜底重试。
+            // issue #245-A：send 返回的是「帧是否真的进了写队列」。队列满或已关闭时帧没
+            // 上线，不能推进基准（否则 60s 内不再重报），交给下一轮广播 / 1s 兜底重试。
             if (!gate.markSentIfEnqueued(sample.level, sample.charging, now, enqueued)) {
                 FileLog.w(
                     TAG,
-                    "phone status not enqueued (queue full / disconnected), will retry: level=${sample.level}"
+                    "phone status not enqueued (write queue full / closed), will retry: level=${sample.level}"
                 )
                 return
             }

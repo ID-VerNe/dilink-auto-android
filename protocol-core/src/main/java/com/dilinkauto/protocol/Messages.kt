@@ -672,7 +672,7 @@ data class AppUninstalledMessage(val packageName: String) {
  * +-------------+--------+-----------------------------------------------+
  * | level       | uint8  | 0-100，手机端已按 EXTRA_LEVEL/EXTRA_SCALE 换算   |
  * | flags       | uint8  | bit0 = 充电中；其余位保留，解码头忽略            |
- * | temperature | int8   | 摄氏度；[TEMPERATURE_UNKNOWN] = 手机未上报       |
+ * | temperature | int8   | 摄氏度；超出 -40..100（含 -128）= 手机未上报       |
  * +-------------+--------+-----------------------------------------------+
  * ```
  *
