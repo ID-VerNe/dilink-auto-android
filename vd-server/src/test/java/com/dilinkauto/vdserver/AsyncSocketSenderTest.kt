@@ -117,12 +117,16 @@ class AsyncSocketSenderTest {
         try {
             assertTrue(sender.enqueue(1) { false })
             assertTrue(failedLatch.await(5, TimeUnit.SECONDS))
+            // issue #290：写线程先置 failed（AsyncSocketSender.kt:120），再取锁清队列（:121），
+            // 最后才回调 onWriteFailed（:122）。只等 failed 会把「回调尚未执行」的窗口当成失败，
+            // 本机调度抖动（杀软扫描等）落在该窗口时 :125 就会假红。
+            // 按真实契约改为等回调完成；failed 在回调之前写（volatile），回调可见即保证已置位。
             val deadline = System.currentTimeMillis() + 2000
-            while (System.currentTimeMillis() < deadline && !sender.failed) {
+            while (System.currentTimeMillis() < deadline && !writeFailed.get()) {
                 Thread.sleep(10)
             }
+            assertTrue("写失败回调必须触发", writeFailed.get())
             assertTrue(sender.failed)
-            assertTrue(writeFailed.get())
             assertFalse("写失败后拒绝新入队", sender.enqueue(2) { false })
             assertEquals(0, sender.queued)
         } finally {

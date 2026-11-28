@@ -1,22 +1,31 @@
 package com.dilinkauto.protocol
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.IOException
 import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
+import java.net.SocketAddress
+import java.net.SocketOption
 import java.nio.ByteBuffer
 import java.nio.channels.SocketChannel
-import java.util.concurrent.atomic.AtomicLong
+import java.nio.channels.spi.SelectorProvider
 
 /**
  * 钉住 issue #70 的写侧语义：`FrameCodec.writeAll` 只在「连续 timeoutNs 零进展」时才判死，
  * 只要还在推进就不抛。这条判据直接决定引擎会不会被误判成断链而整条会话重建
  * （2.5h 导航日志里的 4 次 `Write timed out` 都是整链重建的起点）。
  *
- * 用真实 loopback socket + 明确指定 64KB 收发缓冲把管道堵住，再把 deadline 缩到 100ms，
- * 避免测试真的等 10 秒。
+ * 两个用例分工：
+ * - [noProgressBeyondDeadlineThrows]：真实 loopback socket，对端完全不读 → 真堵死必抛；
+ * - [slowButSteadyProgressDoesNotThrow]：脚本化通道，进展间隔 < deadline、总时长 > deadline → 不抛。
+ *
+ * issue #290：原 `slowButSteadyProgressDoesNotThrow` 靠「另一条读线程每 20ms 收一块」喂进展，
+ * 本机杀软扫描把读线程饿过 100ms deadline 时，写侧就被误判成零进展抛 `Write timed out` 而假红
+ * （探针复现原文：`Write timed out: 1703939 bytes remaining, send buffer full for 100ms`）。
+ * 现在进展节奏由脚本化通道在**写线程自己**身上产生，不再依赖第二条线程被调度。
  *
  * 注意：**payload 必须远大于管道容量**。Windows loopback 的默认缓冲/窗口比 Linux 大得多，
  * 早期版本的 128KB payload 会被内核整个吞下，`write` 全程不阻塞，测试因而假失败。
@@ -61,43 +70,98 @@ class FrameCodecWriteTimeoutTest {
         }
     }
 
-    /** 对端慢但持续在读：单次停顿远小于 deadline，总时长超过 deadline → 不抛。 */
+    /**
+     * 慢但有进展：每次进展间隔远小于 deadline、总时长超过 deadline → 不抛。
+     *
+     * 用 [ScriptedChannel] 把进展节奏放在写线程自身（issue #290），断言语义保持不变：
+     * 总耗时必须超过 deadline（证明 deadline 被进展重置过），且全部字节写出。
+     */
     @Test
     fun slowButSteadyProgressDoesNotThrow() {
-        val p = stuckPair()
-        val drained = AtomicLong()
-        val reader = Thread({
-            val buf = ByteArray(CHUNK_BYTES)
-            try {
-                while (true) {
-                    val n = p.peer.getInputStream().read(buf)
-                    if (n < 0) break
-                    drained.addAndGet(n.toLong())
-                    // 每次只收一小块就睡 20ms：写侧一直有进展，但总量走得很慢
-                    // （2MB / 64KB * 20ms ≈ 640ms，远大于 100ms deadline）。
-                    Thread.sleep(PACE_MS)
-                }
-            } catch (_: Exception) {
-                // 测试收尾关闭 socket 时的正常退出
-            }
-        }, "slow-reader").apply { isDaemon = true; start() }
-        try {
-            val startedAt = System.nanoTime()
-            FrameCodec.writeAll(p.ch, ByteBuffer.wrap(ByteArray(PAYLOAD_BYTES)), DEADLINE_NS)
-            val elapsedMs = (System.nanoTime() - startedAt) / 1_000_000
-            // 总耗时超过 deadline 却成功返回 = deadline 确实被抓到进展就重置了。
-            assertTrue("总耗时 ${elapsedMs}ms 应超过 ${DEADLINE_NS / 1_000_000}ms deadline", elapsedMs >= DEADLINE_NS / 1_000_000)
-            // 写侧返回只代表入了管道；等读线程把尾巴收完再断言，避免竞态。
-            val waitDeadline = System.nanoTime() + 5_000_000_000L
-            while (drained.get() < PAYLOAD_BYTES.toLong() && System.nanoTime() < waitDeadline) {
-                Thread.sleep(5)
-            }
-            assertTrue("对端应已收完 payload，实际 ${drained.get()} 字节", drained.get() >= PAYLOAD_BYTES.toLong())
-        } finally {
-            reader.interrupt()
-            runCatching { p.ch.close() }
-            runCatching { p.peer.close() }
+        val ch = ScriptedChannel(PAYLOAD_BYTES, CHUNK_BYTES, PACE_MS)
+        val startedAt = System.nanoTime()
+        FrameCodec.writeAll(ch, ByteBuffer.wrap(ByteArray(PAYLOAD_BYTES)), DEADLINE_NS)
+        val elapsedMs = (System.nanoTime() - startedAt) / 1_000_000
+        // 总耗时超过 deadline 却成功返回 = deadline 确实抓到进展就重置了。
+        assertTrue("总耗时 ${elapsedMs}ms 应超过 ${DEADLINE_NS / 1_000_000}ms deadline", elapsedMs >= DEADLINE_NS / 1_000_000)
+        // 写侧返回即代表全部字节都已写出（脚本通道记录了自己「收下」的字节数）。
+        assertEquals("应写出全部 payload", PAYLOAD_BYTES, ch.writtenBytes)
+    }
+
+    /**
+     * 脚本化 [SocketChannel]（仅测试用）：`write` 按时间片返回「零进展」或一批进展，
+     * 由调用 `writeAll` 的写线程自己产生进展节奏，因此不依赖任何辅助线程被调度。
+     *
+     * @param totalBytes 通道总共愿意接收的字节数
+     * @param chunkBytes 单次进展最多接收的字节数
+     * @param gapMs 两次进展之间的间隔（必须远小于被测 deadline）
+     */
+    private class ScriptedChannel(
+        private val totalBytes: Int,
+        private val chunkBytes: Int,
+        private val gapMs: Long
+    ) : SocketChannel(SelectorProvider.provider()) {
+
+        private var written = 0
+        private var nextProgressAt = System.nanoTime() + gapMs * 1_000_000L
+
+        /** 已「收下」的字节数，等价于原用例里对端 `drained` 的计数。 */
+        val writtenBytes: Int get() = written
+
+        override fun write(src: ByteBuffer): Int {
+            if (written >= totalBytes) return 0
+            // 进展间隔未到：模拟接收窗口还没腾出来（零进展，writeAll 会退避重试）。
+            // 线程即使在这里被调度走，回来时也只是「间隔已过、立刻产出进展」，不会误判超时。
+            if (System.nanoTime() < nextProgressAt) return 0
+            val n = minOf(chunkBytes, src.remaining(), totalBytes - written)
+            src.position(src.position() + n)
+            written += n
+            nextProgressAt = System.nanoTime() + gapMs * 1_000_000L
+            return n
         }
+
+        override fun read(dst: ByteBuffer): Int = 0
+
+        override fun read(dsts: Array<out ByteBuffer>, offset: Int, length: Int): Long = 0L
+
+        override fun write(srcs: Array<out ByteBuffer>, offset: Int, length: Int): Long = 0L
+
+        override fun socket(): Socket = throw UnsupportedOperationException("脚本化通道不支持真实 socket")
+
+        override fun isConnected(): Boolean = true
+
+        override fun isConnectionPending(): Boolean = false
+
+        override fun bind(local: SocketAddress): SocketChannel =
+            throw UnsupportedOperationException("脚本化通道不支持 bind")
+
+        override fun connect(remote: SocketAddress): Boolean =
+            throw UnsupportedOperationException("脚本化通道不支持 connect")
+
+        override fun finishConnect(): Boolean =
+            throw UnsupportedOperationException("脚本化通道不支持 connect")
+
+        override fun getRemoteAddress(): SocketAddress? = null
+
+        override fun getLocalAddress(): SocketAddress? = null
+
+        override fun shutdownInput(): SocketChannel =
+            throw UnsupportedOperationException("脚本化通道不支持 shutdown")
+
+        override fun shutdownOutput(): SocketChannel =
+            throw UnsupportedOperationException("脚本化通道不支持 shutdown")
+
+        override fun <T : Any?> setOption(name: SocketOption<T>, value: T): SocketChannel =
+            throw UnsupportedOperationException("脚本化通道不支持 setOption")
+
+        override fun <T : Any?> getOption(name: SocketOption<T>): T =
+            throw UnsupportedOperationException("脚本化通道不支持 getOption")
+
+        override fun supportedOptions(): Set<SocketOption<*>> = emptySet()
+
+        override fun implCloseSelectableChannel() = Unit
+
+        override fun implConfigureBlocking(block: Boolean) = Unit
     }
 
     private companion object {
