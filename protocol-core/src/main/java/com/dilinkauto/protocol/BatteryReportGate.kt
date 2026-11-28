@@ -76,8 +76,9 @@ class BatteryReportGate(
     /**
      * 只有帧真正入队成功才推进基准（issue #245-A）。
      *
-     * [Connection.sendData] 只把帧放进写队列并返回是否入队成功：队列满或写线程已断时
-     * 返回 false，帧其实没上线。此时若仍 [markSent]，下一次兜底要再等一个
+     * [Connection.trySendData] 直接写发送队列并**同步**返回是否入队成功：队列满或
+     * 写线程已断时返回 false，帧其实没上线（`sendData` 只把入队动作交给派发器，
+     * 结果不可见，不能用于这条判定）。此时若仍 [markSent]，下一次兜底要再等一个
      * [heartbeatMs]，车机最长 120s 显示旧电量。返回 false 时保持旧基准，
      * 调用方下一轮广播 / 1s 兜底重试。
      *

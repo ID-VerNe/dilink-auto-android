@@ -75,7 +75,7 @@ class BatteryReportGateTest {
     @Test
     fun `入队失败不推进基准 下一 tick 仍重试`() {
         gate.markSent(level = 85, charging = false, nowMs = 0)
-        // 60s 兜底到点，但 sendData 返回 false（写队列满 / 写线程已断）：不能记已发
+        // 60s 兜底到点，但 trySendData 返回 false（写队列满 / 写线程已断）：不能记已发
         assertTrue(gate.shouldSend(level = 85, charging = false, nowMs = 60_000))
         assertFalse(
             gate.markSentIfEnqueued(
