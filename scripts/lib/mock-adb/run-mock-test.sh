@@ -131,7 +131,14 @@ if [ -n "$RUNDIR" ] && [ -f "$RUNDIR/summary.txt" ]; then
   grep -E 'S01|S21|场景|断言' "$RUNDIR/summary.txt" | sed 's/^/     /'
   grep -q 'S01.*PASS' "$RUNDIR/summary.txt" && ok "S01 判定 PASS" || bad "S01 未判 PASS"
   # issue #111：S01 归档的 vdlog 必须带「空 VD 降级启动白名单 App」的日志契约行
-  # （fixture 由 make-fixtures.py 提供）。产品日志串漂移时这里会红，提醒同步断言面。
+  # （fixture 由 make-fixtures.py 提供）。只断言 fixture 自身是自证（评审 P2）——
+  # 产品日志串漂移时不会红，所以再从产品源码取同一前缀做交叉校验。
+  SRC_111="$ROOT/vd-server/src/main/java/com/dilinkauto/vdserver/CarCommandRouter.kt"
+  if grep -qF 'ensureContent: display=$id fallback: launching recent allowlisted app ' "$SRC_111"; then
+    ok "产品源码 #111 降级日志前缀在位（fixture 与源码同源）"
+  else
+    bad "#111 降级日志前缀在产品源码里漂移，需同步 mock fixture 与断言（$SRC_111）"
+  fi
   grep -qF 'ensureContent: display=3 fallback: launching recent allowlisted app com.autonavi.minimap' \
     "$RUNDIR/S01/vd-server.log" && ok "S01 vdlog 有 #111 降级启动契约行" \
     || bad "S01 vdlog 缺 #111 降级启动契约行（见 $RUNDIR/S01/vd-server.log）"

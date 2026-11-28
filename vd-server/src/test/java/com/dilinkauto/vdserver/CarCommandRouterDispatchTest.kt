@@ -482,6 +482,25 @@ Display #7 (activities from top to bottom):
     }
 
     @Test
+    fun `ensure content never falls back to the control app even when the allowlist contains it`() {
+        // 评审 P1：白名单「全选」会把自家控制端也勾进去。把它拉进 VD 会踩
+        // "no focused window" → ANR（见 moveTopApp 注释），降级路径必须同样排除。
+        val r = Rig(allowedPackages = setOf("com.dilinkauto.client"))
+        r.activitiesDump = emptyDisplayDump
+        r.recentsDump = """
+  * RecentTaskInfo #0: 
+    id=2040 userId=0 hasTask=false lastActiveTime=849625054
+    baseIntent=Intent { cmp=com.dilinkauto.client/.MainActivity }
+"""
+        r.router.ensureDisplayHasContent(7)
+
+        assertTrue(
+            "不得把自家控制端拉进 VD: ${r.execOuts.filter { it.startsWith("am start") }}",
+            r.execOuts.none { it.startsWith("am start") }
+        )
+    }
+
+    @Test
     fun `ensure content keeps the black screen when the dead tasks are outside the allowlist`() {
         // 只有白名单外的历史条目 → 不降级（隐私优先级高于"首帧非黑"，issue #21 口径）。
         val r = Rig(allowedPackages = setOf("com.baidu.BaiduMap"))

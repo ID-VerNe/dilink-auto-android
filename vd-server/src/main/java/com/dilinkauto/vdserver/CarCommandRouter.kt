@@ -240,7 +240,7 @@ internal class CarCommandRouter(
                 // 没有活跃 task」的白名单应用（例如用户上次在车机上看过的高德）。只用
                 // allowedPackages 白名单内的条目；白名单为空 / 没有该形态的条目时维持
                 // 原行为（黑屏待用户操作）。启动失败只记日志，不 bad()、不阻塞会话。
-                val fallback = RecentsParser.pickFallbackTarget(recentsAll, allowedPackages)
+                val fallback = RecentsParser.pickFallbackTarget(recentsAll, allowedPackages, SELF_PACKAGE)
                 if (fallback == null) {
                     PipeLog.log("ensureContent: display=$id nothing to restore — first frames stay black until an app is launched")
                     return

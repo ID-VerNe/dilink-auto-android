@@ -61,14 +61,16 @@ object RecentsParser {
     private fun parseEntries(dump: String): List<RecentTask> {
         val out = ArrayList<RecentTask>()
         var id: Int? = null
-        var hasTask = false
+        // 缺 hasTask 字段的 ROM 保守按「活任务」处理（评审 P2）：初值 false 会把活任务
+        // 误判成死任务 —— parse() 丢弃它，降级路径还可能拿它去 -n 冷启动。
+        var hasTask = true
         var component: String? = null
 
         fun flush() {
             val c = component
             val i = id
             if (i != null && c != null) out += RecentTask(i, c, c.substringBefore('/'), hasTask)
-            id = null; hasTask = false; component = null
+            id = null; hasTask = true; component = null
         }
 
         for (raw in dump.lineSequence()) {
@@ -83,7 +85,7 @@ object RecentsParser {
                     fieldValue(line, "hasTask=")?.let { hasTask = it.equals("true", ignoreCase = true) }
                 }
                 line.startsWith("hasTask=") ->
-                    hasTask = fieldValue(line, "hasTask=")?.equals("true", ignoreCase = true) ?: false
+                    hasTask = fieldValue(line, "hasTask=")?.equals("true", ignoreCase = true) ?: true
                 line.startsWith("baseIntent=") ->
                     component = extractComponent(line)
             }
@@ -139,10 +141,25 @@ object RecentsParser {
      * 白名单为空（车机/桌面 ADB 路径拿不到手机 prefs）/ 没有该形态的条目 / 条目都
      * 不在白名单内 → null，调用方维持「黑屏待用户操作」，不绕过 #21 白名单。
      * 顺序按 dump 原序（最近活跃在前），取第一条命中。
+     *
+     * 与 [pickQuickSwitchTarget] 同口径排除 [selfPackage] / launcher / systemui：
+     * 白名单来自手机端「全选」时会把自家控制端也勾进去，而把控制端 Activity 拉进
+     * VD 会踩 "no focused window" 输入派发超时 → ANR（见 moveTopApp 的注释）；
+     * launcher/home 任务跨 display 迁移与回收语义也没有实机证据，同样不碰。
      */
-    fun pickFallbackTarget(tasks: List<RecentTask>, allowedPackages: Set<String>): RecentTask? {
+    fun pickFallbackTarget(
+        tasks: List<RecentTask>,
+        allowedPackages: Set<String>,
+        selfPackage: String,
+    ): RecentTask? {
         if (allowedPackages.isEmpty()) return null
-        return tasks.firstOrNull { !it.hasTask && it.packageName in allowedPackages }
+        return tasks.firstOrNull { t ->
+            !t.hasTask &&
+                t.packageName != selfPackage &&
+                !t.packageName.contains("launcher", ignoreCase = true) &&
+                !t.packageName.contains("systemui", ignoreCase = true) &&
+                t.packageName in allowedPackages
+        }
     }
 
     /**
