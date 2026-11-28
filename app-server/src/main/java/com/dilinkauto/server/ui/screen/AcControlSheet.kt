@@ -26,6 +26,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dilinkauto.server.R
@@ -89,7 +90,7 @@ internal fun AcControlSheet(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            temperature?.let { "$it℃" } ?: "--",
+                            temperature?.let { AcControlState.formatChipTemp(it) } ?: "--",
                             color = Color.White,
                             style = MaterialTheme.typography.headlineMedium
                         )
@@ -129,15 +130,19 @@ internal fun AcControlSheet(
                         enabled = temperature != null && AcControlState.canStepDown(temperature),
                         onClick = { onStepTemp(-1) }
                     )
-                    Text(
-                        text = temperature?.let { AcControlState.formatChipTemp(it) } ?: "--",
-                        color = Color.White,
-                        style = MaterialTheme.typography.headlineLarge.copy(
-                            fontFeatureSettings = "tnum"
-                        ),
-                        textAlign = TextAlign.Center,
+                    Box(
+                        contentAlignment = Alignment.Center,
                         modifier = Modifier.size(width = 96.dp, height = 56.dp)
-                    )
+                    ) {
+                        Text(
+                            text = temperature?.let { AcControlState.formatChipTemp(it) } ?: "--",
+                            color = Color.White,
+                            style = MaterialTheme.typography.headlineLarge.copy(
+                                fontFeatureSettings = "tnum"
+                            ),
+                            textAlign = TextAlign.Center
+                        )
+                    }
                     AcStepButton(
                         label = "+",
                         description = stringResource(R.string.ac_temp_up),
@@ -164,15 +169,19 @@ internal fun AcControlSheet(
                         enabled = wind != null && AcControlState.canWindDown(wind),
                         onClick = { onStepWind(-1) }
                     )
-                    Text(
-                        text = wind?.toString() ?: "--",
-                        color = Color.White,
-                        style = MaterialTheme.typography.headlineSmall.copy(
-                            fontFeatureSettings = "tnum"
-                        ),
-                        textAlign = TextAlign.Center,
+                    Box(
+                        contentAlignment = Alignment.Center,
                         modifier = Modifier.size(width = 56.dp, height = 56.dp)
-                    )
+                    ) {
+                        Text(
+                            text = wind?.toString() ?: "--",
+                            color = Color.White,
+                            style = MaterialTheme.typography.headlineSmall.copy(
+                                fontFeatureSettings = "tnum"
+                            ),
+                            textAlign = TextAlign.Center
+                        )
+                    }
                     AcStepButton(
                         label = "+",
                         description = stringResource(R.string.ac_wind_up),
@@ -321,7 +330,8 @@ private fun AcActionButton(
             label,
             color = if (enabled) Color.White else Color.White.copy(alpha = 0.38f),
             style = MaterialTheme.typography.bodyLarge,
-            maxLines = 1
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }

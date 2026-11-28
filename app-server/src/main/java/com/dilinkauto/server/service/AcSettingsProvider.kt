@@ -120,7 +120,8 @@ internal class AcSettingsProvider(
 
     /** 弹出块打开时全量读一次初始状态（车况助手 initAutoData 模式）。 */
     fun refresh() {
-        scope.launch(ioDispatcher) { readAllNow(reason = "refresh") }
+        // 与轮询/写共用 writeMutex：避免弹窗打开瞬间读到旧值把乐观更新覆盖回去，也避免并发读。
+        scope.launch(ioDispatcher) { writeMutex.withLock { readAllNow(reason = "refresh") } }
     }
 
     // ---- 写入口（全部 fire-and-forget 到 IO 线程，内部 writeMutex 串行）----
@@ -207,7 +208,7 @@ internal class AcSettingsProvider(
      * chip 专用轻量读（IDLE 档）：只读温度 + 开关，不碰不可见的 5 个子项。
      * 保留已有子项字段，避免弹窗刚关就把数据裁掉（下次打开 refresh 再补全）。
      */
-    private fun readChipNow() {
+    internal fun readChipNow() {
         val dev = obtainDevice() ?: return
         val temp = invokeGetTemp(dev)
         if (temp == null || !AcControlState.isValidTemp(temp)) {
@@ -307,22 +308,41 @@ internal class AcSettingsProvider(
         // 实车反馈（2026-11-28）：开通风会被 HAL 顺手把风量拉到 1 档。
         // 原风量 ≥1 时强制写回，保证「通风不改风量」；原风量为 0（空调关）时不回写，
         // 否则通风没有风，与用户预期相反。
-        if (ok && turnOn && prevWind != null && prevWind > 0) {
+        if (ok && turnOn) {
             val dev = obtainDevice() ?: return@withLock
             val now = invokeGetInt(dev, "getAcWindLevel")
-            if (now != null && now != prevWind) {
+            if (prevWind != null && prevWind > 0 && now != null && now != prevWind) {
                 log("ventilation pulled wind to $now, restoring $prevWind")
-                val latest = sink.value ?: current
-                writeAndConfirm(
-                    current = latest,
-                    optimistic = latest.copy(windLevel = prevWind),
-                    methodName = "setAcWindLevel",
-                    args = intArrayOf(SET_SOURCE_UI_KEY, prevWind),
-                    expected = prevWind,
-                    readBack = { invokeGetInt(it, "getAcWindLevel") },
-                )
+                restoreWindLevel(dev, prevWind)
+            } else if (now != null && now != current.windLevel) {
+                // 原风量 0（空调关）时 HAL 会把风量设为 1：显示同步为真实值，避免面板停留 0。
+                sink.value = (sink.value ?: current).copy(windLevel = now)
             }
         }
+    }
+
+    /**
+     * 通风后把风量写回原值（HAL 会把风量拉到 1 档）。
+     * 失败时显示真实读数，不让 UI 停在「以为保住了」的旧值上；toast 仍要弹
+     * （用户设置的风量确实没保住）。
+     */
+    private fun restoreWindLevel(dev: Any, target: Int) {
+        val ret = invokeWrite(dev, "setAcWindLevel", intArrayOf(SET_SOURCE_UI_KEY, target))
+        if (ret == AcControlState.COMMAND_SUCCESS) {
+            for (attempt in 0 until CONFIRM_ATTEMPTS) {
+                if (attempt > 0) sleepMs(CONFIRM_RETRY_MS)
+                val actual = invokeGetInt(dev, "getAcWindLevel")
+                if (actual == target) {
+                    logUnconditional("write setAcWindLevel expect=$target ret=$ret confirmed=$actual")
+                    return
+                }
+            }
+        }
+        val actual = invokeGetInt(dev, "getAcWindLevel")
+        val current = sink.value ?: return
+        sink.value = current.copy(windLevel = actual)
+        logUnconditional("vent wind restore FAILED expect=$target ret=$ret actual=$actual")
+        onWriteFailed()
     }
 
     internal suspend fun toggleCompressorNow() = writeMutex.withLock {
@@ -371,16 +391,16 @@ internal class AcSettingsProvider(
 
         val dev = obtainDevice()
         if (dev == null) {
-            rollback(current, reason = "no-device")
+            rollback(current, methodName, reason = "no-device")
             return false
         }
         val ret = invokeWrite(dev, methodName, args)
         if (ret == null) {
-            rollback(current, reason = "write-exception ${lastWriteError.orEmpty()}".trimEnd())
+            rollback(current, methodName, reason = "write-exception ${lastWriteError.orEmpty()}".trimEnd())
             return false
         }
         if (ret != AcControlState.COMMAND_SUCCESS) {
-            rollback(current, reason = "ret=$ret")
+            rollback(current, methodName, reason = "ret=$ret")
             return false
         }
 
@@ -397,13 +417,13 @@ internal class AcSettingsProvider(
             }
             log("confirm mismatch $methodName read=$actual expect=$expected attempt=$attempt")
         }
-        rollback(current, reason = "confirm-timeout")
+        rollback(current, methodName, reason = "confirm-timeout")
         return false
     }
 
-    private fun rollback(previous: AcUiState, reason: String) {
+    private fun rollback(previous: AcUiState, methodName: String, reason: String) {
         sink.value = previous
-        logUnconditional("write FAILED reason=$reason rolledBackTo=${previous.temperatureC}℃")
+        logUnconditional("write FAILED $methodName reason=$reason rolledBack")
         onWriteFailed()
     }
 

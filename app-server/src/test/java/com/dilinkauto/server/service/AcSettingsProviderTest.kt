@@ -1,6 +1,10 @@
 package com.dilinkauto.server.service
 
 import android.content.Context
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -158,16 +162,21 @@ class AcSettingsProviderTest {
         val h = newHarness()
         h.provider.readAllNow(reason = "test") // t=22
 
-        // 连点三次 +（writeMutex 串行）：必须依次 22→23→24→25，而不是乱序/丢失/重复。
+        // 并发三次 +（writeMutex 串行）：必须得到 23/24/25 三个值，不丢失、不重复；
+        // 顺序调用证明不了互斥，必须真并发（评审意见 3）。
         runBlocking {
-            repeat(3) { h.provider.adjustTemperatureNow(+1) }
+            coroutineScope {
+                (1..3).map {
+                    async(Dispatchers.Default) { h.provider.adjustTemperatureNow(+1) }
+                }.awaitAll()
+            }
         }
 
         val fake = AcSettingsProviderTestHarness.device!!
         assertEquals(
-            "三次连点 = 依次三条写，每条基于前一条的结果：${fake.writes}",
-            listOf(23, 24, 25).map { FakeAcDevice.AcWriteCall(1, it, 0, 1) },
-            fake.writes,
+            "并发三次 + 必须得到 23/24/25 三个值，不丢失不重复：${fake.writes}",
+            setOf(23, 24, 25),
+            fake.writes.map { it.value }.toSet(),
         )
         assertEquals(25, h.sink.value?.temperatureC)
         assertEquals(0, h.writeFailedCount)
@@ -361,6 +370,55 @@ class AcSettingsProviderTest {
         )
         assertEquals(true, h.sink.value?.started)
     }
+
+    @Test
+    fun `ventilation with wind 0 does not restore wind`() {
+        val h = newHarness()
+        h.provider.readAllNow(reason = "test") // 先建 fake
+        AcSettingsProviderTestHarness.device!!.windLevel = 0
+        h.provider.readAllNow(reason = "test") // wind=0
+        runBlocking { h.provider.toggleVentilationNow() }
+
+        val fake = AcSettingsProviderTestHarness.device!!
+        assertEquals(
+            "原风量 0（空调关）时只写通风，不得回写 0（否则通风没风）",
+            listOf("setAcVentilationState" to listOf(0, 1)),
+            fake.calls,
+        )
+        assertEquals("HAL 把风量设为 1，显示跟随真实值", 1, h.sink.value?.windLevel)
+    }
+
+    @Test
+    fun `failed wind restore shows the real value and reports failure`() {
+        val h = newHarness()
+        h.provider.readAllNow(reason = "test") // wind=3
+        AcSettingsProviderTestHarness.device!!.setWindResult = -1 // 恢复写失败
+        runBlocking { h.provider.toggleVentilationNow() }
+
+        val fake = AcSettingsProviderTestHarness.device!!
+        assertTrue("必须尝试恢复风量：${fake.calls}", fake.calls.any { it.first == "setAcWindLevel" })
+        assertEquals("恢复失败时显示 HAL 拉到的真实值 1，不显示旧值 3", 1, h.sink.value?.windLevel)
+        assertEquals("恢复失败必须提示用户", 1, h.writeFailedCount)
+        assertTrue(
+            "失败必须留证据：${h.unconditionalLogs}",
+            h.unconditionalLogs.any { it.contains("vent wind restore FAILED") },
+        )
+    }
+
+    @Test
+    fun `chip read keeps sub-fields and only updates temp and power`() {
+        val h = newHarness()
+        h.provider.readAllNow(reason = "test")
+        val before = h.sink.value!!
+        AcSettingsProviderTestHarness.device!!.temperature = 30
+        h.provider.readChipNow()
+
+        assertEquals(30, h.sink.value?.temperatureC)
+        assertEquals("IDLE 档不得裁掉弹窗子项", before.windLevel, h.sink.value?.windLevel)
+        assertEquals(before.windMode, h.sink.value?.windMode)
+        assertEquals(before.ventilation, h.sink.value?.ventilation)
+        assertEquals(before.compressor, h.sink.value?.compressor)
+    }
 }
 
 /**
@@ -400,10 +458,13 @@ internal class FakeAcDevice {
     fun getAcVentilationState(): Int = ventilation
     fun getAcCompressorMode(): Int = compressor
 
+    /** 风量写返回码（非 0 = 模拟恢复写失败，windLevel 不更新）。 */
+    var setWindResult: Int = 0
+
     fun setAcWindLevel(source: Int, level: Int): Int {
         calls += "setAcWindLevel" to listOf(source, level)
-        windLevel = level
-        return 0
+        if (setWindResult == 0) windLevel = level
+        return setWindResult
     }
 
     fun setAcWindMode(source: Int, mode: Int): Int {

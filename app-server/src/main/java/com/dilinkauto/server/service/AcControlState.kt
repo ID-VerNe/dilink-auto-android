@@ -23,7 +23,12 @@ data class AcUiState(
     val compressor: Boolean? = null,
 )
 
-/** 出风方向（`AC_WINDMODE_*`，BYDAutoAcDevice 实车反射值，issue #278-PB）。 */
+/**
+ * 出风方向（`AC_WINDMODE_*`）。取值来源：issue #277 §2 空调写链路矩阵（SDK 常量名
+ * `AC_WINDMODE_FACE=1 / FACEFOOT=2 / FOOT=3 / FOOTDEFROST=4 / DEFROST=5 /
+ * FACEFOOTDEFROST=6 / FACEDEFROST=7`）；2026-11-28 实车 `getAcWindMode()` 回读 1
+ * 与面板「吹面」一致，其余档位由矩阵常量名映射。
+ */
 enum class AcWindMode(val raw: Int) {
     FACE(1),
     FACE_FOOT(2),
