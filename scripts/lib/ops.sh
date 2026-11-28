@@ -134,8 +134,9 @@ op_neutral() {
   dphone 'rm -f /sdcard/DiLinkAuto/e2e-occupy.pid' > /dev/null 2>&1 || true
   # 5) 等引擎归零（真实时间预算）
   if wait_engine_gone 30; then log_ok "引擎已归零"; else log_err "引擎仍在（pid=$(engine_pid)）"; fi
-  # 6) 删哨兵
-  dphone 'rm -f /sdcard/DiLinkAuto/stop-request' > /dev/null 2>&1 || true
+  # 6) 删哨兵（issue #180 第三版起按会话分文件 `stop-request-<token>`，必须用通配；
+  #    第 12 步核验用的也是通配，删除不带通配会永远留下 token 文件 → 中立态必失败）
+  dphone 'rm -f /sdcard/DiLinkAuto/stop-request*' > /dev/null 2>&1 || true
   # 7) settings 四项基线回写（R12：写回再读回验证）
   dphone "settings put system screen_off_timeout $BASELINE_SCREEN_OFF_TIMEOUT" > /dev/null 2>&1 || true
   dphone "settings put system user_rotation $BASELINE_USER_ROTATION" > /dev/null 2>&1 || true
@@ -290,9 +291,16 @@ op_connect() {
   # 的（重建 ×2，每次重建 = 重新握手 + 重新部署引擎 16s），叠加首次部署后
   # 最坏情况 ~110s（实测 freeze 时刻 car_state=STREAMING 只差几秒——90s 窗口
   # 卡在第三次部署完成前）。180s 覆盖「部署 + 风暴 ×2 + 波动」。
-  local deadline2=$((SECONDS + settle_wait_s))
+  local deadline2=$((SECONDS + settle_wait_s)) tapped=0 st2
   while [ "$SECONDS" -lt "$deadline2" ]; do
-    [ "$(car_state_now)" = "STREAMING" ] && break
+    st2=$(car_state_now)
+    [ "$st2" = "STREAMING" ] && break
+    # issue #173：车机停在 HOME 时没有 SurfaceView（MirrorScreen 只在 Screen.APP
+    # 组合），状态会卡在 CONNECTED。CONNECTED 后模拟用户从首页选应用：点一次磁贴。
+    # mock 回放直接 STREAMING，不会进入本分支。
+    if [ "$st2" = "CONNECTED" ] && [ "$tapped" = "0" ]; then
+      _tap_home_app_tile && tapped=1
+    fi
     accept_auth_dialog "$PHONE_SERIAL" 6 > /dev/null 2>&1 || true
     sleep 2
   done
