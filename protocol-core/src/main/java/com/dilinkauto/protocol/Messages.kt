@@ -672,7 +672,7 @@ data class AppUninstalledMessage(val packageName: String) {
  * +-------------+--------+-----------------------------------------------+
  * | level       | uint8  | 0-100，手机端已按 EXTRA_LEVEL/EXTRA_SCALE 换算   |
  * | flags       | uint8  | bit0 = 充电中；其余位保留，解码头忽略            |
- * | temperature | int8   | 摄氏度；[TEMPERATURE_UNKNOWN] = 手机未上报       |
+ * | temperature | int8   | 摄氏度；超出 -40..100（含 -128）= 手机未上报       |
  * +-------------+--------+-----------------------------------------------+
  * ```
  *
@@ -727,10 +727,13 @@ data class PhoneStatus(
             }
             val flags = data[1].toInt() and 0xFF
             val rawTemp = data[2].toInt() // Byte 有符号扩展，-128 即哨兵
+            // issue #245-D：encode 只允许 -40..100，decode 必须对称。int8 的其余取值
+            // （含哨兵 -128）一律按「手机未上报」处理，不能把坏数据原样透传给车机。
+            val temperatureC = rawTemp.takeIf { it in MIN_TEMPERATURE_C..MAX_TEMPERATURE_C }
             return PhoneStatus(
                 level = level,
                 charging = flags and FLAG_CHARGING != 0,
-                temperatureC = if (rawTemp == TEMPERATURE_UNKNOWN) null else rawTemp
+                temperatureC = temperatureC
             )
         }
     }

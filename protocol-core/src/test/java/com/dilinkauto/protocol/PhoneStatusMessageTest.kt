@@ -50,6 +50,17 @@ class PhoneStatusMessageTest {
     }
 
     @Test
+    fun `越界温度解码为 null 而不是原样透传`() {
+        // encode 侧限定 -40..100（issue #245-D），decode 必须对称：
+        // -41 / 101 这类坏值不能进入温度字段。-128 是显式哨兵。
+        assertEquals(-40, PhoneStatus.decode(payload(level = 50, temp = -40)).temperatureC)
+        assertEquals(100, PhoneStatus.decode(payload(level = 50, temp = 100)).temperatureC)
+        assertNull(PhoneStatus.decode(payload(level = 50, temp = -41)).temperatureC)
+        assertNull(PhoneStatus.decode(payload(level = 50, temp = 101)).temperatureC)
+        assertNull(PhoneStatus.decode(payload(level = 50, temp = -128)).temperatureC)
+    }
+
+    @Test
     fun `flags 只有 bit0 表示充电 其余位被忽略`() {
         // bit0=1（充电）+ bit1/bit7 这些保留位置 1：解码只认 bit0。
         val payload = byteArrayOf(86.toByte(), 0xFF.toByte(), PhoneStatus.TEMPERATURE_UNKNOWN.toByte())
@@ -94,6 +105,9 @@ class PhoneStatusMessageTest {
             // 预期：未知温度必须用 null 表达
         }
     }
+
+    private fun payload(level: Int, temp: Int): ByteArray =
+        byteArrayOf(level.toByte(), 0x00, temp.toByte())
 
     private fun assertDecodeFails(payload: ByteArray) {
         try {

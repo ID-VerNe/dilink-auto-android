@@ -137,7 +137,10 @@ fun InfoBar(chips: List<InfoChip>, modifier: Modifier = Modifier) {
                     text = chip.text,
                     color = Color.White,
                     style = MaterialTheme.typography.titleMedium,
-                    textAlign = TextAlign.End
+                    textAlign = TextAlign.End,
+                    // issue #245-F：竖屏行内与 [InfoChipColumn] 对齐，超长时省略而不是硬撑破栏。
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             } else {
                 ClickableInfoChip(chip)

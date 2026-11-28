@@ -401,6 +401,28 @@ class Connection(
     fun sendData(messageType: Byte, payload: ByteArray): Boolean =
         sendFrame(FrameCodec.Frame(Channel.DATA, messageType, payload))
 
+    /**
+     * 立即把 DATA 帧放进写队列，并**同步返回是否真的入队**（issue #245-A）。
+     *
+     * 与 [sendData] 的区别：[sendData] 只把「入队动作」交给单线程派发器就返回 true，
+     * 之后队列满 / 已关闭导致的丢弃调用方看不到（`sendFrame` 的 false 只对
+     * VIDEO/AUDIO 的背压路径生效）。本方法直接 `trySend`：
+     * - 未连接 / 写队列已关闭 / 缓冲已满 → false，调用方可以按自己的节奏重试；
+     * - true → 帧已按调用顺序进入 FIFO，由 writer 写出。
+     *
+     * 只给「整帧可丢弃后重试」的轻量状态消息用（目前是手机电量 `PHONE_STATUS`）。
+     * 它不经过 [sendDispatcher]/`sendMutex`，因此不承担「视频入队顺序」约束 ——
+     * VIDEO/AUDIO 仍走 [sendVideo]/[sendAudio]；同连接的 CONTROL 与其他 DATA 若并发
+     * 调用 [sendFrame]，本方法与它们之间也不再有调用顺序保证（电量帧对此不敏感）。
+     */
+    fun trySendData(messageType: Byte, payload: ByteArray): Boolean {
+        if (!connected.get()) return false
+        pendingSendCount.incrementAndGet()
+        val enqueued = writeQueue.trySend(FrameCodec.Frame(Channel.DATA, messageType, payload)).isSuccess
+        if (!enqueued) pendingSendCount.decrementAndGet()
+        return enqueued
+    }
+
     fun sendInput(messageType: Byte, payload: ByteArray): Boolean =
         sendFrame(FrameCodec.Frame(Channel.INPUT, messageType, payload))
 

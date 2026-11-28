@@ -935,6 +935,12 @@ internal class CarSessionCoordinator(
         // issue #21：白名单属于会话态，断开后清掉，避免下一台手机沿用旧集合。
         handshakeAllowedPackages = emptySet()
         // issue #151：电量属于会话态，断开后必须回到 `—`，否则会显示上一台手机的旧值。
+        // issue #245-B：DATA 帧由 reader 线程直接回调 handleDataFrame（:470），与这里的
+        // Main 收尾存在理论先后竞争 —— 旧会话最后一帧 PHONE_STATUS 可能在本次 null 之后
+        // 才落盘，表现为启动页短暂显示上一台手机电量。窗口只在「断开瞬间恰好有电量帧」时
+        // 成立，且下一次上报 / 新会话首帧会覆盖。彻底修需要把整条 DATA 派发串行化
+        // （session generation），与 media 状态「断开未清」同源，留到统一的「断开态清理」
+        // 重构一起做；本单不引入局部守卫（无单测可钉住时序）。
         onPhoneStatus(null)
         adbTracker.resetAdbReadiness()
         if (adbTracker.adbController?.isConnected == true) adbTracker.usbReady = true

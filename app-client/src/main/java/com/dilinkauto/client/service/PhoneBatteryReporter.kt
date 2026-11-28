@@ -74,7 +74,8 @@ internal fun parseBatterySample(
  *
  * 失败必须留痕（issue #41 的教训）：广播回调与定时协程都在主线程，这里只做
  * 「判定 + 非阻塞入队」，`send` 抛出的异常统一 `FileLog.w` 记录原始原因；
- * 失败不 `markSent`，下一轮广播或 60s 兜底会重试。
+ * `send` 返回 false（写队列满 / 连接已断）同样不 `markSent`，下一轮广播或 60s
+ * 兜底会重试（issue #245-A）。
  *
  * 生命周期跟随 [ConnectionService]：`onCreate` 调 [start]，`onDestroy` 调 [stop]。
  */
@@ -82,7 +83,7 @@ internal class PhoneBatteryReporter(
     private val scope: CoroutineScope,
     private val context: Context,
     private val isReady: () -> Boolean,
-    private val send: (Byte, ByteArray) -> Unit
+    private val send: (Byte, ByteArray) -> Boolean
 ) {
     private val gate = BatteryReportGate()
     private var receiver: BroadcastReceiver? = null
@@ -171,8 +172,16 @@ internal class PhoneBatteryReporter(
                 charging = sample.charging,
                 temperatureC = sample.temperatureC
             ).encode()
-            send(DataMsg.PHONE_STATUS, payload)
-            gate.markSent(sample.level, sample.charging, now)
+            val enqueued = send(DataMsg.PHONE_STATUS, payload)
+            // issue #245-A：send 返回的是「帧是否真的进了写队列」。队列满或已关闭时帧没
+            // 上线，不能推进基准（否则 60s 内不再重报），交给下一轮广播 / 1s 兜底重试。
+            if (!gate.markSentIfEnqueued(sample.level, sample.charging, now, enqueued)) {
+                FileLog.w(
+                    TAG,
+                    "phone status not enqueued (write queue full / closed), will retry: level=${sample.level}"
+                )
+                return
+            }
             FileLog.i(
                 TAG,
                 "phone status sent: level=${sample.level} charging=${sample.charging} temp=${sample.temperatureC}"
