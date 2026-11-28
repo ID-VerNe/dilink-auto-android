@@ -55,6 +55,10 @@ xcount() { grep -c '  ✗' "$1" || true; }
 UI_HAS_BUTTON=0
 STATE_AFTER_RESTART=UNKNOWN
 STATE_AFTER_UI=UNKNOWN
+# 可注入的下发失败（issue #242 第 1 项的回归钉子）：置 1 时对应命令返回非 0，
+# 用来验证 op_reconnect 不再恒 return 0、失败分支不是死代码。
+DCAR_FAIL_FORCE_STOP=0
+DCAR_FAIL_MONKEY=0
 
 _a_dump() { echo '<hierarchy><node text="目标帧率" bounds="[0,0][100,100]"/></hierarchy>'; }
 _bounds_of_text() { [ "$UI_HAS_BUTTON" = "1" ] && echo 'bounds="[10,1900][200,1960]"'; return 0; }
@@ -65,6 +69,10 @@ dcar() {
   case "$*" in
     *monkey*) echo "$STATE_AFTER_RESTART" > "$STATE" ;;
     *'input text'*) echo "$STATE_AFTER_UI" > "$STATE" ;;
+  esac
+  case "$*" in
+    *force-stop*) [ "$DCAR_FAIL_FORCE_STOP" = "1" ] && return 1 ;;
+    *monkey*)     [ "$DCAR_FAIL_MONKEY" = "1" ] && return 1 ;;
   esac
   return 0
 }
@@ -122,13 +130,70 @@ ck "$(has 'am force-stop' "$TRACE")" "1" "rc=1 前兜底确实执行过（不是
 if [ "$BASELINE_COPY" = "1" ]; then
   echo "  - baseline 副本模式：跳过源码级断言（见上）"
 else
-  BODY=$(sed -n '/^op_connect() {/,/^}/p' "$ROOT/scripts/lib/ops.sh")
-  ck "$(printf '%s' "$BODY" | grep -c 'bad(' || true)" "0" "op_connect 段不得引入 bad()（FAIL == bad() 不变量）"
+  # issue #242 第 5 项：BODY 从 `_connect_manual_ui` 起覆盖到 `op_reconnect` 之前，
+  # 即「两个 helper + op_connect」整段（base 上 helper 不存在、范围不命中，故本段
+  # 只在非 baseline 模式跑）。防止未来在 helper 里引入 bad()/改默认窗口而漏检。
+  BODY=$(sed -n '/^_connect_manual_ui() {/,/^op_reconnect() {/p' "$ROOT/scripts/lib/ops.sh" | sed '$d')
+  ck "$(printf '%s' "$BODY" | grep -c '^_connect_manual_ui() {' || true)" "1" "BODY 含 _connect_manual_ui 段（范围已扩到 helper）"
+  ck "$(printf '%s' "$BODY" | grep -c '^_connect_restart_fallback() {' || true)" "1" "BODY 含 _connect_restart_fallback 段"
+  ck "$(printf '%s' "$BODY" | grep -c '^op_connect() {' || true)" "1" "BODY 含 op_connect 段"
+  ck "$(printf '%s' "$BODY" | grep -c '_a_dump soft' || true)" "1" "降级路径的 dump 走 soft 口径（P3-1：降级不记 ✗）"
+  # 注意：shell 里调用 bad 写作 `bad "<msg>"`（没有括号）。旧断言 grep 'bad(' 实际
+  # 只匹配注释文本、等于没测——issue #242 第 5 项基线验证注入 bad 调用时实证。
+  # 这里改成「行首 bad + 空白/行尾」的命令形态，注释里的 bad() 不再误判，也不会漏。
+  ck "$(printf '%s' "$BODY" | grep -cE '^[[:space:]]*bad([[:space:]]|$)' || true)" "0" "helper + op_connect 整段不得调用 bad（FAIL == bad 调用数不变量）"
   ck "$(printf '%s' "$BODY" | grep -c 'E2E_CONNECT_AUTO_WAIT_S:-30' || true)" "1" "生产自动连接窗口默认仍是 30s"
   ck "$(printf '%s' "$BODY" | grep -c 'E2E_CONNECT_SETTLE_WAIT_S:-180' || true)" "1" "生产收敛窗口默认仍是 180s"
   ck "$(grep -c '^_connect_manual_ui()' "$ROOT/scripts/lib/ops.sh" || true)" "1" "手动 UI 已抽成独立 helper"
   ck "$(grep -c '^_connect_restart_fallback()' "$ROOT/scripts/lib/ops.sh" || true)" "1" "重启兜底已抽成独立 helper"
 fi
+
+# ── 用例⑤：op_reconnect 返回真实 rc（issue #242 第 1 项）────────────────
+# 背景：base 上 op_reconnect 恒 `return 0`，_connect_restart_fallback 的失败行是
+# 死代码——原语下发失败既不出 ✗，也无法把失败交给编排层（ops_failed → bad()）。
+# 这里钉住两路下发：任一非 0 → rc=1；全成功 → rc=0。
+DCAR_FAIL_FORCE_STOP=0; DCAR_FAIL_MONKEY=0
+op_reconnect > /dev/null 2>&1
+ck "$?" "0" "两路下发成功 → op_reconnect rc=0"
+DCAR_FAIL_FORCE_STOP=1
+op_reconnect > /dev/null 2>&1
+ck "$?" "1" "am force-stop 失败 → op_reconnect rc=1（不再恒 0）"
+DCAR_FAIL_FORCE_STOP=0; DCAR_FAIL_MONKEY=1
+op_reconnect > /dev/null 2>&1
+ck "$?" "1" "monkey 拉起失败 → op_reconnect rc=1"
+DCAR_FAIL_MONKEY=0
+
+# ── 用例⑥：重启原语失败 → op_connect rc=1 且恰好 1 条 ✗ ───────────────
+# 死代码转活：原语失败必须立刻以 ✗ + rc=1 收口，而不是继续空等 180s 收敛窗口。
+DCAR_FAIL_FORCE_STOP=1
+run_case 0 UNKNOWN STREAMING UNKNOWN
+ck "$(cat "$TMPD/rc")" "1" "原语失败 → op_connect rc=1（不再静默继续收敛）"
+ck "$(has '「重启 app」原语失败' "$OUT")" "1" "失败文案由 _connect_restart_fallback 给出（死代码已转活）"
+ck "$(xcount "$OUT")" "1" "原语失败只产生 1 条 ✗（不重复记账）"
+DCAR_FAIL_FORCE_STOP=0
+
+# ── 用例⑦：_a_dump 的诊断通道与降级口径（issue #242 P3-1 / 评审 P2-2）──
+# 生产 _a_dump 的调用点是 `ui=$(_a_dump …)`：只捕获 stdout、丢弃后仅用 UI XML。
+# 所以诊断必须走 stderr 才能在控制台可见（评审指出的「无可观测效果」）：
+#   · stdout：失败时为空（不得把诊断文本混进 UI XML 返回值）；
+#   · stderr：soft 打 1 条 ▶、非 soft 打 1 条 ✗。
+# 这里用 PATH 桩让 dump 恒空，直接测生产实现（不受上面的 _a_dump 替身影响）。
+DUMP_BIN="$TMPD/dump-bin"; mkdir -p "$DUMP_BIN"
+printf '#!/bin/sh\nexit 0\n' > "$DUMP_BIN/adb"
+chmod +x "$DUMP_BIN/adb"
+(
+  PATH="$DUMP_BIN:$PATH"; export PATH
+  . "$ROOT/scripts/lib/ops.sh"
+  out=$(_a_dump soft 2>"$TMPD/dump-soft.err"); echo "$?" > "$TMPD/dump-soft.rc"; printf '%s' "$out" > "$TMPD/dump-soft.out"
+  out=$(_a_dump 2>"$TMPD/dump-hard.err");      echo "$?" > "$TMPD/dump-hard.rc"; printf '%s' "$out" > "$TMPD/dump-hard.out"
+)
+ck "$(cat "$TMPD/dump-soft.rc")" "1" "soft 模式：dump 失败仍返回 1（调用方照常降级）"
+ck "$(wc -c < "$TMPD/dump-soft.out" | tr -d ' ')" "0" "soft 模式：stdout 为空（诊断不混进 UI XML 返回值）"
+ck "$(xcount "$TMPD/dump-soft.err")" "0" "soft 模式：stderr 不打 ✗ 行（降级不是最终失败）"
+ck "$(grep -c '▶' "$TMPD/dump-soft.err" || true)" "1" "soft 模式：stderr 打 1 条 ▶（控制台可见）"
+ck "$(cat "$TMPD/dump-hard.rc")" "1" "非 soft 模式：dump 失败返回 1"
+ck "$(wc -c < "$TMPD/dump-hard.out" | tr -d ' ')" "0" "非 soft 模式：stdout 同样为空（诊断只走 stderr）"
+ck "$(xcount "$TMPD/dump-hard.err")" "1" "非 soft 模式：stderr 保留 1 条 ✗（现场定位可见）"
 
 echo
 if [ "$fail" = "0" ]; then

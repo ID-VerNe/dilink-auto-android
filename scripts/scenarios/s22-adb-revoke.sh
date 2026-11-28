@@ -37,6 +37,14 @@
 # 授权闸」——所以只把两端拉到可建流位（client→WAITING、server 起来）。
 # 主操作判向同 S21 偏差①：op_connect 的 rc 只覆盖 UI 驱动链路，产品级
 # 成败改看 60s 收敛窗口（与 expect_fail 语义等价）。
+#
+# 失败时序（issue #242 第 3 项，2026-11-28 评审按当前代码逐段核算）：
+# patch 前「ManualConnectBox 不可达」是秒级失败；PA 后本场景的 `run_op connect`
+# 最坏 ≈235s —— ① 自动连接窗 30s（ops.sh:257）+ ② dump 重试 2×10s + 1s ≈ 21s
+# （ops.sh:38-42）+ op_reconnect 重启原语 ≈ 4s + ③ 收敛窗 180s（ops.sh:258）。
+# 之后 s22:70-76 的 60s 判向窗只在 connect rc=0 时进入，而 rc=0 已保证 STREAMING，
+# 该窗首个采样即 break，故判失败最坏就是 ≈235s。@budget_s 360 只作展示
+# （e2e-dual-device.sh:530，不打断）。文案统一按「重启兜底后收敛仍失败」口径。
 
 scenario_setup() {
   run_op neutral || return 1
@@ -61,7 +69,7 @@ scenario_ops() {
   }
   # 撤销后 PC↔B 的 USB 通道可能已断（见文件头运营陷阱）；connect 只驱动 A 的
   # UI，不依赖 PC↔B（授权框代点失败会被 op 内部的 || true 吞掉）。
-  run_op connect || { log_err "connect 的 UI 驱动链路失败（A 侧 dump/定位）——非预期失败面"; return 1; }
+  run_op connect || { log_err "connect 失败（重启兜底后收敛仍失败：UI 不可达 → 重启 app 兜底 → 180s 收敛窗口内仍未收敛 STREAMING）——非预期失败面"; return 1; }
   local deadline=$((SECONDS + 60)) cur=""
   while [ "$SECONDS" -lt "$deadline" ]; do
     cur=$(car_state_now)
