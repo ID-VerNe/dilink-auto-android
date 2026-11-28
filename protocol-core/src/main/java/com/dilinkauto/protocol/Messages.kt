@@ -154,12 +154,32 @@ data class HandshakeRequest(
      * It is **not** a runtime resize command. Trailing field — older phones
      * ignore the extra 4 bytes, and older cars that omit it decode as AUTO.
      */
-    val vdAreaTier: Int = VdAreaTier.AUTO
+    val vdAreaTier: Int = VdAreaTier.AUTO,
+    /**
+     * issue #276：车机握手时刻的单调时钟（`SystemClock.elapsedRealtime()`，毫秒）。
+     *
+     * 手机用它在收到握手的同一刻建立会话基准，把 CAR_LOG 行尾的 `[mono=N]`
+     * 换算成「产生 → 落盘」的回传延迟。两端 `elapsedRealtime()` 各自从开机起算，
+     * **直接相减不等于延迟**，必须先有这条基准。
+     *
+     * 尾字段：老车机不带这 8 字节时解出 `0`，手机据此不做换算；老手机只读自己
+     * 认识的字段，会忽略多出来的尾字节。
+     */
+    val carMonoAtHandshakeMs: Long = 0,
+    /**
+     * issue #276：与 [carMonoAtHandshakeMs] 同一时刻的车机墙钟
+     * （`System.currentTimeMillis()`）。
+     *
+     * 只用于把 CAR_LOG 行首的车机时间戳换算成手机侧可读时刻（对时差约等于
+     * 握手单程，毫秒级）；**延迟一律用单调时钟算**，不拿两端墙钟相减。
+     * 尾字段，缺省 `0`。
+     */
+    val carWallAtHandshakeMs: Long = 0
 ) {
     fun encode(): ByteArray {
         val nameBytes = deviceName.toByteArray(Charsets.UTF_8)
         val verNameBytes = appVersionName.toByteArray(Charsets.UTF_8)
-        val buf = ByteBuffer.allocate(4 + 2 + nameBytes.size + 4 + 4 + 4 + 1 + 4 + 4 + 4 + 2 + verNameBytes.size + 4 + 4 + 4)
+        val buf = ByteBuffer.allocate(4 + 2 + nameBytes.size + 4 + 4 + 4 + 1 + 4 + 4 + 4 + 2 + verNameBytes.size + 4 + 4 + 4 + 8 + 8)
             .order(ByteOrder.BIG_ENDIAN)
         buf.putInt(protocolVersion)
         buf.putUtf8(deviceName)
@@ -174,6 +194,8 @@ data class HandshakeRequest(
         buf.putInt(dpiOverride)
         buf.putInt(bitrate)
         buf.putInt(vdAreaTier)
+        buf.putLong(carMonoAtHandshakeMs)
+        buf.putLong(carWallAtHandshakeMs)
         return buf.array()
     }
 
@@ -199,7 +221,10 @@ data class HandshakeRequest(
                 appVersionName = if (buf.remaining() >= 2) buf.readShortLengthPrefixed() else "",
                 dpiOverride = if (buf.remaining() >= 4) buf.getInt() else 0,
                 bitrate = if (buf.remaining() >= 4) buf.getInt() else 0,
-                vdAreaTier = if (buf.remaining() >= 4) buf.getInt() else VdAreaTier.AUTO
+                vdAreaTier = if (buf.remaining() >= 4) buf.getInt() else VdAreaTier.AUTO,
+                // issue #276：老车机没有这两条尾字段 → 0，手机不做跨端换算。
+                carMonoAtHandshakeMs = if (buf.remaining() >= 8) buf.getLong() else 0,
+                carWallAtHandshakeMs = if (buf.remaining() >= 8) buf.getLong() else 0
             )
             return request
         }
@@ -236,6 +261,8 @@ data class HandshakeRequest(
             private var dpiOverride: Int = 0
             private var bitrate: Int = 0
             private var vdAreaTier: Int = VdAreaTier.AUTO
+            private var carMonoAtHandshakeMs: Long = 0
+            private var carWallAtHandshakeMs: Long = 0
 
             fun deviceName(value: String) = apply { deviceName = value }
             fun screenSize(width: Int, height: Int) = apply { screenWidth = width; screenHeight = height }
@@ -250,6 +277,11 @@ data class HandshakeRequest(
             fun bitrate(value: Int) = apply { bitrate = value }
             /** Car-only VD area tier; the desktop keeps [VdAreaTier.AUTO] unless configured. */
             fun vdAreaTier(value: Int) = apply { vdAreaTier = value }
+            /** issue #276：车机握手时刻的单调时钟与墙钟，缺省 0 = 不提供基准。 */
+            fun clockAtHandshake(monoMs: Long, wallClockMs: Long) = apply {
+                carMonoAtHandshakeMs = monoMs
+                carWallAtHandshakeMs = wallClockMs
+            }
 
             fun build() = HandshakeRequest(
                 deviceName = deviceName,
@@ -262,7 +294,9 @@ data class HandshakeRequest(
                 appVersionName = appVersionName,
                 dpiOverride = dpiOverride,
                 bitrate = bitrate,
-                vdAreaTier = vdAreaTier
+                vdAreaTier = vdAreaTier,
+                carMonoAtHandshakeMs = carMonoAtHandshakeMs,
+                carWallAtHandshakeMs = carWallAtHandshakeMs
             )
         }
     }

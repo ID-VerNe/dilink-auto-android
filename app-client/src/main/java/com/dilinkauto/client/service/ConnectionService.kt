@@ -48,6 +48,15 @@ class ConnectionService : Service() {
      */
     @Volatile
     private var handshakeReceived = false
+
+    /**
+     * issue #276：本会话的 CarLog 跨端时钟基准。
+     *
+     * 收到 `HANDSHAKE_REQUEST` 时按「车机握手时刻 + 手机收到时刻」重建，会话结束
+     * 清空；每次握手（含旋转重握手）都重建，旧基准不会带进新会话。车机是老版本
+     * （握手不带时钟尾字段）时为 null，`CAR_LOG` 行原样透传。
+     */
+    @Volatile private var carLogClock: CarLogClockBridge? = null
     private var targetFps = VideoConfig.TARGET_FPS
     private var targetBitrate = VideoConfig.DEFAULT_BITRATE
     private var serviceRegistration: Discovery.ServiceRegistration? = null
@@ -449,6 +458,7 @@ class ConnectionService : Service() {
             sessionId = sessionSeq.incrementAndGet()
             activeSessionId = sessionId
             handshakeReceived = false
+            carLogClock = null
             resetCleanupGuard(sessionId)
             controlConnection = ctrl
             activeConnection = ctrl
@@ -512,6 +522,15 @@ class ConnectionService : Service() {
                 // 区分「对端发了但本端没处理完」与「对端一直没发」。
                 handshakeReceived = true
                 val req = HandshakeRequest.decode(frame.payload)
+                // issue #276：在读到握手的同一刻采样手机时钟，建立 CarLog 跨端基准。
+                // 首连与旋转重握手都走这里；老车机不带时钟尾字段 → 返回 null，原样透传。
+                carLogClock = CarLogClockBridge.fromHandshake(
+                    carMonoAtHandshakeMs = req.carMonoAtHandshakeMs,
+                    carWallAtHandshakeMs = req.carWallAtHandshakeMs,
+                    phoneMonoAtHandshakeMs = SystemClock.elapsedRealtime(),
+                    phoneWallAtHandshakeMs = System.currentTimeMillis(),
+                )
+                carLogClock?.let { FileLog.i(TAG, it.describe()) }
                 FileLog.i(TAG, "Handshake from car: ${req.deviceName} ${req.screenWidth}x${req.screenHeight}")
                 // A-02: handleHandshake does disk I/O (jar CRC), a bind (19647)
                 // and package enumeration — all far too heavy for the reader
@@ -821,7 +840,10 @@ class ConnectionService : Service() {
                 }
                 val safe = if (bytes.size > cap) bytes.copyOf(cap) else bytes
                 val line = String(safe, Charsets.UTF_8)
-                FileLog.i("CarLog", line)
+                // issue #276：车机行尾带 [mono=N] 时，把行首时间戳换算成手机墙钟的
+                // 「产生时刻」并追加 rx=<延迟>ms；没有基准（老车机 / 未握手）原样落盘。
+                val bridge = carLogClock
+                FileLog.i("CarLog", bridge?.annotate(line, SystemClock.elapsedRealtime()) ?: line)
             }
         }
     }
@@ -893,6 +915,8 @@ class ConnectionService : Service() {
         FileLog.i(TAG, "cleanupSession: tearing down session #$sessionId")
         handshakeJob?.cancel()
         handshakeJob = null
+        // issue #276：会话结束丢弃时钟基准，下个会话必须重新握手采样。
+        carLogClock = null
         // Snapshot + clear shared state synchronously so a concurrent handshake
         // sees the old client gone (the RMW itself is inside vdLock).
         val client: VirtualDisplayClient?

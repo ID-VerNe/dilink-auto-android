@@ -44,8 +44,9 @@ class MessagesTest {
 
     @Test
     fun testHandshakeRequest_AreaTierTailIsBackwardCompatible() {
-        // 新 peer 编码带 vdAreaTier 的尾字段：尾部 4B 必须就是档位本身。
-        // 若 encode() 漏写该字段，这里会先红，而不是靠「砍掉刚编码的尾 4B」蒙混过去。
+        // 新 peer 编码带 vdAreaTier 的尾字段：它必须紧贴在后加的时钟字段之前。
+        // 若 encode() 漏写该字段，这里会先红，而不是靠「砍掉刚编码的尾字节」蒙混过去。
+        // issue #276：clock 两个 int64（各 8B）追加在 vdAreaTier 之后，故档位距尾部 20B。
         val full = HandshakeRequest(
             deviceName = "TestPhone", screenWidth = 1080, screenHeight = 2400,
             screenDpi = 440, appVersionCode = 100, dpiOverride = 213,
@@ -54,7 +55,7 @@ class MessagesTest {
         assertEquals(VdAreaTier.COMPAT_2560, HandshakeRequest.decode(full).vdAreaTier)
         assertEquals(
             VdAreaTier.COMPAT_2560,
-            ByteBuffer.wrap(full, full.size - 4, 4).order(ByteOrder.BIG_ENDIAN).int
+            ByteBuffer.wrap(full, full.size - 4 - 8 - 8, 4).order(ByteOrder.BIG_ENDIAN).int
         )
     }
 

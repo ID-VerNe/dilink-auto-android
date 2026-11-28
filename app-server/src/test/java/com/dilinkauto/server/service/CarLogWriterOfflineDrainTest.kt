@@ -140,6 +140,15 @@ class CarLogWriterOfflineDrainTest {
             val idxBacklog = lines.indexOfFirst { it.contains("CarLog backlog=") }
             val idxFirstOffline = lines.indexOfFirst { it.contains("offline-1") }
             assertTrue("告警行必须先于被积压的行：$lines", idxBacklog in 0 until idxFirstOffline)
+
+            // issue #276：每行行尾必须带**产生时刻**的车机单调时钟，手机侧才能换算回传延迟。
+            // 离线行保留产生时刻（0），不能被 flush 时刻（5000）覆盖。
+            val offline1 = lines.first { it.contains("offline-1") }
+            assertTrue("离线行行尾必须带产生时刻 mono=0：$offline1", offline1.endsWith("[mono=0]"))
+            val offline3 = lines.first { it.contains("offline-3") }
+            assertTrue("离线行行尾必须带产生时刻 mono=0：$offline3", offline3.endsWith("[mono=0]"))
+            val online = lines.first { it.contains("online-trigger") }
+            assertTrue("在线行行尾必须带产生时刻 mono=5000：$online", online.endsWith("[mono=5000]"))
         } finally {
             writer.shutdown()
             conn?.disconnect()
