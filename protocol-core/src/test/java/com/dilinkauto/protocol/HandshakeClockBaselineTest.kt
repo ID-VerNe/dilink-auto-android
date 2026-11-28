@@ -73,6 +73,21 @@ class HandshakeClockBaselineTest {
     }
 
     @Test
+    fun `旧解码器忽略新增的 16 字节尾字段`() {
+        val full = request(123_456, 1_700_000_000_000).encode()
+        // 旧端（#276 之前）收到的帧没有尾字段，长度恰好少 16 字节。
+        val legacyFrame = full.copyOfRange(0, full.size - 16)
+        assertEquals(16, full.size - legacyFrame.size)
+        // 旧帧解码不得抛异常，时钟解出 0，其余字段不受影响。
+        val decoded = HandshakeRequest.decode(legacyFrame)
+        assertEquals(0L, decoded.carMonoAtHandshakeMs)
+        assertEquals(0L, decoded.carWallAtHandshakeMs)
+        assertEquals(240, decoded.dpiOverride)
+        assertEquals(4_000_000, decoded.bitrate)
+        assertEquals(VdAreaTier.COMPAT_2560, decoded.vdAreaTier)
+    }
+
+    @Test
     fun `builder 能写入握手时钟`() {
         val built = HandshakeRequest.builder()
             .deviceName("TestCar")

@@ -2,10 +2,12 @@ package com.dilinkauto.protocol
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.ZoneId
+import java.util.Locale
 
 /**
  * issue #276：CarLog 跨端时钟基准的纯函数单测。
@@ -38,11 +40,39 @@ class CarLogClockBridgeTest {
     }
 
     @Test
-    fun `负延迟必须钳到 0`() {
+    fun `负延迟保留符号，不与真 0 混淆`() {
         val b = bridge()
-        // 行产生于基准之前 / 采样误差导致的负数，现场只能当 0 读。
-        assertEquals(0L, b.delayMs(carMonoMs = 5_000, phoneMonoNowMs = 6_200))
-        assertEquals(0L, b.delayMs(carMonoMs = 4_000, phoneMonoNowMs = 5_500))
+        // 行产生于基准之前 / 采样误差导致的负数，保留符号才能与「真 0」区分（issue #294）。
+        assertEquals(-2_800L, b.delayMs(carMonoMs = 5_000, phoneMonoNowMs = 6_200))
+        assertEquals(-2_500L, b.delayMs(carMonoMs = 4_000, phoneMonoNowMs = 5_500))
+        // 标注行同样带负号，现场 grep `rx=-` 即可定位晶振漂移/采样误差。
+        assertEquals(
+            "[T2004000][I] early [mono=5000] rx=-2800ms",
+            b.annotate("[12:00:00.000][I] early [mono=5000]", phoneMonoNowMs = 6_200),
+        )
+    }
+
+    @Test
+    fun `重复注解幂等`() {
+        val b = bridge()
+        val once = b.annotate("[12:00:00.000][I] hello [mono=1500]", phoneMonoNowMs = 6_200)
+        // 二次调用不得再追加一个 ` rx=`（issue #294）。
+        assertEquals(once, b.annotate(once, phoneMonoNowMs = 9_999))
+    }
+
+    @Test
+    fun `墙钟格式化固定 Locale US，不受系统默认 locale 影响`() {
+        val old = Locale.getDefault()
+        try {
+            // ar-EG 下默认 formatter 会渲染阿拉伯-印度数字，issue 复现正则失配。
+            Locale.setDefault(Locale.forLanguageTag("ar-EG"))
+            assertEquals(
+                "00:33:20.500",
+                CarLogClockBridge.formatWallClock(2_000_500L, ZoneId.of("UTC")),
+            )
+        } finally {
+            Locale.setDefault(old)
+        }
     }
 
     @Test
@@ -102,10 +132,22 @@ class CarLogClockBridgeTest {
 
     @Test
     fun `老车机握手不带时钟字段时不建立基准`() {
+        // 完全没有单调时钟（老版本）→ 不做换算。
         assertNull(CarLogClockBridge.fromHandshake(0, 0, 5_000, 2_000_000))
-        assertNull(CarLogClockBridge.fromHandshake(1_000, 0, 5_000, 2_000_000))
+        assertNull(CarLogClockBridge.fromHandshake(0, 1_000_000, 5_000, 2_000_000))
         val built = CarLogClockBridge.fromHandshake(1_000, 1_000_000, 5_000, 2_000_000)
         assertEquals(4_000L, built?.monoOffsetMs)
+    }
+
+    @Test
+    fun `车机没有墙钟时仍按单调时钟建基准`() {
+        // 无 RTC 的 ROM：carWall=0 不影响延迟与产生时刻换算（公式不依赖 carWall）。
+        val b = CarLogClockBridge.fromHandshake(1_000, 0, 5_000, 2_000_000)
+        assertNotNull(b)
+        assertEquals(700L, b!!.delayMs(carMonoMs = 1_500, phoneMonoNowMs = 6_200))
+        assertEquals(2_000_500L, b.translateWallClockMs(1_500))
+        assertNull(b.wallSkewMs)
+        assertTrue(b.describe(), b.describe().contains("wallSkew=NA"))
     }
 
     @Test

@@ -3,6 +3,7 @@ package com.dilinkauto.protocol
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 /**
  * CAR_LOG 行尾的车机单调时刻标记（issue #276）。
@@ -13,8 +14,8 @@ import java.time.format.DateTimeFormatter
  */
 object CarLogMonoTag {
 
-    /** 行尾标记：`[mono=123456]`，手机换算后可能再跟 ` rx=12ms`。 */
-    private val TAIL = Regex("""\[mono=(\d+)](?: rx=\d+ms)?\s*$""")
+    /** 行尾标记：`[mono=123456]`，手机换算后可能再跟 ` rx=12ms` / ` rx=-12ms`。 */
+    private val TAIL = Regex("""\[mono=(\d+)](?: rx=-?\d+ms)?\s*$""")
 
     fun format(monoMs: Long): String = "[mono=$monoMs]"
 
@@ -62,17 +63,24 @@ class CarLogClockBridge(
     /** 车机单调时钟 → 手机单调时钟的固定偏移。 */
     val monoOffsetMs: Long get() = phoneMonoAtBaselineMs - carMonoAtBaselineMs
 
-    /** 握手时刻的墙钟差（只用于诊断，不用于算延迟）。 */
-    val wallSkewMs: Long get() = phoneWallAtBaselineMs - carWallAtBaselineMs
+    /**
+     * 握手时刻的墙钟差（只用于诊断，不用于算延迟）。
+     *
+     * 车机没给墙钟（无 RTC 的 ROM，字段为 0）时为 `null`（issue #294）。
+     */
+    val wallSkewMs: Long?
+        get() = if (carWallAtBaselineMs > 0) phoneWallAtBaselineMs - carWallAtBaselineMs else null
 
     /**
-     * 「车机产生 → 手机落盘」延迟。
+     * 「车机产生 → 手机落盘」延迟（毫秒，**保留符号**）。
      *
-     * 负值一律钳到 0：握手采样有单程误差，恰好压在基准前几毫秒产生的行
-     * 会算出小幅负数；把它当负延迟写进日志只会误导现场判读。
+     * 负值来自握手采样单程误差（恰好压在基准前几毫秒产生的行）或长会话晶振漂移。
+     * 保留符号而不是钳到 0，现场才能把 `rx=-3ms`（采样抖动）与 `rx=0ms`（真 0）
+     * 区分开（issue #294）。判读口径：|rx| ≤ 200ms 属基准误差；持续负值且绝对值
+     * 增大说明两端晶振漂移，需要重握手。
      */
     fun delayMs(carMonoMs: Long, phoneMonoNowMs: Long): Long =
-        (phoneMonoNowMs - carMonoMs - monoOffsetMs).coerceAtLeast(0L)
+        phoneMonoNowMs - carMonoMs - monoOffsetMs
 
     /** 把车机单调时刻换算成手机墙钟的「产生时刻」（epoch 毫秒）。 */
     fun translateWallClockMs(carMonoMs: Long): Long =
@@ -89,6 +97,8 @@ class CarLogClockBridge(
      * 老车机（没有 `[mono]`）或行首格式不认识时**原样返回**，绝不猜着改。
      */
     fun annotate(line: String, phoneMonoNowMs: Long): String {
+        // 幂等：已带 ` rx=` 的行原样返回，重复调用不会追加第二个标注（issue #294）。
+        if (ANNOTATED.containsMatchIn(line)) return line
         val carMono = CarLogMonoTag.parse(line) ?: return line
         val head = HEAD.find(line) ?: return line
         val delay = delayMs(carMono, phoneMonoNowMs)
@@ -100,22 +110,30 @@ class CarLogClockBridge(
     fun describe(): String =
         "CarLog clock bridge: carMono=${carMonoAtBaselineMs}ms carWall=${carWallAtBaselineMs}ms " +
             "phoneMono=${phoneMonoAtBaselineMs}ms phoneWall=${phoneWallAtBaselineMs}ms " +
-            "monoOffset=${monoOffsetMs}ms wallSkew=${wallSkewMs}ms"
+            "monoOffset=${monoOffsetMs}ms wallSkew=${wallSkewMs?.let { "${it}ms" } ?: "NA"}"
 
     companion object {
 
         /** 行首契约：`[HH:mm:ss.SSS][I] message`（level 为单字母，message 可含任意字符）。 */
         private val HEAD = Regex("""^\[(\d{2}:\d{2}:\d{2}\.\d{3})]\[([A-Z])] ([\s\S]*)$""")
 
-        private val WALL_CLOCK = DateTimeFormatter.ofPattern("HH:mm:ss.SSS")
+        /** 已带 ` rx=` 的行（幂等判定；允许负号）。 */
+        private val ANNOTATED = Regex("""\[mono=\d+] rx=-?\d+ms\s*$""")
+
+        // 与 FileLog.kt:41 同口径固定 Locale.US：ar-EG 等 locale 下默认 formatter
+        // 会渲染非 ASCII 数字，issue 的复现正则失配（issue #294）。
+        private val WALL_CLOCK = DateTimeFormatter.ofPattern("HH:mm:ss.SSS", Locale.US)
 
         /** `HH:mm:ss.SSS`，按手机本地时区渲染（与 FileLog 的格式一致）。 */
         fun formatWallClock(epochMs: Long, zone: ZoneId = ZoneId.systemDefault()): String =
             Instant.ofEpochMilli(epochMs).atZone(zone).toLocalTime().format(WALL_CLOCK)
 
         /**
-         * 从握手字段建立基准；车机没提供（老版本，两个字段都是 0）时返回 null，
+         * 从握手字段建立基准；车机没提供单调时钟（老版本，字段为 0）时返回 null，
          * 手机侧据此走「原样透传」路径。
+         *
+         * 只要求 `carMono > 0`：延迟与「产生时刻」都只用单调时钟 + 手机墙钟基线，
+         * 车机墙钟缺失（无 RTC 的 ROM）不影响换算，只是 `wallSkew` 记 NA（issue #294）。
          */
         fun fromHandshake(
             carMonoAtHandshakeMs: Long,
@@ -123,7 +141,7 @@ class CarLogClockBridge(
             phoneMonoAtHandshakeMs: Long,
             phoneWallAtHandshakeMs: Long,
         ): CarLogClockBridge? {
-            if (carMonoAtHandshakeMs <= 0 || carWallAtHandshakeMs <= 0) return null
+            if (carMonoAtHandshakeMs <= 0) return null
             return CarLogClockBridge(
                 carMonoAtBaselineMs = carMonoAtHandshakeMs,
                 carWallAtBaselineMs = carWallAtHandshakeMs,
