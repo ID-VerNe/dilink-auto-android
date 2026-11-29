@@ -157,6 +157,7 @@ else
   ck "$(printf '%s' "$BODY" | grep -cE '^[[:space:]]*bad([[:space:]]|$)' || true)" "0" "helper + op_connect 整段不得调用 bad（FAIL == bad 调用数不变量）"
   ck "$(printf '%s' "$BODY" | grep -c 'E2E_CONNECT_AUTO_WAIT_S:-30' || true)" "1" "生产自动连接窗口默认仍是 30s"
   ck "$(printf '%s' "$BODY" | grep -c 'E2E_CONNECT_SETTLE_WAIT_S:-180' || true)" "1" "生产收敛窗口默认仍是 180s"
+  ck "$(printf '%s' "$BODY" | grep -c 'E2E_CONNECT_TAP_RETRY_S:-20' || true)" "1" "磁贴重试间隔默认仍是 20s"
   ck "$(grep -c '^_connect_manual_ui()' "$ROOT/scripts/lib/ops.sh" || true)" "1" "手动 UI 已抽成独立 helper"
   ck "$(grep -c '^_connect_restart_fallback()' "$ROOT/scripts/lib/ops.sh" || true)" "1" "重启兜底已抽成独立 helper"
 fi
@@ -216,19 +217,29 @@ UI_HAS_TILE=1; STATE_AFTER_TILE_TAP=STREAMING
 E2E_CONNECT_AUTO_WAIT_S=2; E2E_CONNECT_SETTLE_WAIT_S=5
 run_case 0 CONNECTED UNKNOWN UNKNOWN
 ck "$(cat "$TMPD/rc")" "0" "CONNECTED + 点磁贴后 STREAMING → op_connect rc=0"
-ck "$(grep -c '^TAP ' "$TRACE" || true)" "1" "磁贴只点一次（tapped 幂等）"
+ck "$(grep -c '^TAP ' "$TRACE" || true)" "1" "磁贴只点一次（进入 STREAMING 后不再点）"
 ck "$(has '已点车机首页磁贴' "$OUT")" "1" "点磁贴有可观测日志（不是静默动作）"
 ck "$(xcount "$OUT")" "0" "成功路径不产生 ✗"
 
-# ── 用例⑨：点了磁贴仍 CONNECTED → 不重复点、超时 rc=1 ───────────────────
+# ── 用例⑨：点了磁贴仍 CONNECTED（重试间隔未到）→ 只点一次、超时 rc=1 ──────
 UI_HAS_TILE=1; STATE_AFTER_TILE_TAP=CONNECTED
 E2E_CONNECT_AUTO_WAIT_S=2; E2E_CONNECT_SETTLE_WAIT_S=3
 run_case 0 CONNECTED UNKNOWN UNKNOWN
 ck "$(cat "$TMPD/rc")" "1" "点击后仍 CONNECTED → op_connect rc=1"
-ck "$(grep -c '^TAP ' "$TRACE" || true)" "1" "收敛窗口内仍只点一次（tapped 防抖，不刷屏）"
+ck "$(grep -c '^TAP ' "$TRACE" || true)" "1" "重试间隔（20s）未到时仍只点一次"
 ck "$(has 'op_connect 超时：car_state=CONNECTED' "$OUT")" "1" "超时文案保留"
 ck "$(xcount "$OUT")" "1" "超时只产生 1 条 ✗"
-E2E_CONNECT_AUTO_WAIT_S=0; E2E_CONNECT_SETTLE_WAIT_S=0; STATE_AFTER_TILE_TAP=""
+
+# ── 用例⑩：首点被吞 → 按重试间隔自动补点（2026-11-29 真机实证）────────────
+# 真机：第一次磁贴点击落在黑屏风暴重建窗口被吞，车机仍 CONNECTED，op_connect
+# 白等满 180s 后 rc=1，靠 reach_streaming 第二次点击才救回。这里把重试间隔缩到
+# 1s（生产默认 20s 由用例④钉住），证明窗口内会补点而不是一次失败就躺平。
+E2E_CONNECT_TAP_RETRY_S=1; E2E_CONNECT_AUTO_WAIT_S=2; E2E_CONNECT_SETTLE_WAIT_S=4
+run_case 0 CONNECTED UNKNOWN UNKNOWN
+ck "$(cat "$TMPD/rc")" "1" "持续 CONNECTED → 重试后仍超时 rc=1"
+tapn=$(grep -c '^TAP ' "$TRACE" || true)
+ck "$([ "${tapn:-0}" -ge 2 ] && echo 1 || echo 0)" "1" "磁贴按重试间隔重复点击（首点被吞可自愈，实测 $tapn 次）"
+E2E_CONNECT_TAP_RETRY_S=""; E2E_CONNECT_AUTO_WAIT_S=0; E2E_CONNECT_SETTLE_WAIT_S=0; STATE_AFTER_TILE_TAP=""
 
 echo
 if [ "$fail" = "0" ]; then

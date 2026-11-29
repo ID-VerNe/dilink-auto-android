@@ -318,15 +318,21 @@ op_connect() {
   # 的（重建 ×2，每次重建 = 重新握手 + 重新部署引擎 16s），叠加首次部署后
   # 最坏情况 ~110s（实测 freeze 时刻 car_state=STREAMING 只差几秒——90s 窗口
   # 卡在第三次部署完成前）。180s 覆盖「部署 + 风暴 ×2 + 波动」。
-  local deadline2=$((SECONDS + settle_wait_s)) tapped=0 st2
+  # 磁贴重试间隔（2026-11-29 真机实证）：第一次点击可能落在黑屏风暴的重建窗口里
+  # 被吞掉（车机仍 CONNECTED，op_connect 白等满 180s 后 rc=1，再由 reach_streaming
+  # 的第二次点击救回）。改为每 20s 重试一次：`_tap_home_app_tile` 在 APP 面找不到
+  # 磁贴时只记 ▶ 不点击，因此重试不会误点已打开的镜像页。
+  local tap_retry_s=${E2E_CONNECT_TAP_RETRY_S:-20}
+  local deadline2=$((SECONDS + settle_wait_s)) last_tap=$((SECONDS - tap_retry_s)) st2
   while [ "$SECONDS" -lt "$deadline2" ]; do
     st2=$(car_state_now)
     [ "$st2" = "STREAMING" ] && break
     # issue #173：车机停在 HOME 时没有 SurfaceView（MirrorScreen 只在 Screen.APP
-    # 组合），状态会卡在 CONNECTED。CONNECTED 后模拟用户从首页选应用：点一次磁贴。
-    # mock 回放直接 STREAMING，不会进入本分支。
-    if [ "$st2" = "CONNECTED" ] && [ "$tapped" = "0" ]; then
-      _tap_home_app_tile && tapped=1
+    # 组合），状态会卡在 CONNECTED。CONNECTED 后模拟用户从首页选应用：点磁贴，
+    # 失败/被吞掉则按 tap_retry_s 间隔重试；mock 回放直接 STREAMING，不进本分支。
+    if [ "$st2" = "CONNECTED" ] && [ $((SECONDS - last_tap)) -ge "$tap_retry_s" ]; then
+      last_tap=$SECONDS
+      _tap_home_app_tile || true
     fi
     accept_auth_dialog "$PHONE_SERIAL" 6 > /dev/null 2>&1 || true
     sleep 2
