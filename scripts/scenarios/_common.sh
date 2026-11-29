@@ -88,6 +88,15 @@ reach_streaming() {
   # 是产品级收敛判据（2026-10-17 批次 B 二跑实证：freeze 时刻已 STREAMING，
   # 仅因 op 内部 90s 窗口差几秒被误判）。
   run_op connect || log_err "connect op 未确认 STREAMING（继续等收敛，见下）"
+  # issue #173：车机停在 HOME 时不会有 SurfaceView（见 ops.sh 的 _tap_home_app_tile
+  # 注释），必须点一个应用磁贴才会组合 MirrorScreen。两次尝试覆盖「CONNECTING →
+  # CONNECTED 后磁贴才出现」的窗口；已 STREAMING 则跳过。helper 定义在 ops.sh
+  # 动作层（双机编排 source 顺序：devices → asserts → ops → _common）。
+  for _ in 1 2; do
+    [ "$(car_state_now)" = "STREAMING" ] && break
+    _tap_home_app_tile && break
+    sleep 3
+  done
   wait_state_eq car   STREAMING 90 || return 1
   wait_state_eq phone STREAMING 90 || return 1
   # 建流后必然出现的黑屏误报重握手风暴（~40s，2 次重建）——等它自愈再往下走，

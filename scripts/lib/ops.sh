@@ -134,8 +134,9 @@ op_neutral() {
   dphone 'rm -f /sdcard/DiLinkAuto/e2e-occupy.pid' > /dev/null 2>&1 || true
   # 5) 等引擎归零（真实时间预算）
   if wait_engine_gone 30; then log_ok "引擎已归零"; else log_err "引擎仍在（pid=$(engine_pid)）"; fi
-  # 6) 删哨兵
-  dphone 'rm -f /sdcard/DiLinkAuto/stop-request' > /dev/null 2>&1 || true
+  # 6) 删哨兵（issue #180 第三版起按会话分文件 `stop-request-<token>`，必须用通配；
+  #    第 12 步核验用的也是通配，删除不带通配会永远留下 token 文件 → 中立态必失败）
+  dphone 'rm -f /sdcard/DiLinkAuto/stop-request*' > /dev/null 2>&1 || true
   # 7) settings 四项基线回写（R12：写回再读回验证）
   dphone "settings put system screen_off_timeout $BASELINE_SCREEN_OFF_TIMEOUT" > /dev/null 2>&1 || true
   dphone "settings put system user_rotation $BASELINE_USER_ROTATION" > /dev/null 2>&1 || true
@@ -238,6 +239,33 @@ _connect_restart_fallback() { # <car_state> → 0 已发起重启（继续 ③ �
   return 1
 }
 
+# 点车机 HOME 屏的第一个 App 磁贴（issue #173 根因修复：S01 建流的必需步骤）。
+# 背景：`MirrorScreen` 只在 `Screen.APP` 时组合（CarShell.kt `MirrorContent(visible =
+# currentScreen == Screen.APP)`），车机停在 HOME 时没有 SurfaceView → 解码器不启动 →
+# 状态永远 CONNECTED（车机日志 `[Video] waiting for surface Ns ... mirrorVisible=false`，
+# ~45s 后还会触发 rehandshakeForBlackScreen 重建）。这里模拟用户从首页选应用。
+# 磁贴判据复用 devices.sh 的 `_grid_tile_bounds`（clickable + 非 EditText + 顶部
+# y<800，2026-10-17 真机校准），不写死应用名（白名单因机而异）。
+# 位置纪律（issue #173 复核 P1）：必须留在 ops.sh 动作层。`ops.sh` 的独立入口
+# （`bash scripts/lib/ops.sh run connect`，含 explore.py 委派）只 source
+# logging/devices/asserts，拿不到 scenarios/_common.sh 里的定义；若定义在场景层，
+# 本分支会在 CONNECTED 卡死时每 2s 打 `command not found` 而完全失效。
+_tap_home_app_tile() {
+  local ui b
+  ui=$(_a_dump soft) || return 1
+  b=$(_grid_tile_bounds "$ui" 1)
+  if [ -z "$b" ]; then
+    log_step "车机首页未找到 App 磁贴（不在 HOME / 白名单为空？）——继续等状态"
+    return 1
+  fi
+  _tap_bounds "$CAR_SERIAL" "$b" || {
+    log_step "磁贴 tap 下发失败（bounds=$b）——继续等状态"
+    return 1
+  }
+  log_step "已点车机首页磁贴（bounds=$b）——等待进入镜像页"
+  return 0
+}
+
 op_connect() {
   # 2026-10-16 真机校准（try4 取证）——A 的 app **自动连接是主路径**：
   # CarConnectionService.startConnection() 同时起 WiFi 轨（网关探测 + mDNS 发现）与
@@ -290,9 +318,22 @@ op_connect() {
   # 的（重建 ×2，每次重建 = 重新握手 + 重新部署引擎 16s），叠加首次部署后
   # 最坏情况 ~110s（实测 freeze 时刻 car_state=STREAMING 只差几秒——90s 窗口
   # 卡在第三次部署完成前）。180s 覆盖「部署 + 风暴 ×2 + 波动」。
-  local deadline2=$((SECONDS + settle_wait_s))
+  # 磁贴重试间隔（2026-11-29 真机实证）：第一次点击可能落在黑屏风暴的重建窗口里
+  # 被吞掉（车机仍 CONNECTED，op_connect 白等满 180s 后 rc=1，再由 reach_streaming
+  # 的第二次点击救回）。改为每 20s 重试一次：`_tap_home_app_tile` 在 APP 面找不到
+  # 磁贴时只记 ▶ 不点击，因此重试不会误点已打开的镜像页。
+  local tap_retry_s=${E2E_CONNECT_TAP_RETRY_S:-20}
+  local deadline2=$((SECONDS + settle_wait_s)) last_tap=$((SECONDS - tap_retry_s)) st2
   while [ "$SECONDS" -lt "$deadline2" ]; do
-    [ "$(car_state_now)" = "STREAMING" ] && break
+    st2=$(car_state_now)
+    [ "$st2" = "STREAMING" ] && break
+    # issue #173：车机停在 HOME 时没有 SurfaceView（MirrorScreen 只在 Screen.APP
+    # 组合），状态会卡在 CONNECTED。CONNECTED 后模拟用户从首页选应用：点磁贴，
+    # 失败/被吞掉则按 tap_retry_s 间隔重试；mock 回放直接 STREAMING，不进本分支。
+    if [ "$st2" = "CONNECTED" ] && [ $((SECONDS - last_tap)) -ge "$tap_retry_s" ]; then
+      last_tap=$SECONDS
+      _tap_home_app_tile || true
+    fi
     accept_auth_dialog "$PHONE_SERIAL" 6 > /dev/null 2>&1 || true
     sleep 2
   done

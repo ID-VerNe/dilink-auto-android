@@ -53,8 +53,10 @@ xcount() { grep -c '  ✗' "$1" || true; }
 
 # ── 生产函数的离线替身（source ops.sh 之后覆盖，只改动作面不改判定逻辑）──
 UI_HAS_BUTTON=0
+UI_HAS_TILE=0
 STATE_AFTER_RESTART=UNKNOWN
 STATE_AFTER_UI=UNKNOWN
+STATE_AFTER_TILE_TAP=""
 # 可注入的下发失败（issue #242 第 1 项的回归钉子）：置 1 时对应命令返回非 0，
 # 用来验证 op_reconnect 不再恒 return 0、失败分支不是死代码。
 DCAR_FAIL_FORCE_STOP=0
@@ -63,7 +65,14 @@ DCAR_FAIL_MONKEY=0
 _a_dump() { echo '<hierarchy><node text="目标帧率" bounds="[0,0][100,100]"/></hierarchy>'; }
 _bounds_of_text() { [ "$UI_HAS_BUTTON" = "1" ] && echo 'bounds="[10,1900][200,1960]"'; return 0; }
 _bounds_of_ip_edittext() { [ "$UI_HAS_BUTTON" = "1" ] && echo 'bounds="[10,1800][200,1860]"'; return 0; }
-_tap_bounds() { echo "TAP $*" >> "$TRACE"; }
+# 磁贴候选由设备层 _grid_tile_bounds 产出；单测直接替身控制「有无磁贴」，
+# 磁贴判据本身由 S02 真机路径覆盖，不在这里重测。
+_grid_tile_bounds() { [ "$UI_HAS_TILE" = "1" ] && echo 'bounds="[100,100][191,203]"'; return 0; }
+_tap_bounds() {
+  echo "TAP $*" >> "$TRACE"
+  [ -n "$STATE_AFTER_TILE_TAP" ] && echo "$STATE_AFTER_TILE_TAP" > "$STATE"
+  return 0
+}
 dcar() {
   echo "CAR $*" >> "$TRACE"
   case "$*" in
@@ -137,13 +146,18 @@ else
   ck "$(printf '%s' "$BODY" | grep -c '^_connect_manual_ui() {' || true)" "1" "BODY 含 _connect_manual_ui 段（范围已扩到 helper）"
   ck "$(printf '%s' "$BODY" | grep -c '^_connect_restart_fallback() {' || true)" "1" "BODY 含 _connect_restart_fallback 段"
   ck "$(printf '%s' "$BODY" | grep -c '^op_connect() {' || true)" "1" "BODY 含 op_connect 段"
-  ck "$(printf '%s' "$BODY" | grep -c '_a_dump soft' || true)" "1" "降级路径的 dump 走 soft 口径（P3-1：降级不记 ✗）"
+  ck "$(printf '%s' "$BODY" | grep -c '_a_dump soft' || true)" "2" "两处降级 dump 都走 soft 口径（P3-1：降级不记 ✗）"
+  # issue #173 复核 P1：磁贴 helper 必须在 ops.sh 动作层。定义在 scenarios/_common.sh
+  # 时，ops.sh 独立入口（explore.py 委派 run connect）拿不到 → command not found。
+  ck "$(printf '%s' "$BODY" | grep -c '^_tap_home_app_tile() {' || true)" "1" "BODY 含 _tap_home_app_tile 段（在动作层）"
+  ck "$(grep -c '^_tap_home_app_tile()' "$ROOT/scripts/scenarios/_common.sh" || true)" "0" "_common.sh 不重复定义磁贴 helper（避免覆盖动作层实现）"
   # 注意：shell 里调用 bad 写作 `bad "<msg>"`（没有括号）。旧断言 grep 'bad(' 实际
   # 只匹配注释文本、等于没测——issue #242 第 5 项基线验证注入 bad 调用时实证。
   # 这里改成「行首 bad + 空白/行尾」的命令形态，注释里的 bad() 不再误判，也不会漏。
   ck "$(printf '%s' "$BODY" | grep -cE '^[[:space:]]*bad([[:space:]]|$)' || true)" "0" "helper + op_connect 整段不得调用 bad（FAIL == bad 调用数不变量）"
   ck "$(printf '%s' "$BODY" | grep -c 'E2E_CONNECT_AUTO_WAIT_S:-30' || true)" "1" "生产自动连接窗口默认仍是 30s"
   ck "$(printf '%s' "$BODY" | grep -c 'E2E_CONNECT_SETTLE_WAIT_S:-180' || true)" "1" "生产收敛窗口默认仍是 180s"
+  ck "$(printf '%s' "$BODY" | grep -c 'E2E_CONNECT_TAP_RETRY_S:-20' || true)" "1" "磁贴重试间隔默认仍是 20s"
   ck "$(grep -c '^_connect_manual_ui()' "$ROOT/scripts/lib/ops.sh" || true)" "1" "手动 UI 已抽成独立 helper"
   ck "$(grep -c '^_connect_restart_fallback()' "$ROOT/scripts/lib/ops.sh" || true)" "1" "重启兜底已抽成独立 helper"
 fi
@@ -194,6 +208,38 @@ ck "$(grep -c '▶' "$TMPD/dump-soft.err" || true)" "1" "soft 模式：stderr �
 ck "$(cat "$TMPD/dump-hard.rc")" "1" "非 soft 模式：dump 失败返回 1"
 ck "$(wc -c < "$TMPD/dump-hard.out" | tr -d ' ')" "0" "非 soft 模式：stdout 同样为空（诊断只走 stderr）"
 ck "$(xcount "$TMPD/dump-hard.err")" "1" "非 soft 模式：stderr 保留 1 条 ✗（现场定位可见）"
+
+# ── 用例⑧：CONNECTED + 首页磁贴 → ③ 收敛窗口内点一次磁贴（复核 P1）───────
+# 背景：磁贴 helper 曾定义在 scenarios/_common.sh，ops.sh 独立入口（explore.py
+# 委派 `bash ops.sh run connect`）调用 op_connect 时 command not found，issue #173
+# 的 CONNECTED 卡死分支完全失效。这里把 settle 窗口置非 0，真实执行 ③ 循环。
+UI_HAS_TILE=1; STATE_AFTER_TILE_TAP=STREAMING
+E2E_CONNECT_AUTO_WAIT_S=2; E2E_CONNECT_SETTLE_WAIT_S=5
+run_case 0 CONNECTED UNKNOWN UNKNOWN
+ck "$(cat "$TMPD/rc")" "0" "CONNECTED + 点磁贴后 STREAMING → op_connect rc=0"
+ck "$(grep -c '^TAP ' "$TRACE" || true)" "1" "磁贴只点一次（进入 STREAMING 后不再点）"
+ck "$(has '已点车机首页磁贴' "$OUT")" "1" "点磁贴有可观测日志（不是静默动作）"
+ck "$(xcount "$OUT")" "0" "成功路径不产生 ✗"
+
+# ── 用例⑨：点了磁贴仍 CONNECTED（重试间隔未到）→ 只点一次、超时 rc=1 ──────
+UI_HAS_TILE=1; STATE_AFTER_TILE_TAP=CONNECTED
+E2E_CONNECT_AUTO_WAIT_S=2; E2E_CONNECT_SETTLE_WAIT_S=3
+run_case 0 CONNECTED UNKNOWN UNKNOWN
+ck "$(cat "$TMPD/rc")" "1" "点击后仍 CONNECTED → op_connect rc=1"
+ck "$(grep -c '^TAP ' "$TRACE" || true)" "1" "重试间隔（20s）未到时仍只点一次"
+ck "$(has 'op_connect 超时：car_state=CONNECTED' "$OUT")" "1" "超时文案保留"
+ck "$(xcount "$OUT")" "1" "超时只产生 1 条 ✗"
+
+# ── 用例⑩：首点被吞 → 按重试间隔自动补点（2026-11-29 真机实证）────────────
+# 真机：第一次磁贴点击落在黑屏风暴重建窗口被吞，车机仍 CONNECTED，op_connect
+# 白等满 180s 后 rc=1，靠 reach_streaming 第二次点击才救回。这里把重试间隔缩到
+# 1s（生产默认 20s 由用例④钉住），证明窗口内会补点而不是一次失败就躺平。
+E2E_CONNECT_TAP_RETRY_S=1; E2E_CONNECT_AUTO_WAIT_S=2; E2E_CONNECT_SETTLE_WAIT_S=4
+run_case 0 CONNECTED UNKNOWN UNKNOWN
+ck "$(cat "$TMPD/rc")" "1" "持续 CONNECTED → 重试后仍超时 rc=1"
+tapn=$(grep -c '^TAP ' "$TRACE" || true)
+ck "$([ "${tapn:-0}" -ge 2 ] && echo 1 || echo 0)" "1" "磁贴按重试间隔重复点击（首点被吞可自愈，实测 $tapn 次）"
+E2E_CONNECT_TAP_RETRY_S=""; E2E_CONNECT_AUTO_WAIT_S=0; E2E_CONNECT_SETTLE_WAIT_S=0; STATE_AFTER_TILE_TAP=""
 
 echo
 if [ "$fail" = "0" ]; then

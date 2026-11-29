@@ -455,7 +455,11 @@ case "$PHONE_SERIAL" in
   *)
     adb -s "$PHONE_SERIAL" tcpip 5555 > /dev/null 2>&1 \
       && ok "B 已进 TCP 模式（5555；授权框若弹，preflight F2 会经原通道代点）" \
-      || bad "B tcpip 5555 下发失败" ;;
+      || bad "B tcpip 5555 下发失败"
+    # tcpip 会重启手机 adbd：USB 侧会短暂消失。等它回来再进 preflight，
+    # 否则 preflight 里的 getprop / active_wifi_ip 会落在空窗里被空读（issue #173）。
+    wait_until 15 "B 的 USB adb 恢复" adb -s "$PHONE_SERIAL" shell true \
+      || echo "  ⚠ B 的 USB adb 15s 内未恢复，继续 preflight（可能空读）" >&2 ;;
 esac
 
 # ═════════════════════════════════════════════════════════════════════════

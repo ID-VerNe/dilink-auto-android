@@ -307,8 +307,15 @@ fi
 # ── 1.5/5 A 的锁屏前置（只读检查，不消耗 PIN 尝试次数）──────────────
 # 车机端 ROM（MI 9 / AOSP 15）的锁屏系统性忽略注入触摸（runbook §0）：脚本解锁会失败，
 # 而且要到第 4 步才失败——先装 APK、跑 preflight，白烧 4 分钟。这里提前喊话。
-_keyguard_locked() { # <serial>
-  adb -s "$1" shell "dumpsys window | grep -oE 'isKeyguardShowing=(true|false)' | head -1" 2>/dev/null \
+_keyguard_locked() { # <serial>：0=锁着
+  local out
+  out=$(adb -s "$1" shell "dumpsys window | grep -oE 'isKeyguardShowing=(true|false)' | head -1" 2>/dev/null | tr -d '\r\n')
+  case "$out" in
+    isKeyguardShowing=true)  return 0 ;;
+    isKeyguardShowing=false) return 1 ;;
+  esac
+  # Android 9 没有 isKeyguardShowing，回落 policy 的 showing=（issue #173 实测）。
+  adb -s "$1" shell "dumpsys window policy 2>/dev/null | grep -E '^[[:space:]]*showing=(true|false)' | tail -1" 2>/dev/null \
     | tr -d '\r\n' | grep -q 'true'
 }
 if [ "$SUITE" != "desktop" ] && _keyguard_locked "$CAR_SERIAL"; then
