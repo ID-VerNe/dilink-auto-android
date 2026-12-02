@@ -131,7 +131,14 @@
     <string name="samsung_settings_guide">Samsung Setup Guide</string>
 
     <!-- Settings Sections -->
+    <string name="settings_service">Service</string>
     <string name="settings_debug">Debug</string>
+
+    <!-- Idle exit (issue #306) -->
+    <string name="idle_timeout_title">Manual start timeout</string>
+    <string name="idle_timeout_desc">Stop listening after %1$d min without a car connection</string>
+    <string name="idle_timeout_minutes">%1$d minutes</string>
+    <string name="action_cancel">Cancel</string>
 
     <!-- Car App Allowlist -->
     <string name="allowlist_title">Car app allowlist</string>

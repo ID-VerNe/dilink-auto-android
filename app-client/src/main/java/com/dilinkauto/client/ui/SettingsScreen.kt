@@ -3,6 +3,7 @@ package com.dilinkauto.client.ui
 import android.os.Build
 import android.os.Environment
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -27,11 +28,13 @@ import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Usb
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -54,6 +57,7 @@ import androidx.compose.ui.unit.dp
 import com.dilinkauto.client.R
 import com.dilinkauto.client.ShizukuManager
 import com.dilinkauto.client.service.ConnectionService
+import com.dilinkauto.client.service.IdleExitPolicy
 
 /**
  * Settings screen: permissions, debug, about.
@@ -92,6 +96,26 @@ fun SettingsScreen(
                 context.getSharedPreferences(com.dilinkauto.protocol.AppPrefs.FILE_NAME, android.content.Context.MODE_PRIVATE)
             )
         )
+    }
+
+    // issue #306：手动开始后的空闲退出分钟数（5/10/15）。初值直接读 prefs，
+    // 越界/缺失由 IdleExitPolicy 在服务端兜底。
+    var idleTimeoutMin by remember {
+        mutableIntStateOf(
+            context.getSharedPreferences(com.dilinkauto.protocol.AppPrefs.FILE_NAME, android.content.Context.MODE_PRIVATE)
+                .getInt(
+                    com.dilinkauto.protocol.AppPrefs.MANUAL_IDLE_TIMEOUT_MIN,
+                    IdleExitPolicy.DEFAULT_MANUAL_TIMEOUT_MIN
+                )
+        )
+    }
+    var showIdleTimeoutDialog by remember { mutableStateOf(false) }
+    val saveIdleTimeout: (Int) -> Unit = { minutes ->
+        context.getSharedPreferences(com.dilinkauto.protocol.AppPrefs.FILE_NAME, android.content.Context.MODE_PRIVATE)
+            .edit()
+            .putInt(com.dilinkauto.protocol.AppPrefs.MANUAL_IDLE_TIMEOUT_MIN, minutes)
+            .apply()
+        idleTimeoutMin = minutes
     }
 
     Column(
@@ -208,6 +232,35 @@ fun SettingsScreen(
 
             Spacer(Modifier.height(32.dp))
 
+            // Service behavior (issue #306)
+            Text(stringResource(R.string.settings_service), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = Color.Gray,
+                modifier = Modifier.padding(bottom = 12.dp))
+
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth()
+                        .clickable { showIdleTimeoutDialog = true }
+                        .padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(stringResource(R.string.idle_timeout_title), fontWeight = FontWeight.Medium)
+                        Text(
+                            stringResource(R.string.idle_timeout_desc, idleTimeoutMin),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color.Gray
+                        )
+                    }
+                    Icon(Icons.Default.ChevronRight, contentDescription = null, tint = Color.Gray)
+                }
+            }
+
+            Spacer(Modifier.height(32.dp))
+
             // Debug
             Text(stringResource(R.string.settings_debug), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = Color.Gray,
                 modifier = Modifier.padding(bottom = 12.dp))
@@ -264,6 +317,44 @@ fun SettingsScreen(
 
             Spacer(Modifier.height(32.dp))
         }
+    }
+
+    if (showIdleTimeoutDialog) {
+        AlertDialog(
+            onDismissRequest = { showIdleTimeoutDialog = false },
+            title = { Text(stringResource(R.string.idle_timeout_title)) },
+            text = {
+                Column {
+                    listOf(5, 10, 15).forEach { minutes ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth()
+                                .clickable {
+                                    saveIdleTimeout(minutes)
+                                    showIdleTimeoutDialog = false
+                                }
+                                .padding(vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            RadioButton(
+                                selected = idleTimeoutMin == minutes,
+                                onClick = {
+                                    saveIdleTimeout(minutes)
+                                    showIdleTimeoutDialog = false
+                                }
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(stringResource(R.string.idle_timeout_minutes, minutes))
+                        }
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = {
+                TextButton(onClick = { showIdleTimeoutDialog = false }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            }
+        )
     }
 }
 
