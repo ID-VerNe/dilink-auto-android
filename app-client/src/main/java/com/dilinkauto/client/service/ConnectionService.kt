@@ -63,6 +63,15 @@ class ConnectionService : Service() {
     private var connectionLoopJob: Job? = null
     private var networkMonitor: ClientNetworkMonitor? = null
 
+    /**
+     * issue #306：本次服务启动是否来自用户手动点「开始」。
+     *
+     * 只影响「未连接时的空闲退出窗口」：手动发起给更长的窗口（设置页可配），
+     * 自动拉起用短窗口。`START_STICKY` 重启（intent=null）不写该字段，
+     * 保持默认 false 的自动语义。
+     */
+    @Volatile private var manualStart = false
+
     /** 网络事件 → 是否重建投屏通道的判据（issue #200，见 [NetworkRebuildPolicy]）。 */
     private val networkRebuildPolicy = NetworkRebuildPolicy()
     private lateinit var appListBuilder: AppListBuilder
@@ -376,6 +385,10 @@ class ConnectionService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_START -> {
+                // issue #306：区分「App 自动拉起」与「用户手动点开始」——前者用短
+                // 空闲窗口，后者用设置页可配的长窗口。null intent（START_STICKY
+                // 系统重启）不经过这里，保持字段默认的自动语义。
+                manualStart = intent.getBooleanExtra(EXTRA_MANUAL_START, false)
                 startForeground(NOTIFICATION_ID, buildNotification(R.string.notification_waiting))
                 startConnectionLoop()
             }
@@ -441,6 +454,21 @@ class ConnectionService : Service() {
         }
     }
 
+    /**
+     * 本轮监听允许的空闲时长（issue #306）。
+     *
+     * 每次进入监听循环都重新读取设置页，避免「改完设置必须重启服务才生效」。
+     * 配置损坏/缺失时由 [IdleExitPolicy.sanitizeManualTimeoutMin] 回落到默认值。
+     */
+    private fun resolveIdleTimeoutMs(): Long {
+        val prefs = getSharedPreferences(AppPrefs.FILE_NAME, MODE_PRIVATE)
+        val manualMin = prefs.getInt(
+            AppPrefs.MANUAL_IDLE_TIMEOUT_MIN,
+            IdleExitPolicy.DEFAULT_MANUAL_TIMEOUT_MIN
+        )
+        return IdleExitPolicy.timeoutMs(manualStart, manualMin)
+    }
+
     private suspend fun listenAndHandleOneConnection() {
         _serviceState.value = State.WAITING
         updateNotification(R.string.notification_waiting)
@@ -451,7 +479,25 @@ class ConnectionService : Service() {
         var sessionId = 0
         try {
             // ─── Accept control connection (port 9637) ───
-            val ctrl = Connection.accept(Ports.DEFAULT_PORT, serviceScope)
+            // issue #306：车机一直不来就自动退出，不再天级常驻。Connection.accept
+            // 内部是「非阻塞 accept + delay(100)」的挂起函数，超时取消会经其
+            // finally 关掉 ServerSocketChannel；这里拿到的 null 就是「本轮空闲超时」。
+            val idleTimeoutMs = resolveIdleTimeoutMs()
+            val ctrl = withTimeoutOrNull(idleTimeoutMs) {
+                Connection.accept(Ports.DEFAULT_PORT, serviceScope)
+            }
+            if (ctrl == null) {
+                FileLog.i(
+                    TAG,
+                    "No car connected within ${idleTimeoutMs / 1000}s " +
+                        "(manualStart=$manualStart) — stopping service (issue #306)"
+                )
+                // 与 ACTION_STOP 同款退出：拆会话 → 撤前台通知 → 自杀，状态回 IDLE。
+                stopEverything()
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                stopSelf()
+                return
+            }
             // A brand-new session begins: mint its generation and allow the next
             // teardown to run against it. Any late teardown from a previous
             // generation is ignored by cleanupSession's id check.
@@ -1022,6 +1068,16 @@ class ConnectionService : Service() {
         private const val HANDSHAKE_TIMEOUT_MS = 5_000L
 
         const val ACTION_START = "com.dilinkauto.client.START"
+
+        /**
+         * issue #306：`ACTION_START` 是否来自用户手动点「开始」。
+         *
+         * 缺省 false = App 自动拉起（MainActivity.onCreate / 车机 USB ADB 拉起），
+         * 使用 [IdleExitPolicy.AUTO_START_TIMEOUT_MS]；true = 用户明确发起，
+         * 使用设置页可配的分钟数。
+         */
+        const val EXTRA_MANUAL_START = "com.dilinkauto.client.extra.MANUAL_START"
+
         const val ACTION_STOP = "com.dilinkauto.client.STOP"
         const val ACTION_INSTALL_CAR = "com.dilinkauto.client.INSTALL_CAR"
         const val ACTION_ALLOWLIST_UPDATED = AllowlistRepository.ACTION_ALLOWLIST_UPDATED

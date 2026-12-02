@@ -101,7 +101,9 @@ class MainActivity : ComponentActivity() {
                         onOpenAllowlist = { navigation.navigate(Screen.Allowlist) }
                     )
                     Screen.Main -> MainScreen(
-                        onStartService = { startConnectionService() },
+                        // issue #306：手动点「开始」用更长的空闲窗口（设置页可配）；
+                        // onCreate 的自动拉起走默认的短窗口。
+                        onStartService = { startConnectionService(manual = true) },
                         onStopService = { stopConnectionService() },
                         onInstallOnCar = { ip -> installOnCar(ip) },
                         onOpenSettings = { navigation.navigate(Screen.Settings) },
@@ -112,10 +114,15 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun startConnectionService() {
+    /**
+     * @param manual true = 用户手动点「开始」；false = App 自动拉起（onCreate /
+     *   车机 USB ADB 拉起）。两者只在「未连接空闲多久退出」上不同，见 issue #306。
+     */
+    private fun startConnectionService(manual: Boolean = false) {
         userStopped = false
         val intent = Intent(this, ConnectionService::class.java).apply {
             action = ConnectionService.ACTION_START
+            putExtra(ConnectionService.EXTRA_MANUAL_START, manual)
         }
         startForegroundService(intent)
     }

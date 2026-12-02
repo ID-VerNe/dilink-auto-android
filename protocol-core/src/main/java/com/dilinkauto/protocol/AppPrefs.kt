@@ -21,6 +21,11 @@ object AppPrefs {
     const val LOG_ENABLED = "log_enabled"
     const val LOG_ENABLED_USER_SET = "log_enabled_user_set"
 
+    // 手机端「手动开始」的空闲退出等待分钟数（issue #306）。
+    // SettingsScreen 写，ConnectionService 在每次监听循环读取；非法值由
+    // IdleExitPolicy.sanitizeManualTimeoutMin 夹取。
+    const val MANUAL_IDLE_TIMEOUT_MIN = "manual_idle_timeout_min"
+
     // Car-side session/settings state (CarConnectionService reads+writes).
     // The desktop app mirrors these same key names in DesktopSettings for
     // config parity — keep both ends resolving to these constants.
