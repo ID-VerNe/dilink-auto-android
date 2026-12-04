@@ -172,4 +172,18 @@
     <string name="update_file_not_found">Yangilash fayli topilmadi</string>
     <string name="update_installer_error">O\'rnatuvchini ochib bo\'lmadi: %s</string>
     <string name="update_rate_limit">GitHub so\'rov chegarasiga yetildi. Keyinroq urinib ko\'ring.</string>
+    <!-- L2 lint debt (#313): 补齐缺失翻译 -->
+    <string name="action_back">Orqaga</string>
+    <string name="action_settings">Sozlamalar</string>
+    <string name="clear_search">Qidiruvni tozalash</string>
+    <string name="value_unknown">Noma’lum</string>
+    <string name="settings_service">Xizmat</string>
+    <string name="settings_debug">Disk raskadrovka</string>
+    <string name="idle_timeout_title">Qoʻlda ishga tushirish taym-auti</string>
+    <string name="idle_timeout_desc">Avtomobil ulanishi boʻlmaganda %1$d daqiqadan soʻng tinglashni toʻxtatish</string>
+    <string name="idle_timeout_minutes">%1$d daqiqa</string>
+    <string name="action_cancel">Bekor qilish</string>
+    <string name="allowlist_no_match">“%1$s” ga mos ilova topilmadi</string>
+    <string name="log_enabled">Diagnostika jurnallari</string>
+    <string name="log_enabled_desc">Muammolarni bartaraf etish uchun jurnallarni faylga yozing. Yaxshi unumdorlik uchun oʻchiring.</string>
 </resources>

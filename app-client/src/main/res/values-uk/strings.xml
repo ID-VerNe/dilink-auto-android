@@ -172,4 +172,18 @@
     <string name="update_file_not_found">Файл оновлення не знайдено</string>
     <string name="update_installer_error">Не вдалося відкрити встановник: %s</string>
     <string name="update_rate_limit">Досягнуто ліміту запитів GitHub. Спробуйте пізніше.</string>
+    <!-- L2 lint debt (#313): 补齐缺失翻译 -->
+    <string name="action_back">Назад</string>
+    <string name="action_settings">Налаштування</string>
+    <string name="clear_search">Очистити пошук</string>
+    <string name="value_unknown">Невідомо</string>
+    <string name="settings_service">Сервіс</string>
+    <string name="settings_debug">Налагодження</string>
+    <string name="idle_timeout_title">Тайм-аут ручного запуску</string>
+    <string name="idle_timeout_desc">Припинити прослуховування через %1$d хв без підключення до автомобіля</string>
+    <string name="idle_timeout_minutes">%1$d хв</string>
+    <string name="action_cancel">Скасувати</string>
+    <string name="allowlist_no_match">Немає програм, що відповідають «%1$s»</string>
+    <string name="log_enabled">Журнали діагностики</string>
+    <string name="log_enabled_desc">Записувати журнали у файл для усунення неполадок. Вимкніть для кращої продуктивності.</string>
 </resources>

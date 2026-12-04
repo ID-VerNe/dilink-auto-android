@@ -171,12 +171,12 @@ internal class DisplayRestoreSequence(
             }
         }
 
-        // 第 4 层：启动 MainActivity + FLAG_TURN_SCREEN_ON。
+        // 第 4 层：启动 MainActivity（亮屏由第 5 层 WakeLock 负责）。
         var activityLaunched = false
         try {
             launchActivityFn()
             activityLaunched = true
-            log.i("MainActivity launch requested (FLAG_TURN_SCREEN_ON)")
+            log.i("MainActivity launch requested")
         } catch (e: Exception) {
             log.w("Activity launch for wake failed: ${e.message}")
         }
