@@ -35,12 +35,12 @@
 ## 分支
 
 ```powershell
-git worktree add .tmp/wt-<issue> -b <type>/<issue>-<slug> main
+git worktree add .worktrees/wt-<issue> -b <type>/<issue>-<slug> main
 ```
 
 - 从最新 `main` 切，**用 git worktree，不在主工作区切分支**。
 - `type` 与 issue 的类型对齐：`fix` / `feat` / `docs` / `refactor` / `chore` / `test` / `perf`。
-- worktree 用完执行 `git worktree remove .tmp/wt-<issue>`，不要留在 `.tmp/` 里发酵。
+- worktree 用完执行 `git worktree remove .worktrees/wt-<issue>`，不要留在 `.worktrees/` 里发酵。
 
 ## 标题与 commit
 
@@ -58,8 +58,10 @@ git worktree add .tmp/wt-<issue> -b <type>/<issue>-<slug> main
 | `## 问题` | 是 | 复述 issue 的现象 + 根因（带 `文件:行号`） |
 | `## 改动` | 是 | 按文件列改动，每个文件说清「为什么」 |
 | `## 测试` | 是 | 贴 `.\gradlew.bat` 的原始输出（成功/失败行），不写「已通过」 |
+| `## 证据` | 是 | 行为类改动的真机/现场证据定位；无实测须写明为何不可测（PIPE-IMPL-003、PIPE-EVID-009） |
 | `## 基线验证` | 修测试/门禁类 issue 时必填 | 见下 |
 | `## 影响面` | 是 | 行为变化、兼容性、明确不动的部分 |
+| `## 回滚` | 是 | 回滚方式与回滚后基线行为（PIPE-PR-001） |
 | `## 验收对照` | 大 issue 拆分时必填 | 按分节逐条对照，未完成项显式列出并转新 issue |
 
 ### 基线验证是硬要求

@@ -49,7 +49,7 @@
 
 1. **先发 issue**：按 [docs/ISSUE_GUIDE.md](docs/ISSUE_GUIDE.md) 立单，正文四要素（现象 / 证据链 / 影响面 / 修复候选）齐全。issue 是派活与验收的唯一依据；行为类 issue 必须带**一条可直接粘贴进 PowerShell 的复现命令**，给不出就贴 `needs-repro`。
 2. **写 plan 追评到 issue 下面**：探索结论（带 `文件:行号` 证据）+ 方案 + 明确不做 + 验证方式，并包含一行「用 issue 的复现命令复现：成功 / 失败（贴原始输出）」。复现失败说明 issue 与现状不符，退回发现者补充，不进实施。
-3. **开 worktree 改代码**：`git worktree add .tmp/wt-<issue> -b <type>/<issue>-<slug> main`，不在主工作区切分支；分支、PR 标题、commit message 三处都带 issue 号。
+3. **开 worktree 改代码**：`git worktree add .worktrees/wt-<issue> -b <type>/<issue>-<slug> main`，不在主工作区切分支；分支、PR 标题、commit message 三处都带 issue 号。
 4. **开 PR**：按 [docs/PR_GUIDE.md](docs/PR_GUIDE.md)，正文分段齐全。**CI 全绿 + 无冲突才合并**。行为类 PR 用 `Refs #NN`，纯文档/纯重构才用 `Closes #NN`。
 5. **合并后对账与回签**：修复者先逐项核对「自述 vs 实际」，并给行为类 issue 贴 `needs-live-verify`；再由发现者或全新上下文的验证 agent 按 `docs/PR_GUIDE.md` 的回签模板复跑复现命令，**回签通过才关 issue**（修复者不能给自己回签）。欠账转新 issue。
    - **角色单位是 Agent，不是 GitHub 账号**：PR 作者 Agent 与 issue 作者/回签 Agent 必须是不同 Agent；同一 GitHub 账号（如 `ID-VerNe`）可以代表不同 Agent 的不同轮次，不构成自签，也不要求另建 reviewer 账号。评审记录应写清「哪个 Agent / 哪个会话」，而不是以账号是否相同判定独立性。
@@ -83,6 +83,8 @@
 | `.agents/teamwork/` | 多 Agent 协作的派工、简报与交接记录 |
 
 新增方案优先写 `.plan/`，稳定结论回填 `docs/`；不要把过程性讨论写进 issue 长文。
+
+> 已接入《编程推进管线》（`.pipeline/manifest.yaml`）：切点之后新开的 issue 按 `docs/PIPELINE.md` 指针执行；新 plan 写 issue 评论（PIPE-PLAN-002），新 handoff 开 handoff issue（PIPE-HO-007）；`.plan/` 与 `.handoffs/` 只保留历史，不再新增。
 
 ## 7. 发布与签名（详见 [docs/release.md](docs/release.md)）
 
@@ -125,3 +127,10 @@ gh run list -R ID-VerNe/dilink-auto-android --limit 3
 - `environment: release` 当前**没有**保护规则（`/environments` 返回 `total_count: 0`），tag 推上去会直接发版，别以为有审批闸门。
 - GitHub 的 tag 过滤器里 `+` 表示"前一个字符一次或多次"，不是正则的 `+`。
 - `Leave fork network` 不可逆且无 API；本仓库 2026-11-01 实测脱离后 issues / PR / Release / secrets 均保留（只是 `parent` 变 `null`），但操作前仍建议导出备份。
+
+<!-- pipeline:begin -->
+规范等级: L1
+PIPELINE_HOME: C:\Users\VerNe\Downloads\Documents\编程推进管线
+检查命令: pwsh "$env:PIPELINE_HOME\scripts\pipeline-check.ps1" -Repo . -Level L1
+三条红线: 先开 issue 再动手（PIPE-ISSUE-001）；一个 PR 必须有一个不同会话的 Reviewer 书面 approve（PIPE-ROLE-003）；回签通过才能关单（PIPE-MERGE-005）。
+<!-- pipeline:end -->
