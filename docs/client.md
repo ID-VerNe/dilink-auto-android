@@ -35,7 +35,7 @@ Entry point. Auto-starts `ConnectionService` when the app is opened (e.g. via ca
 
 `shareLogs()` calls `FileLog.zipLogs()` and shares the zip via `FileProvider`. Top-level screen routing, step state and permission polling state live in separate holders (`OnboardingState`, audit R3-SRP-05) rather than in the composables.
 
-**`userStopped` (audit A-L21)** is persisted in the Activity's own prefs file, not kept in memory, on purpose: the path it guards is `PhoneDisplayRestorer` launching `MainActivity` with `FLAG_TURN_SCREEN_ON` after a teardown — a *fresh* Activity instance, so an in-memory flag would already read back as its default. It is what stops a restore-launched recreate from resurrecting a service the user just stopped. The notification's stop action goes straight to `ConnectionService`, which cannot write an Activity-owned flag.
+**`userStopped` (audit A-L21)** is persisted in the Activity's own prefs file, not kept in memory, on purpose: the path it guards is `PhoneDisplayRestorer` launching `MainActivity` after a teardown — a *fresh* Activity instance, so an in-memory flag would already read back as its default. It is what stops a restore-launched recreate from resurrecting a service the user just stopped. The notification's stop action goes straight to `ConnectionService`, which cannot write an Activity-owned flag.
 
 ### ConnectionService
 
@@ -173,7 +173,7 @@ Restores the phone's physical display and IME after the VD server tears down. Th
 
 1. **Shizuku**: `VdDeploy.gracefulStopCommand` (停止哨兵文件) → 轮询等引擎退出（12s；MI 9 实测哨兵→进程消失 6.1~6.3s）→ 超时才 `killCommandForce`（-9，pgrep 定位 + 按 pid kill）→ `cmd display power-reset 0` → IME restore via `ImeRestore.imeRestoreCommandLine`. 哨兵让引擎走**正常退出路径**把 `cleanup()` 完整跑完（releases VD, restores IME/letterbox/screen settings, re-powers panel）——**不能用 SIGTERM**：ART 的 app_process 收到即终止、不跑 shutdown hook（2026-10-10 MI 9 实测）。(`power-reset`, not `power-on`: the latter subcommand does not exist — `cmd display help` on Android 15 lists only `power-off` and `power-reset`.)
 2. `PowerManager.wakeUp()` via reflection (system-level wake).
-3. Launch `MainActivity` with `FLAG_TURN_SCREEN_ON` (WindowManager triggers display on).
+3. Launch `MainActivity` (brings the task forward; screen-on is the WakeLock layer).
 4. `SCREEN_BRIGHT_WAKE_LOCK | ACQUIRE_CAUSES_WAKEUP | ON_AFTER_RELEASE` wake lock.
 
 **Owns its own `CoroutineScope`** — deliberately NOT the Service's scope:
