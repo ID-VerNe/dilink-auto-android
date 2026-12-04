@@ -76,3 +76,7 @@ __pycache__/
 # E2E 本地凭据（PIN 禁落仓库 — docs/e2e-dual-device-runbook.md §6 红线 8）。
 # 只存本机、供 scripts/e2e.sh 无人值守加载；被 git 跟踪时脚本会直接拒绝运行。
 /.e2e.local.env
+
+# 管线：worktree 与安装备份不入库（PIPE-WT-002、PIPE-ADOPT-005）
+.worktrees/
+.pipeline/backup/

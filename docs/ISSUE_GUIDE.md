@@ -13,17 +13,17 @@
 
 | 场景 | 标题类型 | 标签 |
 |---|---|---|
-| 功能坏了、行为不符合预期 | `bug` | `bug` |
-| 测试/构建/门禁自身有缺陷（误报、漏报、环境依赖） | `bug` 或 `fix` | `bug` |
-| 新功能/新能力需求 | `feat` | `enhancement` |
-| 重构（不改外部行为） | `refactor` | 视内容定 |
-| 性能优化 | `perf` | `enhancement` |
-| 文档新增/修订 | `docs` | `documentation` |
-| 协作规范/流程约定 | `[规范]` | `documentation` |
-| 调研/可行性报告 | `[存档]` | `documentation` |
-| 缺口总账、落地汇总 | `[追踪]` / `[记录]` | `documentation` |
+| 功能坏了、行为不符合预期 | `bug` | `type/bug` |
+| 测试/构建/门禁自身有缺陷（误报、漏报、环境依赖） | `bug` 或 `fix` | `type/bug` / `type/test` |
+| 新功能/新能力需求 | `feat` | `type/feature` |
+| 重构（不改外部行为） | `refactor` | `type/refactor` |
+| 性能优化 | `perf` | `type/feature` |
+| 文档新增/修订 | `docs` | `type/docs` |
+| 协作规范/流程约定 | `[规范]` | `type/infra` |
+| 调研/可行性报告 | `[存档]` | `type/docs` |
+| 缺口总账、落地汇总 | `[追踪]` / `[记录]` | `type/docs` |
 
-新开 issue 一律带类型前缀，不用「有个问题」「看看这个」这类标题。
+新建 issue 一律同时带 `st/intake`（PIPE-ISSUE-008）；完整标签全集见 `docs/PIPELINE.md` 指向的规范。新开 issue 一律带类型前缀，不用「有个问题」「看看这个」这类标题。
 
 ## 标题规范
 
