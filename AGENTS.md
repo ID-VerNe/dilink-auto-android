@@ -129,8 +129,8 @@ gh run list -R ID-VerNe/dilink-auto-android --limit 3
 - `Leave fork network` 不可逆且无 API；本仓库 2026-11-01 实测脱离后 issues / PR / Release / secrets 均保留（只是 `parent` 变 `null`），但操作前仍建议导出备份。
 
 <!-- pipeline:begin -->
-规范等级: L1
+规范等级: L2
 PIPELINE_HOME: C:\Users\VerNe\Downloads\Documents\编程推进管线
-检查命令: pwsh "$env:PIPELINE_HOME\scripts\pipeline-check.ps1" -Repo . -Level L1
+检查命令: pwsh "$env:PIPELINE_HOME\scripts\pipeline-check.ps1" -Repo . -Level L2
 三条红线: 先开 issue 再动手（PIPE-ISSUE-001）；一个 PR 必须有一个不同会话的 Reviewer 书面 approve（PIPE-ROLE-003）；回签通过才能关单（PIPE-MERGE-005）。
 <!-- pipeline:end -->
