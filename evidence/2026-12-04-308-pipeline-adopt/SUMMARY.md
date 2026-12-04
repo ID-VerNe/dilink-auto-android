@@ -20,7 +20,7 @@ $env:PIPELINE_HOME = "C:\Users\VerNe\Downloads\Documents\编程推进管线"
 & "$env:PIPELINE_HOME\scripts\pipeline-check.ps1" -Repo . -Level L1
 ```
 
-- 执行顺序：`git fetch origin main` → `git checkout a2c243d2` → 运行上述命令 → 记录退出码。
+- 执行顺序：确认 `main` 工作区 HEAD 为 `a2c243d2`（`git rev-parse --short HEAD`；合并后主工作区已 ff 到该提交，无需另做 checkout）→ 运行上述命令 → 记录退出码。
 - 样本次数：`n=1`；无冷启动概念（静态检查，不涉及进程/设备），按 `n=1` 记录，不外推。
 - 真机 A/B/A 不适用：本证据不是运行时代码行为测试；未伪造设备样本。
 
