@@ -9,18 +9,17 @@
 - 被测 commit：`a2c243d28614b961db7069816f4fdc26fc975f48`（`main`，L1 接入合并提交）。
 - 对应 issue / PR：issue #308（L1 接入）/ PR #309（squash 合并）。
 - 构建 profile：`ci`（命令行静态检查，不产 APK）。
-- 被测行为项：`pipeline-check.ps1 -Level L1` 在合并后的 `main` 上复跑，核对 L1 十项（GOV-003/004、VER-004、ISSUE-008、PR-002、WT-001/002 等）。
+- 被测行为项：`pipeline-check.ps1 -Level L1` 在合并后的 `main` 上复跑，核对 L1 全部 16 条检查输出（7 条符合、9 条跳过；跳过项含 EVID/FLAG/CI/HO/WIP 等 L1 不要求项）。
 
 ## 3. 方法
 
 - 复现命令（PowerShell 7，工作目录为目标仓库根）：
 
 ```powershell
-$env:PIPELINE_HOME = "C:\Users\VerNe\Downloads\Documents\编程推进管线"
-& "$env:PIPELINE_HOME\scripts\pipeline-check.ps1" -Repo . -Level L1
+pwsh "C:\Users\VerNe\Downloads\Documents\编程推进管线\scripts\pipeline-check.ps1" -Repo "C:\Users\VerNe\Downloads\Documents\dilink-auto-android" -Level L1
 ```
 
-- 执行顺序：确认 `main` 工作区 HEAD 为 `a2c243d2`（`git rev-parse --short HEAD`；合并后主工作区已 ff 到该提交，无需另做 checkout）→ 运行上述命令 → 记录退出码。
+- 执行顺序：`git fetch origin main` → 在 `main @ a2c243d2` 直接复跑（合并后主工作区已 ff 到该提交，无 checkout）→ 记录退出码。
 - 样本次数：`n=1`；无冷启动概念（静态检查，不涉及进程/设备），按 `n=1` 记录，不外推。
 - 真机 A/B/A 不适用：本证据不是运行时代码行为测试；未伪造设备样本。
 
@@ -49,7 +48,7 @@ EXIT=0
 ## 6. 结论
 
 - `pass`。
-- 依据：合并后 `main` 的 L1 十项全部符合，退出码 0；PR head `380d4173` 与 merge commit `a2c243d2` 内容一致（`git diff --stat 380d4173 a2c243d2` 无输出）。
+- 依据：合并后 `main` 的 L1 全部 16 条检查输出中 0 条不符合（7 条符合、9 条跳过），退出码 0；PR head `380d4173` 与 merge commit `a2c243d2` 内容一致（`git diff --stat 380d4173 a2c243d2` 无输出）。
 
 ## 7. 未覆盖与不确定
 
