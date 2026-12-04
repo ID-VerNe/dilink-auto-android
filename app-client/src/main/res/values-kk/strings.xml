@@ -172,4 +172,18 @@
     <string name="update_file_not_found">Жаңарту файлы табылмады</string>
     <string name="update_installer_error">Орнатушыны ашу мүмкін болмады: %s</string>
     <string name="update_rate_limit">GitHub сұрау лимитіне жетті. Кейінірек әрекеттеніңіз.</string>
+    <!-- L2 lint debt (#313): 补齐缺失翻译 -->
+    <string name="action_back">Артқа</string>
+    <string name="action_settings">Параметрлер</string>
+    <string name="clear_search">Іздеуді тазалау</string>
+    <string name="value_unknown">Белгісіз</string>
+    <string name="settings_service">Қызмет</string>
+    <string name="settings_debug">Жөндеу</string>
+    <string name="idle_timeout_title">Қолмен іске қосу тайм-ауты</string>
+    <string name="idle_timeout_desc">Автомобиль қосылымы жоқ кезде %1$d минуттан кейін тыңдауды тоқтату</string>
+    <string name="idle_timeout_minutes">%1$d минут</string>
+    <string name="action_cancel">Болдырмау</string>
+    <string name="allowlist_no_match">«%1$s» сәйкес келетін қолданбалар жоқ</string>
+    <string name="log_enabled">Диагностикалық журналдар</string>
+    <string name="log_enabled_desc">Ақаулықтарды жою үшін журналдарды файлға жазу. Өнімділікті жақсарту үшін өшіріңіз.</string>
 </resources>

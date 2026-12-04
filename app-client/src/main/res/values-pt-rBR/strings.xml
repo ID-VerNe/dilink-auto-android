@@ -170,4 +170,18 @@
     <string name="update_file_not_found">Arquivo de atualização não encontrado</string>
     <string name="update_installer_error">Não foi possível abrir o instalador: %s</string>
     <string name="update_rate_limit">Limite de taxa do GitHub atingido. Tente novamente mais tarde.</string>
+    <!-- L2 lint debt (#313): 补齐缺失翻译 -->
+    <string name="action_back">Voltar</string>
+    <string name="action_settings">Configurações</string>
+    <string name="clear_search">Limpar pesquisa</string>
+    <string name="value_unknown">Desconhecido</string>
+    <string name="settings_service">Serviço</string>
+    <string name="settings_debug">Depuração</string>
+    <string name="idle_timeout_title">Tempo limite de início manual</string>
+    <string name="idle_timeout_desc">Parar de ouvir após %1$d min sem conexão com o carro</string>
+    <string name="idle_timeout_minutes">%1$d minutos</string>
+    <string name="action_cancel">Cancelar</string>
+    <string name="allowlist_no_match">Nenhum aplicativo corresponde a “%1$s”</string>
+    <string name="log_enabled">Logs de diagnóstico</string>
+    <string name="log_enabled_desc">Gravar logs em arquivo para solução de problemas. Desative para melhor desempenho.</string>
 </resources>

@@ -172,4 +172,18 @@
     <string name="update_file_not_found">Файл обновления не найден</string>
     <string name="update_installer_error">Не удалось открыть установщик: %s</string>
     <string name="update_rate_limit">Достигнут лимит запросов GitHub. Попробуйте позже.</string>
+    <!-- L2 lint debt (#313): 补齐缺失翻译 -->
+    <string name="action_back">Назад</string>
+    <string name="action_settings">Настройки</string>
+    <string name="clear_search">Очистить поиск</string>
+    <string name="value_unknown">Неизвестно</string>
+    <string name="settings_service">Сервис</string>
+    <string name="settings_debug">Отладка</string>
+    <string name="idle_timeout_title">Тайм-аут ручного запуска</string>
+    <string name="idle_timeout_desc">Прекратить прослушивание через %1$d мин без подключения к автомобилю</string>
+    <string name="idle_timeout_minutes">%1$d мин</string>
+    <string name="action_cancel">Отмена</string>
+    <string name="allowlist_no_match">Нет приложений, соответствующих «%1$s»</string>
+    <string name="log_enabled">Журналы диагностики</string>
+    <string name="log_enabled_desc">Записывать журналы в файл для устранения неполадок. Отключите для лучшей производительности.</string>
 </resources>

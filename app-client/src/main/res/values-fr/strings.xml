@@ -172,4 +172,18 @@
     <string name="update_file_not_found">Fichier de mise à jour introuvable</string>
     <string name="update_installer_error">Impossible d\'ouvrir l\'installateur : %s</string>
     <string name="update_rate_limit">Limite de taux GitHub atteinte. Réessayez plus tard.</string>
+    <!-- L2 lint debt (#313): 补齐缺失翻译 -->
+    <string name="action_back">Retour</string>
+    <string name="action_settings">Paramètres</string>
+    <string name="clear_search">Effacer la recherche</string>
+    <string name="value_unknown">Inconnu</string>
+    <string name="settings_service">Service</string>
+    <string name="settings_debug">Débogage</string>
+    <string name="idle_timeout_title">Délai de démarrage manuel</string>
+    <string name="idle_timeout_desc">Arrêter l’écoute après %1$d min sans connexion au véhicule</string>
+    <string name="idle_timeout_minutes">%1$d minutes</string>
+    <string name="action_cancel">Annuler</string>
+    <string name="allowlist_no_match">Aucune application ne correspond à « %1$s »</string>
+    <string name="log_enabled">Journaux de diagnostic</string>
+    <string name="log_enabled_desc">Écrire les journaux dans un fichier pour le dépannage. Désactiver pour de meilleures performances.</string>
 </resources>

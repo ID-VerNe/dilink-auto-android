@@ -41,7 +41,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  *  1. Shizuku: graceful-stop (sentinel + wait + force kill) + `cmd display
  *     power-reset` + IME restore.
  *  2. PowerManager.wakeUp() via reflection — system-level wake.
- *  3. Launch MainActivity with FLAG_TURN_SCREEN_ON — WindowManager triggers display on.
+ *  3. Launch MainActivity — brings the task forward; screen-on is layer 4 WakeLock.
  *  4. WakeLock with ACQUIRE_CAUSES_WAKEUP — framework-level.
  *
  * ── Why this class owns its own CoroutineScope ──
@@ -172,7 +172,7 @@ internal class PhoneDisplayRestorer(
         wakeUp.invoke(pm, SystemClock.uptimeMillis(), 5 /* WAKE_REASON_APPLICATION */, "DiLink:restore")
     }
 
-    /** Layer 3: Launch MainActivity with FLAG_TURN_SCREEN_ON. */
+    /** Layer 3: Launch MainActivity (screen-on is layer 4 WakeLock). */
     private fun launchMainActivityForWake() {
         // Direct reference, not Class.forName (audit A-L19): the class
         // lives in the same module, so the reflection only bought a
@@ -181,7 +181,6 @@ internal class PhoneDisplayRestorer(
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         intent.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
         intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
-        intent.addFlags(0x10000000) // FLAG_TURN_SCREEN_ON
         appContext.startActivity(intent)
     }
 

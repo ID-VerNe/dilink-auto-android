@@ -27,8 +27,7 @@ class MainActivity : ComponentActivity() {
      * Explicit "user stopped the service" flag (audit A-L21).
      *
      * Persisted, not in-memory, on purpose: the resurrection path this guards
-     * is PhoneDisplayRestorer launching MainActivity with
-     * FLAG_TURN_SCREEN_ON after a teardown — a *fresh* Activity instance, so
+     * is PhoneDisplayRestorer launching MainActivity after a teardown — a *fresh* Activity instance, so
      * an in-memory flag would be back to its default (false) by the time
      * onCreate ran. Lives in this Activity's own prefs file: nothing outside
      * the module needs it yet. (The notification's stop action goes straight
@@ -66,8 +65,7 @@ class MainActivity : ComponentActivity() {
         // Only if onboarding is done, the service isn't already running, and the user
         // has not explicitly stopped it — calling startForegroundService on an
         // already-running service is harmless but noisy. The stop flag is what keeps
-        // a restore-launched recreate (FLAG_TURN_SCREEN_ON from
-        // PhoneDisplayRestorer) from resurrecting a service the user just stopped
+        // a restore-launched recreate from PhoneDisplayRestorer) from resurrecting a service the user just stopped
         // (audit A-L21).
         if (onboardingCompleted && !userStopped &&
             ConnectionService.serviceState.value == com.dilinkauto.client.service.SessionState.IDLE
