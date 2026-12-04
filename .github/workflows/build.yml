@@ -53,6 +53,14 @@ jobs:
               > /dev/null
           fi
 
+      # L2 门禁：lint 与 test 必须同时存在（PIPE-CI-001）。
+      # 存量 14 条 lint error 由 app-client/lint-baseline.xml 锁定，新增 error 仍会红；
+      # baseline 不是“已修复”，烧基线另开 issue。
+      - name: Lint
+        run: |
+          chmod +x gradlew
+          ./gradlew :app-client:lintDebug
+
       # 门禁命令与 docs/PR_GUIDE.md「开 PR 前自查」对齐：debug 编译 + 单测。
       # :vd-server:testDebugUnitTest 承载 BuildRevisionNotInlinedTest（issue #178）：
       # 版本串若被编译期内联进 PipelineServer$Companion，这里必须红。
