@@ -66,7 +66,7 @@ else if (rpm <= 0 || rpm > 8000) rpm = 0;      // ② 哨兵/越界归零：8191
 |---|---|
 | 339738642 (0x14400012) | ENGINE_SPEED（非 GB） |
 | 282066952 (0x10D00008) | ENGINE_SPEED_GB（国标，**取值优先**） |
-| 339738655 (0x1440001F) | ENGINE_SPEED_WARNING（报警值；参考 App 语义，当前探针未采集） |
+| 339738655 (0x1440001F) | ENGINE_SPEED_WARNING（报警值；参考 App 语义。发动机转速 typed getter 通道 `getEngineSpeed()`（读 0x14400012）仍在采集，本仓探针未单独 raw 读取此 warning FID） |
 | 1141899272 (0x44100008) | 前电机转速（`==1` 归零，`abs` 后展示；探针 `FID_MOTOR_FRONT`，`BydVehicleProbe.kt:767`） |
 | 1141899288 (0x44100018) | 前电机备用位（参考 App 语义，当前探针未采集） |
 | 621805576 (0x25100008) | 后电机转速（`abs` 后展示；探针 `FID_MOTOR_REAR`，`BydVehicleProbe.kt:770`） |

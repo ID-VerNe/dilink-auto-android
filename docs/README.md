@@ -17,7 +17,7 @@
 | [Server (Car) App](./server.md) | 开发者 | 状态机、SurfaceView 解码器、四键导航栏、DPI 覆盖 |
 | [Desktop (Windows) Receiver](./app-desktop.md) | 开发者 | `app-desktop/` 模块结构、直连四端口、Shizuku / 本机 adb 部署分流、镜像/应用/显示三页、D3D11VA 硬解与软解回退、黑屏自愈重连上限、`--probe` 探针、jpackage 打包与日志格式 |
 | [Progress Tracker](./progress.md) | 贡献者 | 功能状态、里程碑、仓库演进（含 2026-11-18 之后的独立演进期） |
-| [测试覆盖补齐实施报告](./IMPLEMENTATION_REPORT_TESTING.md) | 贡献者 | 全 6 模块测试补齐与 seam 批次(24 个新文件 / 183 用例)、锁定的跨模块不变量、可测性 seam 落地记录、未修隐患清单 |
+| [测试覆盖补齐实施报告](./IMPLEMENTATION_REPORT_TESTING.md) | 贡献者 | 全 6 模块测试补齐与 seam 批次(24 个新文件 / 183 用例；**2026-10-09 历史快照口径**，当前静态计数见下「全模块单元测试」小节 1638/247，2026-12-05)、锁定的跨模块不变量、可测性 seam 落地记录、未修隐患清单 |
 | [功能提案:双模接收端](./FEATURE_DUAL_MODE_RECEIVER.md) | 开发者 | 接收端「模式」按钮提案(车机反向控制 / 代理转发);设计 + 可测核心已落地,上层接线与真机验证待办 |
 | [Issue Guide](./ISSUE_GUIDE.md) | 贡献者 / Agent | 立单规范:标题 `type(scope)`、正文四要素、可粘贴的复现命令、`needs-repro` 与回签关闭 |
 | [PR Guide](./PR_GUIDE.md) | 贡献者 / Agent | 开 PR 规范:`Closes` / `Refs`、worktree 分支与命名、正文分段、基线验证、合并条件、对账与回签 |
