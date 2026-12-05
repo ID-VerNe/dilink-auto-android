@@ -1,7 +1,7 @@
 # 双手机真机 E2E：场景矩阵与探索策略设计
 
 > 状态：**已落地并进入真机验证**（2026-10-17）。P0 全绿（S01~S04）；P1 已跑到 S16（S09~S16 修复后复验中）；P2 进行中。**§1 角色表按 2026-10-16 实测修正（与初版假设相反）**。
-> 配套：`scripts/e2e-dual-device.sh`（主编排）+ `scripts/lib/{devices,ops,asserts}.sh` + `scripts/scenarios/s01-s22` + `scripts/lib/explore.py`；runbook `docs/e2e-dual-device-runbook.md`（红线/排查 §5/§6）；桌面端范式来源 `scripts/e2e-reconnect-cleanup.sh`。
+> 配套：`scripts/e2e-dual-device.sh`（主编排）+ `scripts/lib/{devices,ops,asserts}.sh` + `scripts/scenarios/`（原始批次 s01-s22；后续补 s23 音频流、s25 四应用切换）+ `scripts/lib/explore.py`；runbook `docs/e2e-dual-device-runbook.md`（红线/排查 §5/§6）；桌面端范式来源 `scripts/e2e-reconnect-cleanup.sh`。
 
 ## 1. 拓扑与角色
 

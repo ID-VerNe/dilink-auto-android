@@ -44,7 +44,7 @@ Manual install (only if you have ADB access to the car and want to bypass the au
 1. Plug the phone into the car's USB port — the car app auto-launches — or connect the phone and car to the same WiFi network.
 2. Phone and car connect over the WiFi track (USB is only used to bootstrap ADB; streaming itself is over WiFi TCP).
 3. The phone deploys the VD server (`vd-server.jar` extracted to `/sdcard/DiLinkAuto/`, started as `app_process` running as shell UID) and streaming begins at 20 fps, 4 Mbps CBR H.264 Main profile.
-4. Use the car touchscreen to interact with phone apps. The persistent nav bar at the bottom of the car screen has three buttons: **Eject** (disconnect session), **Home**, and **Back**. There is no notification button, recent-apps rail, clock, or network info — those were removed in this fork.
+4. Use the car touchscreen to interact with phone apps. The persistent nav bar at the bottom of the car screen has three buttons: **Eject** (disconnect session), **Home**, and **Back**. There is no notification button, recent-apps rail, clock, or network info — those were removed in this independent project (the repo was forked from upstream in 2026-05 and left the GitHub fork network on 2026-11-01; see `docs/README.md`).
 5. Long-press an app tile on the car launcher to pin it to the top (or unpin). The phone-side Allowlist screen (`AllowlistScreen`) controls which installed apps appear on the car launcher at all.
 
 ### Car-Side DPI Override

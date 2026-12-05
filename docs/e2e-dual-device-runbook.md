@@ -17,7 +17,7 @@
 > 命令失败（-1）即置断开 + `resetAdbController()` 强制重建（S05 三跑复验：367s
 > PASS，断网后自动重连回 STREAMING）。S16 无 Recents 入口、S17 无会话中设置
 > 入口均为已知产品缺口，按设计兜底。
-> 上位文档：`.plan/e2e-dual-device-impl.md`（总实施方案）、`.plan/e2e-harness-design.md`（harness 契约）、`.plan/e2e-risk-assessment.md`（风险与红线）。
+> 历史上位方案：`.plan/e2e-dual-device-impl.md`（总实施方案）、`.plan/e2e-harness-design.md`（harness 契约）、`.plan/e2e-risk-assessment.md`（风险与红线）均为早期 `.plan/` 草稿。`.plan/` 是本地 git-ignored 目录，按 PIPE-PLAN-002 已不再作为规范载体，这些文件不随仓库分发；留存结论以本手册与 [e2e-scenarios.md](./e2e-scenarios.md) 为准。
 > 本手册是实跑唯一需要的文档：一条命令 + 安全检查单 + 失败排查入口。
 
 ## 0. 拓扑速览（30 秒版）
@@ -84,7 +84,7 @@ bash scripts/e2e-dual-device.sh --phone 192.168.3.206:5555 --car 9e779dea \
 
 - `--phone` = B（发送端）adb serial（无线场景是 `IP:5555`），`--car` = A（接收端）adb serial，**必填、别自动挑**（双机在册会挑错 → PIN 输错机器 → failsafe 计数）。
 - 跑前确认 **B 在线且授权**（`adb devices` 里 B 是 `device` 不是 `authorizing`）；A 的锁屏已人工解开。
-- PIN 只从环境变量或 `.e2e.local.env`（本机、git 忽略）读，**不进门参数、不落任何被跟踪的文件**（`.plan/`、`scripts/` 全在 git 里）。
+- PIN 只从环境变量或 `.e2e.local.env`（本机、git 忽略）读，**不进门参数、不落任何被跟踪的文件**（`scripts/` 在 git 跟踪内；`.plan/` 为本地 git-ignored 目录，同样不落 PIN）。
 - APK 前一晚已构建；不放心就去掉 `--skip-build`（会先跑 `./gradlew test` + 双 APK + dex 符号校验，约数分钟）。
 - **S01 单独跑通后再连跑**（先验底座）：`--scenario S01` → 全绿 → `--scenario P0`。
 
@@ -110,7 +110,7 @@ bash scripts/e2e-dual-device.sh --phone 192.168.3.206:5555 --car 9e779dea \
 - [ ] 两台锁屏 PIN 与两个环境变量一致；**人工各试输一次**，绝不让脚本首输即错（failsafe：连错 5 次锁 30 分钟）
 - [ ] `adb devices`：A（MI 9，USB）与 B（MEIZU，`192.168.3.206:5555`）均 `device`（B 不是 `authorizing`/`offline`）；**A 的锁屏已人工解开**（该 ROM 注入触摸解锁无效，见 §0）
 - [ ] 目检角色别搞反：**`--phone` = MEIZU 20 Inf（发送端）**、**`--car` = MI 9（接收端）**
-- [ ] `git status` 干净，确认 PIN 没进 `.plan/` 或 `scripts/`
+- [ ] `git status` 干净，确认 PIN 没进任何被跟踪文件（`scripts/` 等）；`.plan/` 本地目录同样不落 PIN
 - [ ] 两端同一 WiFi（无 AP 隔离）、PC 同网段；代理/TUN 规则放行 `127.0.0.1:5037` 与 `192.168.0.0/16` 直连
 - [ ] USB 线可反复插拔（S07 要用）；`debug-logs/e2e/` 磁盘空间充足
 - [ ] 基线快照已知：`screen_off_timeout` 预期 300000、`user_rotation=0`、`airplane_mode_on=0`、IME 非 linkpc
@@ -199,7 +199,7 @@ neutral-archive/       每次 op_neutral 前的双日志归档（对比用）
 | 4/9 解锁失败即退出（exit 2） | 人工确认 PIN 未错；**不要**重跑猜 PIN | 若连错已 ≥2 次：等 30 分钟锁定窗口过再人工试 |
 | preflight 报 9637 占用 | B 上 `pgrep -f "[P]ipelineServer"` + 按 pid `kill`（**禁 `pkill -f`**） | 上一次非正常收尾的残留引擎 |
 | S01 setup 卡在建流 | `freeze-S01-setup/client.log` 末 20 行 + `vd-server.log` | A 是否连上 B:5555（授权框：B 弹框需 PC 经 USB 代点「一律允许」）；两端是否同网段 |
-| 断言 pattern not found | `.plan/e2e-observability.md` §F 校准表 | P0.5 任务：从冻结件抄真实串回 asserts.sh（D4 已固化源码串，日志面差异优先在这里) |
+| 断言 pattern not found | 历史校准表曾在 `.plan/e2e-observability.md` §F（已停用载体，文件不在仓库；PIPE-PLAN-002） | P0.5 任务：从冻结件抄真实串回 `scripts/lib/asserts.sh`（D4 已固化源码串，日志面差异优先在这里）。[待复核：是否需要在仓库内补一份断言串校准表] |
 | restore 后中立态不过 | `state-snapshot.txt` + `neutral-archive/` 前后对比 | 哪一项没归零（端口/timeout/rotation/面板/IME）；letterbox 泄漏看 `dumpsys display` |
 | S01 报「A 屏纯黑」（主判据失败） | `S01/screencap-car.png`（判败留证）+ `state-snapshot.txt` | 解码渲染面空 = 链路断：查 car_state / 9638 ESTABLISHED / A 前台是否 MainActivity。注意 A 屏自身超时熄灭也会黑（引擎只持 PARTIAL_WAKE_LOCK）——先 `input keyevent KEYCODE_WAKEUP` 再复核 |
 | VD 截屏辅助观测未过 | **属预期形态，不判败** | VD 空 launcher 恒黑（stddev=0.000，v5 实证）；VD 上有 app 时才非黑（28.716）。VD 画面证据看 `vdshot-*.jpg` |
