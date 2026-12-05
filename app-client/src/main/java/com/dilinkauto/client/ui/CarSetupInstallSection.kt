@@ -48,12 +48,14 @@ import com.dilinkauto.client.service.InstallStatus
 @Composable
 internal fun CarSetupInstallSection(
     installStatus: String,
+    installStatusKind: InstallStatus?,
     onInstallOnCar: () -> Unit,
     onSkip: () -> Unit,
     carInstallBtn: String,
     carSkipBtn: String
 ) {
-    val status = InstallStatus.parse(installStatus)
+    // C-6：优先结构化枚举；无枚举信号时回落旧串 parse 兜底（兼容旧 producer / 历史串）。
+    val status = installStatusKind ?: InstallStatus.parse(installStatus)
     val stageIndex = InstallStatus.stageIndex(installStatus)
 
     when (status) {

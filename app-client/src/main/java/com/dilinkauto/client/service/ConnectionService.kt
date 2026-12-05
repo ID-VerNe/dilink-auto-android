@@ -904,7 +904,10 @@ class ConnectionService : Service() {
             connectedCarIp = { controlConnection?.remoteAddress },
             onReinstalled = { appListBuilder.resetIconHashes() },
             ensureAssetsReady = { ensureAssetsReady() },
-            onStatus = { msg -> _installStatusStatic.value = msg }
+            onStatus = { kind, msg ->
+                _installStatusStatic.value = msg
+                _installStatusKind.value = kind
+            }
         )
     }
 
@@ -1105,6 +1108,13 @@ class ConnectionService : Service() {
 
         private val _installStatusStatic = MutableStateFlow("")
         val installStatusFlow: StateFlow<String> = _installStatusStatic.asStateFlow()
+
+        /**
+         * 结构化安装状态枚举（C-6，issue #330）。`null` = 尚无结构化信号（旧 producer /
+         * 历史串），UI 回落 [InstallStatus.parse] 对文案做兜底分类。
+         */
+        private val _installStatusKind = MutableStateFlow<InstallStatus?>(null)
+        val installStatusKindFlow: StateFlow<InstallStatus?> = _installStatusKind.asStateFlow()
 
         var activeConnection: Connection? = null
             private set

@@ -23,9 +23,9 @@ internal class CarAppInstallHost(
     private val connectedCarIp: () -> String?,
     private val onReinstalled: () -> Unit,
     private val ensureAssetsReady: suspend () -> Unit = {},
-    private val onStatus: (String) -> Unit,
+    private val onStatus: (InstallStatus, String) -> Unit,
     private val apkFile: File = File(context.filesDir, "app-server.apk"),
-    private val installer: CarInstaller<dadb.Dadb> = CarAppInstaller(context) { onStatus(it) },
+    private val installer: CarInstaller<dadb.Dadb> = CarAppInstaller(context) { kind, text -> onStatus(kind, text) },
     private val coordinator: CarInstallCoordinator<*> = CarInstallCoordinator(
         context = context,
         apkFile = apkFile,
@@ -49,12 +49,12 @@ internal class CarAppInstallHost(
     fun installCarApp(explicitIp: String? = null) {
         val ip = explicitIp?.trim()?.takeIf { it.isNotEmpty() }
         if (ip != null && !Ipv4Validator.isStrict(ip)) {
-            onStatus("Invalid IP: $ip")
+            onStatus(InstallStatus.ERROR, "Invalid IP: $ip")
             FileLog.w(TAG, "installCarApp: rejecting malformed IP '$ip'")
             return
         }
         if (!installInFlight.compareAndSet(false, true)) {
-            onStatus("Install already in progress")
+            onStatus(InstallStatus.INSTALLING, "Install already in progress")
             FileLog.i(TAG, "installCarApp: already in progress — ignoring")
             return
         }

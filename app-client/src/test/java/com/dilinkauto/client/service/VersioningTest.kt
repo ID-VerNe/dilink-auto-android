@@ -120,8 +120,10 @@ class VersioningTest {
     }
 
     @Test
-    fun `hazard a plain zero version never installs over the not installed sentinel`() {
-        // CarAppInstaller.readInstalledVersion 无安装时返回 "0"；versionName 为 "0"/"0.0"/"0.0.0" 会被判为"已最新"
+    fun `zero versions still compare equal under segment coercion`() {
+        // 保留现状：compareVersions 分段把非数字段 coerce 成 0，"0"/"0.0"/"0.0.0" 互比相等。
+        // C-5（issue #330）已在上层闭环：未安装由 readInstalledVersion 返回 null 表达，协调器
+        // 只对非空版本名做比较，真实 "0"/"0.0" 不会再被当成未安装哨兵而跳过首装。
         assertEquals(0, compareVersions("0.0.0", "0"))
         assertEquals(0, compareVersions("0", "0"))
     }

@@ -65,6 +65,7 @@ fun MainScreen(
 ) {
     val serviceState by ConnectionService.serviceState.collectAsState()
     val installStatus by ConnectionService.installStatusFlow.collectAsState()
+    val installStatusKind by ConnectionService.installStatusKindFlow.collectAsState()
     val isRunning = serviceState != com.dilinkauto.client.service.SessionState.IDLE
     val isSamsung = remember { android.os.Build.MANUFACTURER.equals("samsung", ignoreCase = true) }
     var samsungWarningDismissed by remember { mutableStateOf(false) }
@@ -160,6 +161,7 @@ fun MainScreen(
             // Install on Car (unified: button + status)
             CarInstallCard(
                 installStatus = installStatus,
+                installStatusKind = installStatusKind,
                 onInstallOnCar = onInstallOnCar
             )
 
@@ -258,8 +260,9 @@ fun StatusCard(state: com.dilinkauto.client.service.SessionState) {
 }
 
 @Composable
-fun CarInstallCard(installStatus: String, onInstallOnCar: (String?) -> Unit) {
-    val status = InstallStatus.parse(installStatus)
+fun CarInstallCard(installStatus: String, installStatusKind: InstallStatus?, onInstallOnCar: (String?) -> Unit) {
+    // C-6：优先消费协调器产出的结构化枚举；无枚举信号时回落旧串 parse 兜底。
+    val status = installStatusKind ?: InstallStatus.parse(installStatus)
     val isDone = status == InstallStatus.DONE
     val isError = status == InstallStatus.ERROR
     val isAuthNeeded = status == InstallStatus.AUTH_NEEDED

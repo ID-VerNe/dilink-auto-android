@@ -13,8 +13,11 @@ internal interface CarInstaller<S> {
     /** 连接 [carIp] 的车机；返回打开的 session，失败/超时返回 null。 */
     fun connect(carIp: String): S?
 
-    /** 读取车机当前已安装版本名，未安装返回 "0"。 */
-    fun readInstalledVersion(session: S): String
+    /**
+     * 读取车机当前已安装版本名；`null` = 未安装（C-5，issue #330：不再用魔法串 `"0"`
+     * 当哨兵，避免真实 `versionName=0` / `0.0` 被误判成未安装而跳过首装）。
+     */
+    fun readInstalledVersion(session: S): String?
 
     /** 推送并安装 [apkFile]；返回 pm install 输出（成功含 "Success"）。 */
     fun pushAndInstall(session: S, apkFile: File, versionLabel: String): String

@@ -18,12 +18,12 @@ import java.io.File
  * [AdbKeyUtil].
  *
  * @param context service context — used for `filesDir` (key storage)
- * @param onStatus invoked with user-facing status strings; caller routes them
- *   to `_installStatusStatic`
+ * @param onStatus invoked with a structured [InstallStatus] kind and the user-facing
+ *   status string; caller routes them to `_installStatusStatic` / `installStatusKindFlow`
  */
 class CarAppInstaller(
     private val context: Context,
-    private val onStatus: (String) -> Unit
+    private val onStatus: (InstallStatus, String) -> Unit
 ) : CarInstaller<Dadb> {
 
     private val privKey: File = File(context.filesDir, "adbkey")
@@ -40,10 +40,10 @@ class CarAppInstaller(
     }
 
     /**
-     * Reads the car's currently-installed `app-server` version name, or "0"
-     * if not installed. Requires an open [dadb] session.
+     * Reads the car's currently-installed `app-server` version name, or `null`
+     * when not installed. Requires an open [dadb] session.
      */
-    override fun readInstalledVersion(dadb: Dadb): String {
+    override fun readInstalledVersion(dadb: Dadb): String? {
         val output = dadb.shell(
             "dumpsys package com.dilinkauto.server 2>/dev/null | grep versionName"
         ).allOutput
@@ -58,16 +58,16 @@ class CarAppInstaller(
      */
     override fun pushAndInstall(dadb: Dadb, apkFile: File, versionLabel: String): String {
         val remotePath = "/data/local/tmp/app-server.apk"
-        onStatus.invoke(context.getString(R.string.car_install_status_pushing_apk, apkFile.length() / 1024 / 1024))
+        onStatus.invoke(InstallStatus.PUSHING, context.getString(R.string.car_install_status_pushing_apk, apkFile.length() / 1024 / 1024))
         dadb.push(apkFile, remotePath)
         FileLog.i(TAG, "Car APK pushed (${apkFile.length()} bytes)")
 
-        onStatus.invoke(context.getString(R.string.car_install_status_installing_version, versionLabel))
+        onStatus.invoke(InstallStatus.INSTALLING, context.getString(R.string.car_install_status_installing_version, versionLabel))
         val result = dadb.shell("pm install -r $remotePath").allOutput
         FileLog.i(TAG, "Install result: ${result.trim()}")
 
         if (result.contains("Success")) {
-            onStatus.invoke(context.getString(R.string.car_install_status_launching_car_app))
+            onStatus.invoke(InstallStatus.LAUNCHING, context.getString(R.string.car_install_status_launching_car_app))
             dadb.shell("am start --activity-clear-task -n ${com.dilinkauto.protocol.AppTargets.CAR_MAIN_ACTIVITY}")
         }
         return result
@@ -85,11 +85,13 @@ class CarAppInstaller(
         private const val DADB_TIMEOUT_SECONDS = 15L
 
         /**
-         * Parse the installed version name out of `dumpsys package` output;
-         * "0" (the not-installed sentinel) when absent. Extracted as a pure
-         * function so the parsing is unit-testable without a Dadb session.
+         * Parse the installed version name out of `dumpsys package` output.
+         * Returns `null` when no `versionName=` line is present (未安装); a real
+         * `versionName=0` / `0.0` is returned as-is, not coerced to the absent
+         * sentinel (C-5, issue #330). Extracted as a pure function so the parsing
+         * is unit-testable without a Dadb session.
          */
-        internal fun parseInstalledVersion(output: String): String =
-            Regex("""versionName=(\S+)""").find(output)?.groupValues?.get(1) ?: "0"
+        internal fun parseInstalledVersion(output: String): String? =
+            Regex("""versionName=(\S+)""").find(output)?.groupValues?.get(1)
     }
 }

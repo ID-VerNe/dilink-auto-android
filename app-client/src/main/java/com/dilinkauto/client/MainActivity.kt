@@ -76,6 +76,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             DiLinkAutoTheme {
                 val installStatus by ConnectionService.installStatusFlow.collectAsState()
+                val installStatusKind by ConnectionService.installStatusKindFlow.collectAsState()
                 // 子页吃系统返回；Main 不吃，保留「主界面返回 = 退出 App」的既有语义。
                 BackHandler(enabled = screen == Screen.Settings || screen == Screen.Allowlist) {
                     navigation.back()
@@ -87,7 +88,8 @@ class MainActivity : ComponentActivity() {
                             navigation.reset(Screen.Main)
                         },
                         onInstallOnCar = { installOnCar(null) },
-                        installStatus = installStatus
+                        installStatus = installStatus,
+                        installStatusKind = installStatusKind
                     )
                     Screen.Allowlist -> AllowlistScreen(onBack = { navigation.back() })
                     Screen.Settings -> SettingsScreen(
