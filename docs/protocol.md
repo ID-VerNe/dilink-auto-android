@@ -2,14 +2,14 @@
 
 ## Overview
 
-DiLink-Auto 在手机与车机之间使用 **4 条专用 TCP 连接**（控制/数据、视频、输入、音频），手机 App 与 VD server 之间还有一条内部生命周期连接：
+DiLink-Auto 在手机与接收端之间使用 **4 条专用 TCP 连接**（控制/数据、视频、输入、音频），手机 App 与 VD server 之间还有一条内部生命周期连接。音频通道 9640 只由车机接收端 `app-server` 打开；桌面端 `app-desktop` 只走控制/视频/输入三条连接：
 
 | Connection | Port | Direction | Content |
 |------------|------|-----------|---------|
 | **Control + Data** | 9637 | Bidirectional | Handshake, heartbeat, app commands, app list, car logs, media metadata |
 | **Video** | 9638 | VD server -> Car | H.264 CONFIG + FRAME only |
 | **Input** | 9639 | Car -> VD server | Touch events only |
-| **Audio** | 9640 | VD server -> Car | AAC-LC CONFIG + FRAME；双向协商后绑定，独立传输 |
+| **Audio** | 9640 | VD server -> `app-server`（仅车机） | AAC-LC CONFIG + FRAME；双向协商后绑定，独立传输；`app-desktop` 不打开音频连接 |
 | **Lifecycle** | 19647 | VD server -> Phone (localhost) | Display ready / stack empty / stop signals |
 | **ADB TCP** | 5555 | Car -> Phone (or Phone -> Car for dadb) | Persistent single-socket ADB for shell commands and car APK install |
 
@@ -51,7 +51,7 @@ The lifecycle channel on `localhost:19647` is documented in [client.md](./client
 |----|------|------------|-----------|---------|
 | 0 | CONTROL | Control (9637) | Bidirectional | Handshake, heartbeat, app commands, VD lifecycle signals |
 | 1 | VIDEO | Video (9638) | VD server -> Car | H.264 encoded video frames |
-| 2 | AUDIO | Audio (9640) | VD server -> Car | AAC-LC CONFIG + FRAME；双向协商开启（isAudioNegotiated） |
+| 2 | AUDIO | Audio (9640) | VD server -> `app-server` | AAC-LC CONFIG + FRAME；双向协商开启（isAudioNegotiated）；仅车机接收端 |
 | 3 | DATA | Control (9637) | Bidirectional | App list, app info data, car logs, media metadata, log toggle |
 | 4 | INPUT | Input (9639) | Car -> VD server | Touch events (batched MOVE for multi-touch) |
 
@@ -183,9 +183,17 @@ Defined in `MessageType.kt` as a Car -> Phone signal, but unused in the current 
 
 Empty payload. Sent after the VD server has bound the video (9638) and input (9639) ports and signaled display-ready on the lifecycle channel. The car waits for this message before calling `connectVideoAndInput(phoneHost)`, which opens the video and input TCP connections directly to the VD server. This gate prevents the car from connecting to ports that the VD server has not yet bound, which was a race in earlier versions.
 
-### SET_DISPLAY_POWER (0x32) -- Car/PC -> Phone (control channel)
+### SET_DISPLAY_POWER (0x32) -- Car/PC -> VD server (input-port CONTROL channel)
 
-1-byte payload: a non-zero first byte = screen on, `0` or an empty payload = screen off (an empty payload deliberately means off, so a peer that forgets the field cannot accidentally light the panel). Routed by the vd-server's `handleCarCommand` to `DisplayPowerController.powerOffPanel()` (off) or `restorePanel()` (on) — the same path as `GO_HOME`, so app-client is not involved. The vd-server powers the phone's physical panel off by default once it holds video + input, and restores it on disconnect; this message hands the mid-session manual toggle to the user.
+1-byte payload: a non-zero first byte = screen on, `0` or an empty payload = screen off (an empty payload deliberately means off, so a peer that forgets the field cannot accidentally light the panel). This command rides the **9639 input connection's** CONTROL channel, not the 9637 control socket; `CarCommandRouter.dispatch` routes it to `DisplayPowerController.powerOffPanel()` (off) or `restorePanel()` (on) — the same path as `GO_HOME`, so app-client is not involved. The vd-server powers the phone's physical panel off by default once it holds video + input, and restores it on disconnect; this message hands the mid-session manual toggle to the user.
+
+### REQUEST_SYNC_FRAME (0x33) -- Car/PC -> VD server (input-port CONTROL channel)
+
+Empty payload. Sent when the decoder's reference chain has a hole after frame loss (issue #9): the phone side immediately issues the encoder's `PARAMETER_KEY_REQUEST_SYNC_FRAME` instead of waiting for the next natural GOP boundary (up to ~1.2s). Carried on the 9639 input connection's CONTROL channel; `CarCommandRouter.dispatch` sets the sync-frame flag (`requestSyncFrame()`), and the actual `setParameters` runs on the pipeline thread (`GlPipeline.pipelineLoop`).
+
+### REQUEST_DISPLAY_HEAL (0x34) -- Car/PC -> VD server (input-port CONTROL channel)
+
+Empty payload. When decoding keeps producing frames but the VD content stays persistently pure black, asks the phone side to re-check VD visibility (issue #15: after launching several apps the top task has `visibleRequested=false`, leaving a pure-black VD with no self-recovery). This is a separate path from the `BlackScreenDetector` VD rebuild: rebuilding the VD tears down the whole session (issue #11 proved it false-positives on solid-color frames), whereas this only re-asserts VD visibility (`CarCommandRouter.dispatch` → `healDisplay()`).
 
 ## Video Channel (0x01)
 
@@ -497,7 +505,7 @@ PROTOCOL_VERSION      = 1
 CONTROL_PORT          = 9637  (phone <-> car, handshake + heartbeat + commands + data)
 VIDEO_PORT            = 9638  (VD server binds 0.0.0.0 -> car connects)
 INPUT_PORT            = 9639  (VD server binds 0.0.0.0 -> car connects)
-AUDIO_PORT            = 9640  (VD server binds 0.0.0.0 -> car connects, AAC-LC CONFIG + FRAME)
+AUDIO_PORT            = 9640  (VD server binds 0.0.0.0 -> `app-server` connects, AAC-LC CONFIG + FRAME; desktop receiver does not open this port)
 LIFECYCLE_PORT        = 19647 (VD server reverse-connects to phone localhost)
 ADB_PORT              = 5555  (standard ADB TCP port)
 TARGET_FPS            = 20

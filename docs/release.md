@@ -133,7 +133,7 @@ $sdk = "C:\Users\VerNe\AppData\Local\Android\Sdk\build-tools\36.0.0"
 | # | 坑 | 现象 / 后果 | 处理 |
 |---|---|---|---|
 | 1 | `runs-on: self-hosted` | 本仓库没有自托管 runner，tag 发布 **永远 queued**，看起来像"发了没反应" | 统一改 `ubuntu-latest`（`build.yml` / `build-release.yml` / `build-pre-release.yml` 三处） |
-| 2 | fork 默认不跑 Actions | fork 的 Actions 页没点过 "I understand my workflows… enable them" 时，push/PR **零 check**，`gh pr checks` 输出为空 | owner 在 Actions 页启用；注意 `actions/permissions.enabled=true` ≠ 已启用 |
+| 2 | fork 默认不跑 Actions（**历史 / 他仓参考**） | 本仓库已于 2026-11-01 脱离 GitHub fork 网络，此条件不再作用于本仓库；仅保留给仍处在 fork 网络内的拷贝：fork 的 Actions 页没点过 "I understand my workflows… enable them" 时，push/PR **零 check**，`gh pr checks` 输出为空 | owner 在 Actions 页启用；注意 `actions/permissions.enabled=true` ≠ 已启用 |
 | 3 | 缺 keystore 就构建 release | 口令缺失时**在配置阶段**抛 `GradleException`，不是打出 unsigned 包 | CI 里 `Decode release keystore` 步骤先落盘并写 `RELEASE_KEYSTORE_FILE`；缺 secret 时该步骤直接 `exit 1` |
 | 4 | `RELEASE_*` 齐全时 debug 变体也用正式签名 | `app-client/build.gradle.kts:83-86` 会把 release signingConfig 套到 debug 变体上，**预发布流水线同样需要 keystore** | `build-pre-release.yml` 也要先解码 keystore |
 | 5 | 未跟踪文件污染版本串 | `.tmp/`（worktree 目录）未忽略时，`BUILD_REVISION` 恒为 `-dirty` | `/.tmp/` 已进 `.gitignore`；发版前仍要 `git status` 复核 |
@@ -144,8 +144,8 @@ $sdk = "C:\Users\VerNe\AppData\Local\Android\Sdk\build-tools\36.0.0"
 | 10 | 历史 tag 的资产不会自动更新 | 改了构建配置后，旧 tag 的 Release 资产仍是旧包 | 用新 tag 发新版本；**不要**删 tag 重推 |
 | 11 | PowerShell 读 `local.properties` | `sdk.dir` 值带 `C\:\\…` 转义，直接喂给 `Get-ChildItem -Directory` 会报错 | 脚本里直接用 `C:\Users\VerNe\AppData\Local\Android\Sdk` 硬编码或用 `-LiteralPath` |
 | 12 | `gh` 走代理失败 | 本机代理让 `gh` 请求卡住 | 调用前 `$env:NO_PROXY=""` |
-| 13 | `Leave fork network` 不可逆 | 只能在网页操作，没有 REST API。本仓库 2026-11-01 实测：脱离后 issues / PR / Release / secrets **全部保留**，只是 `parent` 与 fork 标记消失（`gh repo view --json isFork` 变 `false`、`parent` 变 `null`） | 操作不可逆，脱离前仍建议先导出备份（`gh issue list --json …` + 逐条评论）；备份不要提交进仓库 |
-| 14 | 退出 fork 前删本地 remote 不等于脱离 | `git remote remove upstream` 只影响本地；GitHub 侧 `isFork` 仍为 `true` | 以 `gh repo view <repo> --json isFork,parent` 为唯一判据 |
+| 13 | `Leave fork network` 不可逆（**2026-11-01 历史记录**） | 只能在网页操作，没有 REST API。本仓库 2026-11-01 实测：脱离后 issues / PR / Release / secrets **全部保留**，只是 `parent` 与 fork 标记消失（`gh repo view --json isFork` 变 `false`、`parent` 变 `null`）。本仓库现已脱离，本条仅作历史与他仓参考 | 操作不可逆，脱离前仍建议先导出备份（`gh issue list --json …` + 逐条评论）；备份不要提交进仓库 |
+| 14 | 退出 fork 前删本地 remote 不等于脱离（**历史 / 他仓参考**） | `git remote remove upstream` 只影响本地；GitHub 侧 `isFork` 仍为 `true`。本仓库已脱离，此条只对仍在 fork 网络内的仓库成立 | 以 `gh repo view <repo> --json isFork,parent` 为唯一判据 |
 | 15 | 日期格式版本号被比较逻辑塌陷 | `compareVersions` 旧实现按 `.` 切段、非数字 coerce 成 0，任意两个 `YYYYMMDD-HHMM` 版本号都判相等 → 车机自更新**永久静默跳过**，UI 还显示「已是最新版本」 | **已修复（issue #224）**：`Versioning.kt` 增加日期格式分支，按 `[YYYYMMDD, HHMM]` 两段比较；`VersioningTest` 有 8 例墓碑 |
 | 16 | 日期 tag 匹配不上发布流水线 | `build-release.yml` 原 tag 过滤是 `v[0-9]+.[0-9]+.[0-9]+`，`v20261117-2247` 不触发，push 后毫无反应 | tag 过滤已加 8+4 位数字形态（GitHub 的 tag 过滤器不能用 `{8}`，必须逐位写）；另有 `Verify tag matches versionName` 步骤拦住 tag 与 `app.versionName` 不一致 |
 

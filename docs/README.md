@@ -14,7 +14,7 @@
 | [Architecture](./architecture.md) | 开发者 | 模块设计、直连 VD 架构、连接流程、设计决策 |
 | [Protocol Specification](./protocol.md) | 开发者 | 线格式、消息类型(`VD_PORTS_BOUND`、`dpiOverride`)、端口分配 |
 | [Client (Phone) App](./client.md) | 开发者 | ConnectionService 编排器、VD 部署、车机自更新、应用允许列表 |
-| [Server (Car) App](./server.md) | 开发者 | 状态机、SurfaceView 解码器、三键导航栏、DPI 覆盖 |
+| [Server (Car) App](./server.md) | 开发者 | 状态机、SurfaceView 解码器、四键导航栏、DPI 覆盖 |
 | [Desktop (Windows) Receiver](./app-desktop.md) | 开发者 | `app-desktop/` 模块结构、直连四端口、Shizuku / 本机 adb 部署分流、镜像/应用/显示三页、D3D11VA 硬解与软解回退、黑屏自愈重连上限、`--probe` 探针、jpackage 打包与日志格式 |
 | [Progress Tracker](./progress.md) | 贡献者 | 功能状态、里程碑、仓库演进（含 2026-11-18 之后的独立演进期） |
 | [测试覆盖补齐实施报告](./IMPLEMENTATION_REPORT_TESTING.md) | 贡献者 | 全 6 模块测试补齐与 seam 批次(24 个新文件 / 183 用例)、锁定的跨模块不变量、可测性 seam 落地记录、未修隐患清单 |
@@ -49,7 +49,7 @@
 - **接收端可替换**:同一份协议跑在车机(`app-server`)或 Windows(`app-desktop`);纯 JVM 的部分抽到 `protocol-core`,三端共用。
 - **DiLink 4.0 低配车机适配**:编码尺寸 cap 1920x1080、码率 4Mbps、20fps、TextureView → SurfaceView、线程优先级、图标缓存清理等九项优化。
 - **API 28 车机兼容**:移除 API 29+ 的硬件解码器 picker,minSdk 提到 26。
-- **导航栏重设计**:精简为 Eject / Home / Back 三键;通知转发、最近任务栏、时钟、网络信息全部移除。
+- **导航栏重设计**:精简为 Eject / Home / Back / Recent 四键(Recent 仅连接时可用);通知转发、最近任务栏、时钟、网络信息全部移除。
 - **应用允许列表 + 应用置顶**:手机端选择推送到车机的应用,车机端长按置顶。
 - **车机端启动 DPI 覆盖**:解决 1280x800 默认 DPI 偏小。
 - **持续黑屏自愈**:判据在 `protocol-core`(`BlackScreenDetector`),车机端重握手、桌面端自动重连(有次数上限)。

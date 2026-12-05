@@ -1,6 +1,6 @@
 # 功能：接收服务端"模式"按钮（车机反向控制 / 代理转发）+ VD→投屏自动降级
 
-状态：**设计 + 可测核心已落地**；上层 UI/协议/采集接线与真机验证列为待办（见 §5）。
+状态（2026-12-05 复核）：`ScreenMode` 枚举与 `CaptureModePolicy` 降级策略已在 `protocol-core` 落地并由 `CaptureModePolicyTest`（6 例）锁定；上层 UI / 协议帧 / `MediaProjection` 采集通道 / 中继转发与真机验证均**未落地**，对应待办见 §5（当前均**未开单**）。
 
 ## 1. 需求（用户原述归纳）
 在"接收服务端"的接收页加一个 **"模式"** 按钮，在两形态间切换：
@@ -46,12 +46,12 @@ enum class ReceiverMode {
 - `protocol-core`：`ScreenMode` + `CaptureModePolicy`（VD 优先 + 息屏→主屏降级阶梯）+ `CaptureModePolicyTest`(6)。
 - 全仓测试覆盖补齐：18 个新测试文件 / 139 用例全绿（见 `docs/IMPLEMENTATION_REPORT_TESTING.md`）。同报告 §5 另记录了后续的"为可测性重构"seam（ADB 帧/加解密、`Connection` 心跳可注入、`AssetSource`、`CarInstaller`、重连退避/图标预算纯函数，约 +44 用例，合计 183，全部行为不变）。
 
-**待办（需一次 brainstorm 敲定 UX + 真机验证，不建议盲改主连线）**
-1. 明确"接收服务端"到底是哪一端（`app-desktop` 是纯 JVM 无法 VD/screencast；VD/投屏降级须落在 Android 接收端）与两模式的 UX 文案/入口。
-2. `MediaProjection` 采集通道（息屏投屏/主屏投屏）新增实现 + 前台服务权限。
-3. PROXY_RELAY 的转发协议（不解码中继）与两端会话协商。
-4. VD "是否点亮"判据 + 各品牌降级验证（需真机矩阵）。
-5. "模式"按钮 UI + `ReceiverMode` 状态机接入现有 `CarLaunchScreen` / `DesktopWindow` 而不破坏现有连接/部署主线。
+**待办（需一次 brainstorm 敲定 UX + 真机验证，不建议盲改主连线；截至 2026-12-05 均未开单）**
+1. 明确"接收服务端"到底是哪一端（`app-desktop` 是纯 JVM 无法 VD/screencast；VD/投屏降级须落在 Android 接收端）与两模式的 UX 文案/入口。**未开单**。
+2. `MediaProjection` 采集通道（息屏投屏/主屏投屏）新增实现 + 前台服务权限。**未开单**。
+3. PROXY_RELAY 的转发协议（不解码中继）与两端会话协商。**未开单**。
+4. VD "是否点亮"判据 + 各品牌降级验证（需真机矩阵）。**未开单**。
+5. "模式"按钮 UI + `ReceiverMode` 状态机接入现有 `CarLaunchScreen` / `DesktopWindow` 而不破坏现有连接/部署主线。**未开单**。
 
 ## 6. 风险备注
 - 代理转发与反向控制都会改动现有连接/部署主线，缺真机验证下盲改风险高；建议按 §4 分模块、以 `CaptureModePolicy` 这类纯策略为锚点、逐块接入并配回归测试。

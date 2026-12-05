@@ -16,7 +16,7 @@ Flow:
 8. Routes `CAR_LOG` data frames from the car into `FileLog` (tag `CarLog`).
 9. Sends the car-visible app list, filtered by the user's allowlist, with hash-suppressed icon PNGs.
 
-**No screen capture. No MediaProjection. No notification forwarding.** All video comes from the VD server process running as shell UID. `NotificationService` and the onboarding "Notification Access" step were deleted in this fork.
+**No screen capture. No MediaProjection. No notification forwarding.** All video comes from the VD server process running as shell UID. `NotificationService` and the onboarding "Notification Access" step were removed in this independent project: the repository forked from upstream in 2026-05 and left the GitHub fork network on 2026-11-01; the notification feature was dropped before that departure, and upstream later merged the same removal.
 
 ## Components
 
@@ -212,7 +212,7 @@ File-based logger that bypasses Android logcat filtering (HyperOS filters `Log.i
 - Writes to `/sdcard/DiLinkAuto/client.log`. Single writer thread drains the shared `AsyncLogQueue` (`LOG_QUEUE_CAPACITY = 2048`, audit A-05); `SimpleDateFormat` is only touched from the writer thread.
 - `loadEnabled(prefs)`: default ON for debug/pre-release (`BuildConfig.DEBUG`), OFF for release. Once the user explicitly toggles, that choice persists via `AppPrefs.LOG_ENABLED` + `LOG_ENABLED_USER_SET`. The rule lives in one place — `isEnabledIn(prefs)` (over the pure `resolveLogEnabled`) — and `SettingsScreen` reads it for the switch's initial value, so the UI can no longer show ON while the logger is OFF (issue #72).
 - `rotate()`: archives the current log as `client-YYYYMMDD-HHmmss.log`, starts fresh, prunes to 30 archived + 1 current.
-- `zipLogs()`: produces `dilinkauto-logs.zip` from all `.log` files in `/sdcard/DiLinkAuto/` and additionally includes `/data/local/tmp/vd-server.log` when it exists — the VD server's own log is part of every Share Logs submission.
+- `zipLogs()`: produces `dilinkauto-logs.zip` from all `.log` files in `/sdcard/DiLinkAuto/` and additionally includes `/sdcard/DiLinkAuto/vd-server.log` (`VdDeploy.LOG_PATH`) when it exists — the VD server's own log is part of every Share Logs submission.
 - Also calls `android.util.Log.*` for standard logcat output.
 
 The toggle is in **Settings → Debug**. Toggling it calls `ConnectionService.setLogEnabled`, which propagates the choice to the car over the live control connection via `DataMsg.LOG_TOGGLE` (1-byte payload) so the car's `carLogEnabled` follows the phone's setting.
@@ -223,7 +223,7 @@ Runtime permission checks for the phone UI's onboarding and settings screens. Ex
 
 ## Testing
 
-app-client is covered by plain JUnit4 + `kotlinx-coroutines-test` JVM tests (`app-client/src/test/java/com/dilinkauto/client/service/`), run with `./gradlew :app-client:testDebugUnitTest`. No Robolectric/Mockito/MockK — the Android dependencies are either injected through a seam, or made harmless by `testOptions { unitTests.isReturnDefaultValues = true }` plus hand-written fakes (`ContextWrapper(null)`, canned lambdas, a fake `AssetSource` / `CarInstaller`).
+app-client is covered by plain JUnit4 + `kotlinx-coroutines-test` JVM tests (`app-client/src/test/java/com/dilinkauto/client/service/`), run with `.\gradlew.bat :app-client:testDebugUnitTest`. No Robolectric/Mockito/MockK — the Android dependencies are either injected through a seam, or made harmless by `testOptions { unitTests.isReturnDefaultValues = true }` plus hand-written fakes (`ContextWrapper(null)`, canned lambdas, a fake `AssetSource` / `CarInstaller`).
 
 The first-pass suite (`VersioningTest`, `AppCategorizerTest`, `InstallStatusTest`) is now **46 `@Test` methods** (27 + 8 + 11) — 38 at the time of the 2026-10 report in [./IMPLEMENTATION_REPORT_TESTING.md](./IMPLEMENTATION_REPORT_TESTING.md), plus 8 date-time version cases added with issue #224. The per-file breakdown below is the literal method count.
 
@@ -260,7 +260,7 @@ See [./IMPLEMENTATION_REPORT_TESTING.md](./IMPLEMENTATION_REPORT_TESTING.md) for
 | `POST_NOTIFICATIONS` | Foreground service notification (Android 13+) |
 | `INTERNET` / `ACCESS_NETWORK_STATE` / `ACCESS_WIFI_STATE` / `CHANGE_WIFI_STATE` | TCP sockets, smart network callback, mDNS |
 
-`NotificationService` and the corresponding `BIND_NOTIFICATION_LISTENER_SERVICE` permission are **deleted** from the manifest and onboarding in this fork.
+`NotificationService` and the corresponding `BIND_NOTIFICATION_LISTENER_SERVICE` permission are **removed** from the manifest and onboarding (independent project; left the GitHub fork network on 2026-11-01).
 
 ## Dependencies
 

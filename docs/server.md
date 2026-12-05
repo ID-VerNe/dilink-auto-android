@@ -22,7 +22,7 @@ The car app separates the connection flow from the streaming experience into two
 
 - **Launch mode** (`CarLaunchScreen`): Full-screen, connection-focused. Shows branding, step-by-step connection instructions, connection status, manual IP entry, and the startup DPI / bitrate / FPS inputs. No navigation bar — the entire screen is dedicated to getting connected. Shown when the car app starts and remains until app icons are received from the phone via the control connection.
 
-- **Streaming mode** (`CarShell` with `PersistentNavBar`): The layout with left navigation bar (Eject / Home / Back) and content area (app grid, mirror view). Shown once `appList` is non-empty and the state is CONNECTED or STREAMING. During a mid-stream rotation re-handshake, `onCarViewportChanged` sets state to CONNECTING and tears down the VD, but the streaming-layout gate also accepts `state == CONNECTING && appList.isNotEmpty()` so the layout stays put and a "waiting for video" overlay covers the ~2s redeploy gap instead of flashing back to `CarLaunchScreen` (which would destroy the SurfaceView's surface and block decoder restart).
+- **Streaming mode** (`CarShell` with `PersistentNavBar`): The layout with left navigation bar (Eject / Home / Back / Recent) and content area (app grid, mirror view). Shown once `appList` is non-empty and the state is CONNECTED or STREAMING. During a mid-stream rotation re-handshake, `onCarViewportChanged` sets state to CONNECTING and tears down the VD, but the streaming-layout gate also accepts `state == CONNECTING && appList.isNotEmpty()` so the layout stays put and a "waiting for video" overlay covers the ~2s redeploy gap instead of flashing back to `CarLaunchScreen` (which would destroy the SurfaceView's surface and block decoder restart).
 
 The transition trigger: when the phone sends `APP_LIST` via the control connection and the connection state reaches CONNECTED/STREAMING, the UI switches from launch mode to streaming mode.
 
@@ -248,9 +248,17 @@ The gateway lookup itself is `adb/WifiGatewayProbe.kt` — one place that resolv
 
 Bottom bar showing the current media track and transport controls (`ui/screen/NowPlayingBar.kt`). Only composed inside `HomeContent` when `MediaMetadata` is present. Large touch targets (48dp skip, 56dp play/pause) for car use.
 
+### InfoBar Chips and AC Control
+
+The streaming layout's persistent info bar (`CarShell.kt`, `infoChips`) renders chips that stay resident in the left rail (landscape) or top bar (portrait): **time**, **weather**, **phone battery** (from `PHONE_STATUS`; text via protocol-core `BatteryFormat`), and the clickable **AC chip**. The altitude chip was removed (issue #50: the car GPS reports no trustworthy vertical accuracy); `AltitudeProvider` still collects its diagnostic log only, so a trustworthy source can be restored later.
+
+- **AC chip / sheet** (`ui/screen/AcControlSheet.kt`, `service/AcControlState.kt`): the chip shows the set temperature (`24°`) or "off"; with no valid state the chip is hidden rather than showing a dead entry. Tapping it reads the full AC state once and opens the control sheet.
+- **Reflection read/write layer** (`service/AcSettingsProvider.kt`, issue #278): full reflection (`Class.forName`, no compile-time framework dependency) for reading AC state and writing settings, with post-write read-back confirmation and failure rollback; the service owns only the `acState` flow and `start`/`stop` lifecycle. A failed write surfaces a toast through `service.acWriteFailed`.
+- **`probe/BydVehicleProbe.kt`** is a temporary diagnostic probe (issue #188): `ENABLED = BuildConfig.DEBUG || BuildConfig.PROBE_FORCE` (`-Pprobe.force=true`), off in release unless the force flag is set; it is not a shipped control surface.
+
 ### PersistentNavBar / PersistentBottomNavBar
 
-Landscape (left rail, `PersistentNavBar`) and portrait (bottom bar, `PersistentBottomNavBar`) navigation bars — **only shown in streaming mode**. Both render the same trimmed action set: **Eject (disconnect) / Home / Back** — three buttons only. Notifications button, recent-apps rail, clock, and network info were removed. The action set (`NavActionButtons`) and the geometry (`rememberNavBarSize`) are each defined once and shared by both layouts, so they cannot drift as the panel rotates; the bottom bar renders the three in reverse (Eject / Home / Back) so that rotating the device keeps each button on the same physical side. 76dp bar (`CarViewport.NAV_BAR_TARGET_DP = 76f`), 40dp icons with a 48dp minimum touch width and the label exposed as `contentDescription` only — no text composable. The width is `CarViewport.navBarWidthPx`, which rounds the 76dp offset **up** so the remaining viewport (`screenWidthPx - navBarPx`) stays even for the H.264 encoder.
+Landscape (left rail, `PersistentNavBar`) and portrait (bottom bar, `PersistentBottomNavBar`) navigation bars — **only shown in streaming mode**. Both render the same four-action set: **Eject (disconnect) / Home / Back / Recent** (`NavBarLayout.NavAction`; Recent is enabled only while connected, issue #152-PA). The notifications button, recent-apps rail, clock, and network info were removed. The action set (`NavActionButtons`) and the geometry (`rememberNavBarSize`) are each defined once and shared by both layouts, so they cannot drift as the panel rotates; the bottom bar renders the four in reverse so that rotating the device keeps each button on the same physical side. 76dp bar (`CarViewport.NAV_BAR_TARGET_DP = 76f`), 40dp icons with a 48dp minimum touch width and the label exposed as `contentDescription` only — no text composable. The width is `CarViewport.navBarWidthPx`, which rounds the 76dp offset **up** so the remaining viewport (`screenWidthPx - navBarPx`) stays even for the H.264 encoder.
 
 ### HomeScreen / HomeContent / AppGrid / AppTile
 
@@ -276,7 +284,7 @@ Touch forwarding: `ACTION_DOWN`/`ACTION_POINTER_DOWN`/`ACTION_UP`/`ACTION_POINTE
 
 ### NavBarComponents
 
-Individual nav bar widget composables (`ui/nav/NavBarComponents.kt`). `NavActionButton` (40dp icon, no label text — the label is exposed as `contentDescription` only) is the only remaining widget: it carries a 48dp `widthIn` minimum so the touch target is not a 40x60dp sliver on a control that is tapped blind while driving (audit UX-11). `ClockDisplay`, `NetworkInfo`, `RecentAppIcon`, and `NotificationsButton` were deleted along with the features they backed.
+Individual nav bar widget composables (`ui/nav/NavBarComponents.kt`). `NavActionButton` (40dp icon, no label text — the label is exposed as `contentDescription` only) is the only remaining widget: it carries a 48dp `widthIn` minimum so the touch target is not a 40x60dp sliver on a control that is tapped blind while driving (audit UX-11). `ClockDisplay`, `NetworkInfo`, the recents-rail `RecentAppIcon`, and `NotificationsButton` were deleted along with the features they backed; the single previous-app **Recent** action button added in issue #152-PA is a separate control, not the old recents rail.
 
 ### CarTheme
 
@@ -333,11 +341,11 @@ The same layout-mounting fact was the root of the second half of that bug (35d78
 
 ```
 app-server/
-├── service/        CarConnectionService, HandshakeFactory, VdServerDeployer, CarLogWriter, CarTouchSender, CarPrefs, CarViewport
+├── service/        CarConnectionService, HandshakeFactory, VdServerDeployer, CarLogWriter, CarTouchSender, CarPrefs, CarViewport, AcSettingsProvider, AcControlState
 ├── decoder/        VideoDecoder
 ├── adb/            RemoteAdbController, WifiGatewayProbe
 ├── data/           ManualConnectState, PinnedAppsRepository
-├── ui/screen/      CarShell, CarLaunchScreen, CarLaunchSettings, HomeScreen, MirrorScreen, ConnectionStatusScreen, NowPlayingBar, AppInfoDialog
+├── ui/screen/      CarShell, CarLaunchScreen, CarLaunchSettings, HomeScreen, MirrorScreen, ConnectionStatusScreen, NowPlayingBar, AppInfoDialog, AcControlSheet
 ├── ui/nav/         PersistentNavBar, NavBarComponents
 ├── ui/theme/       CarTheme
 ├── AppIconCache.kt
