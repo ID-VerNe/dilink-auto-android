@@ -2,7 +2,7 @@
 
 **把手机上的应用投到 BYD DiLink 车机屏幕上，完整触摸交互。开源，不依赖 Google 服务。**
 
-这个仓库早就不是「upstream 的一个小改分支」了。2026-05 从 [andersonlucasg3/dilink-auto-android](https://github.com/andersonlucasg3/dilink-auto-android) fork，2026-11-01 主动**脱离 GitHub fork 网络**（`isFork=false`、`parent=null`），现在是独立仓库；六个模块全部重写或重构，累计 **343 个提交、713 个文件变更**（`+87,306 / −25,171`）。上游在 2026-11 把本仓库 252 个提交合回过一次 `develop`，之后两边各自演进 —— **同源，但已是两个项目**。
+这个仓库早就不是「upstream 的一个小改分支」了。2026-05 从 [andersonlucasg3/dilink-auto-android](https://github.com/andersonlucasg3/dilink-auto-android) fork，2026-11-01 主动**脱离 GitHub fork 网络**（`isFork=false`、`parent=null`），现在是独立仓库；六个模块全部重写或重构，累计 **340+ 个提交、700+ 个文件变更**。上游在 2026-11 把本仓库 252 个提交合回过一次 `develop`，之后两边各自演进 —— **同源，但已是两个项目**。
 
 实测车型：**比亚迪 秦PLUS DM-i 2023 款 冠军版 55KM 领先型** —— DiLink 4.0 低配（骁龙 439 / Adreno 505 / 4GB RAM / 16GB eMMC / 1280x800 / 仅 2.4GHz WiFi / Android 9，H.264 硬解上限 1080p）。所有性能取舍围绕这套硬件，高配车机同样可跑。
 
@@ -31,10 +31,10 @@
 |---|---|
 | fork 点 | `84df5cb`（2026-05-06，upstream/main） |
 | 脱离 fork 网络 | 2026-11-01，GitHub 侧 `isFork=false`、`parent=null` |
-| 本仓库累计 | 343 个提交、713 个文件变更（`+87,306 / −25,171`） |
+| 本仓库累计（2026-12-05，#321 合并前） | 343 个提交、713 个文件变更（`+87,306 / −25,171`） |
 | 上游回灌 | 2026-11 把本仓库 252 个提交合回 `develop`（upstream README 自述） |
 | 最近分叉点 | `62341007`（2026-11-17，日期版本号落地） |
-| 此后 | 本仓库领先 59 个提交（车控、VD 租约、收尾搬迁、CarLog 时钟、空闲停服、L2 管线…）；上游独有 17 个（版本号回到 semver、英文文档主线、CI 托管） |
+| 此后（2026-12-05） | 本仓库领先 59 个提交（车控、VD 租约、收尾搬迁、CarLog 时钟、空闲停服、L2 管线…）；上游独有 17 个（版本号回到 semver、英文文档主线、CI 托管） |
 
 由此带来的实际区别：
 
@@ -139,7 +139,7 @@ DiLink-Auto/
 
 要求 JDK 17、Android SDK 34。release 构建需要 `RELEASE_KEYSTORE_PASSWORD` / `RELEASE_KEY_PASSWORD`（`RELEASE_KEYSTORE_FILE` / `RELEASE_KEY_ALIAS` 可选），缺任一必需变量会在配置阶段直接失败；keystore 与口令不入库。
 
-单测现状：6 个模块均有 `src/test`，静态计数 **1440 个 `@Test` / 215 个文件**（2026-11-18，未全量执行，不代表全绿）。清单与锁定的跨模块不变量见 [docs/IMPLEMENTATION_REPORT_TESTING.md](./docs/IMPLEMENTATION_REPORT_TESTING.md)。
+单测现状：6 个模块均有 `src/test`，静态计数 **1600+ 个 `@Test` / 240+ 个文件**（未全量执行，不代表全绿）。清单与锁定的跨模块不变量见 [docs/IMPLEMENTATION_REPORT_TESTING.md](./docs/IMPLEMENTATION_REPORT_TESTING.md)。
 
 ## 文档
 
