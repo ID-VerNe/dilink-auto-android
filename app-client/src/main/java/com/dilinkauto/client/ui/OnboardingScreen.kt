@@ -70,7 +70,7 @@ private data class OnboardingStep(
  * lives in [CarSetupInstallSection] (audit R3-SRP-05).
  */
 @Composable
-fun OnboardingScreen(onComplete: () -> Unit, onInstallOnCar: () -> Unit, installStatus: String) {
+fun OnboardingScreen(onComplete: () -> Unit, onInstallOnCar: () -> Unit, installStatus: String, installStatusKind: com.dilinkauto.client.service.InstallStatus? = null) {
     val context = LocalContext.current
     val pkg = context.packageName
     val scope = rememberCoroutineScope()
@@ -288,6 +288,7 @@ fun OnboardingScreen(onComplete: () -> Unit, onInstallOnCar: () -> Unit, install
 
             CarSetupInstallSection(
                 installStatus = installStatus,
+                installStatusKind = installStatusKind,
                 onInstallOnCar = onInstallOnCar,
                 onSkip = { state.next() },
                 carInstallBtn = carInstallBtn,

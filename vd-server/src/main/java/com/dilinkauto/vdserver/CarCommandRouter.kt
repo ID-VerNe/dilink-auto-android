@@ -69,7 +69,18 @@ internal class CarCommandRouter(
     fun dispatch(f: FrameCodec.Frame) {
         PipeLog.log("Car command received: 0x${Integer.toHexString(f.messageType.toInt() and 0xFF)}")
         when (f.messageType) {
-            ControlMsg.LAUNCH_APP -> launchApp(LaunchAppMessage.decode(f.payload).packageName)
+            ControlMsg.LAUNCH_APP -> {
+                // S-02（issue #330）：decode 可能对恶意 payload 抛 ProtocolDecodeException，
+                // 必须在 dispatch 内兜住——记日志后 return，异常不外逃到读帧线程，也不产生
+                // 任何 am start / resolve-activity 命令。
+                val pkg = try {
+                    LaunchAppMessage.decode(f.payload).packageName
+                } catch (e: Exception) {
+                    PipeLog.err("LAUNCH_APP: decode failed: ${e.message}")
+                    return
+                }
+                launchApp(pkg)
+            }
             ControlMsg.GO_BACK -> { exec("input -d ${displayId()} keyevent 4"); checkStackEmpty() }
             ControlMsg.GO_HOME -> { exec("input -d ${displayId()} keyevent 3"); checkStackEmpty() }
             ControlMsg.GO_RECENT -> quickSwitch()
@@ -78,7 +89,13 @@ internal class CarCommandRouter(
                 // shell UID (audit S-02). LaunchAppMessage/AppUninstalledMessage
                 // validate the shape at the decoder; quote it too, so the shell
                 // word boundary is explicit even for a conforming name.
-                val pkg = AppUninstalledMessage.decode(f.payload).packageName
+                // decode 同样必须受保护：恶意载荷解码失败时只记日志，不落 `pm uninstall`。
+                val pkg = try {
+                    AppUninstalledMessage.decode(f.payload).packageName
+                } catch (e: Exception) {
+                    PipeLog.err("APP_UNINSTALL: decode failed: ${e.message}")
+                    return
+                }
                 exec("pm uninstall ${VdDeploy.shellQuote(pkg)}")
             }
             ControlMsg.APP_INFO -> {

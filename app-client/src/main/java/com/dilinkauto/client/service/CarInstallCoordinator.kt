@@ -18,6 +18,9 @@ import java.io.File
  * Status is reported through a callback rather than a `StateFlow` so this class
  * has no opinion about how the UI observes it; the service keeps owning
  * `_installStatus`.
+ *
+ * C-6（issue #330）：回调同时给出结构化 [InstallStatus] 枚举与用户可见文案；枚举是 UI
+ * 转圈 / 对勾 / 错误 / 需授权分类的主来源，文案只用于展示。`InstallStatus.parse` 仅作旧串兜底。
  */
 internal class CarInstallCoordinator<S>(
     private val context: Context,
@@ -27,13 +30,13 @@ internal class CarInstallCoordinator<S>(
     private val connectedCarIp: () -> String?,
     /** Clears the car's icon cache after a reinstall. */
     private val onReinstalled: () -> Unit,
-    private val status: (String) -> Unit,
+    private val status: (InstallStatus, String) -> Unit,
     /** Resolves the car IP to install against. Injected for tests; defaults to the real probe/scan. */
     private val resolveCarIp: suspend (String?) -> String? = { explicitIp ->
         if (!explicitIp.isNullOrBlank()) {
             if (CarIpLocator.probePortSync(explicitIp, Ports.ADB_PORT)) explicitIp
             else {
-                status(context.getString(R.string.car_install_status_not_reachable, explicitIp)
+                status(InstallStatus.ERROR, context.getString(R.string.car_install_status_not_reachable, explicitIp)
                     ?: "res:${R.string.car_install_status_not_reachable}($explicitIp)")
                 null
             }
@@ -54,42 +57,48 @@ internal class CarInstallCoordinator<S>(
         var keepStatus = false
         try {
             if (!apkFile.exists()) {
-                status(statusString(R.string.car_install_status_car_apk_not_found))
+                emitStatus(InstallStatus.ERROR, statusString(R.string.car_install_status_car_apk_not_found))
                 FileLog.w(TAG, "No embedded car APK")
                 return
             }
 
-            status(
+            emitStatus(
+                if (explicitIp != null) InstallStatus.CONNECTING
+                else InstallStatus.SEARCHING,
                 if (explicitIp != null) statusString(R.string.car_install_status_connecting_to, explicitIp)
                 else statusString(R.string.car_install_status_searching)
             )
             val carIp = resolveCarIp(explicitIp) ?: run {
-                status(statusString(R.string.car_install_status_car_not_found))
+                emitStatus(InstallStatus.ERROR, statusString(R.string.car_install_status_car_not_found))
                 FileLog.w(TAG, "Could not find car ADB on USB or network")
                 return
             }
 
-            status(statusString(R.string.car_install_status_connecting_to, carIp))
+            emitStatus(InstallStatus.CONNECTING, statusString(R.string.car_install_status_connecting_to, carIp))
             FileLog.i(TAG, "Connecting to car ADB at $carIp:${Ports.ADB_PORT}")
 
             val session = installer.connect(carIp)
             if (session == null) {
                 // Needs the user to approve the ADB prompt on the car; hold the
                 // message instead of clearing it after the delay below.
-                status(statusString(R.string.car_install_status_auth_needed))
+                emitStatus(InstallStatus.AUTH_NEEDED, statusString(R.string.car_install_status_auth_needed))
                 keepStatus = true
                 return
             }
             FileLog.d(TAG, "Dadb.create() succeeded")
 
             try {
-                status(statusString(R.string.car_install_status_checking_version))
+                emitStatus(InstallStatus.CHECKING, statusString(R.string.car_install_status_checking_version))
                 val installedVersionName = installer.readInstalledVersion(session)
                 val myVersionName = myVersionName()
                 FileLog.i(TAG, "Car app: installed=$installedVersionName, embedded=$myVersionName")
 
-                if (compareVersions(myVersionName, installedVersionName) <= 0) {
-                    status(statusString(R.string.car_install_status_already_up_to_date, installedVersionName))
+                // C-5：null = 未安装，必须走首装；只有读到真实版本名才做版本比较。
+                // 真实 "0" / "0.0" 是非空版本，照常参与比较，不会被当成未安装哨兵。
+                if (installedVersionName != null &&
+                    compareVersions(myVersionName, installedVersionName) <= 0
+                ) {
+                    emitStatus(InstallStatus.DONE, statusString(R.string.car_install_status_already_up_to_date, installedVersionName))
                     return
                 }
 
@@ -98,23 +107,25 @@ internal class CarInstallCoordinator<S>(
 
                 if (result.contains("Success")) {
                     onReinstalled()
-                    status(statusString(R.string.car_install_status_car_installed, myVersionName))
+                    emitStatus(InstallStatus.DONE, statusString(R.string.car_install_status_car_installed, myVersionName))
                 } else {
-                    status(statusString(R.string.car_install_status_failed, result.trim()))
+                    emitStatus(InstallStatus.ERROR, statusString(R.string.car_install_status_failed, result.trim()))
                 }
             } finally {
                 installer.close(session)
             }
         } catch (e: Exception) {
-            status(statusString(R.string.car_install_status_error, e.message ?: "unknown"))
+            emitStatus(InstallStatus.ERROR, statusString(R.string.car_install_status_error, e.message ?: "unknown"))
             FileLog.e(TAG, "Car app install failed", e)
         } finally {
             if (!keepStatus) {
                 kotlinx.coroutines.delay(5000)
-                status("")
+                emitStatus(InstallStatus.IDLE, "")
             }
         }
     }
+
+    private fun emitStatus(kind: InstallStatus, text: String) = status(kind, text)
 
     /**
      * Resolve an install status string. Null-safe so the state machine is

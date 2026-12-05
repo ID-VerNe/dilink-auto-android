@@ -22,7 +22,7 @@ class CarAppInstallHostTest {
     private class FakeInstaller : CarInstaller<FakeSession> {
         var connects = 0
         override fun connect(carIp: String): FakeSession? { connects++; return FakeSession() }
-        override fun readInstalledVersion(session: FakeSession): String = "0"
+        override fun readInstalledVersion(session: FakeSession): String? = null
         override fun pushAndInstall(session: FakeSession, apkFile: File, versionLabel: String): String = "Success"
         override fun close(session: FakeSession) {}
     }
@@ -31,32 +31,33 @@ class CarAppInstallHostTest {
 
     @Test
     fun `rejects malformed explicit IP without launching install`() = runTest {
-        val statuses = mutableListOf<String>()
+        val statuses = mutableListOf<Pair<InstallStatus, String>>()
         val host = CarAppInstallHost(
             context = FakeCtx(),
             scope = this,
             connectedCarIp = { null },
             onReinstalled = {},
-            onStatus = { statuses += it },
+            onStatus = { kind, text -> statuses += kind to text },
             apkFile = tmp.newFile("app-server.apk"),
             ioDispatcher = StandardTestDispatcher(testScheduler)
         )
 
         host.installCarApp("invalid-ip")
 
-        assertTrue(statuses.any { it.contains("Invalid IP: invalid-ip") })
+        assertEquals(InstallStatus.ERROR, statuses.last().first)
+        assertTrue(statuses.any { it.second.contains("Invalid IP: invalid-ip") })
         assertFalse(host.installInFlight.get())
     }
 
     @Test
     fun `drops duplicate request when install is already in flight`() = runTest {
-        val statuses = mutableListOf<String>()
+        val statuses = mutableListOf<Pair<InstallStatus, String>>()
         val host = CarAppInstallHost(
             context = FakeCtx(),
             scope = this,
             connectedCarIp = { null },
             onReinstalled = {},
-            onStatus = { statuses += it },
+            onStatus = { kind, text -> statuses += kind to text },
             apkFile = tmp.newFile("app-server.apk"),
             ioDispatcher = StandardTestDispatcher(testScheduler)
         )
@@ -64,12 +65,12 @@ class CarAppInstallHostTest {
         host.installInFlight.set(true)
         host.installCarApp("192.168.1.100")
 
-        assertEquals(listOf("Install already in progress"), statuses)
+        assertEquals(listOf(InstallStatus.INSTALLING to "Install already in progress"), statuses)
     }
 
     @Test
     fun `runs install and clears in-flight flag upon completion`() = runTest {
-        val statuses = mutableListOf<String>()
+        val statuses = mutableListOf<Pair<InstallStatus, String>>()
         val installer = FakeInstaller()
         val apk = tmp.newFile("app-server.apk")
         val coordinator = CarInstallCoordinator(
@@ -78,7 +79,7 @@ class CarAppInstallHostTest {
             installer = installer,
             connectedCarIp = { null },
             onReinstalled = {},
-            status = { statuses += it },
+            status = { kind, text -> statuses += kind to text },
             resolveCarIp = { "192.168.1.100" },
             myVersionName = { "1.0.0" }
         )
@@ -91,7 +92,7 @@ class CarAppInstallHostTest {
             connectedCarIp = { null },
             onReinstalled = {},
             ensureAssetsReady = { assetsReadyCalled = true },
-            onStatus = { statuses += it },
+            onStatus = { kind, text -> statuses += kind to text },
             apkFile = apk,
             coordinator = coordinator,
             ioDispatcher = testDispatcher

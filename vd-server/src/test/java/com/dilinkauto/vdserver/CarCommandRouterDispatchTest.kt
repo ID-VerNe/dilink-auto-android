@@ -297,19 +297,42 @@ Display #7 (activities from top to bottom):
     }
 
     @Test
-    fun `a malicious launch app payload throws and nothing is issued`() {
-        // 现状：LAUNCH_APP 的 decode 未在 dispatch 内保护，恶意包名直接抛出去（APP_INFO 有 try/catch）。
-        // 本测试只锁定"抛异常且没有 am start"的当前行为，作为 hazard 文档。
+    fun `a malicious launch app payload is dropped without escaping or issuing a shell command`() {
+        // S-02（issue #330）：LAUNCH_APP 的 decode 必须在 dispatch 内保护——非法包名令
+        // requirePackageName 抛 ProtocolDecodeException；异常只记日志后 return，不得逃逸到
+        // 读帧线程，也不得产生任何 am start / resolve-activity 命令。
         val r = Rig()
-        var threw = false
+        val thrown = mutableListOf<Throwable>()
         try {
             r.router.dispatch(control(ControlMsg.LAUNCH_APP, "com.foo;x".toByteArray()))
-        } catch (e: Exception) {
-            threw = true
+        } catch (e: Throwable) {
+            thrown += e
         }
-        assertTrue(threw)
-        assertTrue(r.execOuts.none { it.startsWith("am start") })
+        assertTrue(
+            "decode 异常不得外逃到读帧线程（base 逃逸类型: ${thrown.firstOrNull()?.let { it::class.simpleName }}）",
+            thrown.isEmpty()
+        )
+        assertTrue("恶意 payload 不得产生 am start", r.execOuts.none { it.startsWith("am start") })
+        assertTrue("恶意 payload 不得产生 resolve-activity", r.execOuts.none { it.contains("resolve-activity") })
         assertTrue(r.execs.isEmpty())
+    }
+
+    @Test
+    fun `a malicious uninstall payload is dropped without escaping or issuing a shell command`() {
+        // S-02：APP_UNINSTALL 分支的 decode 同样必须受保护；恶意包名不得落到 `pm uninstall`。
+        val r = Rig()
+        val thrown = mutableListOf<Throwable>()
+        try {
+            r.router.dispatch(control(ControlMsg.APP_UNINSTALL, "com.foo;x".toByteArray()))
+        } catch (e: Throwable) {
+            thrown += e
+        }
+        assertTrue(
+            "decode 异常不得外逃到读帧线程（base 逃逸类型: ${thrown.firstOrNull()?.let { it::class.simpleName }}）",
+            thrown.isEmpty()
+        )
+        assertTrue("恶意 payload 不得产生 pm uninstall", r.execs.none { it.startsWith("pm uninstall") })
+        assertTrue(r.execOuts.isEmpty())
     }
 
     // ─── issue #15：VD 内容持续纯黑时的显示自愈阶梯 ───
