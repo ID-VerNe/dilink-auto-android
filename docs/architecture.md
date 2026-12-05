@@ -2,7 +2,7 @@
 
 ## Overview
 
-DiLink-Auto is a six-module Gradle project that mirrors a phone's VirtualDisplay onto a BYD DiLink car head unit over WiFi. The phone runs the launcher apps on a shell-UID VirtualDisplay; the VD server encodes the rendered frames to H.264, encodes system audio to AAC-LC, and streams them directly to the receiver. The phone is a pure orchestrator — it does not relay video, audio, or touch. The receiver itself is replaceable: the car app (`app-server`) and the Windows desktop client (`app-desktop`) speak the same protocol over the same direct channels (four ports: 9637 control+data, 9638 video, 9639 touch input, 9640 audio).
+DiLink-Auto is a six-module Gradle project that mirrors a phone's VirtualDisplay onto a BYD DiLink car head unit over WiFi. The phone runs the launcher apps on a shell-UID VirtualDisplay; the VD server encodes the rendered frames to H.264, encodes system audio to AAC-LC, and streams them directly to the receiver. The phone is a pure orchestrator — it does not relay video, audio, or touch. The receiver itself is replaceable: the car app (`app-server`) and the Windows desktop client (`app-desktop`) speak the same protocol over the same direct channels (9637 control+data, 9638 video, 9639 touch input). The `9640` audio channel is negotiated and played only by `app-server`; `app-desktop` opens no audio connection.
 
 ```
 DiLink-Auto/
@@ -19,16 +19,16 @@ Tested against a BYD Qin PLUS DM-i 2023 Champion 55KM Leading trim — a DiLink 
 
 ## Virtual Display Architecture
 
-The **phone** creates a VirtualDisplay at the negotiated VD size and a shell-UID process (`vd-server`) that owns the encoder. Two different sizes are in play and must not be conflated: the **VD size** is the car viewport anti-crop scaled up to the phone's *real* physical long edge (`VdDimensions.compute`, shared in `:protocol-core`), while the **encode size** is the car-native viewport clamped to 1920x1080. The VD server binds `9638` (video), `9639` (input), and `9640` (audio, when negotiated) directly; the receiver connects to those ports on the phone's IP and exchanges H.264 + touch + AAC-LC audio with the VD server, with no phone-app relay in the hot path. The phone app's role is orchestration: handshake and feature negotiation (`FEATURE_AUDIO`), VD lifecycle (the `VD_PORTS_BOUND` control message), and car-log routing. `VirtualDisplayClient` on the phone is lifecycle-only — it owns the localhost command channel, not video, audio, or touch.
+The **phone** creates a VirtualDisplay at the negotiated VD size and a shell-UID process (`vd-server`) that owns the encoder. Two different sizes are in play and must not be conflated: the **VD size** is the car viewport anti-crop scaled up to the phone's *real* physical long edge (`VdDimensions.compute`, shared in `:protocol-core`), while the **encode size** is the car-native viewport clamped to 1920x1080. The VD server binds `9638` (video), `9639` (input), and `9640` (audio, when negotiated) directly; the receiver connects to those ports on the phone's IP and exchanges H.264 and touch with the VD server (AAC-LC audio is played only by the `app-server` receiver), with no phone-app relay in the hot path. The phone app's role is orchestration: handshake and feature negotiation (`FEATURE_AUDIO`), VD lifecycle (the `VD_PORTS_BOUND` control message), and car-log routing. `VirtualDisplayClient` on the phone is lifecycle-only — it owns the localhost command channel, not video, audio, or touch.
 
-**Receiver is replaceable.** Nothing in that contract is car-specific: the handshake (`HandshakeRequest`/`HandshakeResponse`), the four ports (9637 control+data, 9638 video, 9639 input, 9640 audio) and the deploy sequence are protocol, not platform. `app-desktop` is a second receiver that speaks the same bytes:
+**Receiver is replaceable.** Nothing in that contract is car-specific: the handshake (`HandshakeRequest`/`HandshakeResponse`), the channel set (9637 control+data, 9638 video, 9639 input; the 9640 audio channel is car-receiver-only) and the deploy sequence are protocol, not platform. `app-desktop` is a second receiver that speaks the same bytes:
 
 ```
 Phone (app-client)                        Receiver (app-server OR app-desktop)
   ConnectionService  9637 <-- handshake --->  connection state machine
   VD server      --- 9638 -- H.264 ------>    decoder -> SurfaceView / Swing canvas
                  --- 9639 -- touch <------    touch encoder (mouse or car panel)
-                 --- 9640 -- audio ------>    AudioPlayer -> AudioTrack (car)
+                 --- 9640 -- audio ------>    AudioPlayer -> AudioTrack (app-server only)
                    19647 <-- lifecycle ----   (phone-local only)
 ```
 
@@ -85,7 +85,7 @@ A separate lifecycle channel on `localhost:19647` carries `MSG_DISPLAY_READY` / 
 |                                                                   |
 |  UI: CarLaunchScreen -> (app icons arrive) -> CarShell + NavBar   |
 |  Two modes: launch (connection-focused, no nav) and streaming     |
-|  Nav bar (rail or bottom): Eject / Home / Back only               |
+|  Nav bar (rail or bottom): Eject / Home / Back / Recent           |
 |  40dp icons                                                       |
 +-------------------------------------------------------------------+
 ```
@@ -204,13 +204,13 @@ Parallel connection model: WiFi control (9637) + WiFi direct video/input/audio (
 | CarAdbTracker | `service/CarAdbTracker.kt` | Manages USB host ADB and TCP ADB dual tracks, reconnect limits (`noAdbCount >= 3`), and engine deploy triggers |
 | CarAppListReceiver | `service/CarAppListReceiver.kt` | Receives app lists from phone, applying `AppIconLimits` to reject malformed or oversized payloads |
 | AudioPlayer | `audio/AudioPlayer.kt` | MediaCodec AAC-LC audio decoder with a 150ms jitter buffer (60~200ms configurable) and AudioTrack playback; periodically logs silence frame statistics (`silenceFrames`/`totalFrames`) |
-| VideoDecoder | `decoder/VideoDecoder.kt` | H.264 hardware decode via `MediaCodec.createDecoderByType(MIMETYPE_VIDEO_AVC)` (REGULAR_CODECS lists hardware first; selects `OMX.qcom.video.decoder.avc` on the BYD). Uses `DecodeLivenessTracker` and `BackoffPolicy`; 4-frame `ArrayBlockingQueue`, post-flush IDR resync (skips P-frames until a keyframe arrives), `outputSurfaceValid` gate prevents rendering to a destroyed surface, `debugFrameStats` per-30-frame decode-time log. Feed thread at `THREAD_PRIORITY_URGENT_DISPLAY`. Sustained-black-screen is judged by `:protocol-core`'s `BlackScreenDetector` (3s window, `SystemClock.elapsedRealtime` injected), shared with the desktop |
+| VideoDecoder | `decoder/VideoDecoder.kt` | H.264 hardware decode via `MediaCodec.createDecoderByType(MIMETYPE_VIDEO_AVC)` (REGULAR_CODECS lists hardware first; selects `OMX.qcom.video.decoder.avc` on the BYD). Uses `DecodeLivenessTracker` and `BackoffPolicy`; 8-frame `ArrayBlockingQueue` (`FRAME_QUEUE_CAPACITY`, issue #163), post-flush IDR resync (skips P-frames until a keyframe arrives), `outputSurfaceValid` gate prevents rendering to a destroyed surface, `debugFrameStats` per-30-frame decode-time log. Feed thread at `THREAD_PRIORITY_URGENT_DISPLAY`. Sustained-black-screen is judged by `:protocol-core`'s `BlackScreenDetector` (3s window, `SystemClock.elapsedRealtime` injected), shared with the desktop |
 | AppIconCache | `AppIconCache.kt` | Car-side icon cache. `prepareAll` decodes/resizes all icons to grid size in parallel (`Semaphore(4)`), intermediates recycled. `getPrepared` is O(1) `ConcurrentHashMap` lookup. `clear()` on disconnect frees ~5-9MB heap + eMMC PNGs |
 | CarShell | `ui/screen/CarShell.kt` | Streaming layout (mirror + nav bar) or launch screen. Accepts `CONNECTING` state during mid-stream rotation re-handshake so the video-wait overlay covers the redeploy gap instead of flashing CarLaunchScreen |
 | MirrorScreen | `ui/screen/MirrorScreen.kt` | `SurfaceView` (not `TextureView`) — bypasses Adreno 505 per-frame GL composite. `surfaceCreated` calls `switchSurface` to re-attach the decoder with zero keyframe loss across HOME<->APP navigation; `surfaceDestroyed` gates the render flag off without stopping the decoder |
 | CarLaunchScreen | `ui/screen/CarLaunchScreen.kt` | Full-screen launch/connection screen, branding, manual IP, dev-mode toggle, startup-DPI numeric input |
 | HomeScreen | `ui/screen/HomeScreen.kt` | App grid (64dp icons, long-press Pin-to-Top / Unpin / uninstall / app info). `@Immutable AppTileData` wrapper excludes the unstable `ByteArray` icon so the grid skips recomposition on `appList` reassignment |
-| PersistentNavBar | `ui/nav/PersistentNavBar.kt` | Three buttons only: Eject / Home / Back. Landscape: left rail. Portrait: bottom bar. Width computed to guarantee an even viewport for the H.264 encoder |
+| PersistentNavBar | `ui/nav/PersistentNavBar.kt` | Four actions: Eject / Home / Back / Recent (`NavBarLayout`; Recent is enabled only while connected, issue #152-PA). Landscape: left rail. Portrait: bottom bar. Width computed to guarantee an even viewport for the H.264 encoder |
 | NavBarComponents | `ui/nav/NavBarComponents.kt` | `NavActionButton` — 40dp icon, `onSurfaceVariant` tint |
 | HandshakeFactory | `service/HandshakeFactory.kt` | Builds `HandshakeRequest` for both initial connect and mid-stream rotation re-handshake |
 | VdServerDeployer | `service/VdServerDeployer.kt` | Deploys the VD server onto the phone from the car via USB ADB or TCP ADB (`deploy` / `deployDirect`). `shellBackground` keeps the ADB stream open so `app_process` is not killed by shell exit. Encode dims clamped to 1920x1080 (Snapdragon 439 VPU cap). Owns the retry policy and one `VdDeployExecutor` per transport; the kill → wait → force-kill → launch sequence itself is `:protocol-core`'s `vdRunDeploySequence` |
@@ -223,7 +223,7 @@ Parallel connection model: WiFi control (9637) + WiFi direct video/input/audio (
 
 ### app-desktop (Windows Receiver, JDK 17)
 
-A second receiver for the same protocol, written in Kotlin/JVM with Compose Desktop 1.6.2 (`jpackage` app-image via `:app-desktop:createDistributable`, bundling its own trimmed JRE). It connects directly to the phone's 9637/9638/9639, decodes with FFmpeg (JavaCV, Windows x86_64) and paints into a Swing canvas embedded through `SwingPanel`. Config and logs live in `%APPDATA%\DiLinkAuto` (override with `DILINK_DESKTOP_HOME`). The `adb.exe` deployment path is gated on the `dev_mode` setting and was **verified end to end on a real MI 9 on 2026-10-10** (handshake → deploy → `VD_PORTS_BOUND` → 24 fps decode); with Shizuku the phone deploys the engine itself and the desktop only consumes streams.
+A second receiver for the same protocol, written in Kotlin/JVM with Compose Desktop 1.6.2 (`jpackage` app-image via `:app-desktop:createDistributable`, bundling its own trimmed JRE). It connects directly to the phone's 9637/9638/9639, decodes with FFmpeg (JavaCV, Windows x86_64) and paints into a Swing canvas embedded through `SwingPanel`. Config and logs live in `%APPDATA%\DiLinkAuto` (override with `DILINK_DESKTOP_HOME`). The `adb.exe` deployment path is gated on the `dev_mode` setting and was **verified end to end on a real MI 9 on 2026-10-10** (handshake → deploy → `VD_PORTS_BOUND` → 24 fps decode; e2e artifacts `debug-logs/e2e/20261010-210104/desktop.log`, commit `d8a5900b`); with Shizuku the phone deploys the engine itself and the desktop only consumes streams.
 
 | Component | File | Purpose |
 |-----------|------|---------|
@@ -248,7 +248,7 @@ Android library module (`com.android.library`), compiled via `bundleLibRuntimeTo
 
 | Component | File | Purpose |
 |-----------|------|---------|
-| PipelineServer | `PipelineServer.kt` | Process entry point (`main` parses `W H DPI PHONE_HOST EW EH FPS BITRATE [CAR_HOST]`) and lifecycle owner. Creates AVC encoder via `VideoEncoderSelector`. CBR `VideoConfig.DEFAULT_BITRATE` = 4Mbps Main profile, I-frame interval 1s. Binds `9638` (video), `9639` (input), and `9640` (audio) on `0.0.0.0` via `PortAcceptor`, accepting **only** the receiver named by the `CAR_HOST` argv slot. Manages lifecycle with `ProcessWatchdog` and coordinates `AudioPipeline` when negotiated |
+| PipelineServer | `PipelineServer.kt` | Process entry point (`main` parses `W H DPI PHONE_HOST EW EH FPS BITRATE [CAR_HOST]`) and lifecycle owner. Creates AVC encoder via `VideoEncoderSelector`. CBR `VideoConfig.DEFAULT_BITRATE` = 4Mbps Main profile, I-frame interval 3s (`PipelineServer.I_FRAME_INTERVAL`). Binds `9638` (video), `9639` (input), and `9640` (audio) on `0.0.0.0` via `PortAcceptor`, accepting **only** the receiver named by the `CAR_HOST` argv slot. Manages lifecycle with `ProcessWatchdog` and coordinates `AudioPipeline` when negotiated |
 | AudioPipeline | `audio/AudioPipeline.kt` | Audio capture (`REMOTE_SUBMIX`) and AAC-LC encoding pipeline with continuous synthetic silence pacing (46.875 fps, 1024 samples/frame) |
 | AudioEncoderSelector | `audio/AudioEncoderSelector.kt` | MediaCodec AAC encoder selection with candidate ordering |
 | AudioSpec / AudioSendPacer | `audio/AudioSpec.kt`, `audio/AudioSendPacer.kt` | Audio constants (48kHz, 2-channel stereo, 128kbps, 21.333ms frame pacing = 46.875 fps) and the wall-clock send budget shared by real and padded frames |
@@ -269,7 +269,7 @@ Android library module (`com.android.library`), compiled via `bundleLibRuntimeTo
 | FakeContext | `FakeContext.kt` | Spoofs `com.android.shell` for DisplayManager access. Uses `ActivityThread.getSystemContext()` for a real system Context |
 | PipeLog | `PipeLog.kt` | `println`-based logging (no `android.util.Log` in `app_process`); `ShellExec` runs commands against the persistent `sh` process, and `startOutputDrain(p, onLine)` feeds every drained line to `ShellSyncPoint` as well as the log |
 
-**PipelineServer architecture.** Single pipeline thread processes each frame sequentially — `parkNanos` pace -> `updateTexImage()` -> GL render -> `eglSwapBuffers()` -> encoder drain -> TCP write. No queues between stages. Flow control is natural: if TCP stalls, the pipeline blocks, delaying the next swap. Uses `System.nanoTime()` + `LockSupport.parkNanos()` for drift-free 24fps timing. The pipeline thread is a **daemon** and the only thread allowed to touch EGL/GL: it signals readiness through a `CountDownLatch` in a `finally` (the main thread waits on it with a 10s timeout), parks in bounded slices so that `running=false` can actually stop it, and tears GL down in its own `finally`. Alongside it run the TouchReader and Lifecycle reader daemons, the LifeWriter daemon (background priority), the Watchdog daemon, the `PipeCB` frame-available HandlerThread, and a short-lived `StackCheck` thread per nav command. `cleanup()` only *requests* the pipeline thread's exit (`running=false` + unpark + a bounded 2s join) — it never destroys EGL from another thread.
+**PipelineServer architecture.** Single pipeline thread processes each frame sequentially — `parkNanos` pace -> `updateTexImage()` -> GL render -> `eglSwapBuffers()` -> encoder drain -> TCP write. No queues between stages. Flow control is natural: if TCP stalls, the pipeline blocks, delaying the next swap. Uses `System.nanoTime()` + `LockSupport.parkNanos()` for drift-free 20fps timing (`VideoConfig.TARGET_FPS = 20`). The pipeline thread is a **daemon** and the only thread allowed to touch EGL/GL: it signals readiness through a `CountDownLatch` in a `finally` (the main thread waits on it with a 10s timeout), parks in bounded slices so that `running=false` can actually stop it, and tears GL down in its own `finally`. Alongside it run the TouchReader and Lifecycle reader daemons, the LifeWriter daemon (background priority), the Watchdog daemon, the `PipeCB` frame-available HandlerThread, and a short-lived `StackCheck` thread per nav command. `cleanup()` only *requests* the pipeline thread's exit (`running=false` + unpark + a bounded 2s join) — it never destroys EGL from another thread.
 
 **VD teardown (`cleanup()`).** Idempotent (guarded by `cleanedUp` `AtomicBoolean`). Order is deliberate:
 
@@ -389,7 +389,7 @@ These features were removed in this repository before 2026-11; upstream merged t
 | **Direct VD streaming (no phone relay)** | VD server binds 9638/9639; car talks to VD directly. Was 4 socket ops + 2 context switches per frame; now 2 socket ops + 0. Phone is pure orchestrator. |
 | **Lifecycle channel on `localhost:19647`** | Carries `MSG_DISPLAY_READY` / `MSG_STACK_EMPTY` / `CMD_STOP` between phone and VD server. Separate from video/touch so a stuck encoder cannot block lifecycle commands. The phone's listener binds loopback only and refuses non-loopback peers. |
 | **`VD_PORTS_BOUND` control message** | Phone tells the car when the VD server has bound 9638/9639. Car connects video/input only after this signal, avoiding connect races. |
-| **Dedicated TCP connections (4 sockets)** | Control (9637), video (9638), input (9639), and audio (9640) on separate sockets. Eliminates cross-channel backpressure (large video frames cannot stall audio or input). |
+| **Dedicated TCP connections (4 sockets)** | Control (9637), video (9638), input (9639), and audio (9640, `app-server` only) on separate sockets. Eliminates cross-channel backpressure (large video frames cannot stall audio or input). |
 | **AAC-LC audio mirroring (port 9640)** | Direct VD server-to-receiver streaming on port 9640 with continuous 46.875 fps synthetic silence pacing, preventing jitter buffer underflow. Receiver uses 150ms jitter buffer and reports silence metrics. |
 | **Single-threaded pipeline, no queues** | `clock -> GL -> encoder -> TCP` on one thread. Natural flow control: a TCP stall blocks the next `eglSwapBuffers`, slowing the encoder. Uses `System.nanoTime()` + `LockSupport.parkNanos()` for drift-free 20fps. |
 | **Shizuku deploys VD server when available** | Phone runs `app_process` directly via Shizuku; the car only needs WiFi. The car waits for `VD_PORTS_BOUND` instead of deploying via ADB. |
@@ -437,7 +437,7 @@ These features were removed in this repository before 2026-11; upstream merged t
 | Language | Kotlin 1.9.22 (all modules); Java for `UsbAdbConnection` / `AdbProtocol` / `AdbCrypto` |
 | Build | Gradle 8.7, AGP 8.2.2, JDK 17 |
 | UI | Jetpack Compose + Material 3 (Compose BOM 2023.10.01) on Android; Compose Desktop 1.6.2 (JetBrains) on Windows |
-| Video | MediaCodec H.264 — encoder: VD server 4Mbps CBR Main, I-frame 1s; car decoder: `createDecoderByType` (hardware-first); desktop decoder: JavaCV 1.5.10 + FFmpeg 6.1.1 (Windows x86_64), D3D11VA with software fallback |
+| Video | MediaCodec H.264 — encoder: VD server 4Mbps CBR Main, I-frame 3s; car decoder: `createDecoderByType` (hardware-first); desktop decoder: JavaCV 1.5.10 + FFmpeg 6.1.1 (Windows x86_64), D3D11VA with software fallback |
 | Audio | AudioRecord (REMOTE_SUBMIX) + MediaCodec AAC-LC (48kHz stereo, 128kbps, 46.875 fps synthetic silence pacing) -> TCP 9640 -> AudioTrack (150ms jitter buffer) |
 | GPU | EGL14 + GLES20 + SurfaceTexture (single-threaded pipeline) |
 | Networking | NIO `ServerSocketChannel` / `SocketChannel` / `Selector`, Android NSD (mDNS) |
@@ -458,6 +458,6 @@ These features were removed in this repository before 2026-11; upstream merged t
 | 9637 | receiver -> phone | Control + data (handshake, app list, heartbeat, `VD_PORTS_BOUND`) |
 | 9638 | VD server -> receiver | H.264 video (VD server binds `0.0.0.0`, accepts only the pinned `CAR_HOST`) |
 | 9639 | receiver -> VD server | Touch input (VD server binds `0.0.0.0`, accepts only the pinned `CAR_HOST`) |
-| 9640 | VD server -> receiver | AAC-LC audio (VD server binds `0.0.0.0`, accepts only the pinned `CAR_HOST`) |
+| 9640 | VD server -> `app-server` | AAC-LC audio (VD server binds `0.0.0.0`, accepts only the pinned `CAR_HOST`; `app-desktop` opens no audio connection) |
 | 19647 | VD server -> phone | Lifecycle channel (reverse-connect to the phone's `127.0.0.1` listener) |
 | 5555 | car -> phone | ADB TCP (dev-mode phone-IP lookup, self-install) |

@@ -15,7 +15,7 @@
 2. Open the app — the onboarding screen walks through each permission in turn:
    - **All Files Access** — required to deploy the virtual display server jar to `/sdcard/DiLinkAuto/`
    - **Battery Optimization** — exempt the app so streaming stays alive when the screen is off
-   - **Accessibility Service** — enables car touchscreen input injection into the virtual display
+   - **Accessibility Service** — retained for the virtual-display binding; touch injection itself runs in the VD server process via `InputManager` reflection (the accessibility injection path is unused). No event monitoring.
    - **Car setup** — pushes the embedded car APK to the head unit over WiFi ADB (see Car Setup below)
 3. Each step opens the relevant system settings screen. Grant the permission, then press Back to return; the app re-checks on resume and auto-advances once detected.
 4. Any step can be skipped and completed later from the main screen.
@@ -44,7 +44,7 @@ Manual install (only if you have ADB access to the car and want to bypass the au
 1. Plug the phone into the car's USB port — the car app auto-launches — or connect the phone and car to the same WiFi network.
 2. Phone and car connect over the WiFi track (USB is only used to bootstrap ADB; streaming itself is over WiFi TCP).
 3. The phone deploys the VD server (`vd-server.jar` extracted to `/sdcard/DiLinkAuto/`, started as `app_process` running as shell UID) and streaming begins at 20 fps, 4 Mbps CBR H.264 Main profile.
-4. Use the car touchscreen to interact with phone apps. The persistent nav bar at the bottom of the car screen has three buttons: **Eject** (disconnect session), **Home**, and **Back**. There is no notification button, recent-apps rail, clock, or network info — those were removed in this independent project (the repo was forked from upstream in 2026-05 and left the GitHub fork network on 2026-11-01; see `docs/README.md`).
+4. Use the car touchscreen to interact with phone apps. The persistent nav bar has four actions: **Eject** (disconnect session), **Home**, **Back**, and **Recent** (switch to the previous app; enabled only while connected). There is no notification button, recent-apps rail, clock, or network info — those were removed in this independent project (the repo was forked from upstream in 2026-05 and left the GitHub fork network on 2026-11-01; see `docs/README.md`).
 5. Long-press an app tile on the car launcher to pin it to the top (or unpin). The phone-side Allowlist screen (`AllowlistScreen`) controls which installed apps appear on the car launcher at all.
 
 ### Car-Side DPI Override
@@ -74,9 +74,9 @@ What this means in practice:
 
 ## Building
 
-```bash
+```powershell
 # Build phone APK (triggers server build + embed automatically)
-./gradlew :app-client:assembleDebug
+.\gradlew.bat :app-client:assembleDebug
 
 # Phone APK location:
 #   app-client/build/outputs/apk/debug/app-client-debug.apk
@@ -160,7 +160,7 @@ This is normal. DiLink-Auto mirrors apps onto a landscape virtual display that m
 
 - Phone logs: `/sdcard/DiLinkAuto/client.log` (current session)
 - Previous sessions: `/sdcard/DiLinkAuto/client-YYYYMMDD-HHmmss.log`
-- VD server logs: `/data/local/tmp/vd-server.log` (on phone, readable via ADB)
+- VD server logs: `/sdcard/DiLinkAuto/vd-server.log` (`VdDeploy.LOG_PATH`, on phone, readable via ADB)
 - Car logs: routed to the phone's `client.log` via the protocol DATA channel (tag: `CarLog`)
 - Pull logs: `adb shell "cat /sdcard/DiLinkAuto/client.log"`
 - The **Diagnostic logs** toggle lives in **Settings → Debug**. When off, no log lines are written to disk. The choice propagates to the car over the live control connection via the `LOG_TOGGLE` data message, so the car-side log relay (`carLogEnabled`) follows the phone's setting. Defaults: ON for debug/pre-release builds, OFF for release; once you toggle it, your choice persists.

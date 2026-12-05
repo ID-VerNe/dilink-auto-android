@@ -74,3 +74,12 @@
 
 ## 6. 结论
 已把此前**零覆盖或弱覆盖**的最高风险纯逻辑面（协议帧、加解密基元、部署参数、码率控制、shell 注入门、版本门槛、状态分类、崩溃格式、跨模块常量契约）用**183 个实测通过的测试**（首批 139 + seam 批次 44）锁死，并为多处真实缺陷留下可执行的回归护栏与修复建议。后续按 §5 的 seam 清单继续深化，可在不改动对外行为的前提下把剩余分支/状态机逐一纳入回归网。
+
+## 7. 现状对照（2026-12）
+
+本节是 2026-12-05 的增量对照，**不改写 §1–§6 的 2026-10-09 历史正文与数字**；历史快照里的用例数（183 个新测试方法）与本节的当前静态计数是两个口径。
+
+- **当前静态计数口径**：以 `docs/README.md` §全模块单元测试 为准（2026-12-05 采集）：1638 个 `@Test` / 247 个测试文件，分模块 `protocol-core` 461/60、`protocol` 42/5、`vd-server` 394/60、`app-client` 174/28、`app-server` 386/70、`app-desktop` 181/24。该计数为源码静态统计，**未全量执行，不代表全绿**。
+- **C-5（`Versioning` 零版本哨兵）**：**OPEN**，未见跟踪单。代码现状：`app-client/.../CarAppInstaller.kt:93` 未安装仍返回哨兵 `"0"`；`Versioning.kt` 的分段比较仍把非数字段 coerce 成 0，无独立「未安装」状态。hazard 用例由 `VersioningTest` 固定；日期格式版本号（issue #224）首段为 8 位数字，当前不撞该哨兵，但隐患本体仍在。
+- **C-6（`InstallStatus` 英文子串分类）**：**OPEN**，未见跟踪单。代码现状：`app-client/.../InstallStatus.kt:53-67` `parse()` 仍按英文子串匹配，非英文 `values-*` locale 落入 `IDLE`。hazard 用例由 `InstallStatusTest` 固定。
+- **S-02（`CarCommandRouter.dispatch` decode 未保护残留）**：**OPEN**，未见跟踪单。包名形状校验已落地（`a7d2b72`、`8601fb1`）；`vd-server/.../CarCommandRouter.kt:72`（`LAUNCH_APP`）与 `:81`（`APP_UNINSTALL`）的 `decode` 仍在 try/catch 外，仅 `APP_INFO` 有调用点保护。hazard 用例由 `CarCommandRouterDispatchTest` 固定。
