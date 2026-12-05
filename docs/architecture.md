@@ -363,7 +363,9 @@ The BYD head unit runs Android 9 (API 28). Several framework APIs the project us
 - **`cmd display power-reset` / `power-off` (API 29+)** is the shell fallback in `DisplayPowerController`. There is no `power-on` subcommand (`cmd display help` on Android 15: only `power-off` and `power-reset`); `power-reset` re-powers a forced-off panel. On API 26-28 a `DisplayControl` reflection failure means the physical panel is not restored — now logged via `logErr`, was silent.
 - **`minSdk` raised to 26** for `protocol` and `app-server` (was 24). Re-arms the NewApi lint gate. `app-client` stays at 29.
 
-## Removed Features (relative to upstream)
+## Removed Features
+
+These features were removed in this repository before 2026-11; upstream merged the same removals in 2026-11, and old upstream snapshots may still describe them.
 
 - **Notification forwarding.** Phone notifications -> car screen, the nav-bar notification button, the notification list screen, the phone-side `NotificationService` (manifest entry, onboarding step, strings), and the `FOCUSED_APP` / `APP_SHORTCUTS` / `NOTIFICATION_*` protocol messages are all deleted. The car nav bar has no notification button.
 - **Recent-apps rail, clock, network info** in the nav bar: deleted. The nav bar is four buttons (home, back, previous app, disconnect; `NavBarLayout.actions()` owns the order — the left rail top-down is home/back/recent/eject, the portrait bottom bar is its exact reverse). The fourth one is not the old recents rail coming back — it is the single "switch to the previous app" key added in issue #152-PA, which just sends `GO_RECENT` (0x1F, double-tap-recents semantics, resolved on the phone by `CarCommandRouter.quickSwitch`). No task list, no thumbnails, no per-app state is cached on the car.
