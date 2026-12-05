@@ -223,7 +223,7 @@ Runtime permission checks for the phone UI's onboarding and settings screens. Ex
 
 ## Testing
 
-app-client is covered by plain JUnit4 + `kotlinx-coroutines-test` JVM tests (`app-client/src/test/java/com/dilinkauto/client/service/`), run with `./gradlew :app-client:testDebugUnitTest`. No Robolectric/Mockito/MockK — the Android dependencies are either injected through a seam, or made harmless by `testOptions { unitTests.isReturnDefaultValues = true }` plus hand-written fakes (`ContextWrapper(null)`, canned lambdas, a fake `AssetSource` / `CarInstaller`).
+app-client is covered by plain JUnit4 + `kotlinx-coroutines-test` JVM tests (`app-client/src/test/java/com/dilinkauto/client/service/`), run with `.\gradlew.bat :app-client:testDebugUnitTest`. No Robolectric/Mockito/MockK — the Android dependencies are either injected through a seam, or made harmless by `testOptions { unitTests.isReturnDefaultValues = true }` plus hand-written fakes (`ContextWrapper(null)`, canned lambdas, a fake `AssetSource` / `CarInstaller`).
 
 The first-pass suite (`VersioningTest`, `AppCategorizerTest`, `InstallStatusTest`) is now **46 `@Test` methods** (27 + 8 + 11) — 38 at the time of the 2026-10 report in [./IMPLEMENTATION_REPORT_TESTING.md](./IMPLEMENTATION_REPORT_TESTING.md), plus 8 date-time version cases added with issue #224. The per-file breakdown below is the literal method count.
 

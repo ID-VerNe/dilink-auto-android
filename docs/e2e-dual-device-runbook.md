@@ -85,7 +85,7 @@ bash scripts/e2e-dual-device.sh --phone 192.168.3.206:5555 --car 9e779dea \
 - `--phone` = B（发送端）adb serial（无线场景是 `IP:5555`），`--car` = A（接收端）adb serial，**必填、别自动挑**（双机在册会挑错 → PIN 输错机器 → failsafe 计数）。
 - 跑前确认 **B 在线且授权**（`adb devices` 里 B 是 `device` 不是 `authorizing`）；A 的锁屏已人工解开。
 - PIN 只从环境变量或 `.e2e.local.env`（本机、git 忽略）读，**不进门参数、不落任何被跟踪的文件**（`scripts/` 在 git 跟踪内；`.plan/` 为本地 git-ignored 目录，同样不落 PIN）。
-- APK 前一晚已构建；不放心就去掉 `--skip-build`（会先跑 `./gradlew test` + 双 APK + dex 符号校验，约数分钟）。
+- APK 前一晚已构建；不放心就去掉 `--skip-build`（会先跑 `.\gradlew.bat test` + 双 APK + dex 符号校验，约数分钟）。
 - **S01 单独跑通后再连跑**（先验底座）：`--scenario S01` → 全绿 → `--scenario P0`。
 
 ### 分阶段放行（建议当天顺序）
