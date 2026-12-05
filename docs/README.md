@@ -15,6 +15,7 @@
 | [Protocol Specification](./protocol.md) | 开发者 | 线格式、消息类型(`VD_PORTS_BOUND`、`dpiOverride`)、端口分配 |
 | [Client (Phone) App](./client.md) | 开发者 | ConnectionService 编排器、VD 部署、车机自更新、应用允许列表 |
 | [Server (Car) App](./server.md) | 开发者 | 状态机、SurfaceView 解码器、三键导航栏、DPI 覆盖 |
+| [Desktop (Windows) Receiver](./app-desktop.md) | 开发者 | `app-desktop/` 模块结构、直连四端口、Shizuku / 本机 adb 部署分流、镜像/应用/显示三页、D3D11VA 硬解与软解回退、黑屏自愈重连上限、`--probe` 探针、jpackage 打包与日志格式 |
 | [Progress Tracker](./progress.md) | 贡献者 | 功能状态、里程碑、仓库演进（含 2026-11-18 之后的独立演进期） |
 | [测试覆盖补齐实施报告](./IMPLEMENTATION_REPORT_TESTING.md) | 贡献者 | 全 6 模块测试补齐与 seam 批次(24 个新文件 / 183 用例)、锁定的跨模块不变量、可测性 seam 落地记录、未修隐患清单 |
 | [功能提案:双模接收端](./FEATURE_DUAL_MODE_RECEIVER.md) | 开发者 | 接收端「模式」按钮提案(车机反向控制 / 代理转发);设计 + 可测核心已落地,上层接线与真机验证待办 |
@@ -22,8 +23,12 @@
 | [PR Guide](./PR_GUIDE.md) | 贡献者 / Agent | 开 PR 规范:`Closes` / `Refs`、worktree 分支与命名、正文分段、基线验证、合并条件、对账与回签 |
 | [Release Guide](./release.md) | 维护者 / Agent | 正式签名 keystore 与 secrets、版本号与 tag 规则、发布步骤、`apksigner` 校验、**踩坑总账**与应急处置 |
 | [BYD 车辆数据反编译笔记](./byd-vehicle-data-notes.md) | 贡献者 / Agent | 车况助手 V1.5.6 静态分析:权限与签名、反射 raw FID、转速 GB 优先策略、FID 语义表、空调写矩阵,以及对 #188 / #189 / #280 / #278 / #223 / #195 的结论 |
+| [E2E 双设备运行手册](./e2e-dual-device-runbook.md) | 贡献者 / Agent | 双手机真机 E2E：拓扑速览、一键入口命令、安全检查单、产物与退出码、失败排查入口与红线速查 |
+| [E2E 场景矩阵与探索策略](./e2e-scenarios.md) | 贡献者 / Agent | L1 确定性场景库、L2/L3 状态机遍历与模糊策略、会话状态机模型、每轮不变量监控规格与 ROM 差异 |
+| [FLAGS 开关登记](./FLAGS.md) | 贡献者 / Agent | 临时开关登记表：名称、owner、引入 issue、到期日、默认值与状态 |
+| [PIPELINE 薄指针](./PIPELINE.md) | 贡献者 / Agent | 本仓库管线等级、规范版本与检查命令；规则正文以 PIPELINE_HOME 权威源为准 |
 
-> Windows 接收端(`app-desktop/`)暂未单独成文档:模块说明、链路与打包命令见根目录 [README.md](../README.md) 的「Windows 接收端」一节,链路与设计决策见 [architecture.md](./architecture.md)。
+> Windows 接收端(`app-desktop/`)的端侧文档见 [Desktop (Windows) Receiver](./app-desktop.md)；根目录 [README.md](../README.md) 的「Windows 接收端」一节为用户视角概述，链路与设计决策另见 [architecture.md](./architecture.md)。
 
 ## 本仓库独有(2026-11-17 分界及之后)
 

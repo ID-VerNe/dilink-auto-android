@@ -2,6 +2,8 @@
 
 日期：2026-10-09　范围：全仓 6 个 Gradle 模块（`:protocol-core` / `:protocol` / `:app-client` / `:app-server` / `:app-desktop` / `:vd-server`）
 
+> **历史报告（2026-10-09 口径）**：本文件记录的用例数 / 新增文件数是当时分批补齐的快照；当前源码静态测试计数以 [README.md](./README.md) 的「全模块单元测试」一节为准（2026-12-05 静态计数：1638 个 `@Test` / 247 个测试文件，未全量执行，不代表全绿）。本报告正文不再随后续批次重写，逐条对齐属后续文档分节范围。
+
 ## 0. 执行方式
 先并行派出 6 个只读审计 subagent（每模块一个）产出覆盖缺口报告，再据此逐个模块补测试。所有新增测试均在**本机 Gradle 离线模式实测通过**（`/>module/:test`，含 Android 模块的 debug/release 两个变体）。测试栈沿用项目既有约定：**JUnit4 + kotlinx-coroutines-test**，无 Robolectric/Mockito/MockK；Android 模块靠 `isReturnDefaultValues=true` + 手写假件（`ContextWrapper(null)`、捕获式 `OutputStream`、canned lambda）。
 

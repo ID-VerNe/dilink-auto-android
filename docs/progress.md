@@ -4,7 +4,7 @@ Current state: see [Releases](https://github.com/ID-VerNe/dilink-auto-android/re
 
 ## Milestones
 
-The milestones below are the upstream repo's history, preserved as historical context. They describe what landed in `andersonlucasg3/dilink-auto-android` up to `v0.18.0-dev` (2026-05-09). Everything after that point is this fork's own work — see [Fork Changes (post v0.18.0-dev)](#fork-changes-post-v0180-dev) below.
+The milestones below are the upstream repo's history, preserved as historical context. They describe what landed in `andersonlucasg3/dilink-auto-android` up to `v0.18.0-dev` (2026-05-09). Everything after that point is this independent project's own work — see [Independent Project Changes (post v0.18.0-dev)](#independent-project-changes-post-v0180-dev) below.
 
 ### v0.18.0-dev (2026-05-09)
 
@@ -327,9 +327,9 @@ Project created. Screen mirroring on emulators.
 
 ---
 
-## Fork Changes (post v0.18.0-dev)
+## Independent Project Changes (post v0.18.0-dev)
 
-The upstream repo went quiet after `v0.18.0-dev` (2026-05-09). This repository (`ID-VerNe/dilink-auto-android`) — forked in 2026-05 and out of the GitHub fork network since 2026-11-01 — then landed a directed set of changes targeting Chinese ROM phones (Xiaomi HyperOS, Meizu, etc.) paired with BYD DiLink car head units. The reference car is a BYD Qin PLUS DM-i 2023 Champion 55KM Leading trim — DiLink 4.0 low-spec (Snapdragon 439, 8x Cortex-A53, Adreno 505, 4GB RAM, 16GB eMMC, 1280x800, 2.4GHz-only WiFi, Android 9 / API 28, H.264 hardware decode capped at 1080p). All work is on `main` (git-flow develop model dropped). Sections below are newest-first.
+The upstream repo went quiet after `v0.18.0-dev` (2026-05-09). This repository (`ID-VerNe/dilink-auto-android`) was historically forked from upstream in 2026-05; on 2026-11-01 it left the GitHub fork network (`isFork=false`, `parent=null`) and is now maintained as an independent project. The changes below target Chinese ROM phones (Xiaomi HyperOS, Meizu, etc.) paired with BYD DiLink car head units. The reference car is a BYD Qin PLUS DM-i 2023 Champion 55KM Leading trim — DiLink 4.0 low-spec (Snapdragon 439, 8x Cortex-A53, Adreno 505, 4GB RAM, 16GB eMMC, 1280x800, 2.4GHz-only WiFi, Android 9 / API 28, H.264 hardware decode capped at 1080p). All work is on `main` (git-flow develop model dropped). Sections below are newest-first.
 
 ### 2026-11-18 ~ 2026-12-05 — 独立演进期（59 个提交）
 
@@ -417,7 +417,7 @@ A desktop receiver that plays the car's role over the same wire protocol, so one
 
 - **Verified on device (Shizuku path)**: handshake over 9637, `VD_PORTS_BOUND` sequencing, 24-25fps over 400+ continuous frames, a real-time mirror (the dumped frame hash follows whatever is opened on the phone), and correct teardown (9638 / 9639 closed, 9637 back to listening, no `app_process` left over). Two real bugs surfaced and were fixed here: the Phase-0 d8 input list never gained `protocol-core.jar`, so `app_process` died on `NoClassDefFoundError` with a completely empty `vd-server.log` and the desktop stuck on `WAITING_VD`; and the lock-screen black-frame root cause turned out to be `FLAG_ALWAYS_UNLOCKED` never actually being set (the code tested `0x40`, which is `SUPPORTS_TOUCH`) — flags are now `0x6c49 → 0x7c49`.
 - **Audited and fixed**: 15 `WIN-*` findings from the desktop audit were all closed in `aaf5cd5` / `489944f` / `1f6836a`. The highest was WIN-02 — the local `adb shell` process is the device-side engine's liveness anchor, so closing the deployer right after `deploy()` killed the engine before it bound 9638 / 9639.
-- **Still open**: the `adb.exe` deploy path (taken when the phone has no Shizuku) has **never been verified on a real device** — the todo in `.plan/windows-client-plan.md`. The remaining Phase-5 extras (multi-monitor / fullscreen, hardware decode and its fallback, keep-awake, the manual phone-screen switch) also still need an on-device pass; the phone-screen switch in particular needs a reinstall so the APK carries the 5e / 5f `protocol-core`.
+- **Still open**: the `adb.exe` deploy path (taken when the phone has no Shizuku) has **never been verified on a real device**. The former todo lived in a `.plan/windows-client-plan.md` note; `.plan/` is git-ignored and is no longer a canonical plan carrier (PIPE-PLAN-002), so the file is not retained in the repo and this open item is tracked here instead. The remaining Phase-5 extras (multi-monitor / fullscreen, hardware decode and its fallback, keep-awake, the manual phone-screen switch) also still need an on-device pass; the phone-screen switch in particular needs a reinstall so the APK carries the 5e / 5f `protocol-core`.
 
 ### v0.18.0-dev-13 — VD leak fix, cleanup idempotency, black screen self-heal
 
@@ -646,7 +646,7 @@ The 2026-10-09 full-project security audit re-reviewed the codebase treating eve
 | `CarCommandRouter.dispatch` decode unprotected (testing-audit S-02 residual) | `LAUNCH_APP` / `APP_UNINSTALL` call their decoders outside any try/catch (only `APP_INFO` has one), so a rejected package name escapes into the vd-server's frame-read thread instead of being logged and dropped | **OPEN** — the package-name shape check itself landed (`a7d2b72`, `8601fb1`); only the call-site guard is missing. Fix: wrap the two `decode` calls the way `APP_INFO` does. Pinned by `CarCommandRouterDispatchTest` |
 | `AppCategorizer` common apps land in OTHER | e.g. `com.google.android.youtube` matches no keyword, so the car grid cannot group it | **OPEN** — UX gap, not a crash. Pinned by `AppCategorizerTest` (8157c86) |
 | Occasional garbled frame | One corrupted frame from a decoder-restart race; the next keyframe restores the picture (~1s) | **KNOWN** — accepted; the car path deliberately keeps the codec alive across restarts (`switchSurface` re-attach, `35d7821`), which trades this for the black-screen bugs that re-fixing it reintroduced |
-| `app-desktop` ADB deploy path unverified | When the phone has no Shizuku, the Windows receiver deploys the VD server via `adb.exe`; that path has never been exercised on a real device, and the audit missed its defects because of it | **OPEN** — todo in `.plan/windows-client-plan.md`. The rest of Phase 5 (multi-monitor / fullscreen, hardware decode and its fallback, keep-awake, the manual phone-screen switch) also awaits an on-device pass |
+| `app-desktop` ADB deploy path unverified | When the phone has no Shizuku, the Windows receiver deploys the VD server via `adb.exe`; that path has never been exercised on a real device, and the audit missed its defects because of it | **OPEN** — tracked here; the former `.plan/windows-client-plan.md` plan note is a stopped carrier (`.plan/` is git-ignored, PIPE-PLAN-002) and is not in the repo. The rest of Phase 5 (multi-monitor / fullscreen, hardware decode and its fallback, keep-awake, the manual phone-screen switch) also awaits an on-device pass |
 
 ---
 

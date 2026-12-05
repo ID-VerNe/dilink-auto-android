@@ -94,7 +94,7 @@ git worktree add .worktrees/wt-<issue> -b <type>/<issue>-<slug> main
    - 「CI 没跑」与「CI 红了」同等不合格；「本机等价门禁」不再代替 CI —— PR 正文「## 测试」段必须**同时**贴本机 `.\gradlew.bat` 原始输出与 CI run 链接，缺一即视为未验证。
    - `.github/workflows/build.yml` 在 push 与 pull_request 上都执行 `:app-client:assembleDebug :app-client:testDebugUnitTest :vd-server:testDebugUnitTest`，跑在 `ubuntu-latest`。
 
-   **Actions 启用前置**：本仓库 2026-05 曾为 fork，2026-11-01 已脱离 GitHub fork 网络（`isFork=false`），当前 push / PR 自动触发；以下规则只适用于仍在 fork 网络里的副本。fork 的 workflow 默认不自动运行，owner 须先在 Actions 页点过「I understand my workflows, go ahead and enable them」，否则任何 PR/push 都零 check（`gh pr checks` 输出为空）。启用只对未来事件生效，**不回溯补跑**已合并的 PR。`actions/permissions` 显示 `enabled:true` 与「Actions 页未启用」是两个不同开关，前者为 true 不代表后者已点。
+   **Actions 启用前置**：本仓库现为独立项目（2026-05 曾从上游 fork，2026-11-01 已脱离 GitHub fork 网络，`isFork=false`、`parent=null`），当前 push / PR 自动触发；以下规则只适用于仍在 fork 网络里的副本。fork 的 workflow 默认不自动运行，owner 须先在 Actions 页点过「I understand my workflows, go ahead and enable them」，否则任何 PR/push 都零 check（`gh pr checks` 输出为空）。启用只对未来事件生效，**不回溯补跑**已合并的 PR。`actions/permissions` 显示 `enabled:true` 与「Actions 页未启用」是两个不同开关，前者为 true 不代表后者已点。
 
    `main` 当前未开分支保护，以上全靠自觉执行。
 2. **无冲突**：GitHub 显示可合并。有冲突不强行合——在 worktree 里 `git merge origin/main`（或 rebase）解决，重跑构建与单测后再推。
