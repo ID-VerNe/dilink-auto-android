@@ -41,7 +41,7 @@ Source root: `app-desktop/src/main/java/com/dilinkauto/desktop/`.
 | `log/DesktopLog.kt` | Console echo + optional local file; line-level atomic writes; startup-only rotation at 2 MiB (`log/DesktopLog.kt:25-37`, `:45-56`, `:63-80`). |
 | `SessionStatsLogger.kt` | Per-second session statistics line (`SessionStatsLogger.kt:21-37`). |
 
-Test sources: `app-desktop/src/test/java/...` (24 test files per the 2026-12-05 static count in `docs/README.md:51`; not executed in bulk).
+Test sources: `app-desktop/src/test/java/...` (24 test files per the 2026-12-05 static count in `docs/README.md` §「全模块单元测试」; not executed in bulk).
 
 ## Direct Link and Ports
 
