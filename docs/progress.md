@@ -329,7 +329,19 @@ Project created. Screen mirroring on emulators.
 
 ## Fork Changes (post v0.18.0-dev)
 
-The upstream repo went quiet after `v0.18.0-dev` (2026-05-09). This fork (`ID-VerNe/dilink-auto-android`) then landed a directed set of changes targeting Chinese ROM phones (Xiaomi HyperOS, Meizu, etc.) paired with BYD DiLink car head units. The reference car is a BYD Qin PLUS DM-i 2023 Champion 55KM Leading trim — DiLink 4.0 low-spec (Snapdragon 439, 8x Cortex-A53, Adreno 505, 4GB RAM, 16GB eMMC, 1280x800, 2.4GHz-only WiFi, Android 9 / API 28, H.264 hardware decode capped at 1080p). All work is on `main` (git-flow develop model dropped). Sections below are newest-first.
+The upstream repo went quiet after `v0.18.0-dev` (2026-05-09). This repository (`ID-VerNe/dilink-auto-android`) — forked in 2026-05 and out of the GitHub fork network since 2026-11-01 — then landed a directed set of changes targeting Chinese ROM phones (Xiaomi HyperOS, Meizu, etc.) paired with BYD DiLink car head units. The reference car is a BYD Qin PLUS DM-i 2023 Champion 55KM Leading trim — DiLink 4.0 low-spec (Snapdragon 439, 8x Cortex-A53, Adreno 505, 4GB RAM, 16GB eMMC, 1280x800, 2.4GHz-only WiFi, Android 9 / API 28, H.264 hardware decode capped at 1080p). All work is on `main` (git-flow develop model dropped). Sections below are newest-first.
+
+### 2026-11-18 ~ 2026-12-05 — 独立演进期（59 个提交）
+
+2026-11-01 仓库脱离 GitHub fork 网络（`isFork=false`、`parent=null`）；2026-11-17 之后上游与本地各自演进，本段只记本仓库的方向。
+
+- **车控与信息栏**：信息栏增加空调 chip 与温度档弹出设置块（#278-PA），随后补齐空调全量控制（风量 / 出风模式 / 内外循环 / 通风 / 压缩机）并轮询跟随车机原生面板（#278-PB）；BYDAUTO 反射写入后回读确认，失败回滚并提示。BYDAUTO 车辆数据探针并入日常构建（#188 / #304），车况助手 V1.5.6 反编译结论归档（#277）。
+- **VD 生命周期**：VD 租约收口建屏与复用判定，记录「就绪 → 首帧」时间线（#202 / #254）；收尾搬迁跳过整棵 home 任务树、只认 root task 头、按 display 归属过滤（#17 / #258 / #239 / #231 / #232）；新建 VD 后把物理屏 home 任务迁入，避免纯黑空屏（#17）；空 VD 时降级启动最近白名单应用（#111）；物理屏恢复不再拒写合法 `0`（#230）。
+- **诊断**：CarLog 跨端时钟基准与回传延迟换算（#276）；首帧与 SurfaceView 归因插桩，区分 HOME 页等待与真故障（#267 / #229）；离线日志缓冲纳入 CarLog 积压统计（#275）。
+- **稳定性**：重握手时重建半死的 TCP ADB 控制器（#22）；ADB reset 后按退避主动重拨（#274）；音频按落后拍数批量消费，修 jitter 队列持续丢帧（#179）；音频发送侧按墙钟预算放行、半帧未满推迟补静音，修 47~48 帧/秒（#252）；视频统计发布顺序竞态（#170）；电量兜底节拍按上次成功上报对齐（#160）；无车机连接时按超时自动停服（#306）。
+- **工程与门禁**：接入推进管线 L2（#308 / #309），落地证据台账与 CI lint 门禁（#312 / #314）、AGENTS 契约块与 PIPELINE 薄指针同步（#315）；烧掉 `app-client` lint baseline（#313）；e2e 前置稳定性与断言改为环境无关（#173 / #300）；源码契约测试先红后绿（#278 / #244 / #290）。
+- **工程结构（第四轮 SRP/DRY，补记）**：`protocol-core` 抽 `NioWriter` / `BackoffPolicy` / `DecodeLivenessTracker` / `ConnectionFactory` / `ConnectionKeepAlive` / `UsbAdbKeyStore` / `Ipv4Validator` / `AppIconLimits`；`vd-server` 抽 `AsyncSocketSender` / `AudioEncoderSelector` / `ProcessWatchdog` / `VideoEncoderSelector` / `PortAcceptor` / `ActivityDumpParser` / `VdDisplayHealer`；`app-client` 剥离 `ShizukuVdDeployer` / `ShizukuNav` / `ClientNetworkMonitor` / `CarAppInstallHost` / `AllowlistRepository` / `SessionState`，废弃 `InputInjectionService`；`app-server` 把 `CarConnectionService` 瘦身到 407 行，状态机拆成 `CarSessionCoordinator` / `CarAdbTracker` / `CarAppListReceiver`；`app-desktop` 对齐同一批协议基元。
+- **版本与构建**：VD server 版本串改为运行期读取，消除 `BuildConfig` 常量内联（#178）。
 
 ### 20261117-2247 (2026-11-17)
 
