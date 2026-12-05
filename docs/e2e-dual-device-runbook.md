@@ -56,7 +56,7 @@ bash scripts/e2e.sh all        # 两个都跑，出统一结论
 | 结论 | `debug-logs/e2e/run-<TS>/verdict.md`（人读表格）+ `verdict.json`（机读）+ 退出码 `0` 全绿 / `1` 有失败 / `2` 环境或前置问题。 |
 | 产物布局 | 一次运行的所有东西在同一个目录：`<run>/dual/`（summary.txt、各场景、freeze-*）、`<run>/desktop/`（desktop.log、vd-server.log）、`<run>/dual-console.log`。 |
 
-耗时量级（2026-10-17 实测口径）：`dual --scenario S01` ≈ 8.6 分钟（含首次建流的黑屏误报风暴 ×2）；`dual` 全量 22 场景 ≈ **2.5~3.5 小时**（S19 二十轮循环单项就 ~26 分钟）；`desktop` ≈ 4~5 分钟；`all` ≈ 3~4 小时。跑全量建议留足半天并保持电脑空闲（桌面端阶段要动鼠标）。
+耗时量级（2026-10-17 实测口径）：`dual --scenario S01` ≈ 8.6 分钟（含首次建流的黑屏误报风暴 ×2）；`dual` 全量 25 场景 ≈ **2.5~3.5 小时**（S19 二十轮循环单项就 ~26 分钟，S24 长稳单项 ~18 分钟）；`desktop` ≈ 4~5 分钟；`all` ≈ 3~4 小时。跑全量建议留足半天并保持电脑空闲（桌面端阶段要动鼠标）。
 
 > **桌面端黑屏自愈（2026-10-17 已修）**：VD 内容本身是黑的时候（空 launcher / 手机屏熄灭），编码器持续输出极小 I 帧，旧判据必然误报「疑似持续黑屏 → 自动重连」，每会话白烧 2 轮（~40s）。现在 `BlackScreenDetector` 增加了 `decodingAliveCheck` 闸门：**黑 + 解码仍在出帧 = 内容黑，不升级**；**黑 + 解码停摆 = 管线故障，才升级**（2s 窗口判停摆）。桌面端已接线，车机端未接线（行为不变）。套件侧仍保留 15s 观察窗与「1 + 新增自愈次数」核账作为兜底，日志会写「其中黑屏自愈 ×N」。复验：MEIZU 上 `疑似持续黑屏` 日志 6 条 → **0 条**，优雅停止 4 次 → **2 次**。
 
@@ -85,7 +85,7 @@ bash scripts/e2e-dual-device.sh --phone 192.168.3.206:5555 --car 9e779dea \
 - `--phone` = B（发送端）adb serial（无线场景是 `IP:5555`），`--car` = A（接收端）adb serial，**必填、别自动挑**（双机在册会挑错 → PIN 输错机器 → failsafe 计数）。
 - 跑前确认 **B 在线且授权**（`adb devices` 里 B 是 `device` 不是 `authorizing`）；A 的锁屏已人工解开。
 - PIN 只从环境变量或 `.e2e.local.env`（本机、git 忽略）读，**不进门参数、不落任何被跟踪的文件**（`scripts/` 在 git 跟踪内；`.plan/` 为本地 git-ignored 目录，同样不落 PIN）。
-- APK 前一晚已构建；不放心就去掉 `--skip-build`（会先跑 `.\gradlew.bat test` + 双 APK + dex 符号校验，约数分钟）。
+- APK 前一晚已构建；不放心就去掉 `--skip-build`。脚本内部构建门（用 Git Bash/WSL 跑 `scripts/e2e-dual-device.sh` / `scripts/e2e-reconnect-cleanup.sh`）是 bash 写法：`./gradlew --console=plain test :app-client:assembleDebug :app-server:assembleDebug` + dex 符号校验，约数分钟；需要在本机 PowerShell 直接跑等价构建/测试门禁时，用 `.\gradlew.bat :app-client:assembleDebug :app-client:testDebugUnitTest :vd-server:testDebugUnitTest`。
 - **S01 单独跑通后再连跑**（先验底座）：`--scenario S01` → 全绿 → `--scenario P0`。
 
 ### 分阶段放行（建议当天顺序）
@@ -138,7 +138,7 @@ bash scripts/e2e-dual-device.sh --phone 192.168.3.206:5555 --car 9e779dea \
 - [ ] 触发过 PIN failsafe → 记录锁定截止时间，解锁前不再输任何密码
 - [ ] RUN 目录归档；`unset DILINK_TEST_PIN_*`；汇总通过/失败/SKIP 计数
 
-## 3. 场景清单（22 个）
+## 3. 场景清单（25 个）
 
 | ID | PRI | EXPECT | manual | budget | 内容 |
 |---|---|---|---|---|---|
@@ -164,6 +164,9 @@ bash scripts/e2e-dual-device.sh --phone 192.168.3.206:5555 --car 9e779dea \
 | S20 | P2 | pass | | 300 | 双端同时重连竞态 |
 | S21 | P2 | **fail** | | 300 | 9637 被抢占（预期失败） |
 | S22 | P2 | **fail** | ✔ | 360 | 撤销调试授权（预期失败；**排最后**，需人工恢复） |
+| S23 | P2 | pass | | 360 | 音频镜像（含熄屏后持续出帧） |
+| S24 | P1 | pass | | 1100 | 15 分钟长稳（临时回签场景；每 30s 一次滑动，结束抓日志人工复核） |
+| S25 | P1 | pass | | 360 | VD 连续切换应用（不写死包名） |
 
 `@expect: fail` = 主操作**应该**失败（判向已翻转）；ledger 无 ✗ 才记 PASS(expected)。
 
