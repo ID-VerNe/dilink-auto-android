@@ -1,6 +1,6 @@
 # PIPELINE 薄指针
 
-SPEC_VERSION: 1.1.3
+SPEC_VERSION: 1.2.0
 等级: L2
 PIPELINE_HOME: C:\Users\VerNe\Downloads\Documents\编程推进管线
 检查命令: pwsh "$env:PIPELINE_HOME\scripts\pipeline-check.ps1" -Repo . -Level L2

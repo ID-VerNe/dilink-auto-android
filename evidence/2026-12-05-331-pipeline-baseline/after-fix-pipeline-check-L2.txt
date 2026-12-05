@@ -1,0 +1,25 @@
+
+== 仓库: C:/Users/VerNe/Downloads/Documents/dilink-auto-android/.worktrees/wt-331（等级 L2） ==
+符合 | PIPE-GOV-003 | manifest 七键齐全且 spec_version 一致 | C:\Users\VerNe\Downloads\Documents\dilink-auto-android\.worktrees\wt-331\.pipeline\manifest.yaml
+符合 | PIPE-GOV-004 | 契约块存在且块内不超 30 行 | C:\Users\VerNe\Downloads\Documents\dilink-auto-android\.worktrees\wt-331\AGENTS.md（块内 6 行）
+符合 | PIPE-VER-004 | 薄指针不超 20 行 | C:\Users\VerNe\Downloads\Documents\dilink-auto-android\.worktrees\wt-331\docs\PIPELINE.md（7 行）
+符合 | PIPE-ISSUE-008 | 表单 8 个，labels 均含 type/* 与 st/intake | C:\Users\VerNe\Downloads\Documents\dilink-auto-android\.worktrees\wt-331\.github\ISSUE_TEMPLATE
+符合 | PIPE-PR-002 | PR 正文七段齐全 | C:\Users\VerNe\Downloads\Documents\dilink-auto-android\.worktrees\wt-331\.github\pull_request_template.md
+符合 | PIPE-EVID-003 | 台账表头 15 列逐字一致 | C:\Users\VerNe\Downloads\Documents\dilink-auto-android\.worktrees\wt-331\evidence\EVIDENCE.md
+符合 | PIPE-EVID-004 | 找到八节齐全的 SUMMARY（共 1 份） | C:\Users\VerNe\Downloads\Documents\dilink-auto-android\.worktrees\wt-331\evidence\2026-12-04-308-pipeline-adopt\SUMMARY.md
+符合 | PIPE-FLAG-007 | 登记表六列合法，共 2 行 | C:\Users\VerNe\Downloads\Documents\dilink-auto-android\.worktrees\wt-331\docs\FLAGS.md
+符合 | PIPE-FLAG-008 | 开关 ALLOW_DEBUG_SIGNED_RELEASE 距到期 59 天，未到 T-7 | C:\Users\VerNe\Downloads\Documents\dilink-auto-android\.worktrees\wt-331\docs\FLAGS.md:8
+符合 | PIPE-FLAG-008 | 开关 probe.force 距到期 59 天，未到 T-7 | C:\Users\VerNe\Downloads\Documents\dilink-auto-android\.worktrees\wt-331\docs\FLAGS.md:9
+符合 | PIPE-CI-001 | 存在同时含 lint 与 test 的 workflow | C:\Users\VerNe\Downloads\Documents\dilink-auto-android\.worktrees\wt-331\.github\workflows\build.yml
+跳过 | PIPE-CI-003 | 默认分支保护已开启（当前等级未到 L3） | C:/Users/VerNe/Downloads/Documents/dilink-auto-android/.worktrees/wt-331
+跳过 | PIPE-CI-004 | pre-commit 资产门：钩子启用且 CI 含 check-assets（当前等级未到 L3） | C:/Users/VerNe/Downloads/Documents/dilink-auto-android/.worktrees/wt-331
+跳过 | PIPE-WT-006 | 每周 worktree prune（当前等级未到 L3） | C:/Users/VerNe/Downloads/Documents/dilink-auto-android/.worktrees/wt-331
+跳过 | PIPE-MET-002 | 月度 audit 当月落档（当前等级未到 L3） | C:/Users/VerNe/Downloads/Documents/dilink-auto-android/.worktrees/wt-331
+符合 | PIPE-HO-002 | open handoff 1 份（≤1） | gh issue list --label handoff --state open
+符合 | PIPE-WIP-001 | st/active issue 0 个（≤3） | gh issue list --label st/active --state open
+符合 | PIPE-WIP-002 | open PR 0 个（≤3） | gh pr list --state open
+符合 | PIPE-WT-001 | 分支名均匹配 <type>/<issue>-<slug>（2 个） | git for-each-ref refs/heads
+符合 | PIPE-WT-002 | worktree 目录不在 .tmp 下 | git worktree list
+
+== 汇总 ==
+不符合: 0；符合/跳过见上列明细。
