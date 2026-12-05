@@ -2,7 +2,7 @@
 
 本目录是 DiLink-Auto 的开发者文档入口。面向用户的中文介绍请看仓库根目录的 [README.md](../README.md)。
 
-本 fork 面向中国手机 ROM + BYD DiLink 车机使用场景,并在 **比亚迪 秦PLUS DM-i 2023款 冠军版 55KM 领先型**(DiLink 4.0 低配,骁龙 439 / Android 9 / 1280x800)上做了针对性性能调优。语言分工:核心六篇(Setup / Architecture / Protocol / Client / Server / Progress)是英文,测试实施报告与功能提案是中文;本页与根目录中文 README 一为开发者视角、一为用户视角,互补而不重复。
+仓库 2026-05 从 [andersonlucasg3/dilink-auto-android](https://github.com/andersonlucasg3/dilink-auto-android) fork,2026-11-01 已主动脱离 GitHub fork 网络(`isFork=false`、`parent=null`),现为独立项目;面向中国手机 ROM + BYD DiLink 车机使用场景,并在 **比亚迪 秦PLUS DM-i 2023款 冠军版 55KM 领先型**(DiLink 4.0 低配,骁龙 439 / Android 9 / 1280x800)上做了针对性性能调优。语言分工:核心六篇(Setup / Architecture / Protocol / Client / Server / Progress)是英文,测试实施报告与功能提案是中文;本页与根目录中文 README 一为开发者视角、一为用户视角,互补而不重复。
 
 **仓库改动流程(issue → plan 追评 → worktree → PR → 对账/回签)是强制规范**,总览见根目录 [AGENTS.md](../AGENTS.md),操作细节见下表的 Issue Guide 与 PR Guide。
 
@@ -15,7 +15,7 @@
 | [Protocol Specification](./protocol.md) | 开发者 | 线格式、消息类型(`VD_PORTS_BOUND`、`dpiOverride`)、端口分配 |
 | [Client (Phone) App](./client.md) | 开发者 | ConnectionService 编排器、VD 部署、车机自更新、应用允许列表 |
 | [Server (Car) App](./server.md) | 开发者 | 状态机、SurfaceView 解码器、三键导航栏、DPI 覆盖 |
-| [Progress Tracker](./progress.md) | 贡献者 | 功能状态、里程碑、fork 后的技术演进 |
+| [Progress Tracker](./progress.md) | 贡献者 | 功能状态、里程碑、仓库演进（含 2026-11-18 之后的独立演进期） |
 | [测试覆盖补齐实施报告](./IMPLEMENTATION_REPORT_TESTING.md) | 贡献者 | 全 6 模块测试补齐与 seam 批次(24 个新文件 / 183 用例)、锁定的跨模块不变量、可测性 seam 落地记录、未修隐患清单 |
 | [功能提案:双模接收端](./FEATURE_DUAL_MODE_RECEIVER.md) | 开发者 | 接收端「模式」按钮提案(车机反向控制 / 代理转发);设计 + 可测核心已落地,上层接线与真机验证待办 |
 | [Issue Guide](./ISSUE_GUIDE.md) | 贡献者 / Agent | 立单规范:标题 `type(scope)`、正文四要素、可粘贴的复现命令、`needs-repro` 与回签关闭 |
@@ -25,9 +25,19 @@
 
 > Windows 接收端(`app-desktop/`)暂未单独成文档:模块说明、链路与打包命令见根目录 [README.md](../README.md) 的「Windows 接收端」一节,链路与设计决策见 [architecture.md](./architecture.md)。
 
-## 与 upstream 的差异
+## 本仓库独有(2026-11-17 之后)
 
-本 fork 相对 [andersonlucasg3/dilink-auto-android](https://github.com/andersonlucasg3/dilink-auto-android) 的主要技术路线(详见各文档):
+上游在 `62341007`(2026-11-17,日期版本号落地)之后与本仓库分道。以下方向只在本仓库有,详见各文档与 [progress.md](./progress.md) 的「独立演进期」:
+
+- **车控**:信息栏新增空调 chip,点开就地控制,覆盖温度(17–33 ℃)、风量(0–7)、出风模式、内外循环、通风、压缩机;BYDAUTO 反射写入后回读确认,失败回滚并提示。
+- **VD 生命周期**:租约收口建屏与复用判定,记录「就绪 → 首帧」时间线;收尾搬迁跳过 home 任务树、按 root task 与 display 归属过滤;空 VD 时降级启动最近白名单应用。
+- **稳定性与诊断**:无车机连接时按超时自动停服;CarLog 跨端时钟基准与回传延迟换算;首帧 / SurfaceView 归因插桩。
+- **工程门禁**:L2 推进管线(issue → plan 追评 → worktree → PR → 对账/回签)、`evidence/` 证据台账、CI lint 门禁、`app-client` lint baseline 清零。
+- **版本号**:`YYYYMMDD-HHMM` 日期-时间格式,`versionCode` 由它派生;上游 2026-11 回到语义化版本,两边不可互比。
+
+## 双方共有、本仓库先落地
+
+以下路线由本仓库先落地,上游 2026-11 回灌 252 个提交后同样具备 —— 不再算「本仓库相对 upstream 的差异」(详见各文档):
 
 - **直连 VD 架构**:VD Server 直接绑定 9638(视频)/9639(输入)/9640(音频)端口与接收端对话,手机端不做视频/触摸/音频中继。
 - **音频镜像完整闭环**:9640 独立 TCP 连接、AAC-LC 48kHz 立体声(128kbps)、46.875 fps 恒定静音补帧与统计、车机端 AudioPlayer 150ms 抖动缓冲、双向能力位(`FEATURE_AUDIO`)协商与防假绿契约闭环。
@@ -38,11 +48,13 @@
 - **应用允许列表 + 应用置顶**:手机端选择推送到车机的应用,车机端长按置顶。
 - **车机端启动 DPI 覆盖**:解决 1280x800 默认 DPI 偏小。
 - **持续黑屏自愈**:判据在 `protocol-core`(`BlackScreenDetector`),车机端重握手、桌面端自动重连(有次数上限)。
-- **全模块单元测试**:6 个模块均有 `src/test`(此前 `vd-server` / `protocol` 为零覆盖),JUnit4 + kotlinx-coroutines-test。**历史实测快照(2026-10-10 全绿)**:611 个 `@Test` 用例 / 86 个测试文件(Android 模块按 debug+release 双变体合计执行 862 个);其中 2026-10 的补齐与 seam 批次新增 24 个文件、183 个用例,后续实机回归轮再增 4 个(`ShellSyncPointTest` / `StopRequestTest` / `EncoderCandidateOrderTest` / `RecentsParserTest`)。**当前静态计数(2026-11-18,`grep -rh '@Test' --include=*.kt */src/test | wc -l` 与 `find */src/test -name '*.kt' | wc -l`)**:1440 个 `@Test` / 215 个测试文件,分模块 `protocol-core` 417/56、`protocol` 42/5、`vd-server` 334/48、`app-client` 163/26、`app-server` 303/56、`app-desktop` 181/24;这是源码静态计数,**本次未全量执行,不代表全绿**,不可与上面那个实测快照混为一谈。清单与锁定的跨模块不变量见 [IMPLEMENTATION_REPORT_TESTING.md](./IMPLEMENTATION_REPORT_TESTING.md)。
+- **全模块单元测试**:6 个模块均有 `src/test`(此前 `vd-server` / `protocol` 为零覆盖),JUnit4 + kotlinx-coroutines-test。当前源码静态计数(2026-12-05):1638 个 `@Test` / 247 个测试文件,分模块 `protocol-core` 461/60、`protocol` 42/5、`vd-server` 394/60、`app-client` 174/28、`app-server` 386/70、`app-desktop` 181/24;**未全量执行,不代表全绿**。清单与锁定的跨模块不变量见 [IMPLEMENTATION_REPORT_TESTING.md](./IMPLEMENTATION_REPORT_TESTING.md)。
 - **安全加固**:协议不再无条件信任对端(畸形帧不再杀进程、payload 上限 128MB → 16MB)、VD 通道鉴权、`VdDeploy` shell 引用、桌面端部署入参校验、release keystore 移出仓库。
 - **简体中文**:client 和 server 都加了 `values-zh-rCN` / `values-zh`。
 
-## 已移除的功能(相对 upstream)
+## 已移除的功能
+
+以下功能在本仓库已移除;上游文档仍可能描述它们,一律以本仓库行为为准。
 
 - 通知转发(手机通知 → 车机屏):导航栏通知按钮、通知列表、`NotificationService`、`FOCUSED_APP` / `APP_SHORTCUTS` / `NOTIFICATION_*` 协议消息全部删除。
 - 最近任务栏、时钟、网络信息。
