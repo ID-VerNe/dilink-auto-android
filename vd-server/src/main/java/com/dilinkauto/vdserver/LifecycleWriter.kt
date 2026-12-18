@@ -20,7 +20,8 @@ import java.nio.channels.SocketChannel
 internal class LifecycleWriter(
     private val running: () -> Boolean = { true },
     capacity: Int = DEFAULT_CAPACITY,
-    private val writeBuffer: ((ByteBuffer) -> Unit)? = null
+    private val writeBuffer: ((ByteBuffer) -> Unit)? = null,
+    private val log: (String) -> Unit = {}
 ) : AutoCloseable {
 
     /** Set once the phone-side lifecycle channel is accepted. */
@@ -39,11 +40,13 @@ internal class LifecycleWriter(
                         synchronized(ch) {
                             FrameCodec.writeAll(ch, buf)
                         }
-                    } catch (_: Exception) {
-                        // Swallowed: lifecycle responses are advisory (stack-empty).
-                        // Dropping one on a transient I/O error is preferable to crashing the
-                        // pipeline — which is what toggling blocking mode to write would do.
+                    } catch (e: Exception) {
+                        // 不崩 pipeline：生命周期响应是建议性的；但写入失败必须留痕，
+                        // 否则文本状态/文本中继整条链路静默丢帧无法定位（issue #337 真机）。
+                        log("Lifecycle write failed: ${e.javaClass.simpleName}: ${e.message}")
                     }
+                } else {
+                    log("Lifecycle channel unavailable (channel=${ch != null})")
                 }
             }
         },
@@ -58,18 +61,24 @@ internal class LifecycleWriter(
      * otherwise `msgType` + int length + payload. Drops silently if the queue is full.
      */
     fun enqueue(msgType: Byte, payload: ByteArray) {
-        if (!running()) return
+        if (!running()) {
+            log("Lifecycle enqueue dropped: not running (msg=0x${msgType.toString(16)})")
+            return
+        }
         try {
             val len = if (payload.isEmpty()) 1 else 5 + payload.size
             val buf = ByteBuffer.allocate(len)
             buf.put(msgType)
             if (payload.isNotEmpty()) { buf.putInt(payload.size); buf.put(payload) }
             buf.flip()
-            sender.enqueue(buf) {
+            val accepted = sender.enqueue(buf) {
                 // Advisory message: drop if queue is full
                 false
             }
-        } catch (_: Exception) {}
+            if (!accepted) log("Lifecycle enqueue dropped: queue full/unavailable (msg=0x${msgType.toString(16)})")
+        } catch (e: Exception) {
+            log("Lifecycle enqueue failed: ${e.javaClass.simpleName}: ${e.message}")
+        }
     }
 
     /** Interrupt the writer so it leaves await() before the shell/VD teardown. */

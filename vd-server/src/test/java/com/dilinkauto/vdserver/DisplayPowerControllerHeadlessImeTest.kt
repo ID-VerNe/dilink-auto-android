@@ -107,6 +107,31 @@ class DisplayPowerControllerHeadlessImeTest {
     }
 
     @Test
+    fun `enableHeadlessIme tolerates delayed settings readback (Flyme async write)`() {
+        val (imeSnap, _) = tempImeSnapshotFile()
+        val shell = CapturingShell()
+        var readbacks = 0
+        val controller = dpc(shell, imeSnap) { cmd ->
+            when {
+                cmd.contains("ime list -a -s") -> listWithHeadless
+                cmd.contains("default_input_method") -> {
+                    readbacks++
+                    // 前两次回读仍返回旧值（模拟 ROM 异步落盘），第三次才可见新值
+                    if (readbacks <= 2) originalIme else headless
+                }
+                cmd.contains("screen_off_timeout") -> "300000"
+                else -> "1"
+            }
+        }
+        controller.saveCurrentIme()
+
+        val state = controller.enableHeadlessIme()
+
+        assertEquals(TextInput.STATE_READY, state)
+        assertEquals("轮询到新值后立即停止", 3, readbacks)
+    }
+
+    @Test
     fun `enableHeadlessIme reports FAILED when read back default is unchanged`() {
         val (imeSnap, _) = tempImeSnapshotFile()
         val shell = CapturingShell()

@@ -181,7 +181,13 @@ class PipelineServer(
         log = { log(it) },
         err = { err(it) }
     )
-    private val lifecycle = LifecycleWriter { running }
+    // 注意必须用命名参数：LifecycleWriter 末位参数是 writeBuffer/log，尾随 lambda
+    // `LifecycleWriter { running }` 会被绑定到最后那个函数参数而不是 running，
+    // 结果写线程什么都不发（issue #337 真机 E2E 抓到：生命周期帧永不落线）。
+    private val lifecycle = LifecycleWriter(
+        running = { running },
+        log = { PipeLog.log(it) }
+    )
     private val watchdog = ProcessWatchdog(
         isRunning = { running },
         isCleanedUp = { cleanupFinished.get() },

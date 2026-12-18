@@ -69,17 +69,27 @@ class TestEditorActivity : Activity() {
     }
 
     private fun persist(text: String) {
+        // 设计 §8.3 的主路径：/sdcard/DiLinkAuto/test-editor.txt（应用持有
+        // MANAGE_EXTERNAL_STORAGE，debug 包通常可直写）；不可写时回退到应用外部目录。
         try {
-            val dir = getExternalFilesDir(null) ?: filesDir
+            val dir = File(PRIMARY_DIR)
+            dir.mkdirs()
             File(dir, OUTPUT_NAME).writeText(text, Charsets.UTF_8)
         } catch (e: Exception) {
-            Log.w(TAG, "persist failed: ${e.message}")
+            Log.w(TAG, "persist primary failed: ${e.message}")
+            try {
+                val dir = getExternalFilesDir(null) ?: filesDir
+                File(dir, OUTPUT_NAME).writeText(text, Charsets.UTF_8)
+            } catch (e2: Exception) {
+                Log.w(TAG, "persist fallback failed: ${e2.message}")
+            }
         }
         Log.i(TAG, "TEXT=$text")
     }
 
     companion object {
         private const val TAG = "VDTestEditor"
+        const val PRIMARY_DIR = "/sdcard/DiLinkAuto"
         const val OUTPUT_NAME = "test-editor.txt"
     }
 }

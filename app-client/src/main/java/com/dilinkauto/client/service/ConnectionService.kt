@@ -215,6 +215,7 @@ class ConnectionService : Service() {
         // No scope passed: the restorer owns a process-lifetime scope so a
         // Service.onDestroy() mid-restore cannot skip `cmd display power-reset`.
         displayRestorer = PhoneDisplayRestorer(applicationContext)
+        restoreStaleHeadlessIme()
     }
 
     /** Snapshot the device's local IPv4 addresses for CarIpLocator's sweep (audit A-M8). */
@@ -223,6 +224,36 @@ class ConnectionService : Service() {
         CarIpLocator.setLocalSubnetSnapshot(localIps)
         if (localIps.isNotEmpty()) {
             FileLog.i(TAG, "Local IPv4 snapshot for car scan: ${localIps.joinToString(", ")}")
+        }
+    }
+
+    /**
+     * issue #337：启动时若系统默认输入法仍停在本端无 UI IME（上个会话被
+     * force-stop 等异常终止，vd-server 没来得及恢复），且 prefs 里留有原 IME，
+     * 在 Shizuku 可用时立即恢复；无 Shizuku 时 vd-server 下次启动会读快照恢复。
+     */
+    private fun restoreStaleHeadlessIme() {
+        val persisted = savedDefaultIme ?: return
+        val current = try {
+            android.provider.Settings.Secure.getString(
+                contentResolver, android.provider.Settings.Secure.DEFAULT_INPUT_METHOD
+            )
+        } catch (_: Exception) {
+            null
+        }
+        if (!ImeRestore.isHeadlessIme(current)) return
+        if (!ShizukuManager.isAvailable) {
+            FileLog.i(TAG, "Stale headless IME detected but Shizuku unavailable — deferring to vd-server snapshot recovery")
+            return
+        }
+        serviceScope.launch(Dispatchers.IO) {
+            val r = try {
+                ShizukuManager.execAndWait(ImeRestore.imeRestoreCommandLine(persisted))
+            } catch (e: Exception) {
+                FileLog.w(TAG, "Startup headless-IME recovery failed: ${e.message}")
+                null
+            }
+            FileLog.i(TAG, "Startup headless-IME recovery -> $persisted (result=${r != null})")
         }
     }
 

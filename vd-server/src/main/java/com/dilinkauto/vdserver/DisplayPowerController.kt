@@ -128,7 +128,18 @@ internal class DisplayPowerController(
                 return TextInput.STATE_UNSUPPORTED
             }
             ImeRestore.imeRestoreCommands(target).forEach { execShell(it) }
-            val current = execShellOutput("settings get secure default_input_method")?.trim()
+            // issue #337 真机（Meizu 20 / Flyme 12）：`ime set` 返回后 Settings 写入是异步
+            // 落盘的，紧接着读一次仍可能是旧值（实测第一次回读拿到 wetype，随后才变成
+            // Headless），一次判定会把已成功的切换误报成 FAILED。改为短暂轮询，
+            // 最多约 1.5s；期间一直是旧值才判失败。
+            var current: String? = null
+            var attempt = 0
+            while (attempt < HEADLESS_IME_READBACK_ATTEMPTS) {
+                current = execShellOutput("settings get secure default_input_method")?.trim()
+                if (current == target) break
+                attempt++
+                if (attempt < HEADLESS_IME_READBACK_ATTEMPTS) Thread.sleep(HEADLESS_IME_READBACK_INTERVAL_MS)
+            }
             if (current == target) {
                 PipeLog.log("Enabled headless IME: $target (restore to ${savedDefaultIme ?: "unknown"})")
                 TextInput.STATE_READY
@@ -376,5 +387,8 @@ internal class DisplayPowerController(
     companion object {
         /** 点亮物理屏的子命令；退出码由 [ShellVerdict] 判定。 */
         const val POWER_RESET_COMMAND = "cmd display power-reset 0"
+        /** issue #337：Headless IME 切换后回读轮询次数与间隔（Flyme Settings 写入异步）。 */
+        const val HEADLESS_IME_READBACK_ATTEMPTS = 10
+        const val HEADLESS_IME_READBACK_INTERVAL_MS = 150L
     }
 }
