@@ -74,8 +74,23 @@ fun CarShell(service: CarConnectionService) {
     val weatherState by service.weatherState.collectAsState()
     val phoneStatusState by service.phoneStatusState.collectAsState()
     val acState by service.acState.collectAsState()
+    val phoneTextInputSupported by service.phoneTextInputSupported.collectAsState()
+    val textInputState by service.textInputState.collectAsState()
     val isConnected = state == CarConnectionService.State.STREAMING ||
             state == CarConnectionService.State.CONNECTED
+
+    // issue #341：输入入口状态上提到壳层，供持久导航栏（横屏左侧 rail / 竖屏底栏最左槽位）
+    // 渲染；只在镜像页且手机文本输入 READY 时出现，离开镜像页或掉回未就绪自动收起输入条。
+    val inputEntryVisible = textInputEntryVisible(
+        visible = currentScreen == Screen.APP,
+        phoneSupported = phoneTextInputSupported,
+        textInputState = textInputState,
+    )
+    var inputRequested by remember { mutableStateOf(false) }
+    LaunchedEffect(inputEntryVisible) {
+        if (!inputEntryVisible) inputRequested = false
+    }
+    val inputActive = inputEntryVisible && inputRequested
 
     // issue #278-PA：空调弹出设置块的开合。开合由用户点击驱动（本地状态即可，
     // 数据源是 service.acState），数据灌入在打开前先全量读一次（见 acChip 的 onClick）。
@@ -237,7 +252,11 @@ fun CarShell(service: CarConnectionService) {
                     modifier = Modifier.zIndex(1f),
                     // issue #54：chip 常驻左栏，不占内容区高度 —— 顺带消除了切页时
                     // 内容区高度变化引起的视口重部署。
-                    chips = infoChips
+                    chips = infoChips,
+                    // issue #341：输入入口落左侧导航栏；点击切换输入条展开/收起。
+                    inputAvailable = inputEntryVisible,
+                    inputActive = inputActive,
+                    onInput = { inputRequested = !inputRequested }
                 )
                 Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
                     CarContentArea(
@@ -246,6 +265,8 @@ fun CarShell(service: CarConnectionService) {
                         videoReady = videoReady,
                         statusMessage = statusMessage,
                         launchApp = launchApp,
+                        textInputRequested = inputRequested,
+                        onTextInputRequestedChange = { inputRequested = it },
                         modifier = Modifier.weight(1f).fillMaxHeight()
                     )
                 }
@@ -266,6 +287,8 @@ fun CarShell(service: CarConnectionService) {
                     videoReady = videoReady,
                     statusMessage = statusMessage,
                     launchApp = launchApp,
+                    textInputRequested = inputRequested,
+                    onTextInputRequestedChange = { inputRequested = it },
                     modifier = Modifier.weight(1f).fillMaxWidth()
                 )
                 PersistentBottomNavBar(
@@ -285,7 +308,11 @@ fun CarShell(service: CarConnectionService) {
                         service.disconnectFromPhone()
                         currentScreen = Screen.HOME
                     },
-                    connected = isConnected
+                    connected = isConnected,
+                    // issue #341：竖屏底栏逆序后输入键位于最左槽位（物理左侧）。
+                    inputAvailable = inputEntryVisible,
+                    inputActive = inputActive,
+                    onInput = { inputRequested = !inputRequested }
                 )
             }
         }
@@ -308,10 +335,17 @@ private fun CarContentArea(
     videoReady: Boolean,
     statusMessage: String,
     launchApp: (String) -> Unit,
+    textInputRequested: Boolean,
+    onTextInputRequestedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
     Box(modifier = modifier) {
-        MirrorContent(service = service, visible = currentScreen == Screen.APP)
+        MirrorContent(
+            service = service,
+            visible = currentScreen == Screen.APP,
+            textInputRequested = textInputRequested,
+            onTextInputRequestedChange = onTextInputRequestedChange
+        )
         val showVideoWaitOverlay = !videoReady && currentScreen == Screen.APP
         when {
             showVideoWaitOverlay -> {

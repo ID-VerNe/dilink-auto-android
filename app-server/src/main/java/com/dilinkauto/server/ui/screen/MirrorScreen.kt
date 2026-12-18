@@ -52,7 +52,12 @@ import com.dilinkauto.server.service.CarConnectionService
  * above the video correctly.
  */
 @Composable
-fun MirrorContent(service: CarConnectionService, visible: Boolean = true) {
+fun MirrorContent(
+    service: CarConnectionService,
+    visible: Boolean = true,
+    textInputRequested: Boolean = false,
+    onTextInputRequestedChange: (Boolean) -> Unit = {}
+) {
     // update 与触摸回调之间共享的页面状态；两者都在主线程，不需要额外同步。
     val touchState = remember { MirrorTouchState() }
 
@@ -82,8 +87,14 @@ fun MirrorContent(service: CarConnectionService, visible: Boolean = true) {
             modifier = Modifier
                 .fillMaxSize()
         )
-        // issue #337：车机文本输入条浮层（仅 READY 时露出入口，不改变触摸代理命中逻辑）。
-        CarTextInputOverlay(service = service, visible = visible)
+        // issue #337：车机文本输入条浮层（仅 READY 时可用）；入口已迁入
+        // 持久导航栏（issue #341），浮层只渲染底部输入条，不改变触摸代理命中逻辑。
+        CarTextInputOverlay(
+            service = service,
+            visible = visible,
+            requested = textInputRequested,
+            onRequestedChange = onTextInputRequestedChange
+        )
     }
 }
 
