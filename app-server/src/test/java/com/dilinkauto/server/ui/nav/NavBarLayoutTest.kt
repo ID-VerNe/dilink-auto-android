@@ -60,4 +60,41 @@ class NavBarLayoutTest {
             assertTrue("$action 应在已连接时可用", NavBarLayout.isEnabled(action, connected = true))
         }
     }
+
+    // ─── issue #341：输入键并入导航栏，落在物理左侧且只在可用时出现 ───
+
+    @Test
+    fun `输入不可用时导航栏保持四个旧键且不含输入键`() {
+        assertFalse(NavAction.Input in NavBarLayout.actions(reverse = false))
+        assertFalse(NavAction.Input in NavBarLayout.actions(reverse = true))
+        assertFalse(NavBarLayout.isEnabled(NavAction.Input, connected = true, inputAvailable = false))
+    }
+
+    @Test
+    fun `输入可用时横屏左栏在末尾追加输入键`() {
+        assertEquals(
+            listOf(NavAction.Home, NavAction.Back, NavAction.Recent, NavAction.Eject, NavAction.Input),
+            NavBarLayout.actions(reverse = false, inputAvailable = true)
+        )
+        assertTrue(NavBarLayout.isEnabled(NavAction.Input, connected = true, inputAvailable = true))
+    }
+
+    @Test
+    fun `输入可用时竖屏底栏最左槽位是输入键`() {
+        val portrait = NavBarLayout.actions(reverse = true, inputAvailable = true)
+        assertEquals(
+            listOf(NavAction.Input, NavAction.Eject, NavAction.Recent, NavAction.Back, NavAction.Home),
+            portrait
+        )
+        assertEquals(NavAction.Input, portrait.first())
+    }
+
+    @Test
+    fun `输入可用时横竖屏键集合相同且仍为严格镜像`() {
+        val rail = NavBarLayout.actions(reverse = false, inputAvailable = true)
+        val bar = NavBarLayout.actions(reverse = true, inputAvailable = true)
+        assertEquals(rail.reversed(), bar)
+        assertEquals(rail.toSet(), bar.toSet())
+        assertEquals(rail.size, rail.toSet().size)
+    }
 }

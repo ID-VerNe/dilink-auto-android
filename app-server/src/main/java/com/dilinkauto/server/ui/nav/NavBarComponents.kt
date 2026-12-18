@@ -37,9 +37,9 @@ fun NavActionButton(
             // 禁用态（issue #152-PA 的「最近」键在重握手窗口内）不响应点击，
             // 避免把 GO_RECENT 发进正在拆除的连接、刷 `dropped` 日志。
             .clickable(enabled = enabled, onClick = onClick)
-            // issue #152-PA：竖向 padding 10dp -> 6dp，给第 4 个键腾出高度；
-            // 触控高度仍有 40 + 12 = 52dp，高于 48dp 无障碍下限。
-            .padding(vertical = 6.dp)
+            // issue #341：输入键加入左栏后 1280x800@2.4（约 333dp 高）需要 5 键 + 3 chip
+            // 同栏不越界；触控高度 40 + 4*2 = 48dp，仍守住 48dp 无障碍下限（原 52dp）。
+            .padding(vertical = 4.dp)
     ) {
         Icon(
             icon,

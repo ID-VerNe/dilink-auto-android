@@ -48,12 +48,14 @@ private fun rememberNavBarSize(): Dp {
  *
  * The rail renders them Home/Back/Recent/Eject top-down; the bottom bar renders
  * them reversed (Eject/Recent/Back/Home) so that rotating the device keeps each
- * button on the same physical side. [modifier] supplies the per-layout sizing
+ * button on the same physical side. issue #341 appends the optional Input key
+ * at the end of the rail order: bottom of the left rail in landscape, leftmost
+ * slot of the bottom bar in portrait. [modifier] supplies the per-layout sizing
  * (vertical padding for the rail, `weight(1f)` for the bar), so the button set
  * itself stays defined in one place.
  *
  * [connected] gates only the new Recent key (see [NavBarLayout.isEnabled]); the
- * other three buttons keep their pre-#152 behaviour.
+ * other buttons keep their pre-#152 behaviour.
  */
 @Composable
 private fun NavActionButtons(
@@ -62,11 +64,14 @@ private fun NavActionButtons(
     onRecent: () -> Unit,
     onDisconnect: () -> Unit,
     connected: Boolean,
+    inputAvailable: Boolean = false,
+    inputActive: Boolean = false,
+    onInput: () -> Unit = {},
     reverse: Boolean = false,
     modifier: Modifier = Modifier
 ) {
-    for (action in NavBarLayout.actions(reverse)) {
-        val enabled = NavBarLayout.isEnabled(action, connected)
+    for (action in NavBarLayout.actions(reverse, inputAvailable)) {
+        val enabled = NavBarLayout.isEnabled(action, connected, inputAvailable)
         when (action) {
             NavAction.Home -> NavActionButton(
                 icon = Icons.Default.Home,
@@ -97,6 +102,18 @@ private fun NavActionButtons(
                 tint = MaterialTheme.colorScheme.error,
                 modifier = modifier
             )
+            NavAction.Input -> NavActionButton(
+                icon = Icons.Default.Keyboard,
+                label = stringResource(R.string.ime_input_button),
+                onClick = onInput,
+                enabled = enabled,
+                tint = if (inputActive) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                modifier = modifier
+            )
         }
     }
 }
@@ -115,27 +132,33 @@ fun PersistentNavBar(
     onDisconnect: () -> Unit,
     connected: Boolean,
     modifier: Modifier = Modifier,
-    chips: List<InfoChip> = emptyList()
+    chips: List<InfoChip> = emptyList(),
+    inputAvailable: Boolean = false,
+    inputActive: Boolean = false,
+    onInput: () -> Unit = {}
 ) {
     val navBarDp = rememberNavBarSize()
 
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         // 有 chip 时 chip 与按键作为一个居中的整组，避免按键位置被顶到栏底后跳变。
-        // issue #152-PA：第 4 个键加入后这里从 8dp 收到 6dp，配合按键 padding 收紧，
-        // 保证 1280x800 车机（density 2.4 时仅约 333dp 可用高）里 4 键 + 3 个 chip 不越界。
-        verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
+        // issue #341：输入键追加后 5 键 + 3 chip 需塞进 1280x800@2.4（约 333dp 高）：
+        // 容错实测 4dp 间距/4dp 内边距时最后一键贴底并被裁掉约 4px，改为间距 3dp、
+        // 上下 padding 2dp，按键保持 48dp 触控高度，总高约 316dp 留出余量。
+        verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
         modifier = modifier
             .width(navBarDp)
             .fillMaxHeight()
             .background(NavBarBackgroundColor)
-            .padding(vertical = 8.dp, horizontal = 4.dp)
+            .padding(vertical = 2.dp, horizontal = 4.dp)
     ) {
-        InfoChipColumn(chips = chips, modifier = Modifier.padding(bottom = 4.dp))
+        InfoChipColumn(chips = chips, modifier = Modifier.padding(bottom = 2.dp))
         NavActionButtons(
             onBack = onBack, onHome = onHome, onRecent = onRecent,
             onDisconnect = onDisconnect, connected = connected,
-            modifier = Modifier.padding(vertical = 2.dp)
+            inputAvailable = inputAvailable,
+            inputActive = inputActive,
+            onInput = onInput
         )
     }
 }
@@ -147,7 +170,10 @@ fun PersistentBottomNavBar(
     onRecent: () -> Unit,
     onDisconnect: () -> Unit,
     connected: Boolean,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    inputAvailable: Boolean = false,
+    inputActive: Boolean = false,
+    onInput: () -> Unit = {}
 ) {
     val navBarDp = rememberNavBarSize()
 
@@ -162,9 +188,13 @@ fun PersistentBottomNavBar(
     ) {
         // Reversed order on the bottom bar (Eject, Recent, Back, Home) to mirror
         // the rail's top-down order when rotated; weight(1f) spreads the keys.
+        // issue #341：输入键逆序后位于最左槽位（物理左侧）。
         NavActionButtons(
             onBack = onBack, onHome = onHome, onRecent = onRecent,
             onDisconnect = onDisconnect, connected = connected,
+            inputAvailable = inputAvailable,
+            inputActive = inputActive,
+            onInput = onInput,
             reverse = true,
             modifier = Modifier.weight(1f)
         )
