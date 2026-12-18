@@ -24,6 +24,7 @@ import com.dilinkauto.client.FileLog
 import com.dilinkauto.client.R
 import com.dilinkauto.client.ShizukuManager
 import com.dilinkauto.client.display.VirtualDisplayClient
+import com.dilinkauto.client.ime.TextInputBridge
 import com.dilinkauto.protocol.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -159,6 +160,12 @@ class ConnectionService : Service() {
     @Volatile private var savedDefaultIme: String? = null
 
     /**
+     * issue #337：本次握手车机是否请求了文本输入桥（`FEATURE_TEXT_INPUT`）。
+     * 只有双方都置位，onDisplayReady 才向 vd-server 发 `CMD_ENABLE_TEXT_IME`。
+     */
+    @Volatile private var peerTextInputRequested: Boolean = false
+
+    /**
      * 本会话 vd-server 的 token（issue #180 第三版）。
      *
      * Shizuku 部署时由 plan 生成并记下来；会话收尾（[cleanupSession] →
@@ -222,13 +229,34 @@ class ConnectionService : Service() {
     private fun cacheDefaultIme() {
         try {
             val currentIme = android.provider.Settings.Secure.getString(contentResolver, android.provider.Settings.Secure.DEFAULT_INPUT_METHOD)
+            val prefs = getSharedPreferences(AppPrefs.FILE_NAME, MODE_PRIVATE)
             if (com.dilinkauto.protocol.ImeRestore.shouldRestoreIme(currentIme)) {
                 savedDefaultIme = currentIme
-                getSharedPreferences(AppPrefs.FILE_NAME, MODE_PRIVATE).edit().putString(AppPrefs.SAVED_DEFAULT_IME, currentIme).apply()
+                prefs.edit().putString(AppPrefs.SAVED_DEFAULT_IME, currentIme).apply()
                 FileLog.i(TAG, "Cached default IME: $currentIme")
+            } else if (com.dilinkauto.protocol.ImeRestore.isHeadlessIme(currentIme)) {
+                // issue #337：当前默认已是本端无 UI IME（上个会话被异常终止未恢复）——
+                // 绝不能把 Headless 覆盖进 prefs，改读上次保存的原 IME 供收尾恢复。
+                val persisted = prefs.getString(AppPrefs.SAVED_DEFAULT_IME, null)
+                if (com.dilinkauto.protocol.ImeRestore.shouldRestoreIme(persisted)) {
+                    savedDefaultIme = persisted
+                    FileLog.i(TAG, "Recovered cached default IME from prefs: $persisted")
+                }
             }
         } catch (e: Exception) {
             FileLog.w(TAG, "Failed to cache default IME: ${e.message}")
+        }
+    }
+
+    /** issue #337：把文本桥状态（0/1/2）经控制通道上报车机。 */
+    private fun sendTextInputState(state: Int) {
+        val c = controlConnection
+        if (c?.isConnected == true) {
+            try {
+                c.sendControl(ControlMsg.TEXT_INPUT_STATE, TextInput.encodeState(state))
+            } catch (e: Exception) {
+                FileLog.w(TAG, "Failed to send TEXT_INPUT_STATE($state): ${e.message}")
+            }
         }
     }
 
@@ -641,6 +669,8 @@ class ConnectionService : Service() {
         // trailing fields read at the wrong offsets. Reject at the boundary.
         requireSupportedProtocolVersion(request.protocolVersion)
         val conn = controlConnection ?: return
+        peerTextInputRequested = (request.supportedFeatures and FEATURE_TEXT_INPUT) != 0
+        FileLog.i(TAG, "Text input bridge requested by car=$peerTextInputRequested")
         FileLog.i(TAG, "Car display: ${request.screenWidth}x${request.screenHeight} @${request.screenDpi}dpi fps=${request.targetFps} bitrate=${request.bitrate}")
         targetFps = request.targetFps
         targetBitrate = if (request.bitrate > 0) request.bitrate else VideoConfig.DEFAULT_BITRATE
@@ -706,7 +736,20 @@ class ConnectionService : Service() {
                             FileLog.e(TAG, "Failed to send VD_PORTS_BOUND", e)
                         }
                     }
+                    // issue #337：双方都支持文本桥时，请 vd-server 把默认输入法切到无 UI IME
+                    if (peerTextInputRequested) {
+                        val sent = it.sendEnableTextIme()
+                        FileLog.i(TAG, "Requested headless IME switch (sent=$sent)")
+                    }
                 }
+                // issue #337：19647 文本中继 → 主线程 InputConnection
+                it.onTextCommit = { text -> TextInputBridge.commit(text) }
+                it.onTextDelete = { count -> TextInputBridge.delete(count) }
+                it.onTextEditorAction = { action -> TextInputBridge.action(action) }
+                it.onTextOperationResult = { ok ->
+                    sendTextInputState(if (ok) TextInput.STATE_READY else TextInput.STATE_FAILED)
+                }
+                it.onTextImeState = { state -> sendTextInputState(state) }
                 it.startListening(VirtualDisplayClient.SERVER_PORT)
                 vdClient = it
                 FileLog.i(TAG, "VD lifecycle channel open on 127.0.0.1:${VirtualDisplayClient.SERVER_PORT}")
@@ -751,7 +794,8 @@ class ConnectionService : Service() {
             // 采集端能力位（issue #72, Refs #13）。代理判据 = SDK_INT >= 30，理由与
             // 已知误报见 [phoneAudioFeatures] 的 KDoc —— 此处无法拿到真实
             // REMOTE_SUBMIX 结果（响应构造早于 vd-server 部署），不假装精确。
-            supportedFeatures = phoneAudioFeatures(Build.VERSION.SDK_INT),
+            // issue #337：同时上报文本输入桥位（FEATURE_TEXT_INPUT）。
+            supportedFeatures = phoneFeatures(Build.VERSION.SDK_INT),
             allowedPackages = allowedPackages
         )
         handshakeJob?.cancel()
@@ -984,6 +1028,7 @@ class ConnectionService : Service() {
         phoneBatteryReporter?.onSessionEnded()
         appListBuilder.resetIconHashes() // Force resend icons on reconnect
         _serviceState.value = State.WAITING
+        peerTextInputRequested = false
         val ime = savedDefaultIme
         savedDefaultIme = null
         // issue #180：token 跟会话一起快照——收尾协程可能在下一轮部署之后才跑，

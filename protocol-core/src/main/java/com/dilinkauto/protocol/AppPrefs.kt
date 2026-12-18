@@ -45,4 +45,8 @@ object AppPrefs {
     // settings switch, read when building the handshake request and by the S3
     // audio-channel gate. Default is ON (issue #13 decision 3).
     const val AUDIO_ENABLED = "audio_enabled"
+
+    // Car-side text input bridge (issue #337): 默认 ON；关闭时不向手机宣告
+    // FEATURE_TEXT_INPUT，也不显示车机输入条。
+    const val TEXT_INPUT_ENABLED = "text_input_enabled"
 }

@@ -26,6 +26,8 @@ internal fun buildHandshakeRequest(
     dpiOverride: Int,
     bitrate: Int = 0,
     audioEnabled: Boolean,
+    /** issue #337：文本输入桥开关（默认开）；置位才在握手 request 宣告 FEATURE_TEXT_INPUT。 */
+    textInputEnabled: Boolean = true,
     /** issue #153 PB：会话级 VD 面积档位，手机建 VD 时取用；老手机忽略该尾字段。 */
     vdAreaTier: Int = VdAreaTier.AUTO,
     /**
@@ -56,6 +58,6 @@ internal fun buildHandshakeRequest(
         // 按用户开关声明音频位（issue #72）：只有确实打开了「音频镜像」的车机才
         // advertise FEATURE_AUDIO，避免向手机假广告一个用户并不想要的 9640 通道。
         // 位拼装在 [carRequestFeatures]，纯函数、已单测。
-        .supportedFeatures(carRequestFeatures(audioEnabled))
+        .supportedFeatures(carRequestFeatures(audioEnabled, textInputEnabled))
         .build()
 }

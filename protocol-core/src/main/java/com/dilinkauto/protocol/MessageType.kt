@@ -51,6 +51,13 @@ object ControlMsg {
      * `visibleRequested=false`，内容纯黑且无法自恢复）。payload 为空。
      */
     const val REQUEST_DISPLAY_HEAL: Byte = 0x34
+    /**
+     * Phone → Car: 手机侧文本输入桥状态（issue #337）。
+     *
+     * payload 1 字节，取值见 [TextInput.STATE_UNSUPPORTED] / [TextInput.STATE_READY] /
+     * [TextInput.STATE_FAILED]。老车机忽略未知类型，不影响会话。
+     */
+    const val TEXT_INPUT_STATE: Byte = 0x35
 }
 
 /** Video channel message types */
@@ -109,5 +116,11 @@ object InputMsg {
     /** Batched MOVE: N pointers in one message. Payload: count(1) + N * (pointerId(4) + x(4) + y(4) + pressure(4) + timestamp(8)) */
     const val TOUCH_MOVE_BATCH: Byte = 0x04
     const val KEY_EVENT: Byte = 0x10
+    /** Car → Phone: 提交最终文本，payload 为 UTF-8（校验见 [TextInput]），issue #337 */
+    const val TEXT_COMMIT: Byte = 0x20
+    /** Car → Phone: 向前删除，payload 为 4 字节大端整数（1..64），issue #337 */
+    const val TEXT_DELETE: Byte = 0x21
+    /** Car → Phone: 编辑器动作，payload 为 4 字节大端整数（1..7），issue #337 */
+    const val TEXT_EDITOR_ACTION: Byte = 0x22
 }
 

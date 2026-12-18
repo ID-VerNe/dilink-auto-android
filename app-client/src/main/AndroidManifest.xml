@@ -72,6 +72,19 @@
                 android:resource="@xml/accessibility_config" />
         </service>
 
+        <!-- issue #337：车机侧输入法直填手机 VD 的无 UI IME 文本桥（仅提供 InputConnection，无界面） -->
+        <service
+            android:name=".ime.HeadlessImeService"
+            android:exported="true"
+            android:permission="android.permission.BIND_INPUT_METHOD">
+            <intent-filter>
+                <action android:name="android.view.InputMethod" />
+            </intent-filter>
+            <meta-data
+                android:name="android.view.im"
+                android:resource="@xml/method_headless" />
+        </service>
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

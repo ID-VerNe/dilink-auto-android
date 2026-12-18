@@ -2,6 +2,7 @@ package com.dilinkauto.server.service
 
 import com.dilinkauto.protocol.Connection
 import com.dilinkauto.protocol.InputMsg
+import com.dilinkauto.protocol.TextInput
 import com.dilinkauto.protocol.TouchEvent
 import com.dilinkauto.protocol.TouchMoveBatch
 import java.util.concurrent.Executors
@@ -82,6 +83,55 @@ internal class CarTouchSender(
                 }
             } catch (e: Exception) { log("Touch batch send failed: ${e.message}", "W") }
         }
+    }
+
+    // ─── 文本输入桥（issue #337）───
+    // 与触摸共用同一个单线程 executor，保证「先点输入框（触摸）→ 再提交文本」的入队顺序一致。
+
+    /** 发送最终文本（UTF-8）。空文本/超过 8192 字节/无连接返回 false 且不入队。 */
+    fun sendTextCommit(text: String): Boolean {
+        val payload = text.toByteArray(Charsets.UTF_8)
+        if (payload.isEmpty() || payload.size > TextInput.MAX_TEXT_BYTES) {
+            log("Text commit rejected: ${payload.size} bytes (allowed 1..${TextInput.MAX_TEXT_BYTES})", "W")
+            return false
+        }
+        return sendTextFrame("Text commit", InputMsg.TEXT_COMMIT, payload, "len=${payload.size}")
+    }
+
+    /** 发送向前删除 count 个字符。count 越界（1..64 之外）或无连接返回 false。 */
+    fun sendTextDelete(count: Int): Boolean {
+        val payload = try {
+            TextInput.encodeDelete(count)
+        } catch (e: IllegalArgumentException) {
+            log("Text delete rejected: count=$count", "W")
+            return false
+        }
+        return sendTextFrame("Text delete", InputMsg.TEXT_DELETE, payload, "count=$count")
+    }
+
+    /** 发送编辑器动作 action（1..7）。越界或无连接返回 false。 */
+    fun sendTextEditorAction(action: Int): Boolean {
+        val payload = try {
+            TextInput.encodeEditorAction(action)
+        } catch (e: IllegalArgumentException) {
+            log("Text action rejected: action=$action", "W")
+            return false
+        }
+        return sendTextFrame("Text action", InputMsg.TEXT_EDITOR_ACTION, payload, "action=$action")
+    }
+
+    private fun sendTextFrame(label: String, msgType: Byte, payload: ByteArray, detail: String): Boolean {
+        val conn = checkConn(label) ?: return false
+        executor.execute {
+            try {
+                conn.sendInput(msgType, payload)
+                val count = sendCount.incrementAndGet()
+                if (shouldLog(count, SEND_LOG_FIRST)) {
+                    log("$label #$count $detail", "I")
+                }
+            } catch (e: Exception) { log("$label send failed: ${e.message}", "W") }
+        }
+        return true
     }
 
     /**

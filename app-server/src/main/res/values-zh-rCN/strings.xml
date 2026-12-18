@@ -206,4 +206,13 @@
     <string name="ac_cycle_outer">外循环</string>
     <string name="ac_ventilation">通风</string>
     <string name="ac_compressor">A/C</string>
+    <!-- 文本输入桥（issue #337）：车机输入条 → 手机端输入框 -->
+    <string name="ime_input_button">输入</string>
+    <string name="ime_send">发送</string>
+    <string name="ime_delete_phone">删字</string>
+    <string name="ime_done">完成</string>
+    <string name="ime_search">搜索</string>
+    <string name="ime_collapse">收起</string>
+    <string name="ime_input_hint">输入要发送到手机的文字</string>
+    <string name="ime_input_not_ready">手机端输入框未就绪，请先点手机画面里的输入框</string>
 </resources>

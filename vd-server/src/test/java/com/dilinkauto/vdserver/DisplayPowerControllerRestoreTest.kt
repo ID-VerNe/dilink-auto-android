@@ -31,15 +31,23 @@ class DisplayPowerControllerRestoreTest {
         return TimeoutSnapshotFile(File(dir, "screen-timeout.snapshot").absolutePath)
     }
 
+    /** 每个测试实例独立的 IME 存档（issue #337）：不注入就会落到 Windows 的 C:\sdcard\... 互相污染。 */
+    private fun tempImeSnapshotFile(): ImeSnapshotFile {
+        val dir = Files.createTempDirectory("dpc-ime-snapshot").toFile()
+        return ImeSnapshotFile(File(dir, "vd-server.ime").absolutePath)
+    }
+
     private fun dpc(
         shell: CapturingShell,
         snap: TimeoutSnapshotFile = tempSnapshotFile(),
+        imeSnap: ImeSnapshotFile = tempImeSnapshotFile(),
         dpi: (String) -> String?,
     ) = DisplayPowerController(
         shellProvider = { shell },
         execShellOutput = dpi,
         logErr = { },
         snapshotFile = snap,
+        imeSnapshotFile = imeSnap,
     )
 
     @Test
@@ -132,12 +140,14 @@ class DisplayPowerControllerRestoreTest {
     private fun dpcWithFile(
         shell: CapturingShell,
         snap: TimeoutSnapshotFile,
+        imeSnap: ImeSnapshotFile = tempImeSnapshotFile(),
         dpi: (String) -> String?
     ) = DisplayPowerController(
         shellProvider = { shell },
         execShellOutput = dpi,
         logErr = { },
         snapshotFile = snap,
+        imeSnapshotFile = imeSnap,
     )
 
     @Test

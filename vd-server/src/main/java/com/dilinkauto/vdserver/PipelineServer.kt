@@ -756,9 +756,23 @@ class PipelineServer(
         val r = NioReader(ch, 4096, frameIntervalNanos / 1_000_000)
         try {
             while (running) {
-                if ((r.readByteBlocking().toInt() and 0xFF) == VdLifecycle.CMD_STOP) {
-                    log("CMD_STOP")
-                    break
+                val cmd = r.readByteBlocking().toInt() and 0xFF
+                when (cmd) {
+                    VdLifecycle.CMD_STOP -> {
+                        log("CMD_STOP")
+                        break
+                    }
+                    VdLifecycle.CMD_ENABLE_TEXT_IME -> {
+                        // issue #337：车机端请求把手机默认输入法切到无 UI IME
+                        log("CMD_ENABLE_TEXT_IME")
+                        val state = displayController.enableHeadlessIme()
+                        PipeLog.log("Headless IME state=$state")
+                        lifecycle.enqueue(
+                            VdLifecycle.MSG_TEXT_IME_STATE,
+                            com.dilinkauto.protocol.TextInput.encodeState(state)
+                        )
+                    }
+                    else -> log("Lifecycle: ignored unknown cmd 0x${cmd.toString(16)}")
                 }
             }
         } catch (e: IOException) {
@@ -883,7 +897,12 @@ class PipelineServer(
                 val f = try { FrameCodec.readFrameBlocking(r) } catch (e: Exception) { null }
                 if (f == null) break
                 when (f.channel) {
-                    Channel.INPUT -> touchInjector.handleTouchFrame(f)
+                    Channel.INPUT -> TextInputRoute.route(
+                        frame = f,
+                        enqueue = { msgType, payload -> lifecycle.enqueue(msgType, payload) },
+                        warn = { err(it) },
+                        onOther = { touchInjector.handleTouchFrame(it) },
+                    )
                     Channel.CONTROL -> carCommands.dispatch(f)
                 }
             }

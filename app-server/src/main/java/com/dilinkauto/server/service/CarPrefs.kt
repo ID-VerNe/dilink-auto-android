@@ -74,6 +74,20 @@ internal class CarPrefs(context: Context) {
             _audioEnabled.value = value
         }
 
+    // ─── 文本输入桥（issue #337）───
+    //
+    // 默认开；关闭后握手不宣告 FEATURE_TEXT_INPUT、手机不切无 UI IME、车机不显示输入条入口。
+
+    private val _textInputEnabled = MutableStateFlow(prefs.getBoolean(AppPrefs.TEXT_INPUT_ENABLED, true))
+    val textInputEnabledFlow: StateFlow<Boolean> = _textInputEnabled.asStateFlow()
+
+    var textInputEnabled: Boolean
+        get() = prefs.getBoolean(AppPrefs.TEXT_INPUT_ENABLED, true)
+        set(value) {
+            prefs.edit().putBoolean(AppPrefs.TEXT_INPUT_ENABLED, value).apply()
+            _textInputEnabled.value = value
+        }
+
     // ─── Startup video settings ───
 
     private val _startupDpi = MutableStateFlow(prefs.getInt(AppPrefs.STARTUP_DPI, 0))

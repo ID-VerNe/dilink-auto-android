@@ -127,6 +127,10 @@ class CarConnectionService : Service() {
     val state: StateFlow<State> get() = sessionCoordinator.state
     val phoneName: StateFlow<String> get() = sessionCoordinator.phoneName
     val phoneAudioSupported: StateFlow<Boolean> get() = sessionCoordinator.phoneAudioSupported
+    /** issue #337：手机端是否支持文本输入桥（握手响应 FEATURE_TEXT_INPUT）。 */
+    val phoneTextInputSupported: StateFlow<Boolean> get() = sessionCoordinator.phoneTextInputSupported
+    /** issue #337：文本输入桥状态（0 未协商/不支持，1 就绪，2 失败）。 */
+    val textInputState: StateFlow<Int> get() = sessionCoordinator.textInputState
     val appList: StateFlow<List<AppInfo>> get() = appListReceiver.appList
     val mediaMetadata: StateFlow<MediaMetadata?> get() = sessionCoordinator.mediaMetadata
     val playbackState: StateFlow<PlaybackState?> get() = sessionCoordinator.playbackState
@@ -192,6 +196,10 @@ class CarConnectionService : Service() {
     fun onMirrorScreenVisibilityChanged(visible: Boolean) = sessionCoordinator.onMirrorScreenVisibilityChanged(visible)
     fun sendTouchEvent(event: TouchEvent) = touchSender.sendTouchEvent(event)
     fun sendTouchBatch(pointers: List<TouchEvent>) = touchSender.sendTouchBatch(pointers)
+    /** issue #337：车机输入条 → 9639 文本帧（返回是否已入队）。 */
+    fun sendTextCommit(text: String): Boolean = touchSender.sendTextCommit(text)
+    fun sendTextDelete(count: Int): Boolean = touchSender.sendTextDelete(count)
+    fun sendTextEditorAction(action: Int): Boolean = touchSender.sendTextEditorAction(action)
     fun launchApp(packageName: String) = sessionCoordinator.launchApp(packageName)
     fun goRecent() = sessionCoordinator.goRecent()
     fun goHome() = sessionCoordinator.goHome()

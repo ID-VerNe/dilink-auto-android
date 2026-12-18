@@ -210,4 +210,13 @@
     <string name="ac_cycle_outer">Outer</string>
     <string name="ac_ventilation">Vent</string>
     <string name="ac_compressor">A/C</string>
+    <!-- Text input bridge (issue #337): car-side input bar forwarding text to the phone -->
+    <string name="ime_input_button">Input</string>
+    <string name="ime_send">Send</string>
+    <string name="ime_delete_phone">Delete</string>
+    <string name="ime_done">Done</string>
+    <string name="ime_search">Search</string>
+    <string name="ime_collapse">Hide</string>
+    <string name="ime_input_hint">Type text for phone</string>
+    <string name="ime_input_not_ready">Phone input box not ready. Tap an input field on the mirror first.</string>
 </resources>

@@ -30,6 +30,31 @@ object VdLifecycle {
      */
     const val MSG_STACK_EMPTY: Byte = 0x11
 
+    /**
+     * VD server → phone: 提交最终文本（issue #337）。payload = UTF-8 字节（严格校验后原样转发）。
+     * 帧格式与 [LifecycleWriter] 一致：type(1) + length(4, 大端) + payload。
+     */
+    const val MSG_TEXT_COMMIT: Byte = 0x12
+
+    /** VD server → phone: 向前删除 count 个字符。payload = 4 字节大端整数（1..64）。 */
+    const val MSG_TEXT_DELETE: Byte = 0x13
+
+    /** VD server → phone: 编辑器动作。payload = 4 字节大端整数（1..7，EditorInfo.IME_ACTION_*）。 */
+    const val MSG_TEXT_EDITOR_ACTION: Byte = 0x14
+
+    /**
+     * VD server → phone: 无 UI IME 切换结果（issue #337）。
+     * payload = 1 字节：[TextInput.STATE_UNSUPPORTED] / [TextInput.STATE_READY] /
+     * [TextInput.STATE_FAILED]。
+     */
+    const val MSG_TEXT_IME_STATE: Byte = 0x15
+
     /** Phone → VD server: graceful shutdown request (triggers running=false → cleanup()). */
     const val CMD_STOP: Int = 0xFF
+
+    /**
+     * Phone → VD server: 启用无 UI IME 并切换系统输入法（issue #337）。
+     * vd-server 执行 [DisplayPowerController.enableHeadlessIme] 后回一条 [MSG_TEXT_IME_STATE]。
+     */
+    const val CMD_ENABLE_TEXT_IME: Int = 0xFE
 }

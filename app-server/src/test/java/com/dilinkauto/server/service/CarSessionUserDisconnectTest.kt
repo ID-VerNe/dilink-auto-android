@@ -115,6 +115,9 @@ class CarSessionUserDisconnectTest {
         setField(coordinator, "scope", testScope)
         setField(coordinator, "_state", stateFlow)
         setField(coordinator, "_phoneName", MutableStateFlow("Meizu 20"))
+        // issue #337：handleDisconnect 会复位文本输入会话态；Unsafe 构造不跑字段初始化器
+        setField(coordinator, "_phoneTextInputSupported", MutableStateFlow(false))
+        setField(coordinator, "_textInputState", MutableStateFlow(0))
         setField(coordinator, "_videoReady", MutableStateFlow(true))
         setField(coordinator, "_statusMessage", MutableStateFlow(""))
         setField(coordinator, "logWriter", CarLogWriter("test-183") { null })

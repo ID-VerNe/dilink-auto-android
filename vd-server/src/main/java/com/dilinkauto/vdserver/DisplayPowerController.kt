@@ -1,6 +1,8 @@
 package com.dilinkauto.vdserver
 
+import com.dilinkauto.protocol.ImeRestore
 import com.dilinkauto.protocol.ShellVerdict
+import com.dilinkauto.protocol.TextInput
 import java.io.OutputStream
 
 /**
@@ -25,6 +27,8 @@ internal class DisplayPowerController(
     private val reflectionPowerOverride: ((Boolean) -> Boolean)? = null,
     /** `screen_off_timeout` 原值存档（跨进程；见 [TimeoutSnapshotFile]，2026-10-17 S19 实证新增）。 */
     private val snapshotFile: TimeoutSnapshotFile = TimeoutSnapshotFile(),
+    /** 原默认 IME 的跨进程存档（issue #337；kill 路径下恢复用户输入法）。 */
+    private val imeSnapshotFile: ImeSnapshotFile = ImeSnapshotFile(),
 ) {
     private var displayControlClass: Class<*>? = null
     private var displayControlLoaded = false
@@ -58,13 +62,7 @@ internal class DisplayPowerController(
 
     /** Persist the original IME and screen settings so they can be restored on teardown. */
     fun saveCurrentIme() {
-        try {
-            val cur = execShellOutput("settings get secure default_input_method")?.trim()
-            if (com.dilinkauto.protocol.ImeRestore.shouldRestoreIme(cur)) {
-                savedDefaultIme = cur
-                PipeLog.log("Saved original IME: $savedDefaultIme")
-            }
-        } catch (_: Exception) {}
+        captureOriginalIme()
         try {
             // 2026-10-17 S19 实证：读到哨兵（上个会话被 kill）时先用文件存档修正，再落盘本次原值——
             // 纯内存快照在 SIGKILL 路径会丢，导致用户原值被 fallback 60000 永久覆盖（vd-server.log 行 148→205）。
@@ -75,6 +73,73 @@ internal class DisplayPowerController(
             savedLiftWakeup = execShellOutput("settings get system lift_wakeup_enabled")?.trim() ?: "1"
             savedProximityWakeup = execShellOutput("settings get system proximity_wakeup_enabled")?.trim() ?: "1"
         } catch (_: Exception) {}
+    }
+
+    /**
+     * 记录用户原始 IME（内存 + 文件存档）—— issue #337。
+     *
+     * 当前默认若是合法用户 IME：更新内存并把原值写进 [imeSnapshotFile]。
+     * 若是不可恢复值（`null` / linkpc / 本端 Headless —— 例如上个会话被 kill、
+     * 或本会话已切到无 UI IME）：**绝不覆盖**快照，改从文件存档回退到内存，
+     * 否则用户输入法会被 Headless 永久顶替。
+     */
+    private fun captureOriginalIme() {
+        try {
+            val cur = execShellOutput("settings get secure default_input_method")?.trim()
+            if (ImeRestore.shouldRestoreIme(cur)) {
+                savedDefaultIme = cur
+                imeSnapshotFile.write(cur!!)
+                PipeLog.log("Saved original IME: $savedDefaultIme")
+                return
+            }
+            val persisted = imeSnapshotFile.read()
+            if (ImeRestore.shouldRestoreIme(persisted)) {
+                savedDefaultIme = persisted
+                PipeLog.log("Recovered original IME from snapshot: $savedDefaultIme")
+            }
+        } catch (_: Exception) {}
+    }
+
+    /**
+     * 切换到无 UI IME（`HeadlessImeService`）并回报状态（issue #337）。
+     *
+     * 返回 [TextInput.STATE_READY]（当前默认已是 Headless）、
+     * [TextInput.STATE_FAILED]（切换后回读不一致 / 异常）或
+     * [TextInput.STATE_UNSUPPORTED]（当前默认值列表里没有注册该 IME，不尝试切换）。
+     *
+     * 判定以 `settings get secure default_input_method` 回读值为准，不只看命令是否写出 ——
+     * `ShellExec.execShell` 会吞掉写流异常，没有回读校验就会把失败报成 READY。
+     */
+    fun enableHeadlessIme(): Int {
+        val target = ImeRestore.HEADLESS_IME_COMPONENT
+        // 兜底保存原值（正常路径 createVirtualDisplay 已存过；此处覆盖直接调用的场景）
+        if (savedDefaultIme == null) captureOriginalIme()
+        return try {
+            // 确认无 UI IME 已被系统识别；未注册（如旧版本服务缺失）时不切换，
+            // 否则 `settings put` 会把默认输入法指向不存在的组件、整机无键盘。
+            val registered = execShellOutput("ime list -a -s")
+                ?.lineSequence()?.map { it.trim() }?.filter { it.isNotEmpty() }?.toSet()
+            if (registered.isNullOrEmpty()) {
+                logErr("headless IME probe failed: ime list -a -s returned no ids")
+                return TextInput.STATE_FAILED
+            }
+            if (target !in registered) {
+                logErr("headless IME not registered (ime list -a -s has no $target) — leaving IME unchanged")
+                return TextInput.STATE_UNSUPPORTED
+            }
+            ImeRestore.imeRestoreCommands(target).forEach { execShell(it) }
+            val current = execShellOutput("settings get secure default_input_method")?.trim()
+            if (current == target) {
+                PipeLog.log("Enabled headless IME: $target (restore to ${savedDefaultIme ?: "unknown"})")
+                TextInput.STATE_READY
+            } else {
+                logErr("headless IME switch did not take effect: current=${current ?: "null"}")
+                TextInput.STATE_FAILED
+            }
+        } catch (e: Exception) {
+            logErr("headless IME switch failed: ${e.javaClass.simpleName}: ${e.message}")
+            TextInput.STATE_FAILED
+        }
     }
 
     /** Set the IME policy on display [id] to fall back to the physical IME (0). */
@@ -267,13 +332,16 @@ internal class DisplayPowerController(
      * 存档缺失/损坏时退化为上述 S-M10 语义（哨兵 → 默认值）。
      */
     fun restoreIme() {
-        val ime = savedDefaultIme
-        if (ime != null && com.dilinkauto.protocol.ImeRestore.shouldRestoreIme(ime)) {
+        val fromMemory = savedDefaultIme?.takeIf { ImeRestore.shouldRestoreIme(it) }
+        val ime = fromMemory ?: imeSnapshotFile.read()?.takeIf { ImeRestore.shouldRestoreIme(it) }
+        if (ime != null) {
             try {
-                com.dilinkauto.protocol.ImeRestore.imeRestoreCommands(ime).forEach { execShell(it) }
+                ImeRestore.imeRestoreCommands(ime).forEach { execShell(it) }
                 PipeLog.log("Restored original IME: $ime")
             } catch (_: Exception) {}
         }
+        // 恢复命令发出后清掉文件存档（无论来自内存还是文件）：幂等，下次会话不会再读到旧值
+        imeSnapshotFile.delete()
         val timeout = snapshotFile.read() ?: savedScreenOffTimeout
         restoreSetting("screen_off_timeout", SessionScreenTimeout.valueToRestore(timeout))
         if (SessionScreenTimeout.isSentinel(timeout)) {

@@ -3,9 +3,11 @@ package com.dilinkauto.client.display
 import com.dilinkauto.client.FileLog
 import com.dilinkauto.protocol.FrameCodec
 import com.dilinkauto.protocol.NioReader
+import com.dilinkauto.protocol.TextInput
 import com.dilinkauto.protocol.VdLifecycle
 import kotlinx.coroutines.*
 import java.io.EOFException
+import java.io.IOException
 import java.net.InetSocketAddress
 import java.nio.ByteBuffer
 import java.nio.channels.AsynchronousCloseException
@@ -49,6 +51,19 @@ class VirtualDisplayClient(
     // Callbacks for relaying VD signals to ConnectionService
     var onStackEmpty: (() -> Unit)? = null
     var onDisplayReady: (() -> Unit)? = null
+
+    /**
+     * issue #337：19647 文本中继回调。返回 true 表示文本已交给手机端无 UI IME
+     * （焦点就绪并成功 commit/delete/action），false 表示失败（无焦点/无 IME 服务）。
+     * 回调在 IO relay 线程执行；调用方负责把 Boolean 转成 TEXT_INPUT_STATE 回传车机。
+     */
+    var onTextCommit: ((String) -> Boolean)? = null
+    var onTextDelete: ((Int) -> Boolean)? = null
+    var onTextEditorAction: ((Int) -> Boolean)? = null
+    /** 每次文本操作回调的结果（true/false），由 ConnectionService 上行给车机（1/2）。 */
+    var onTextOperationResult: ((Boolean) -> Unit)? = null
+    /** vd-server 汇报的无 UI IME 切换状态（0/1/2）。 */
+    var onTextImeState: ((Int) -> Unit)? = null
 
     /**
      * Opens the ServerSocket immediately (synchronous, instant).
@@ -168,15 +183,84 @@ class VirtualDisplayClient(
         }
     }
 
-    private fun handleRelayMessage(msgType: Byte) {
+    private suspend fun handleRelayMessage(msgType: Byte) {
         when (msgType) {
             VdLifecycle.MSG_STACK_EMPTY -> {
                 FileLog.i(TAG, "VD stack empty")
                 onStackEmpty?.invoke()
             }
+            VdLifecycle.MSG_TEXT_COMMIT,
+            VdLifecycle.MSG_TEXT_DELETE,
+            VdLifecycle.MSG_TEXT_EDITOR_ACTION,
+            VdLifecycle.MSG_TEXT_IME_STATE -> handleTextRelay(msgType)
             else -> {
                 FileLog.w(TAG, "Unknown VD msg type: 0x${msgType.toString(16)}")
             }
+        }
+    }
+
+    /** 读取 19647 文本中继帧的 payload（长度 4 字节大端）。声明长度非法时抛 IO 结束 relay。 */
+    private suspend fun readRelayPayload(msgType: Byte): ByteArray {
+        val rdr = reader ?: throw IOException("relay reader closed")
+        val len = rdr.readInt()
+        if (len < 0 || len > TextInput.MAX_TEXT_BYTES) {
+            // 声明长度非法：无法安全跳过，只能结束 relay 让上层重握手（绝不按声明值分配内存）
+            throw IOException("Invalid text relay length $len for msg=0x${msgType.toString(16)}")
+        }
+        val payload = ByteArray(len)
+        if (len > 0) rdr.readFully(payload)
+        return payload
+    }
+
+    /**
+     * issue #337：文本中继帧处理。
+     *
+     * 载荷经 [parseTextRelayPayload] 严格校验；非法帧记 W 丢弃但不打断 relay。
+     * 文本操作回调返回 true/false 后，经 [onTextOperationResult] 上报给 ConnectionService
+     * （转成 `ControlMsg.TEXT_INPUT_STATE` 回传车机）。
+     */
+    private suspend fun handleTextRelay(msgType: Byte) {
+        val payload = readRelayPayload(msgType)
+        val event = parseTextRelayPayload(msgType, payload)
+        if (event == null) {
+            FileLog.w(TAG, "Invalid text relay payload: msg=0x${msgType.toString(16)} len=${payload.size}")
+            return
+        }
+        when (event) {
+            is TextRelayEvent.Commit -> {
+                val ok = safeTextOp { onTextCommit?.invoke(event.text) ?: false }
+                FileLog.i(TAG, "Text commit bytes=${payload.size} ok=$ok")
+                reportTextResult(ok)
+            }
+            is TextRelayEvent.Delete -> {
+                val ok = safeTextOp { onTextDelete?.invoke(event.count) ?: false }
+                FileLog.i(TAG, "Text delete count=${event.count} ok=$ok")
+                reportTextResult(ok)
+            }
+            is TextRelayEvent.EditorAction -> {
+                val ok = safeTextOp { onTextEditorAction?.invoke(event.action) ?: false }
+                FileLog.i(TAG, "Text editor action=${event.action} ok=$ok")
+                reportTextResult(ok)
+            }
+            is TextRelayEvent.ImeState -> {
+                FileLog.i(TAG, "Text IME state=${event.state}")
+                try { onTextImeState?.invoke(event.state) } catch (e: Exception) {
+                    FileLog.w(TAG, "onTextImeState failed: ${e.javaClass.simpleName}: ${e.message}")
+                }
+            }
+        }
+    }
+
+    private fun safeTextOp(block: () -> Boolean): Boolean = try {
+        block()
+    } catch (e: Exception) {
+        FileLog.w(TAG, "Text callback failed: ${e.javaClass.simpleName}: ${e.message}")
+        false
+    }
+
+    private fun reportTextResult(ok: Boolean) {
+        try { onTextOperationResult?.invoke(ok) } catch (e: Exception) {
+            FileLog.w(TAG, "onTextOperationResult failed: ${e.javaClass.simpleName}: ${e.message}")
         }
     }
 
@@ -244,6 +328,50 @@ class VirtualDisplayClient(
         }
     }
 
+    /**
+     * issue #337：请求 vd-server 把手机默认输入法切到无 UI IME（`CMD_ENABLE_TEXT_IME`）。
+     *
+     * 与 [stopVdServer] 相同的线程模型（主线程不能写 socket，工作线程同步汇合）；
+     * 结果是异步的：vd-server 完成后经 19647 回 `MSG_TEXT_IME_STATE` → [onTextImeState]。
+     * 返回 true 只代表字节已写出，不代表切换成功。
+     */
+    fun sendEnableTextIme(): Boolean {
+        val ch = channel
+        if (ch == null || !ch.isOpen) {
+            FileLog.d(TAG, "sendEnableTextIme: no lifecycle channel (displayId=$displayId)")
+            return false
+        }
+        val write = FutureTask(Callable {
+            try {
+                synchronized(writeLock) {
+                    writeBuf.clear()
+                    writeBuf.put(VdLifecycle.CMD_ENABLE_TEXT_IME.toByte())
+                    writeBuf.flip()
+                    FrameCodec.writeAll(ch, writeBuf)
+                }
+                FileLog.i(TAG, "Sent CMD_ENABLE_TEXT_IME to VD server")
+                true
+            } catch (e: Exception) {
+                FileLog.w(TAG, "Failed to send CMD_ENABLE_TEXT_IME: ${e.javaClass.simpleName}: ${e.message}")
+                false
+            }
+        })
+        val worker = Thread(write, "vd-cmd-ime").apply { isDaemon = true }
+        worker.start()
+        return try {
+            write.get(TEXT_IME_WRITE_JOIN_MS, TimeUnit.MILLISECONDS)
+        } catch (e: java.util.concurrent.TimeoutException) {
+            FileLog.w(TAG, "CMD_ENABLE_TEXT_IME write still blocked after ${TEXT_IME_WRITE_JOIN_MS}ms")
+            false
+        } catch (e: java.util.concurrent.ExecutionException) {
+            FileLog.w(TAG, "CMD_ENABLE_TEXT_IME write task aborted: ${e.cause?.javaClass?.simpleName}")
+            false
+        } catch (e: InterruptedException) {
+            Thread.currentThread().interrupt()
+            false
+        }
+    }
+
     fun disconnect() {
         isConnected = false
         commandRelayJob?.cancel()
@@ -270,6 +398,9 @@ class VirtualDisplayClient(
          * （随之而来的 `disconnect()` 关 channel 会让写线程立即收敛）。
          */
         private const val STOP_WRITE_JOIN_MS = 1000L
+
+        /** issue #337：`CMD_ENABLE_TEXT_IME` 写线程汇合上限（1 字节写，与 CMD_STOP 同量级）。 */
+        private const val TEXT_IME_WRITE_JOIN_MS = 1000L
     }
 }
 
@@ -307,7 +438,7 @@ internal enum class RelayEnd {
 internal suspend fun commandRelayLoop(
     readType: suspend () -> Byte?,
     shouldContinue: () -> Boolean,
-    onMessage: (Byte) -> Unit,
+    onMessage: suspend (Byte) -> Unit,
     log: RelayLog
 ): RelayEnd {
     return try {
