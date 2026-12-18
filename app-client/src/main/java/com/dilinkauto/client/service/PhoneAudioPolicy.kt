@@ -2,6 +2,7 @@ package com.dilinkauto.client.service
 
 import android.os.Build
 import com.dilinkauto.protocol.FEATURE_AUDIO
+import com.dilinkauto.protocol.FEATURE_TEXT_INPUT
 import com.dilinkauto.protocol.FEATURE_VIDEO
 
 /**
@@ -23,3 +24,13 @@ import com.dilinkauto.protocol.FEATURE_VIDEO
  */
 internal fun phoneAudioFeatures(sdkInt: Int): Int =
     FEATURE_VIDEO or (if (sdkInt >= Build.VERSION_CODES.R) FEATURE_AUDIO else 0)
+
+/**
+ * 手机端握手响应能力位（issue #337）：在音频能力之上加文本输入桥位。
+ *
+ * 手机端没有用户可见开关：应用固定内置 `HeadlessImeService`，是否实际启用由车机
+ * 握手请求里的 `FEATURE_TEXT_INPUT` 位决定（双向都置位才在 onDisplayReady 发
+ * `CMD_ENABLE_TEXT_IME`）。
+ */
+internal fun phoneFeatures(sdkInt: Int, textInputEnabled: Boolean = true): Int =
+    phoneAudioFeatures(sdkInt) or (if (textInputEnabled) FEATURE_TEXT_INPUT else 0)

@@ -162,6 +162,15 @@ object VdDeploy {
     /** 收尾未完成标记路径（内容是一行 `pid=.. display=.. step=.. remainingTasks=..`）。 */
     const val CLEANUP_INCOMPLETE_PATH = "$DIR_PATH/$CLEANUP_INCOMPLETE_NAME"
 
+    /**
+     * 无 UI IME 切换前的原默认输入法快照（issue #337）。
+     *
+     * vd-server 把 `settings get secure default_input_method` 的原值持久化到这里，
+     * 异常退出后下次启动/收尾据此恢复；`restoreIme()` 成功后删除该文件。
+     */
+    const val IME_SNAPSHOT_NAME = "vd-server.ime"
+    const val IME_SNAPSHOT_PATH = "$DIR_PATH/$IME_SNAPSHOT_NAME"
+
     /** token 允许的字符集：只允许能安全进文件名的字符（长度 1..64）。 */
     private val SESSION_TOKEN_REGEX = Regex("[A-Za-z0-9_-]{1,64}")
 

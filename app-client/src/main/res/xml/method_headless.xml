@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- issue #337：无 UI IME 的输入法描述；不放键盘布局，仅声明可被系统选中并接受文本注入。 -->
+<input-method xmlns:android="http://schemas.android.com/apk/res/android"
+    android:settingsActivity=""
+    android:supportsSwitchingToNextInputMethod="false">
+    <subtype
+        android:imeSubtypeMode="keyboard"
+        android:imeSubtypeLocale="zh_CN"
+        android:label="DiLink" />
+</input-method>

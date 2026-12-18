@@ -1,6 +1,7 @@
 package com.dilinkauto.server.service
 
 import com.dilinkauto.protocol.FEATURE_AUDIO
+import com.dilinkauto.protocol.FEATURE_TEXT_INPUT
 import com.dilinkauto.protocol.FEATURE_VIDEO
 
 /**
@@ -22,8 +23,17 @@ import com.dilinkauto.protocol.FEATURE_VIDEO
  * 自己的意愿**（`HandshakeRequest.supportedFeatures` 的 KDoc 定义），不代表手机端
  * 能采集；手机端能力走 `HandshakeResponse.supportedFeatures` 单独回传。
  */
-internal fun carRequestFeatures(audioEnabled: Boolean): Int =
-    FEATURE_VIDEO or (if (audioEnabled) FEATURE_AUDIO else 0)
+internal fun carRequestFeatures(audioEnabled: Boolean, textInputEnabled: Boolean = true): Int =
+    FEATURE_VIDEO or
+        (if (audioEnabled) FEATURE_AUDIO else 0) or
+        (if (textInputEnabled) FEATURE_TEXT_INPUT else 0)
+
+/**
+ * issue #337：手机（采集端）回传的能力位里是否置了文本输入桥位。
+ * 只有它为 true 且车机侧开关打开，车机才显示输入条入口。
+ */
+internal fun phoneSupportsTextInput(features: Int): Boolean =
+    features and FEATURE_TEXT_INPUT != 0
 
 /**
  * 手机（采集端）回传的能力位里是否置了音频位。

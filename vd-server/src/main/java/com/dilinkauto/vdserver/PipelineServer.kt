@@ -181,7 +181,13 @@ class PipelineServer(
         log = { log(it) },
         err = { err(it) }
     )
-    private val lifecycle = LifecycleWriter { running }
+    // 注意必须用命名参数：LifecycleWriter 末位参数是 writeBuffer/log，尾随 lambda
+    // `LifecycleWriter { running }` 会被绑定到最后那个函数参数而不是 running，
+    // 结果写线程什么都不发（issue #337 真机 E2E 抓到：生命周期帧永不落线）。
+    private val lifecycle = LifecycleWriter(
+        running = { running },
+        log = { PipeLog.log(it) }
+    )
     private val watchdog = ProcessWatchdog(
         isRunning = { running },
         isCleanedUp = { cleanupFinished.get() },
@@ -756,9 +762,23 @@ class PipelineServer(
         val r = NioReader(ch, 4096, frameIntervalNanos / 1_000_000)
         try {
             while (running) {
-                if ((r.readByteBlocking().toInt() and 0xFF) == VdLifecycle.CMD_STOP) {
-                    log("CMD_STOP")
-                    break
+                val cmd = r.readByteBlocking().toInt() and 0xFF
+                when (cmd) {
+                    VdLifecycle.CMD_STOP -> {
+                        log("CMD_STOP")
+                        break
+                    }
+                    VdLifecycle.CMD_ENABLE_TEXT_IME -> {
+                        // issue #337：车机端请求把手机默认输入法切到无 UI IME
+                        log("CMD_ENABLE_TEXT_IME")
+                        val state = displayController.enableHeadlessIme()
+                        PipeLog.log("Headless IME state=$state")
+                        lifecycle.enqueue(
+                            VdLifecycle.MSG_TEXT_IME_STATE,
+                            com.dilinkauto.protocol.TextInput.encodeState(state)
+                        )
+                    }
+                    else -> log("Lifecycle: ignored unknown cmd 0x${cmd.toString(16)}")
                 }
             }
         } catch (e: IOException) {
@@ -883,7 +903,12 @@ class PipelineServer(
                 val f = try { FrameCodec.readFrameBlocking(r) } catch (e: Exception) { null }
                 if (f == null) break
                 when (f.channel) {
-                    Channel.INPUT -> touchInjector.handleTouchFrame(f)
+                    Channel.INPUT -> TextInputRoute.route(
+                        frame = f,
+                        enqueue = { msgType, payload -> lifecycle.enqueue(msgType, payload) },
+                        warn = { err(it) },
+                        onOther = { touchInjector.handleTouchFrame(it) },
+                    )
                     Channel.CONTROL -> carCommands.dispatch(f)
                 }
             }

@@ -19,22 +19,41 @@ import org.junit.Test
  */
 class AudioPolicyTest {
 
-    // FEATURE_VIDEO = 0x01, FEATURE_AUDIO = 0x02（ProtocolConstants.kt:31-32）
+    // FEATURE_VIDEO = 0x01, FEATURE_AUDIO = 0x02, FEATURE_TEXT_INPUT = 0x20
+    // （ProtocolConstants.kt；文本位见 issue #337）
 
     @Test
-    fun `car request advertises video only when audio switch is off`() {
-        assertEquals(0x01, carRequestFeatures(audioEnabled = false))
+    fun `car request advertises video plus text input when audio switch is off`() {
+        assertEquals(0x01 or 0x20, carRequestFeatures(audioEnabled = false))
     }
 
     @Test
-    fun `car request advertises video plus audio when audio switch is on`() {
-        assertEquals(0x01 or 0x02, carRequestFeatures(audioEnabled = true))
+    fun `car request advertises video audio and text input when audio switch is on`() {
+        assertEquals(0x01 or 0x02 or 0x20, carRequestFeatures(audioEnabled = true))
+    }
+
+    @Test
+    fun `car request drops text input bit when text input switch is off`() {
+        assertEquals(0x01, carRequestFeatures(audioEnabled = false, textInputEnabled = false))
+        assertEquals(0x01 or 0x02, carRequestFeatures(audioEnabled = true, textInputEnabled = false))
     }
 
     @Test
     fun `car request always advertises video in both switch states`() {
         assertTrue(carRequestFeatures(audioEnabled = true) and 0x01 != 0)
         assertTrue(carRequestFeatures(audioEnabled = false) and 0x01 != 0)
+    }
+
+    @Test
+    fun `phone supports text input only when the text input bit is set`() {
+        assertTrue(phoneSupportsTextInput(0x20))
+        assertTrue(phoneSupportsTextInput(0x01 or 0x02 or 0x20))
+        assertFalse(phoneSupportsTextInput(0x01))
+        assertFalse(phoneSupportsTextInput(0x01 or 0x02))
+        assertFalse(phoneSupportsTextInput(0x00))
+        // 高位全置但无 0x20 位 → 不支持
+        assertFalse(phoneSupportsTextInput(0x7FFFFFDF))
+        assertTrue(phoneSupportsTextInput(0x7FFFFFFF))
     }
 
     @Test

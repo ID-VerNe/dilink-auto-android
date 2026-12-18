@@ -195,6 +195,10 @@ Empty payload. Sent when the decoder's reference chain has a hole after frame lo
 
 Empty payload. When decoding keeps producing frames but the VD content stays persistently pure black, asks the phone side to re-check VD visibility (issue #15: after launching several apps the top task has `visibleRequested=false`, leaving a pure-black VD with no self-recovery). This is a separate path from the `BlackScreenDetector` VD rebuild: rebuilding the VD tears down the whole session (issue #11 proved it false-positives on solid-color frames), whereas this only re-asserts VD visibility (`CarCommandRouter.dispatch` → `healDisplay()`).
 
+### TEXT_INPUT_STATE (0x35) -- Phone -> Car
+
+1-byte payload: `0` = unsupported / not negotiated, `1` = ready (headless IME is the active input method and bound to an editor), `2` = failed. Sent on the 9637 control connection in response to the phone's `MSG_TEXT_IME_STATE` lifecycle message and after each text operation result (`1` on success, `2` on failure). The car shows its input-bar entry only while the state is `1`. Values are pinned by `TextInput.encodeState` / `decodeState`; malformed frames are dropped with a warning (issue #337).
+
 ## Video Channel (0x01)
 
 ### CONFIG (0x01) -- VD server -> Car
@@ -407,6 +411,18 @@ The `count` byte is the wire contract, so the frame protocol accepts up to 255 p
 
 Key event (e.g., media keys, navigation keys). Reserved for future use.
 
+### TEXT_COMMIT (0x20) / TEXT_DELETE (0x21) / TEXT_EDITOR_ACTION (0x22) -- Car -> VD server
+
+Text input bridge (issue #337). Requires both sides to advertise `FEATURE_TEXT_INPUT` in the handshake; legacy peers simply ignore these types. The vd-server validates each payload strictly and drops malformed frames with a warning, then forwards them to the phone app over the lifecycle channel (`MSG_TEXT_COMMIT` / `MSG_TEXT_DELETE` / `MSG_TEXT_EDITOR_ACTION`).
+
+```
+TEXT_COMMIT (0x20)        raw valid UTF-8, 1..8192 bytes, decoded text must be non-empty
+TEXT_DELETE (0x21)        int32 big-endian, 1..64 characters to delete backwards
+TEXT_EDITOR_ACTION (0x22) int32 big-endian, EditorInfo.IME_ACTION_NONE(1)..IME_ACTION_PREVIOUS(7)
+```
+
+Encoder/decoder and limits live in `protocol-core` `TextInput`; wire values and rejection cases are pinned by `TextInputCodecTest` and `TextInputRouteTest`.
+
 ## Lifecycle Channel (localhost:19647)
 
 Internal to the phone: the VD server reverse-connects to the phone app on `localhost:19647`. This is a separate small protocol, not the frame protocol above. Messages:
@@ -415,6 +431,11 @@ Internal to the phone: the VD server reverse-connects to the phone app on `local
 |-------|-----------|---------|
 | `0x10` (`MSG_DISPLAY_READY`) | VD server -> Phone | VirtualDisplay is up and the VD server has bound 9638/9639. Payload: 4-byte `displayId`, then 1 flags byte (bit0 = direct touch injection). Triggers the phone to send `VD_PORTS_BOUND` to the car. |
 | `0x11` (`MSG_STACK_EMPTY`) | VD server -> Phone | No activities on the VD after GO_BACK. No payload — length byte only. Triggers the phone to send `VD_STACK_EMPTY` to the car. |
+| `0x12` (`MSG_TEXT_COMMIT`) | VD server -> Phone | Validated UTF-8 commit text (1..8192 bytes) from 9639 `TEXT_COMMIT` (issue #337). |
+| `0x13` (`MSG_TEXT_DELETE`) | VD server -> Phone | 4-byte big-endian delete count (1..64) from 9639 `TEXT_DELETE`. |
+| `0x14` (`MSG_TEXT_EDITOR_ACTION`) | VD server -> Phone | 4-byte big-endian editor action (1..7) from 9639 `TEXT_EDITOR_ACTION`. |
+| `0x15` (`MSG_TEXT_IME_STATE`) | VD server -> Phone | 1-byte headless-IME state (`0/1/2`) after `CMD_ENABLE_TEXT_IME`; phone relays it as `ControlMsg.TEXT_INPUT_STATE`. |
+| `0xFE` (`CMD_ENABLE_TEXT_IME`) | Phone -> VD server | Ask vd-server to switch the default IME to the phone's headless IME (`ImeRestore.HEADLESS_IME_COMPONENT`), saving a persistent snapshot first; answered with `MSG_TEXT_IME_STATE`. |
 | `0xFF` (`CMD_STOP`) | Phone -> VD server | Stop the VD server process. |
 
 These values deliberately overlap `ControlMsg`'s numbering (0x10 = `LAUNCH_APP`, 0x11 = `GO_HOME`) and are a **separate numbering space**: the lifecycle channel exchanges raw bytes, not `FrameCodec` frames, and a future `ControlMsg` renumber must never be allowed to move this wire format. Both ends read the values from `VdLifecycle`.
@@ -569,6 +590,7 @@ FEATURE_VIDEO          = 0x01
 FEATURE_AUDIO          = 0x02
 FEATURE_MEDIA_CONTROL  = 0x08
 FEATURE_NAVIGATION     = 0x10
+FEATURE_TEXT_INPUT     = 0x20  (issue #337: car text bar <-> phone headless IME; must be set on both request and response)
 ```
 
 Connection methods (for `connectionMethod` in `HandshakeResponse`):

@@ -38,4 +38,19 @@ class PhoneAudioPolicyTest {
         assertEquals(0x01, phoneAudioFeatures(29))
         assertEquals(0x01 or 0x02, phoneAudioFeatures(30))
     }
+
+    // ─── issue #337：文本输入桥能力位 ───
+
+    @Test
+    fun `phoneFeatures adds text input bit 0x20 to audio features`() {
+        assertEquals(0x01 or 0x20, phoneFeatures(29))
+        assertEquals(0x01 or 0x02 or 0x20, phoneFeatures(30))
+        assertEquals(0x01 or 0x02 or 0x20, phoneFeatures(35))
+    }
+
+    @Test
+    fun `phoneFeatures omits text input bit only when explicitly disabled`() {
+        assertEquals(0x01, phoneFeatures(29, textInputEnabled = false))
+        assertEquals(0x01 or 0x02, phoneFeatures(30, textInputEnabled = false))
+    }
 }

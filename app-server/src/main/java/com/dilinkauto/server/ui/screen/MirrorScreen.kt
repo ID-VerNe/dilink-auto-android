@@ -6,6 +6,7 @@ import android.view.SurfaceHolder
 import android.view.SurfaceView
 import android.view.View
 import android.widget.FrameLayout
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -55,31 +56,35 @@ fun MirrorContent(service: CarConnectionService, visible: Boolean = true) {
     // update 与触摸回调之间共享的页面状态；两者都在主线程，不需要额外同步。
     val touchState = remember { MirrorTouchState() }
 
-    AndroidView(
-        factory = { context -> createMirrorContainer(context, service, touchState) },
-        update = { container ->
-            touchState.onAppScreen = visible
-            // 只切 SurfaceView 的可见性；容器与透明触摸代理始终在场，触摸链路不断。
-            container.surfaceView.visibility = if (visible) View.VISIBLE else View.INVISIBLE
-            // issue #267：visibility 变化是 surface 创建/销毁的直接触发器，去重后打一条，
-            // 用于和 `[Screen]` 切页、`[FirstFrame] decor first draw` 对齐。
-            if (container.lastReportedVisible != visible) {
-                container.lastReportedVisible = visible
-                if (com.dilinkauto.server.BuildConfig.DEBUG) {
-                    service.carLogSend(
-                        "[Trace] t=${android.os.SystemClock.uptimeMillis()} " +
-                            "[SurfaceView] visibility=${if (visible) "VISIBLE" else "INVISIBLE"}"
-                    )
+    Box(Modifier.fillMaxSize()) {
+        AndroidView(
+            factory = { context -> createMirrorContainer(context, service, touchState) },
+            update = { container ->
+                touchState.onAppScreen = visible
+                // 只切 SurfaceView 的可见性；容器与透明触摸代理始终在场，触摸链路不断。
+                container.surfaceView.visibility = if (visible) View.VISIBLE else View.INVISIBLE
+                // issue #267：visibility 变化是 surface 创建/销毁的直接触发器，去重后打一条，
+                // 用于和 `[Screen]` 切页、`[FirstFrame] decor first draw` 对齐。
+                if (container.lastReportedVisible != visible) {
+                    container.lastReportedVisible = visible
+                    if (com.dilinkauto.server.BuildConfig.DEBUG) {
+                        service.carLogSend(
+                            "[Trace] t=${android.os.SystemClock.uptimeMillis()} " +
+                                "[SurfaceView] visibility=${if (visible) "VISIBLE" else "INVISIBLE"}"
+                        )
+                    }
                 }
-            }
-            // issue #229：把壳层页面状态上报给 service —— 首连等 Surface 期间
-            // `waiting for surface` 日志才能带上「镜像页是否可见」这一真正归因
-            //（用户停在 HOME 磁贴页没点应用，SurfaceView INVISIBLE → surface 永不创建）。
-            service.onMirrorScreenVisibilityChanged(visible)
-        },
-        modifier = Modifier
-            .fillMaxSize()
-    )
+                // issue #229：把壳层页面状态上报给 service —— 首连等 Surface 期间
+                // `waiting for surface` 日志才能带上「镜像页是否可见」这一真正归因
+                //（用户停在 HOME 磁贴页没点应用，SurfaceView INVISIBLE → surface 永不创建）。
+                service.onMirrorScreenVisibilityChanged(visible)
+            },
+            modifier = Modifier
+                .fillMaxSize()
+        )
+        // issue #337：车机文本输入条浮层（仅 READY 时露出入口，不改变触摸代理命中逻辑）。
+        CarTextInputOverlay(service = service, visible = visible)
+    }
 }
 
 /**

@@ -20,13 +20,27 @@ package com.dilinkauto.protocol
 object ImeRestore {
 
     /**
+     * 手机端无 UI IME 的组件名（issue #337）。
+     *
+     * app-client 的 AndroidManifest 注册它、vd-server 的 shell 切换它、恢复守卫排除它 ——
+     * 三处共用这一份常量，避免组件改名时单边漏改把系统默认输入法指到不存在的服务。
+     */
+    const val HEADLESS_IME_COMPONENT = "com.dilinkauto.client/.ime.HeadlessImeService"
+
+    /** [ime] 是否是本端无 UI IME（`HeadlessImeService`）。 */
+    fun isHeadlessIme(ime: String?): Boolean =
+        ime?.trim() == HEADLESS_IME_COMPONENT
+
+    /**
      * Predicate: true when [ime] is a non-null, non-blank, non-`"null"` IME id
-     * that is NOT the VD's linkpc IME. The linkpc exclusion is critical —
-     * persisting the linkpc IME as the default would leave the phone without
-     * a usable keyboard after the VD session ends.
+     * that is NOT the VD's linkpc IME and NOT our own headless IME. The
+     * exclusions are critical — persisting either service as the user's default
+     * would leave the phone without a usable keyboard after the VD session ends.
      */
     fun shouldRestoreIme(ime: String?): Boolean =
-        !ime.isNullOrBlank() && ime != "null" && !ime.contains("linkpc", ignoreCase = true)
+        !ime.isNullOrBlank() && ime != "null" &&
+            !ime.contains("linkpc", ignoreCase = true) &&
+            !isHeadlessIme(ime)
 
     /**
      * The three shell commands that restore [ime] as the system default IME.

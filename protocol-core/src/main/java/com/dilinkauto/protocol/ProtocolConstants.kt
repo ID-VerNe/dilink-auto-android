@@ -32,6 +32,8 @@ const val FEATURE_VIDEO = 0x01
 const val FEATURE_AUDIO = 0x02
 const val FEATURE_MEDIA_CONTROL = 0x08
 const val FEATURE_NAVIGATION = 0x10
+/** 车机侧输入法直填手机 VD：输入条经 9639 文本帧 + 19647 中继到手机无 UI IME（issue #337）。 */
+const val FEATURE_TEXT_INPUT = 0x20
 
 // Connection methods (handshake response)
 const val CONNECTION_METHOD_USB_ADB: Byte = 0

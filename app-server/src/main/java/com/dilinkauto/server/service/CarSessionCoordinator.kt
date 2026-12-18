@@ -144,6 +144,17 @@ internal class CarSessionCoordinator(
     private val _phoneAudioSupported = MutableStateFlow(false)
     val phoneAudioSupported: StateFlow<Boolean> = _phoneAudioSupported.asStateFlow()
 
+    /** issue #337：手机端握手响应是否置了 FEATURE_TEXT_INPUT。 */
+    private val _phoneTextInputSupported = MutableStateFlow(false)
+    val phoneTextInputSupported: StateFlow<Boolean> = _phoneTextInputSupported.asStateFlow()
+
+    /**
+     * issue #337：文本输入桥状态（[TextInput.STATE_UNSUPPORTED] / [TextInput.STATE_READY] /
+     * [TextInput.STATE_FAILED]）。0 = 未协商或手机未报告；1 = 无 UI IME 已就绪；2 = 失败。
+     */
+    private val _textInputState = MutableStateFlow(TextInput.STATE_UNSUPPORTED)
+    val textInputState: StateFlow<Int> = _textInputState.asStateFlow()
+
     private val _vdStackEmpty = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     val vdStackEmpty: SharedFlow<Unit> = _vdStackEmpty.asSharedFlow()
 
@@ -518,6 +529,8 @@ internal class CarSessionCoordinator(
             dpiOverride = dpiOverride,
             bitrate = carPrefs.startupBitrate,
             audioEnabled = carPrefs.audioEnabled,
+            // issue #337：文本输入桥开关随握手下发，改动在下次连接/重握手生效。
+            textInputEnabled = carPrefs.textInputEnabled,
             // issue #153 PB：与 startupDpi 同范式，握手构造时读取，切档在下一次
             // 连接 / 旋转重握手生效，绝不触发会话内 VD resize。
             vdAreaTier = carPrefs.vdAreaTier
@@ -689,7 +702,13 @@ internal class CarSessionCoordinator(
                 carLogSend("Handshake OK: ${response.deviceName} jarPath=${response.vdServerJarPath} connMethod=${response.connectionMethod} vdDpi=${response.vdDpi}")
                 _phoneName.value = response.deviceName
                 _phoneAudioSupported.value = phoneSupportsAudio(response.supportedFeatures)
-                carLogSend("Peer features=0x${response.supportedFeatures.toString(16)} audioSupported=${_phoneAudioSupported.value}")
+                _phoneTextInputSupported.value = phoneSupportsTextInput(response.supportedFeatures)
+                _textInputState.value = TextInput.STATE_UNSUPPORTED
+                carLogSend(
+                    "Peer features=0x${response.supportedFeatures.toString(16)} " +
+                        "audioSupported=${_phoneAudioSupported.value} " +
+                        "textInputSupported=${_phoneTextInputSupported.value}"
+                )
 
                 vdWidth = sanitizePeerDimension(response.displayWidth, vdWidth)
                 vdHeight = sanitizePeerDimension(response.displayHeight, vdHeight)
@@ -739,6 +758,16 @@ internal class CarSessionCoordinator(
             ControlMsg.VD_STACK_EMPTY -> {
                 carLogSend("VD stack empty — switching to home")
                 _vdStackEmpty.tryEmit(Unit)
+            }
+            ControlMsg.TEXT_INPUT_STATE -> {
+                // issue #337：手机端文本桥状态（1 字节 0/1/2）；非法帧只丢并留痕
+                try {
+                    val state = TextInput.decodeState(frame.payload)
+                    _textInputState.value = state
+                    carLogSend("Text input state=$state")
+                } catch (e: IllegalArgumentException) {
+                    carLogSend("Malformed TEXT_INPUT_STATE ignored: ${e.message}", "W")
+                }
             }
         }
     }
@@ -881,6 +910,14 @@ internal class CarSessionCoordinator(
         }
     }
 
+    // ─── 文本输入桥发送（issue #337）───
+
+    fun sendTextCommit(text: String): Boolean = touchSender.sendTextCommit(text)
+
+    fun sendTextDelete(count: Int): Boolean = touchSender.sendTextDelete(count)
+
+    fun sendTextEditorAction(action: Int): Boolean = touchSender.sendTextEditorAction(action)
+
     fun disconnectAllConnections(clearListeners: Boolean = false) {
         if (clearListeners) {
             videoConnection?.clearDisconnectListener()
@@ -925,6 +962,8 @@ internal class CarSessionCoordinator(
         disconnectAllConnections(clearListeners = true)
 
         _phoneName.value = ""
+        _phoneTextInputSupported.value = false
+        _textInputState.value = TextInput.STATE_UNSUPPORTED
         _videoReady.value = false
         surfaceWait.reset()
         videoFrameCount = 0
