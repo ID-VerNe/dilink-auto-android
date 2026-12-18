@@ -37,7 +37,10 @@ class HeadlessImeService : InputMethodService(), TextInputBridgeCore.Target {
 
     override fun onCreateCandidatesView(): View? = null
 
-    override fun onEvaluateInputViewShown(): Boolean = false
+    override fun onEvaluateInputViewShown(): Boolean {
+        super.onEvaluateInputViewShown()
+        return false
+    }
 
     override fun onEvaluateFullscreenMode(): Boolean = false
 
