@@ -61,11 +61,13 @@ fun MainScreen(
     onStopService: () -> Unit,
     onInstallOnCar: (String?) -> Unit,
     onOpenSettings: () -> Unit,
-    onShareLogs: () -> Unit
+    onShareLogs: () -> Unit,
+    onHidePhoneScreen: () -> Unit = {}
 ) {
     val serviceState by ConnectionService.serviceState.collectAsState()
     val installStatus by ConnectionService.installStatusFlow.collectAsState()
     val installStatusKind by ConnectionService.installStatusKindFlow.collectAsState()
+    val phoneScreenHidden by ConnectionService.phoneScreenHidden.collectAsState()
     val isRunning = serviceState != com.dilinkauto.client.service.SessionState.IDLE
     val isSamsung = remember { android.os.Build.MANUFACTURER.equals("samsung", ignoreCase = true) }
     var samsungWarningDismissed by remember { mutableStateOf(false) }
@@ -135,6 +137,12 @@ fun MainScreen(
             // Service status
             StatusCard(serviceState)
 
+            // issue #338：投屏中且用户临时显示了手机屏幕时，给出明确的「隐藏」入口。
+            if (serviceState == com.dilinkauto.client.service.SessionState.STREAMING && !phoneScreenHidden) {
+                Spacer(Modifier.height(24.dp))
+                PhoneScreenVisibleCard(onHidePhoneScreen = onHidePhoneScreen)
+            }
+
             // Card-to-card gap is 24dp: larger than the 16–20dp inside each card,
             // so adjacent cards read as separate groups (audit UX-14).
             Spacer(Modifier.height(24.dp))
@@ -203,6 +211,59 @@ fun MainScreen(
             }
 
             Spacer(Modifier.height(32.dp))
+        }
+    }
+}
+
+/**
+ * issue #338：STREAMING 且遮罩已撤下时显示的状态卡 + 重新隐藏主按钮。
+ * 文案强调「隐藏只遮挡画面，不断开会话」，降低用户对点击后失去投屏的顾虑。
+ */
+@Composable
+private fun PhoneScreenVisibleCard(onHidePhoneScreen: () -> Unit) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF2A1F12))
+    ) {
+        Column(modifier = Modifier.padding(20.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    Icons.Default.Info,
+                    contentDescription = null,
+                    tint = Color(0xFFFFA726),
+                    modifier = Modifier.size(24.dp)
+                )
+                Spacer(Modifier.width(12.dp))
+                Text(
+                    stringResource(R.string.phone_screen_visible_title),
+                    fontWeight = FontWeight.Medium,
+                    color = Color.White
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(
+                stringResource(R.string.phone_screen_visible_desc),
+                style = MaterialTheme.typography.bodySmall,
+                color = Color(0xFFB0BEC5)
+            )
+            Spacer(Modifier.height(16.dp))
+            Button(
+                onClick = onHidePhoneScreen,
+                modifier = Modifier.fillMaxWidth().height(56.dp),
+                shape = RoundedCornerShape(16.dp)
+            ) {
+                Text(
+                    stringResource(R.string.phone_screen_hide),
+                    style = MaterialTheme.typography.titleMedium
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(
+                stringResource(R.string.phone_screen_visible_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = Color.Gray
+            )
         }
     }
 }

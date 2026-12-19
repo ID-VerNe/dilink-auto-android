@@ -1,5 +1,6 @@
 package com.dilinkauto.protocol
 
+import android.app.Activity
 import android.app.Notification
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -38,6 +39,11 @@ class ForegroundNotifier(
      * The phone passes one; the car does not.
      */
     private val extraAction: ((Context) -> NotificationCompat.Action)? = null,
+    /**
+     * Additional dynamic actions (issue #338 phone screen show/hide toggle).
+     * Evaluated on every [buildNotification] so labels/intents can follow state.
+     */
+    private val extraActions: List<(Context) -> NotificationCompat.Action> = emptyList(),
     /** Auto-release after this long, so a leaked lock cannot pin the CPU forever. */
     private val wakeLockTimeoutMs: Long = 4 * 60 * 60 * 1000L
 ) {
@@ -72,7 +78,10 @@ class ForegroundNotifier(
             .setContentText(text(appContext, messageRes))
             .setSmallIcon(android.R.drawable.ic_menu_share)
             .setOngoing(true)
-            .apply { extraAction?.let { addAction(it(appContext)) } }
+            .apply {
+                extraAction?.let { addAction(it(appContext)) }
+                extraActions.forEach { addAction(it(appContext)) }
+            }
             .build()
 
     /**
@@ -103,6 +112,29 @@ class ForegroundNotifier(
                 ctx, 0,
                 Intent(ctx, serviceClass).apply { this.action = action },
                 PendingIntent.FLAG_IMMUTABLE
+            )
+            NotificationCompat.Action.Builder(iconRes, label, pi).build()
+        }
+
+        /**
+         * Builds a notification action that opens an Activity with [action].
+         * Used by the phone screen show/hide toggle (issue #338): a user-initiated
+         * notification PendingIntent is allowed to start the Activity from background,
+         * bypassing background-activity-start restrictions.
+         */
+        fun activityAction(
+            iconRes: Int,
+            label: String,
+            activityClass: Class<out Activity>,
+            action: String
+        ): (Context) -> NotificationCompat.Action = { ctx ->
+            val intent = Intent(ctx, activityClass).apply {
+                this.action = action
+                addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            }
+            val pi = PendingIntent.getActivity(
+                ctx, 1, intent,
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
             )
             NotificationCompat.Action.Builder(iconRes, label, pi).build()
         }

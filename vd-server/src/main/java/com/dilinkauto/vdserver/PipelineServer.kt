@@ -223,8 +223,10 @@ class PipelineServer(
         execOut = { shell.execOutput(it) },
         displayId = { displayId },
         onStackEmpty = { lifecycle.enqueue(VdLifecycle.MSG_STACK_EMPTY, ByteArray(0)) },
-        // issue #66：熄屏受能力闸门约束，点亮（含车机侧手动亮屏）无条件尝试。
-        setDisplayPower = { on -> if (on) displayController.restorePanel() else displayController.powerOffPanel() },
+        // issue #338：黑屏改用客户端全屏遮罩 —— 下发显示/隐藏指令，隐藏时把
+        // MainActivity 拉到物理屏前台。保留 DisplayPowerController.restorePanel()
+        // 在 cleanup 里兜底旧会话深熄屏，但不再主动调用 powerOffPanel()。
+        setDisplayPower = { on -> setPhoneScreenVisible(on) },
         requestSyncFrame = { syncFrameRequested.set(true) },
         // issue #15：车机请求"显示自愈"时的最后一级 —— SF 层树脱同步修复，
         // 复用创建期那套旋转往返（见 VirtualDisplayCreator.ensureDtaAttached）。
@@ -558,8 +560,10 @@ class PipelineServer(
             val carVideo = acceptCarChannel(videoServer, 30000) ?: run { err("Car video timeout"); try { phoneChannel.close() } catch (_: Exception) {}; return null }
             val carInput = acceptCarChannel(inputServer, 30000) ?: run { err("Car input timeout"); try { phoneChannel.close() } catch (_: Exception) {}; try { carVideo.close() } catch (_: Exception) {}; return null }
             log("Car connected: video=${carVideo.remoteAddress} input=${carInput.remoteAddress}")
-            // Power the physical panel off only now — after the car holds both channels.
-            displayController.powerOffPanel()
+            // issue #338：不再深熄屏（HyperOS 睡屏会取消 BACK/HOME 注入，且多 ROM 不可恢复）。
+            // 把客户端 MainActivity 拉到物理屏前台；客户端进入 STREAMING 后自动盖黑遮罩。
+            bringPhoneMaskToFront()
+            log("Phone screen mask: MainActivity brought to front (client masks on STREAMING)")
             handedOff = true
             return ConnectionSet(carVideo, carInput, phoneChannel, audioServer)
         } finally {
@@ -585,6 +589,27 @@ class PipelineServer(
             catch (e: Exception) { ch?.close(); err("Lifecycle connect: ${e.message}"); break }
         }
         return null
+    }
+
+    /**
+     * issue #338：控制端手动「显示/隐藏手机屏幕」。
+     *  - lifecycle 下发 `MSG_DISPLAY_POWER`（1=显示 / 0=隐藏）；
+     *  - 隐藏时顺手把导出的 MainActivity 拉到 display 0 前台（shell 启动不受 BAL 限制），
+     *    保证遮罩界面在物理屏可见。
+     */
+    private fun setPhoneScreenVisible(visible: Boolean) {
+        lifecycle.enqueue(VdLifecycle.MSG_DISPLAY_POWER, VdLifecycle.encodeDisplayPower(visible))
+        log("Phone screen mask: sent display power visible=$visible")
+        if (!visible) bringPhoneMaskToFront()
+    }
+
+    /** 把 app-client 的 MainActivity 拉到物理屏 display 0 前台（已导出，shell 可启动）。 */
+    private fun bringPhoneMaskToFront() {
+        try {
+            shell.exec("am start --display 0 -n com.dilinkauto.client/.MainActivity")
+        } catch (e: Exception) {
+            err("Phone screen mask: am start MainActivity failed: ${e.message}")
+        }
     }
 
     private fun sendDisplayReady(ch: SocketChannel) {

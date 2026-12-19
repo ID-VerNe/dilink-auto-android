@@ -104,13 +104,14 @@ internal class CarCommandRouter(
                 val s = execOut("cmd package resolve-activity --brief -a android.settings.APPLICATION_DETAILS_SETTINGS com.android.settings")?.trim()
                 if (!s.isNullOrEmpty()) exec("am start --display ${displayId()} -n $s -d ${VdDeploy.shellQuote("package:$safePkg")}") else exec("am start --display ${displayId()} -a android.settings.APPLICATION_DETAILS_SETTINGS -d ${VdDeploy.shellQuote("package:$safePkg")}")
             }
-            // 手动开关手机物理屏（payload: 1 字节，0=熄屏 1=亮屏）。
-            // 默认连上即自动熄屏（bindAndAccept），这条只用于中途手动干预；
-            // 空 payload 按"熄屏"处理，避免对端漏填载荷时误把屏幕点亮。
+            // 手动开关手机屏幕（payload: 1 字节，0=隐藏/黑屏遮罩 1=显示手机屏幕，issue #338）。
+            // 默认连上即自动遮罩（bindAndAccept 拉起 MainActivity，客户端进入 STREAMING 后自动隐藏），
+            // 这条用于控制端中途手动显示/重新隐藏；空 payload 按「隐藏」处理，
+            // 避免对端漏填载荷时误把屏幕亮出来。
             ControlMsg.SET_DISPLAY_POWER -> {
                 val on = f.payload.isNotEmpty() && f.payload[0].toInt() != 0
                 setDisplayPower(on)
-                PipeLog.log("Physical display power -> ${if (on) "ON" else "OFF"}")
+                PipeLog.log("Phone screen mask -> ${if (on) "VISIBLE" else "HIDDEN"}")
             }
             // 车机端参考链断了要一个 IDR（issue #9），payload 忽略。
             // 这里只置位；真正 setParameters 发生在 Pipeline 线程（见 GlPipeline.pipelineLoop）。

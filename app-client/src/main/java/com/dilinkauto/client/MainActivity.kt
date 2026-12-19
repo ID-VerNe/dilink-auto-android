@@ -3,17 +3,27 @@ package com.dilinkauto.client
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import com.dilinkauto.client.service.ConnectionService
+import com.dilinkauto.client.service.shouldShowPhoneScreenMask
 import com.dilinkauto.client.ui.BackStack
 import com.dilinkauto.client.ui.DiLinkAutoTheme
 import com.dilinkauto.client.ui.MainScreen
 import com.dilinkauto.client.ui.OnboardingScreen
 import com.dilinkauto.client.ui.PermissionIntents
+import com.dilinkauto.client.ui.PhoneScreenMask
 import com.dilinkauto.client.ui.SettingsScreen
 
 class MainActivity : ComponentActivity() {
@@ -60,6 +70,7 @@ class MainActivity : ComponentActivity() {
         window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
         navigation.reset(if (onboardingCompleted) Screen.Main else Screen.Onboarding)
+        handlePhoneScreenIntent(intent)
 
         // Auto-start the service when the app is opened (e.g. by the car via USB ADB).
         // Only if onboarding is done, the service isn't already running, and the user
@@ -77,41 +88,94 @@ class MainActivity : ComponentActivity() {
             DiLinkAutoTheme {
                 val installStatus by ConnectionService.installStatusFlow.collectAsState()
                 val installStatusKind by ConnectionService.installStatusKindFlow.collectAsState()
-                // 子页吃系统返回；Main 不吃，保留「主界面返回 = 退出 App」的既有语义。
-                BackHandler(enabled = screen == Screen.Settings || screen == Screen.Allowlist) {
-                    navigation.back()
+                val serviceState by ConnectionService.serviceState.collectAsState()
+                val phoneScreenHidden by ConnectionService.phoneScreenHidden.collectAsState()
+                // issue #338：遮罩只在 STREAMING 且状态为隐藏时渲染；断连/待机自动消失。
+                val masked = shouldShowPhoneScreenMask(serviceState, phoneScreenHidden)
+
+                DisposableEffect(masked) {
+                    val window = this@MainActivity.window
+                    val controller = WindowCompat.getInsetsController(window, window.decorView)
+                    if (masked) {
+                        controller.systemBarsBehavior =
+                            WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                        controller.hide(WindowInsetsCompat.Type.systemBars())
+                        window.attributes = window.attributes.apply { screenBrightness = 0f }
+                    } else {
+                        controller.show(WindowInsetsCompat.Type.systemBars())
+                        window.attributes = window.attributes.apply {
+                            screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+                        }
+                    }
+                    onDispose { }
                 }
-                when (screen) {
-                    Screen.Onboarding -> OnboardingScreen(
-                        onComplete = {
-                            onboardingCompleted = true
-                            navigation.reset(Screen.Main)
-                        },
-                        onInstallOnCar = { installOnCar(null) },
-                        installStatus = installStatus,
-                        installStatusKind = installStatusKind
-                    )
-                    Screen.Allowlist -> AllowlistScreen(onBack = { navigation.back() })
-                    Screen.Settings -> SettingsScreen(
-                        onBack = { navigation.back() },
-                        onOpenAllFilesAccess = { PermissionIntents.openAllFilesAccess(this) },
-                        onOpenBatteryExemption = { PermissionIntents.openBatteryExemption(this) },
-                        onOpenAccessibility = { PermissionIntents.openAccessibilitySettings(this) },
-                        onOpenDeveloperOptions = { PermissionIntents.openDeveloperOptions(this) },
-                        onOpenAllowlist = { navigation.navigate(Screen.Allowlist) }
-                    )
-                    Screen.Main -> MainScreen(
-                        // issue #306：手动点「开始」用更长的空闲窗口（设置页可配）；
-                        // onCreate 的自动拉起走默认的短窗口。
-                        onStartService = { startConnectionService(manual = true) },
-                        onStopService = { stopConnectionService() },
-                        onInstallOnCar = { ip -> installOnCar(ip) },
-                        onOpenSettings = { navigation.navigate(Screen.Settings) },
-                        onShareLogs = { LogSharer.share(this) }
-                    )
+
+                Box(modifier = Modifier.fillMaxSize()) {
+                    // 子页吃系统返回；Main 不吃，保留「主界面返回 = 退出 App」的既有语义。
+                    BackHandler(enabled = screen == Screen.Settings || screen == Screen.Allowlist) {
+                        navigation.back()
+                    }
+                    when (screen) {
+                        Screen.Onboarding -> OnboardingScreen(
+                            onComplete = {
+                                onboardingCompleted = true
+                                navigation.reset(Screen.Main)
+                            },
+                            onInstallOnCar = { installOnCar(null) },
+                            installStatus = installStatus,
+                            installStatusKind = installStatusKind
+                        )
+                        Screen.Allowlist -> AllowlistScreen(onBack = { navigation.back() })
+                        Screen.Settings -> SettingsScreen(
+                            onBack = { navigation.back() },
+                            onOpenAllFilesAccess = { PermissionIntents.openAllFilesAccess(this@MainActivity) },
+                            onOpenBatteryExemption = { PermissionIntents.openBatteryExemption(this@MainActivity) },
+                            onOpenAccessibility = { PermissionIntents.openAccessibilitySettings(this@MainActivity) },
+                            onOpenDeveloperOptions = { PermissionIntents.openDeveloperOptions(this@MainActivity) },
+                            onOpenAllowlist = { navigation.navigate(Screen.Allowlist) }
+                        )
+                        Screen.Main -> MainScreen(
+                            // issue #306：手动点「开始」用更长的空闲窗口（设置页可配）；
+                            // onCreate 的自动拉起走默认的短窗口。
+                            onStartService = { startConnectionService(manual = true) },
+                            onStopService = { stopConnectionService() },
+                            onInstallOnCar = { ip -> installOnCar(ip) },
+                            onOpenSettings = { navigation.navigate(Screen.Settings) },
+                            onShareLogs = { LogSharer.share(this@MainActivity) },
+                            onHidePhoneScreen = {
+                                ConnectionService.setPhoneScreenHidden(this@MainActivity, hidden = true)
+                            }
+                        )
+                    }
+                    if (masked) {
+                        // 遮罩期间返回键被消费；双击黑屏 = 临时显示手机屏幕（不中断会话）。
+                        BackHandler(enabled = true) { }
+                        PhoneScreenMask(
+                            onReveal = {
+                                ConnectionService.setPhoneScreenHidden(this@MainActivity, hidden = false)
+                            }
+                        )
+                    }
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handlePhoneScreenIntent(intent)
+    }
+
+    /** issue #338：通知栏「Show / Hide phone screen」动作通过 PendingIntent 打开本页后落到这里。 */
+    private fun handlePhoneScreenIntent(intent: Intent?) {
+        when (intent?.action) {
+            ACTION_SHOW_PHONE_SCREEN -> ConnectionService.setPhoneScreenHidden(this, hidden = false)
+            ACTION_HIDE_PHONE_SCREEN -> ConnectionService.setPhoneScreenHidden(this, hidden = true)
+            else -> return
+        }
+        // 动作只消费一次：避免 Activity 因配置变化/重建复用旧 Intent 时再次翻转遮罩。
+        intent.action = null
     }
 
     /**
@@ -147,5 +211,11 @@ class MainActivity : ComponentActivity() {
         private const val PREFS_NAME = "dilinkauto_onboarding"
         private const val KEY_ONBOARDING_DONE = "has_completed_onboarding"
         private const val KEY_USER_STOPPED = "user_stopped_service"
+
+        /** issue #338：通知栏「Show phone screen」→ 打开本页并撤掉遮罩。 */
+        const val ACTION_SHOW_PHONE_SCREEN = "com.dilinkauto.client.action.SHOW_PHONE_SCREEN"
+
+        /** issue #338：通知栏「Hide phone screen」→ 打开本页并重新盖上遮罩。 */
+        const val ACTION_HIDE_PHONE_SCREEN = "com.dilinkauto.client.action.HIDE_PHONE_SCREEN"
     }
 }
