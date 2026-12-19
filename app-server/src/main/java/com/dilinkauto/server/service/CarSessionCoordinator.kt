@@ -1118,6 +1118,15 @@ internal class CarSessionCoordinator(
         sendCommandToVd(ControlMsg.GO_BACK)
     }
 
+    /**
+     * issue #338：控制端切换手机屏幕黑遮罩。`hidden=true` 发 0（隐藏），
+     * `false` 发 1（显示）；走与桌面端相同的 SET_DISPLAY_POWER 控制命令。
+     */
+    fun setPhoneScreenHidden(hidden: Boolean) {
+        sendCommandToVd(ControlMsg.SET_DISPLAY_POWER, byteArrayOf(if (hidden) 0 else 1))
+        carLogSend("Requested phone screen hidden=$hidden")
+    }
+
     fun requestUninstall(packageName: String) {
         sendCommandToVd(ControlMsg.APP_UNINSTALL, packageName.toByteArray(Charsets.UTF_8))
         carLogSend("Requested uninstall: $packageName")

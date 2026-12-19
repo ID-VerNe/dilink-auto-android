@@ -186,4 +186,16 @@
     <string name="allowlist_no_match">«%1$s» сәйкес келетін қолданбалар жоқ</string>
     <string name="log_enabled">Диагностикалық журналдар</string>
     <string name="log_enabled_desc">Ақаулықтарды жою үшін журналдарды файлға жазу. Өнімділікті жақсарту үшін өшіріңіз.</string>
+
+    <!-- Phone screen black mask (issue #338) -->
+    <string name="notification_streaming_hidden">Трансляция · Телефон экраны жасырылған (көрсету үшін екі рет түртіңіз)</string>
+    <string name="notification_streaming_shown">Трансляция · Телефон экраны көрінеді</string>
+    <string name="notification_action_show_screen">Телефон экранын көрсету</string>
+    <string name="notification_action_hide_screen">Телефон экранын жасыру</string>
+    <string name="phone_screen_visible_title">Телефон экраны көрінеді</string>
+    <string name="phone_screen_visible_desc">Трансляция белсенді. Жасыру тек осы экранды ғана жабады, сеансты аяқтамайды.</string>
+    <string name="phone_screen_hide">Телефон экранын жасыру</string>
+    <string name="phone_screen_visible_hint">Жасырылған экранды қара экранды екі рет түрту арқылы көрсетуге болады.</string>
+    <string name="phone_screen_mask_hint">Телефон экраны жасырылған · Көрсету үшін екі рет түртіңіз</string>
+    <string name="phone_screen_mask_reveal_a11y">Телефон экраны жасырылған. Телефон экранын көрсету үшін екі рет түртіңіз.</string>
 </resources>

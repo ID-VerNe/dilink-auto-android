@@ -186,4 +186,16 @@
     <string name="allowlist_no_match">Aucune application ne correspond à « %1$s »</string>
     <string name="log_enabled">Journaux de diagnostic</string>
     <string name="log_enabled_desc">Écrire les journaux dans un fichier pour le dépannage. Désactiver pour de meilleures performances.</string>
+
+    <!-- Phone screen black mask (issue #338) -->
+    <string name="notification_streaming_hidden">Diffusion · Écran du téléphone masqué (touchez deux fois pour afficher)</string>
+    <string name="notification_streaming_shown">Diffusion · Écran du téléphone visible</string>
+    <string name="notification_action_show_screen">Afficher l’écran du téléphone</string>
+    <string name="notification_action_hide_screen">Masquer l’écran du téléphone</string>
+    <string name="phone_screen_visible_title">L’écran du téléphone est visible</string>
+    <string name="phone_screen_visible_desc">La diffusion est active. Masquer couvre seulement cet écran ; cela ne met pas fin à la session.</string>
+    <string name="phone_screen_hide">Masquer l’écran du téléphone</string>
+    <string name="phone_screen_visible_hint">Un écran masqué réapparaît en touchant deux fois l’écran noir.</string>
+    <string name="phone_screen_mask_hint">Écran du téléphone masqué · Touchez deux fois pour afficher</string>
+    <string name="phone_screen_mask_reveal_a11y">Écran du téléphone masqué. Touchez deux fois pour afficher l’écran du téléphone.</string>
 </resources>

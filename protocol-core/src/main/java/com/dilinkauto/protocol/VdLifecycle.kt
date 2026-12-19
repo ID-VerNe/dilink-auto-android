@@ -49,6 +49,14 @@ object VdLifecycle {
      */
     const val MSG_TEXT_IME_STATE: Byte = 0x15
 
+    /**
+     * VD server → phone: 手机物理屏显示 / 隐藏（issue #338 黑屏遮罩）。
+     * payload = 1 字节（见 [encodeDisplayPower] / [decodeDisplayPower]）：
+     *  `1` = 显示手机屏幕（撤掉遮罩），`0` = 隐藏手机屏幕（盖全屏黑遮罩）。
+     * 帧格式 type(1) + length(4, 大端) + payload(1)。
+     */
+    const val MSG_DISPLAY_POWER: Byte = 0x16
+
     /** Phone → VD server: graceful shutdown request (triggers running=false → cleanup()). */
     const val CMD_STOP: Int = 0xFF
 
@@ -57,4 +65,17 @@ object VdLifecycle {
      * vd-server 执行 [DisplayPowerController.enableHeadlessIme] 后回一条 [MSG_TEXT_IME_STATE]。
      */
     const val CMD_ENABLE_TEXT_IME: Int = 0xFE
+
+    /** 编码 [MSG_DISPLAY_POWER] 的 1 字节 payload：`true` = 显示手机屏幕，`false` = 隐藏。 */
+    fun encodeDisplayPower(visible: Boolean): ByteArray = byteArrayOf(if (visible) 1 else 0)
+
+    /**
+     * 解码 [MSG_DISPLAY_POWER] 的 payload；长度不是 1 或值不是 0/1 返回 null（由调用方丢弃并记日志）。
+     */
+    fun decodeDisplayPower(payload: ByteArray): Boolean? = when {
+        payload.size != 1 -> null
+        payload[0].toInt() == 1 -> true
+        payload[0].toInt() == 0 -> false
+        else -> null
+    }
 }

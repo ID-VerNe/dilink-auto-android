@@ -148,12 +148,12 @@ internal fun DisplaySettingsView(
         Spacer(Modifier.height(6.dp))
         SectionTitle("手机")
         CheckRow(
-            label = "点亮手机物理屏",
+            label = "显示手机屏幕",
             checked = state.phoneScreenOn,
             enabled = state.phoneScreenEnabled,
             onCheckedChange = onTogglePhoneScreen,
         )
-        Body("连上后手机会自动熄屏；此开关用于中途手动点亮/熄灭（走输入口命令）。")
+        Body("连接后默认隐藏手机屏幕（全屏黑遮罩，不关物理面板）；打开可临时显示，下次连接恢复默认隐藏。")
         state.phoneScreenHint?.let { Body(it) }
     }
 }

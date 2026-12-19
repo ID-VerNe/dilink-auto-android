@@ -215,4 +215,9 @@
     <string name="ime_collapse">收起</string>
     <string name="ime_input_hint">输入要发送到手机的文字</string>
     <string name="ime_input_not_ready">手机端输入框未就绪，请先点手机画面里的输入框</string>
+
+    <!-- Phone screen black mask (issue #338) -->
+    <string name="phone_screen_title">手机屏幕</string>
+    <string name="phone_screen_hidden_desc">已用黑遮罩隐藏（投屏继续）</string>
+    <string name="phone_screen_shown_desc">手机屏幕可见 — 关闭开关可隐藏</string>
 </resources>

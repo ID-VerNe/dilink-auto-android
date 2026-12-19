@@ -21,6 +21,7 @@ import android.view.WindowManager
 import androidx.core.app.NotificationCompat
 import com.dilinkauto.client.ClientApp
 import com.dilinkauto.client.FileLog
+import com.dilinkauto.client.MainActivity
 import com.dilinkauto.client.R
 import com.dilinkauto.client.ShizukuManager
 import com.dilinkauto.client.display.VirtualDisplayClient
@@ -58,6 +59,12 @@ class ConnectionService : Service() {
      * （握手不带时钟尾字段）时为 null，`CAR_LOG` 行原样透传。
      */
     @Volatile private var carLogClock: CarLogClockBridge? = null
+
+    /**
+     * issue #338：本次会话期间手机屏显示/隐藏的显式决定（true=隐藏/黑屏遮罩）。
+     * null = 尚无显式指令；进入 STREAMING 时默认隐藏。断连/新会话清零。
+     */
+    @Volatile private var pendingPhoneScreenHidden: Boolean? = null
     private var targetFps = VideoConfig.TARGET_FPS
     private var targetBitrate = VideoConfig.DEFAULT_BITRATE
     private var serviceRegistration: Discovery.ServiceRegistration? = null
@@ -142,7 +149,22 @@ class ConnectionService : Service() {
                 label = getString(R.string.notification_action_stop),
                 serviceClass = ConnectionService::class.java,
                 action = ACTION_STOP
-            )
+            ),
+            // issue #338：随遮罩状态切换「Show / Hide phone screen」；点击直接打开
+            // MainActivity（用户触发的通知 PendingIntent，可绕过 Android 14 后台启动限制）。
+            extraActions = listOf({ ctx ->
+                val hidden = phoneScreenHidden.value
+                ForegroundNotifier.activityAction(
+                    iconRes = android.R.drawable.ic_menu_view,
+                    label = ctx.getString(
+                        if (hidden) R.string.notification_action_show_screen
+                        else R.string.notification_action_hide_screen
+                    ),
+                    activityClass = MainActivity::class.java,
+                    action = if (hidden) MainActivity.ACTION_SHOW_PHONE_SCREEN
+                    else MainActivity.ACTION_HIDE_PHONE_SCREEN
+                )(ctx)
+            })
         )
     }
 
@@ -464,6 +486,15 @@ class ConnectionService : Service() {
                 // Allowlist screen changed the selection — re-send so the car grid updates live.
                 appListBuilder.sendAppList(controlConnection)
             }
+            ACTION_SET_PHONE_SCREEN -> {
+                val hidden = intent.getBooleanExtra(EXTRA_PHONE_SCREEN_HIDDEN, true)
+                if (_serviceState.value == State.STREAMING) {
+                    pendingPhoneScreenHidden = hidden
+                    setPhoneScreenHiddenState(hidden, "phone_action")
+                } else {
+                    FileLog.i(TAG, "Phone screen mask action ignored: state=${_serviceState.value} hidden=$hidden")
+                }
+            }
             // START_STICKY 的系统重启以 **intent=null** 重新投递 onStartCommand。
             // 此前没有 null 分支：AMS 重启进程后服务再也不会回到监听态（真机
             // 2026-10-09 实测：08:42:12 进程被重启，日志只有设备信息 + 资产部署，
@@ -564,6 +595,8 @@ class ConnectionService : Service() {
             activeSessionId = sessionId
             handshakeReceived = false
             carLogClock = null
+            pendingPhoneScreenHidden = null
+            _phoneScreenHidden.value = false
             resetCleanupGuard(sessionId)
             controlConnection = ctrl
             activeConnection = ctrl
@@ -781,6 +814,11 @@ class ConnectionService : Service() {
                     sendTextInputState(if (ok) TextInput.STATE_READY else TextInput.STATE_FAILED)
                 }
                 it.onTextImeState = { state -> sendTextInputState(state) }
+                it.onDisplayPower = { visible ->
+                    serviceScope.launch(Dispatchers.Main) {
+                        applyServerDisplayPower(visible)
+                    }
+                }
                 it.startListening(VirtualDisplayClient.SERVER_PORT)
                 vdClient = it
                 FileLog.i(TAG, "VD lifecycle channel open on 127.0.0.1:${VirtualDisplayClient.SERVER_PORT}")
@@ -867,7 +905,11 @@ class ConnectionService : Service() {
                     FileLog.i(TAG, "VD server lifecycle connected (displayId=${client.displayId})")
                     withContext(Dispatchers.Main) {
                         _serviceState.value = State.STREAMING
-                        updateNotification(R.string.notification_streaming)
+                        // issue #338：进入 STREAMING 默认隐藏手机屏；若 vd-server 在
+                        // STREAMING 落定前已下发显式指令，以该指令为准（不覆盖用户刚刚的显示）。
+                        val hidden = pendingPhoneScreenHidden ?: true
+                        pendingPhoneScreenHidden = null
+                        setPhoneScreenHiddenState(hidden, "streaming_started")
                     }
                     appListBuilder.sendAppList(conn)
                 } else {
@@ -1058,6 +1100,9 @@ class ConnectionService : Service() {
         // issue #151：会话结束清掉上报节流基准，重连后的第一帧立即上屏。
         phoneBatteryReporter?.onSessionEnded()
         appListBuilder.resetIconHashes() // Force resend icons on reconnect
+        // issue #338：会话结束立刻撤掉遮罩状态，WAITING/IDLE 下永远不会渲染黑遮罩。
+        pendingPhoneScreenHidden = null
+        _phoneScreenHidden.value = false
         _serviceState.value = State.WAITING
         peerTextInputRequested = false
         val ime = savedDefaultIme
@@ -1107,10 +1152,39 @@ class ConnectionService : Service() {
         appListBuilder.resetIconHashes()
         serviceRegistration?.unregister()
         serviceRegistration = null
+        pendingPhoneScreenHidden = null
+        _phoneScreenHidden.value = false
         _serviceState.value = State.IDLE
     }
 
     // ─── System ───
+
+    /**
+     * issue #338：vd-server 经 lifecycle 通道下发的手机屏显示/隐藏指令。
+     * 在 STREAMING 之外（例如握手中/已收尾）只记 pending，避免迟到帧把遮罩盖回来。
+     */
+    private fun applyServerDisplayPower(visible: Boolean) {
+        val hidden = !visible
+        pendingPhoneScreenHidden = hidden
+        if (_serviceState.value == State.STREAMING) {
+            setPhoneScreenHiddenState(hidden, "vd_server")
+        } else {
+            FileLog.i(TAG, "Phone screen mask deferred: visible=$visible state=${_serviceState.value}")
+        }
+    }
+
+    /** 单一遮罩状态写入口：更新 flow + 日志 + 前台通知（状态/动作文案随 hidden 变化）。 */
+    private fun setPhoneScreenHiddenState(hidden: Boolean, reason: String) {
+        val changed = _phoneScreenHidden.value != hidden
+        _phoneScreenHidden.value = hidden
+        if (changed) FileLog.i(TAG, "Phone screen mask: hidden=$hidden ($reason)")
+        if (_serviceState.value == State.STREAMING) {
+            updateNotification(
+                if (hidden) R.string.notification_streaming_hidden
+                else R.string.notification_streaming_shown
+            )
+        }
+    }
 
     private fun acquireWakeLock() = notifier.acquireWakeLock()
 
@@ -1160,6 +1234,9 @@ class ConnectionService : Service() {
         const val ACTION_STOP = "com.dilinkauto.client.STOP"
         const val ACTION_INSTALL_CAR = "com.dilinkauto.client.INSTALL_CAR"
         const val ACTION_ALLOWLIST_UPDATED = AllowlistRepository.ACTION_ALLOWLIST_UPDATED
+        /** issue #338：手机本地切换黑屏遮罩（来自 MainActivity 双击显示、通知动作、页面按钮）。 */
+        const val ACTION_SET_PHONE_SCREEN = "com.dilinkauto.client.SET_PHONE_SCREEN"
+        const val EXTRA_PHONE_SCREEN_HIDDEN = "com.dilinkauto.client.extra.PHONE_SCREEN_HIDDEN"
         const val ALLOWLIST_PREFS = AllowlistRepository.PREFS_NAME
         const val ALLOWLIST_PACKAGES_KEY = AllowlistRepository.KEY_PACKAGES
         const val ALLOWLIST_CONFIGURED_KEY = AllowlistRepository.KEY_CONFIGURED
@@ -1181,6 +1258,19 @@ class ConnectionService : Service() {
 
         private val _serviceState = MutableStateFlow(State.IDLE)
         val serviceState: StateFlow<State> = _serviceState.asStateFlow()
+
+        /** issue #338：STREAMING 期间是否处于全屏黑遮罩（默认隐藏；仅本会话内存态）。 */
+        private val _phoneScreenHidden = MutableStateFlow(false)
+        val phoneScreenHidden: StateFlow<Boolean> = _phoneScreenHidden.asStateFlow()
+
+        /** 从手机侧（Activity/通知）请求隐藏或显示手机屏幕；只作用于当前 STREAMING 会话。 */
+        fun setPhoneScreenHidden(context: Context, hidden: Boolean) {
+            val intent = Intent(context, ConnectionService::class.java).apply {
+                action = ACTION_SET_PHONE_SCREEN
+                putExtra(EXTRA_PHONE_SCREEN_HIDDEN, hidden)
+            }
+            context.startService(intent)
+        }
 
         private val _installStatusStatic = MutableStateFlow("")
         val installStatusFlow: StateFlow<String> = _installStatusStatic.asStateFlow()

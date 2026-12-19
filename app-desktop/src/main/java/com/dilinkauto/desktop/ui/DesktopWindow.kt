@@ -282,7 +282,8 @@ fun DesktopWindow(app: DesktopApp, onClose: () -> Unit) {
                             // 显示的"意图"就会与手机的真实状态长期不一致。
                             if (session?.setDisplayPower(on) == true) {
                                 phoneScreenOn = on
-                                phoneScreenHint = null
+                                phoneScreenHint = if (on) "已显示手机屏幕（投屏继续）"
+                                else "已隐藏手机屏幕（全屏黑遮罩，投屏继续）"
                             } else {
                                 phoneScreenHint = "开关未变：输入口尚未连上，请稍后重试"
                             }

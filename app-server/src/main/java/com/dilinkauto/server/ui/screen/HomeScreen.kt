@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -33,8 +34,12 @@ import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Navigation
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -42,6 +47,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -58,6 +64,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpOffset
@@ -101,6 +108,10 @@ fun HomeContent(
         // 画面是否就绪由 CarContentArea 的 videoReady 遮罩控制。
         val sessionConnected = state == CarConnectionService.State.STREAMING ||
             state == CarConnectionService.State.CONNECTED
+        // issue #338：手机屏幕黑遮罩控制（隐藏 / 显示手机屏幕），只在连接会话内出现。
+        if (sessionConnected) {
+            PhoneScreenControl(service)
+        }
         // Main content
         if (sessionConnected && appList.isEmpty()) {
             // Connected but no apps in the allowlist — show an explanatory empty state
@@ -146,6 +157,58 @@ fun HomeContent(
                 },
                 onNext = { service.sendMediaAction(MediaAction.NEXT) },
                 onPrevious = { service.sendMediaAction(MediaAction.PREVIOUS) }
+            )
+        }
+    }
+}
+
+/**
+ * issue #338：车机端「手机屏幕」控制条。
+ * 开关 checked = 手机屏幕可见（撤罩）；关 = 全屏黑遮罩（投屏继续）。
+ * 不放左栏导航区，避免挤占已经接近高度上限的 5 键 + 信息 chip 布局。
+ */
+@Composable
+private fun PhoneScreenControl(service: CarConnectionService) {
+    val hidden by service.phoneScreenHidden.collectAsState()
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        shape = RoundedCornerShape(12.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = if (hidden) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp)
+            )
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    stringResource(R.string.phone_screen_title),
+                    fontWeight = FontWeight.Medium,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    stringResource(
+                        if (hidden) R.string.phone_screen_hidden_desc
+                        else R.string.phone_screen_shown_desc
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Switch(
+                checked = !hidden,
+                onCheckedChange = { visible -> service.setPhoneScreenHidden(!visible) }
             )
         }
     }

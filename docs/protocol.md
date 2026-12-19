@@ -185,7 +185,7 @@ Empty payload. Sent after the VD server has bound the video (9638) and input (96
 
 ### SET_DISPLAY_POWER (0x32) -- Car/PC -> VD server (input-port CONTROL channel)
 
-1-byte payload: a non-zero first byte = screen on, `0` or an empty payload = screen off (an empty payload deliberately means off, so a peer that forgets the field cannot accidentally light the panel). This command rides the **9639 input connection's** CONTROL channel, not the 9637 control socket; `CarCommandRouter.dispatch` routes it to `DisplayPowerController.powerOffPanel()` (off) or `restorePanel()` (on) — the same path as `GO_HOME`, so app-client is not involved. The vd-server powers the phone's physical panel off by default once it holds video + input, and restores it on disconnect; this message hands the mid-session manual toggle to the user.
+1-byte payload: a non-zero first byte = show the phone screen (remove the black mask), `0` or an empty payload = hide the phone screen (full-screen black mask; an empty payload deliberately means hide, so a peer that forgets the field cannot accidentally light the screen). This command rides the **9639 input connection's** CONTROL channel, not the 9637 control socket; `CarCommandRouter.dispatch` routes it to `PipelineServer.setPhoneScreenVisible()` (issue #338), which sends `MSG_DISPLAY_POWER` on the lifecycle channel and, when hiding, brings the phone's exported `MainActivity` to display 0 so the mask is visible. The phone automatically masks once streaming starts; this message hands the mid-session manual show/hide toggle to the user. `DisplayPowerController.powerOffPanel()` is no longer called on the normal path (the black mask replaces panel sleep so input injection keeps working); `restorePanel()` remains as a cleanup fallback for sessions left dark by older builds.
 
 ### REQUEST_SYNC_FRAME (0x33) -- Car/PC -> VD server (input-port CONTROL channel)
 
@@ -435,6 +435,7 @@ Internal to the phone: the VD server reverse-connects to the phone app on `local
 | `0x13` (`MSG_TEXT_DELETE`) | VD server -> Phone | 4-byte big-endian delete count (1..64) from 9639 `TEXT_DELETE`. |
 | `0x14` (`MSG_TEXT_EDITOR_ACTION`) | VD server -> Phone | 4-byte big-endian editor action (1..7) from 9639 `TEXT_EDITOR_ACTION`. |
 | `0x15` (`MSG_TEXT_IME_STATE`) | VD server -> Phone | 1-byte headless-IME state (`0/1/2`) after `CMD_ENABLE_TEXT_IME`; phone relays it as `ControlMsg.TEXT_INPUT_STATE`. |
+| `0x16` (`MSG_DISPLAY_POWER`) | VD server -> Phone | 1-byte phone screen mask command (issue #338): `1` = show phone screen (remove mask), `0` = hide phone screen (full-screen black mask). Encoded/decoded by `VdLifecycle.encodeDisplayPower` / `decodeDisplayPower`. |
 | `0xFE` (`CMD_ENABLE_TEXT_IME`) | Phone -> VD server | Ask vd-server to switch the default IME to the phone's headless IME (`ImeRestore.HEADLESS_IME_COMPONENT`), saving a persistent snapshot first; answered with `MSG_TEXT_IME_STATE`. |
 | `0xFF` (`CMD_STOP`) | Phone -> VD server | Stop the VD server process. |
 

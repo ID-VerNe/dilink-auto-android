@@ -219,4 +219,8 @@
     <string name="ime_collapse">Hide</string>
     <string name="ime_input_hint">Type text for phone</string>
     <string name="ime_input_not_ready">Phone input box not ready. Tap an input field on the mirror first.</string>
+    <!-- Phone screen black mask (issue #338) -->
+    <string name="phone_screen_title">Phone screen</string>
+    <string name="phone_screen_hidden_desc">Hidden by black mask (mirroring continues)</string>
+    <string name="phone_screen_shown_desc">Visible on phone — switch off to hide</string>
 </resources>

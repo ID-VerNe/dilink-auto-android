@@ -51,6 +51,11 @@ class VirtualDisplayClient(
     // Callbacks for relaying VD signals to ConnectionService
     var onStackEmpty: (() -> Unit)? = null
     var onDisplayReady: (() -> Unit)? = null
+    /**
+     * issue #338：vd-server 下发的手机屏显示/隐藏指令。`true` = 显示手机屏幕（撤罩），
+     * `false` = 隐藏手机屏幕（黑屏遮罩）。回调在 IO relay 线程执行。
+     */
+    var onDisplayPower: ((Boolean) -> Unit)? = null
 
     /**
      * issue #337：19647 文本中继回调。返回 true 表示文本已交给手机端无 UI IME
@@ -193,13 +198,30 @@ class VirtualDisplayClient(
             VdLifecycle.MSG_TEXT_DELETE,
             VdLifecycle.MSG_TEXT_EDITOR_ACTION,
             VdLifecycle.MSG_TEXT_IME_STATE -> handleTextRelay(msgType)
+            VdLifecycle.MSG_DISPLAY_POWER -> handleDisplayPowerRelay()
             else -> {
                 FileLog.w(TAG, "Unknown VD msg type: 0x${msgType.toString(16)}")
             }
         }
     }
 
-    /** 读取 19647 文本中继帧的 payload（长度 4 字节大端）。声明长度非法时抛 IO 结束 relay。 */
+    /** issue #338：处理 vd-server 下发的手机屏显示/隐藏指令（1 字节 payload）。 */
+    private suspend fun handleDisplayPowerRelay() {
+        val payload = readRelayPayload(VdLifecycle.MSG_DISPLAY_POWER)
+        val visible = VdLifecycle.decodeDisplayPower(payload)
+        if (visible == null) {
+            FileLog.w(TAG, "Invalid display power payload: len=${payload.size} value=${payload.firstOrNull()}")
+            return
+        }
+        FileLog.i(TAG, "Display power from VD server: visible=$visible")
+        try {
+            onDisplayPower?.invoke(visible)
+        } catch (e: Exception) {
+            FileLog.w(TAG, "onDisplayPower failed: ${e.javaClass.simpleName}: ${e.message}")
+        }
+    }
+
+    /** 读取 19647 relay 帧的 payload（长度 4 字节大端）。声明长度非法时抛 IO 结束 relay。 */
     private suspend fun readRelayPayload(msgType: Byte): ByteArray {
         val rdr = reader ?: throw IOException("relay reader closed")
         val len = rdr.readInt()

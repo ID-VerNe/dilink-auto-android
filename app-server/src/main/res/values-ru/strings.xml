@@ -92,4 +92,9 @@
     <string name="action_uninstall">Удалить</string>
     <string name="action_app_info">Сведения</string>
     <string name="home_allowlist_empty">No apps allowed. Open the phone app and select apps in Settings > Car app allowlist.</string>
+
+    <!-- Phone screen black mask (issue #338) -->
+    <string name="phone_screen_title">Экран телефона</string>
+    <string name="phone_screen_hidden_desc">Скрыт чёрной маской (трансляция продолжается)</string>
+    <string name="phone_screen_shown_desc">Виден на телефоне — отключите, чтобы скрыть</string>
 </resources>

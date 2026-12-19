@@ -186,4 +186,16 @@
     <string name="allowlist_no_match">“%1$s” ga mos ilova topilmadi</string>
     <string name="log_enabled">Diagnostika jurnallari</string>
     <string name="log_enabled_desc">Muammolarni bartaraf etish uchun jurnallarni faylga yozing. Yaxshi unumdorlik uchun oʻchiring.</string>
+
+    <!-- Phone screen black mask (issue #338) -->
+    <string name="notification_streaming_hidden">Translyatsiya · Telefon ekrani yashirilgan (ko‘rsatish uchun ikki marta bosing)</string>
+    <string name="notification_streaming_shown">Translyatsiya · Telefon ekrani ko‘rinadi</string>
+    <string name="notification_action_show_screen">Telefon ekranini ko‘rsatish</string>
+    <string name="notification_action_hide_screen">Telefon ekranini yashirish</string>
+    <string name="phone_screen_visible_title">Telefon ekrani ko‘rinadi</string>
+    <string name="phone_screen_visible_desc">Translyatsiya faol. Yashirish faqat shu ekranni qoplaydi, seansni tugatmaydi.</string>
+    <string name="phone_screen_hide">Telefon ekranini yashirish</string>
+    <string name="phone_screen_visible_hint">Yashirilgan ekranni qora ekranni ikki marta bosish orqali ko‘rsatish mumkin.</string>
+    <string name="phone_screen_mask_hint">Telefon ekrani yashirilgan · Ko‘rsatish uchun ikki marta bosing</string>
+    <string name="phone_screen_mask_reveal_a11y">Telefon ekrani yashirilgan. Telefon ekranini ko‘rsatish uchun ikki marta bosing.</string>
 </resources>

@@ -14,6 +14,8 @@
     <string name="notification_connected">Connected to car</string>
     <string name="notification_waiting">Waiting for car connection…</string>
     <string name="notification_streaming">Streaming to car display</string>
+    <string name="notification_streaming_hidden">Streaming · Phone screen hidden (double-tap to show)</string>
+    <string name="notification_streaming_shown">Streaming · Phone screen visible</string>
     <string name="accessibility_description">DiLink Auto uses accessibility to forward touch events from the car display to your phone.</string>
 
     <!-- Main Screen -->
@@ -178,6 +180,16 @@
 
     <!-- Notification Actions -->
     <string name="notification_action_stop">Stop</string>
+    <string name="notification_action_show_screen">Show phone screen</string>
+    <string name="notification_action_hide_screen">Hide phone screen</string>
+
+    <!-- Phone screen black mask (issue #338) -->
+    <string name="phone_screen_visible_title">Phone screen is visible</string>
+    <string name="phone_screen_visible_desc">Mirroring is active. Hiding only covers this screen; it does not end the session.</string>
+    <string name="phone_screen_hide">Hide phone screen</string>
+    <string name="phone_screen_visible_hint">Hidden screens can be revealed by double-tapping the black screen.</string>
+    <string name="phone_screen_mask_hint">Phone screen hidden · Double-tap to show</string>
+    <string name="phone_screen_mask_reveal_a11y">Phone screen hidden. Double-tap to show the phone screen.</string>
 
     <!-- Update Manager Errors -->
     <string name="update_no_release">No release found</string>

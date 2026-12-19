@@ -177,6 +177,13 @@ class CarConnectionService : Service() {
     /** issue #278-PA：写失败事件（已回滚显示）——CarShell collect 后 toast「设置未生效，请重试」。 */
     val acWriteFailed: SharedFlow<Unit> = _acWriteFailed.asSharedFlow()
 
+    /**
+     * issue #338：手机屏幕遮罩状态（本地镜像控制端最后一次指令）。新会话/断连复位为隐藏；
+     * 手机端双击/通知栏改动不回传（v1 已知边界）。
+     */
+    private val _phoneScreenHidden = MutableStateFlow(true)
+    val phoneScreenHidden: StateFlow<Boolean> = _phoneScreenHidden.asStateFlow()
+
     enum class State { IDLE, CONNECTING, CONNECTED, STREAMING }
 
     inner class LocalBinder : Binder() {
@@ -204,6 +211,12 @@ class CarConnectionService : Service() {
     fun goRecent() = sessionCoordinator.goRecent()
     fun goHome() = sessionCoordinator.goHome()
     fun goBack() = sessionCoordinator.goBack()
+    /** issue #338：控制端切换手机屏幕遮罩；仅在已连接会话内生效。 */
+    fun setPhoneScreenHidden(hidden: Boolean) {
+        if (state.value != State.STREAMING && state.value != State.CONNECTED) return
+        sessionCoordinator.setPhoneScreenHidden(hidden)
+        _phoneScreenHidden.value = hidden
+    }
     fun onCarViewportChanged(widthPx: Int, heightPx: Int, dpi: Int) = sessionCoordinator.onCarViewportChanged(widthPx, heightPx, dpi)
     fun requestUninstall(packageName: String) = sessionCoordinator.requestUninstall(packageName)
     fun requestAppInfo(packageName: String) = sessionCoordinator.requestAppInfo(packageName)
@@ -350,6 +363,12 @@ class CarConnectionService : Service() {
         ).let {
             acSettingsProvider = it
             it.start()
+        }
+        // issue #338：新会话/断开时复位手机屏遮罩状态，切回默认隐藏。
+        scope.launch {
+            state.collect { s ->
+                if (s == State.IDLE || s == State.CONNECTING) _phoneScreenHidden.value = true
+            }
         }
     }
 
