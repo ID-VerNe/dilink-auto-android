@@ -184,4 +184,16 @@
     <string name="allowlist_no_match">Nenhum aplicativo corresponde a “%1$s”</string>
     <string name="log_enabled">Logs de diagnóstico</string>
     <string name="log_enabled_desc">Gravar logs em arquivo para solução de problemas. Desative para melhor desempenho.</string>
+
+    <!-- Phone screen black mask (issue #338) -->
+    <string name="notification_streaming_hidden">Transmissão · Tela do celular oculta (toque duas vezes para mostrar)</string>
+    <string name="notification_streaming_shown">Transmissão · Tela do celular visível</string>
+    <string name="notification_action_show_screen">Mostrar tela do celular</string>
+    <string name="notification_action_hide_screen">Ocultar tela do celular</string>
+    <string name="phone_screen_visible_title">A tela do celular está visível</string>
+    <string name="phone_screen_visible_desc">A transmissão está ativa. Ocultar cobre apenas esta tela; não encerra a sessão.</string>
+    <string name="phone_screen_hide">Ocultar tela do celular</string>
+    <string name="phone_screen_visible_hint">Telas ocultas podem ser reveladas tocando duas vezes na tela preta.</string>
+    <string name="phone_screen_mask_hint">Tela do celular oculta · Toque duas vezes para mostrar</string>
+    <string name="phone_screen_mask_reveal_a11y">Tela do celular oculta. Toque duas vezes para mostrar a tela do celular.</string>
 </resources>

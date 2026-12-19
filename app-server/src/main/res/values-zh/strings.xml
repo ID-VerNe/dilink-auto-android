@@ -189,4 +189,9 @@
     <string name="ac_write_failed">设置未生效，请重试</string>
     <string name="ac_temp_down">降低温度</string>
     <string name="ac_temp_up">升高温度</string>
+
+    <!-- Phone screen black mask (issue #338) -->
+    <string name="phone_screen_title">手机屏幕</string>
+    <string name="phone_screen_hidden_desc">已用黑遮罩隐藏（投屏继续）</string>
+    <string name="phone_screen_shown_desc">手机屏幕可见 — 关闭开关可隐藏</string>
 </resources>

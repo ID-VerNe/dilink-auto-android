@@ -186,4 +186,16 @@
     <string name="allowlist_no_match">Няма праграм, якія адпавядаюць «%1$s»</string>
     <string name="log_enabled">Журналы дыягностыкі</string>
     <string name="log_enabled_desc">Запісваць журналы ў файл для ўстаранення непаладак. Адключыце для лепшай прадукцыйнасці.</string>
+
+    <!-- Phone screen black mask (issue #338) -->
+    <string name="notification_streaming_hidden">Трансляцыя · Экран тэлефона схаваны (двойчы кранеце, каб паказаць)</string>
+    <string name="notification_streaming_shown">Трансляцыя · Экран тэлефона бачны</string>
+    <string name="notification_action_show_screen">Паказаць экран тэлефона</string>
+    <string name="notification_action_hide_screen">Схаваць экран тэлефона</string>
+    <string name="phone_screen_visible_title">Экран тэлефона бачны</string>
+    <string name="phone_screen_visible_desc">Трансляцыя актыўная. Скрыццё закрывае толькі гэты экран і не завяршае сеанс.</string>
+    <string name="phone_screen_hide">Схаваць экран тэлефона</string>
+    <string name="phone_screen_visible_hint">Схаваны экран можна паказаць двайным дотыкам чорнага экрана.</string>
+    <string name="phone_screen_mask_hint">Экран тэлефона схаваны · Кранеце двойчы, каб паказаць</string>
+    <string name="phone_screen_mask_reveal_a11y">Экран тэлефона схаваны. Кранеце двойчы, каб паказаць экран тэлефона.</string>
 </resources>

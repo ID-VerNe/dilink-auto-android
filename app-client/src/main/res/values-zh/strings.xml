@@ -187,4 +187,16 @@
     <string name="idle_timeout_desc">%1$d 分钟无车机连接后停止监听</string>
     <string name="idle_timeout_minutes">%1$d 分钟</string>
     <string name="action_cancel">取消</string>
+
+    <!-- Phone screen black mask (issue #338) -->
+    <string name="notification_streaming_hidden">正在投屏 · 手机屏幕已隐藏（双击显示）</string>
+    <string name="notification_streaming_shown">正在投屏 · 手机屏幕可见</string>
+    <string name="notification_action_show_screen">显示手机屏幕</string>
+    <string name="notification_action_hide_screen">隐藏手机屏幕</string>
+    <string name="phone_screen_visible_title">手机屏幕可见</string>
+    <string name="phone_screen_visible_desc">正在投屏。隐藏只覆盖此屏幕，不会结束会话。</string>
+    <string name="phone_screen_hide">隐藏手机屏幕</string>
+    <string name="phone_screen_visible_hint">隐藏后双击黑屏可重新显示。</string>
+    <string name="phone_screen_mask_hint">手机屏幕已隐藏 · 双击显示</string>
+    <string name="phone_screen_mask_reveal_a11y">手机屏幕已隐藏。双击可显示手机屏幕。</string>
 </resources>
