@@ -94,8 +94,8 @@ fun DesktopWindow(app: DesktopApp, onClose: () -> Unit) {
     // 只在首次组合时枚举一次的话，用户不重启应用就看不到新屏。
     val screens = remember(view) { if (view == DesktopView.DISPLAY) Screens.list() else emptyList() }
 
-    // 手机物理屏的"意图"状态。连上后 vd-server 会自动熄屏，所以每一代会话都从
-    // "已熄屏"起步 —— 用 generation 当 key，重连后自动归位，不会留下上一代的残影。
+    // 手机物理屏的"意图"状态。连上后 vd-server 会拉起全屏黑遮罩（不熄物理面板），所以每一代会话都从
+    // "已隐藏"起步 —— 用 generation 当 key，重连后自动归位，不会留下上一代的残影。
     var phoneScreenOn by remember(session?.generation) { mutableStateOf(false) }
 
     // 命令没进入输入通道时的提示（audit WIN-12）：此时开关不翻转，但要让用户知道原因。

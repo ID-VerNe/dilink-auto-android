@@ -313,6 +313,21 @@ class ConnectionService : Service() {
         }
     }
 
+    /**
+     * issue #345：把手机屏实际隐藏/显示状态回传车机，供 Home 开关同步
+     * （手机本地双击/通知栏/按钮切换后也能及时纠正车机状态）。失败只记日志，不打断会话。
+     */
+    private fun sendPhoneScreenState(hidden: Boolean) {
+        val c = controlConnection
+        if (c?.isConnected == true) {
+            try {
+                c.sendControl(ControlMsg.PHONE_SCREEN_STATE, PhoneScreenState.encodeHidden(hidden))
+            } catch (e: Exception) {
+                FileLog.w(TAG, "Failed to send PHONE_SCREEN_STATE(hidden=$hidden): ${e.message}")
+            }
+        }
+    }
+
     private fun logDeviceInfo() {
         // issue #8: 启动头先打一行可读版本号，不必反编译 dex 即可判断跑的是哪份构建。
         FileLog.i(TAG, "DiLink client ${com.dilinkauto.client.BuildConfig.VERSION_NAME}+g${com.dilinkauto.client.BuildConfig.BUILD_REVISION}")
@@ -1177,7 +1192,11 @@ class ConnectionService : Service() {
     private fun setPhoneScreenHiddenState(hidden: Boolean, reason: String) {
         val changed = _phoneScreenHidden.value != hidden
         _phoneScreenHidden.value = hidden
-        if (changed) FileLog.i(TAG, "Phone screen mask: hidden=$hidden ($reason)")
+        if (changed) {
+            FileLog.i(TAG, "Phone screen mask: hidden=$hidden ($reason)")
+            // issue #345：手机端本地切换/进入 STREAMING 的初始态都要回传车机，避免开关不一致。
+            if (_serviceState.value == State.STREAMING) sendPhoneScreenState(hidden)
+        }
         if (_serviceState.value == State.STREAMING) {
             updateNotification(
                 if (hidden) R.string.notification_streaming_hidden

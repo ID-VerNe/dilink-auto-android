@@ -8,4 +8,9 @@
         <item name="android:navigationBarColor">#0D1117</item>
         <item name="android:windowBackground">#0D1117</item>
     </style>
+
+    <!-- issue #345：MainActivity 同时承担投屏黑遮罩宿主，冷启动窗口用纯黑，避免遮罩首帧前露出桌面/深灰底。 -->
+    <style name="Theme.DiLinkAuto.MaskHost" parent="Theme.DiLinkAuto">
+        <item name="android:windowBackground">@android:color/black</item>
+    </style>
 </resources>

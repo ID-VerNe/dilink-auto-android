@@ -33,7 +33,7 @@ Source root: `app-desktop/src/main/java/com/dilinkauto/desktop/`.
 | `ui/DesktopWindow.kt` | Window shell: left nav rail + main view; video `SwingPanel` is composed only on the mirror page (`ui/DesktopWindow.kt:51-72`, `:193-230`, `:339-368`). |
 | `ui/SwingVideoView.kt` | Letterbox rendering of the latest frame; mouse gestures converted to normalized touch coordinates; copies the reused `BufferedImage` before EDT paint (`ui/SwingVideoView.kt:14-25`, `:26-39`). |
 | `ui/AppGridView.kt` | App launcher grid over the `APP_LIST` state flow (`ui/DesktopWindow.kt:234-245`). |
-| `ui/DisplaySettings.kt` | Display panel: fullscreen, target screen, DPI, hardware-decode toggle, keep-awake, phone physical-panel switch (`ui/DesktopWindow.kt:247-294`). |
+| `ui/DisplaySettings.kt` | Display panel: fullscreen, target screen, DPI, hardware-decode toggle, keep-awake, phone black-mask switch (`ui/DesktopWindow.kt:247-294`). |
 | `input/InputSender.kt` | Encodes mouse gestures / nav commands into protocol frames on the 9639 input channel; transport injected by the session layer (`input/InputSender.kt:11-21`, `:31-38`). |
 | `apps/AppCatalog.kt`, `apps/AppIconStore.kt` | Converge `APP_LIST` / `APP_UNINSTALLED` into a UI-ready state flow and decoded icons (`apps/AppCatalog.kt:35-62`). |
 | `display/KeepAwake.kt` | Blocks Windows screen-off / sleep via `kernel32!SetThreadExecutionState` on a dedicated thread; no-op driver when unsupported (`display/KeepAwake.kt:24`, `:47-53`, `:91-96`). |
@@ -102,7 +102,7 @@ The held adb shell process **is** the device-side engine's liveness anchor: clos
 |---|---|---|
 | Mirror | `MIRROR` | The video `SwingPanel` plus touch/mouse injection. The AWT panel is composed **only** here; on the other two pages it is not mounted at all, because AWT components always draw above Compose content (`ui/DesktopWindow.kt:193-230`). |
 | Apps | `APPS` | App launcher grid from `APP_LIST`; tapping a tile launches the app on the phone and switches back to Mirror (`ui/DesktopWindow.kt:234-245`). |
-| Display | `DISPLAY` | Fullscreen toggle (F11 also toggles), move-to-screen, Startup DPI, hardware-decode toggle, keep-awake switch, phone physical-panel switch, and "apply & reconnect" (`ui/DesktopWindow.kt:166-173`, `:247-294`). |
+| Display | `DISPLAY` | Fullscreen toggle (F11 also toggles), move-to-screen, Startup DPI, hardware-decode toggle, keep-awake switch, phone black-mask switch, and "apply & reconnect" (`ui/DesktopWindow.kt:166-173`, `:247-294`). |
 
 The left rail also carries Home / Back / Recents nav buttons; these go out on the 9639 input channel as `GO_HOME` / `GO_BACK` / `GO_RECENT` (`ui/DesktopWindow.kt:364-366`; `input/InputSender.kt:18-21`).
 

@@ -40,6 +40,12 @@ internal class CarSessionCoordinator(
      * StateFlow 的唯一写入路径。
      */
     private val onPhoneStatus: (PhoneStatus?) -> Unit,
+    /**
+     * issue #345：手机端回传的实际黑遮罩状态（[ControlMsg.PHONE_SCREEN_STATE]）。
+     * `hidden=true` = 手机屏隐藏/黑遮罩生效，由 [CarConnectionService] 写回其
+     * `phoneScreenHidden` 供 Home 开关同步；只更新本地显示，不反向发控制命令。
+     */
+    private val onPhoneScreenHidden: (Boolean) -> Unit,
 ) {
     private val adbTracker: CarAdbTracker get() = adbTrackerProvider()
 
@@ -767,6 +773,16 @@ internal class CarSessionCoordinator(
                     carLogSend("Text input state=$state")
                 } catch (e: IllegalArgumentException) {
                     carLogSend("Malformed TEXT_INPUT_STATE ignored: ${e.message}", "W")
+                }
+            }
+            ControlMsg.PHONE_SCREEN_STATE -> {
+                // issue #345：手机端黑遮罩实际状态（1 字节 0=隐藏 1=显示）；坏帧只丢并留痕。
+                try {
+                    val hidden = PhoneScreenState.decodeHidden(frame.payload)
+                    onPhoneScreenHidden(hidden)
+                    carLogSend("Phone screen state=${if (hidden) "hidden" else "visible"}")
+                } catch (e: IllegalArgumentException) {
+                    carLogSend("Malformed PHONE_SCREEN_STATE ignored: ${e.message}", "W")
                 }
             }
         }

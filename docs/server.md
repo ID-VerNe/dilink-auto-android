@@ -67,7 +67,7 @@ Foreground service managing the connection lifecycle with a parallel prerequisit
 - Scan USB devices for ADB interface
 - USB ADB connect via `UsbAdbConnection` (in protocol/ module), with `logSink` routing all ADB auth logs to `CarLogWriter`
 - A mid-session USB detach ends the live session through the same teardown path a real disconnect uses (audit S-M7): the session is half-dead — UI still says STREAMING but every later rotation re-handshake would fail — so it returns to IDLE and reconnects cleanly.
-- Launches phone app: `am start -n com.dilinkauto.client/.MainActivity`
+- Launches phone app via `am start -n` using the shared `AppTargets.PHONE_MAIN_ACTIVITY` constant (issue #345: vd-server's black-mask host launch uses the same single source)
 - Dev mode: TCP ADB path uses `RemoteAdbController` instead of `UsbAdbConnection`, auto-reconnects on phone IP change
 
 **State Flows:**

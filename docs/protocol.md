@@ -199,6 +199,10 @@ Empty payload. When decoding keeps producing frames but the VD content stays per
 
 1-byte payload: `0` = unsupported / not negotiated, `1` = ready (headless IME is the active input method and bound to an editor), `2` = failed. Sent on the 9637 control connection in response to the phone's `MSG_TEXT_IME_STATE` lifecycle message and after each text operation result (`1` on success, `2` on failure). The car shows its input-bar entry only while the state is `1`. Values are pinned by `TextInput.encodeState` / `decodeState`; malformed frames are dropped with a warning (issue #337).
 
+### PHONE_SCREEN_STATE (0x36) -- Phone -> Car
+
+1-byte payload (issue #345): `0` = phone screen hidden (full-screen black mask active), `1` = phone screen visible (mask removed). Sent on the 9637 control connection whenever the phone's actual mask state changes while `STREAMING`, including the initial hidden state on entering `STREAMING`, the car's own `SET_DISPLAY_POWER` round-trip, and local phone actions (double-tap mask, notification action, MainScreen button). The car uses it only to update its Home `Phone screen` switch (`CarConnectionService.phoneScreenHidden`) and never re-sends `SET_DISPLAY_POWER` in response, so there is no loop. Values are pinned by `PhoneScreenState.encodeHidden` / `decodeHidden`; malformed frames are dropped with a warning, and older car builds ignore the unknown type.
+
 ## Video Channel (0x01)
 
 ### CONFIG (0x01) -- VD server -> Car

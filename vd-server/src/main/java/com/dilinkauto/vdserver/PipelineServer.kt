@@ -72,7 +72,12 @@ class PipelineServer(
      * 非空时只监听 `stop-request-<token>`；空 = 旧客户端/老脚本，回退固定名
      * `stop-request` + mtime。见 [VdDeploy] 类头"会话归属"。
      */
-    private val sessionToken: String = ""
+    private val sessionToken: String = "",
+    /**
+     * issue #345：黑遮罩宿主的组件名，默认复用跨模块单点 [AppTargets.PHONE_MAIN_ACTIVITY]；
+     * 独立构造入口可注入，避免在启动逻辑里写死包名/类名。
+     */
+    private val maskActivity: String = AppTargets.PHONE_MAIN_ACTIVITY
 ) {
     /**
      * S-L2：fps 来自 argv，可能是遗留/被手改的 pref（含 0）。`1_000_000_000L / 0`
@@ -549,6 +554,11 @@ class PipelineServer(
             // VD 段里可能连一个 Task{ 都没有；把物理屏的 home 任务整条迁进来兜底。
             carCommands.ensureHomeTaskInDisplay(displayId)
             carCommands.moveTopApp(0, displayId)
+            // issue #345：必须在 moveTopApp 之后预热遮罩宿主（moveTopApp 会跳过自家 App，
+            // 放前面会少搬用户原顶层 App）。此时客户端已进入 STREAMING，提前拉起让
+            // Activity 冷启动与建屏/等车机 accept 并行；车机接入后再兜底拉一次前台。
+            bringPhoneMaskToFront()
+            log("Phone screen mask: MainActivity prelaunched for cold-start warm-up")
             // VD 建好却没有任何窗口时编码器只能输出纯黑帧，车机侧判定黑屏后会反复重握手（issue #17）
             carCommands.ensureDisplayHasContent(displayId)
             // 校验 DTA 是否挂在 display 层树内（Flyme 偶发 reparent 事务丢失 → 0 层黑屏），必要时旋转往返修复
@@ -603,10 +613,13 @@ class PipelineServer(
         if (!visible) bringPhoneMaskToFront()
     }
 
-    /** 把 app-client 的 MainActivity 拉到物理屏 display 0 前台（已导出，shell 可启动）。 */
+    /**
+     * issue #345：把黑遮罩宿主 Activity 拉到物理屏 display 0 前台（已导出，shell 可启动）。
+     * 组件名由跨模块单点 [AppTargets.PHONE_MAIN_ACTIVITY] 提供，不再写死字面量。
+     */
     private fun bringPhoneMaskToFront() {
         try {
-            shell.exec("am start --display 0 -n com.dilinkauto.client/.MainActivity")
+            shell.exec("am start --display 0 -n $maskActivity")
         } catch (e: Exception) {
             err("Phone screen mask: am start MainActivity failed: ${e.message}")
         }

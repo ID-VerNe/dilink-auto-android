@@ -2,7 +2,6 @@ package com.dilinkauto.protocol
 
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -26,8 +25,9 @@ class DisplayPowerCodecTest {
 
     @Test
     fun `decode round trips both states`() {
-        assertTrue(VdLifecycle.decodeDisplayPower(byteArrayOf(1)) == true)
-        assertFalse(VdLifecycle.decodeDisplayPower(byteArrayOf(0)) == true)
+        // issue #345：0 必须严格解码为 false，避免 null == true 也通过的弱断言。
+        assertEquals(true, VdLifecycle.decodeDisplayPower(byteArrayOf(1)))
+        assertEquals(false, VdLifecycle.decodeDisplayPower(byteArrayOf(0)))
     }
 
     @Test

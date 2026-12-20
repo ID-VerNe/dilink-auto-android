@@ -8,7 +8,7 @@
 | MI 9（`9e779dea`） | Android 15 / PixelOS | USB ADB `9e779dea` + Wi-Fi `192.168.3.19` | 控制端（car/server） | `app-server-debug.apk`，`versionName=20261117-2247` |
 
 - 测试日期：2026-12-19 21:58–22:01（Asia/Shanghai）。
-- 被测代码：worktree `.worktrees/wt-338`，分支 `fix/338-phone-screen-mask`（基于 `main` `b94bda2b`），尚未 commit。
+- 被测代码：worktree `.worktrees/wt-338`，分支 `fix/338-phone-screen-mask`（基于 `main` `b94bda2b`）；自测提交 `8fee8c21`，后续 PR #344 合并为 `3d0ed9e4`。
 - 被测 APK SHA256：
   - `app-client-debug.apk`：`6FF636110CF1A3C499DBB0078FDFB6154AB823CCFB146E48E0F3F908A2A22C03`
   - `app-server-debug.apk`：`58121B445FBF79DFA4A752028108A28702288C6FDDE1BA8A5AB0F2DA4DFC5975`
@@ -16,7 +16,7 @@
 
 ## 2. 被测对象
 
-- 对应 issue：https://github.com/ID-VerNe/dilink-auto-android/issues/338 （OPEN，`type/bug, st/active, sev/P1`）。对应 PR：待创建（行为类 `Refs #338`）。
+- 对应 issue：https://github.com/ID-VerNe/dilink-auto-android/issues/338 （CLOSED，`type/bug, sev/P1, st/verified`）。对应 PR：#344（已合并，merge commit `3d0ed9e4`，行为类 `Refs #338`）。被测提交 `8fee8c21`。
 - 被测行为（MainActivity 全屏黑遮罩方案，替代原 `DisplayPowerController.powerOffPanel()` 深熄屏）：
   1. 被控端握手进入 `STREAMING` 默认隐藏手机屏，MainActivity 渲染全屏黑遮罩（沉浸式、`screenBrightness=0f`），不再主动深熄屏物理面板；
   2. 遮罩上单击 / 滑动 / 返回键被消费，不撤罩；
@@ -117,7 +117,7 @@
 
 - 通知动作后 `mask-hint-after-hide.png`（24852 B）显示 2 秒提示、`mask-after-notification-hide.png`（15580 B，纯黑）为提示淡出后的遮罩；`mask-after-notification-hide.xml` 为遮罩语义节点。
 - 按钮点击后 `mask-after-button-hide.png` 24852 B 为提示态，随后日志确认 `hidden=true`。
-- 断连后 `after-disconnect-client.png` 125639 B（`E17F8752853D`）为 DiLink Auto MainScreen 的 `等待车机连接`；`after-disconnect-client.xml` 含 `等待车机连接`、`正在监听端口：192.168.3.26:9637`，无遮罩节点。
+- 断连后 `after-disconnect-client.png` 125639 B（`E17F8752853D`）为 DiLink Auto MainScreen 的 `等待车机连接`；`after-disconnect-client.xml` 含 `等待车机连接`，无遮罩节点。
 - 原始 `after-disconnect.png` 172682 B 显示的是被 VD 回收回迁到 display 0 的相册欢迎页（旧虚拟显示任务迁移行为），页面无黑遮罩；把 MainActivity 拉回前台后即 `after-disconnect-client.png`。
 
 ## 5. 偏差
@@ -133,14 +133,14 @@
 
 - **pass（Redmi 22021211RC → MI 9，真机 1 轮完整链路）**。
 - 实测覆盖：`STREAMING` 自动全屏黑遮罩、单击/上滑/返回键消费、车机 Home `Phone screen` 开关双向切换（`0x32 → 0x16`）、进入真实镜像 `STREAMING` 保持遮罩并继续出帧、双击显示并出现 MainScreen 卡片/隐藏按钮、显式通知动作重新隐藏、MainScreen 按钮重新隐藏、断连自动撤罩并回到 `等待车机连接`。与期望一致，偏差见第 5 节。
-- issue #338 的症状（连接后不再自动熄屏/被控端常亮）在真机上已按新方案表现为「连接后自动黑遮罩，投屏持续」，不再依赖 `powerOffPanel()`；待 PR 评审、合并与独立回签。
+- issue #338 的症状（连接后不再自动熄屏/被控端常亮）在真机上已按新方案表现为「连接后自动黑遮罩，投屏持续」，不再依赖 `powerOffPanel()`；PR #344 已评审合并（`3d0ed9e4`），独立回签 pass，#338 已关闭（回签评论见 issue #338）。
 
 ## 7. 未覆盖与不确定
 
 - 未做反向链路（MI 9 作为被控端 / Redmi 作为控制端）；未重测魅族 20 Inf（本轮 `192.168.3.20:5555` 离线，未在 3 台设备上全部覆盖）。
 - 桌面端 `DisplaySettings` / `DesktopWindow` 开关仅通过 `:app-desktop:test` 与编译门禁，未在 Windows 桌面端做真机互联 E2E。
 - 车机 `Phone screen` 开关当前放在车机 **Home** 页（按 issue #338 plan 评论「不放左栏，避免挤爆导航栏高度」），进入镜像 App 全屏页后不在镜像页常驻；回到 Home 才可操作。
-- 未自动化验证：手机物理电源键（按设计不拦截）、系统 Home/Recents 离开遮罩后重进 App 自动恢复、锁屏/系统权限弹窗覆盖、进程被系统杀死后重启、以及手机本地双击后回传车机/桌面开关状态（v1 已知边界：不双向同步）。
+- 未自动化验证：手机物理电源键（按设计不拦截）、系统 Home/Recents 离开遮罩后重进 App 自动恢复、锁屏/系统权限弹窗覆盖、进程被系统杀死后重启；手机本地双击/通知栏动作回传车机开关状态在 #338 当时为 v1 已知边界（#345 后续补 `PHONE_SCREEN_STATE` 回传）。
 - 未覆盖网络抖动/重连期间连续切换显示隐藏的竞态；`MsgStream` 迟到帧策略仅有代码评审与单测 `DisplayPowerCodecTest` / `PhoneScreenMaskPolicyTest` 覆盖。
 
 ## 8. 证据清单
