@@ -117,6 +117,9 @@ class CarConnectionService : Service() {
             onPhoneStatus = { status ->
                 if (status == null) phoneStatusProvider?.clear() else phoneStatusProvider?.onStatus(status)
             },
+            // issue #345：手机端回传的黑遮罩实际状态，直接更新 Home 开关绑定的 flow；
+            // 不调用 setPhoneScreenHidden，避免再把 SET_DISPLAY_POWER 发回形成循环。
+            onPhoneScreenHidden = { hidden -> _phoneScreenHidden.value = hidden },
         )
     }
 
@@ -178,8 +181,9 @@ class CarConnectionService : Service() {
     val acWriteFailed: SharedFlow<Unit> = _acWriteFailed.asSharedFlow()
 
     /**
-     * issue #338：手机屏幕遮罩状态（本地镜像控制端最后一次指令）。新会话/断连复位为隐藏；
-     * 手机端双击/通知栏改动不回传（v1 已知边界）。
+     * issue #338：手机屏幕遮罩状态（车机 Home 开关显示用）。新会话/断连复位为隐藏；
+     * issue #345 起控制端指令先本地乐观更新，手机端每次实际变化经
+     * `ControlMsg.PHONE_SCREEN_STATE` 回传并覆盖为真值（含手机双击/通知栏本地切换）。
      */
     private val _phoneScreenHidden = MutableStateFlow(true)
     val phoneScreenHidden: StateFlow<Boolean> = _phoneScreenHidden.asStateFlow()

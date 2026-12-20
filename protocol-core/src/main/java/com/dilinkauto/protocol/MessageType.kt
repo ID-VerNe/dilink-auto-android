@@ -24,14 +24,11 @@ object ControlMsg {
     /** Phone → Car: VD server has bound video (9638) and input (9639) ports — connect now */
     const val VD_PORTS_BOUND: Byte = 0x31
     /**
-     * Car/PC → Phone: 开关手机**物理**屏（payload: 1 字节，0=熄屏 1=亮屏）。
+     * Car/PC → Phone: 开关手机黑遮罩（payload: 1 字节，0=隐藏/盖遮罩 1=显示/撤罩）。
      *
-     * 走输入口 9639 的 CONTROL 通道，由 vd-server 的 `handleCarCommand` 用
-     * `DisplayPowerController.powerOffPanel / restorePanel` 执行 —— 与 GO_HOME 同一条路径，
-     * app-client 无需参与。
-     *
-     * 背景：vd-server 在接收端握住 video+input 两条通道后会**自动**熄屏，断开时自动恢复。
-     * 这条命令只是把"中途手动点亮/熄灭"的开关交给用户。
+     * 走输入口 9639 的 CONTROL 通道，由 vd-server 转成 lifecycle `MSG_DISPLAY_POWER`，
+     * app-client 的 MainActivity 渲染/撤掉全屏黑遮罩；不再操作物理面板电源。
+     * 仅表达控制端意图，手机端本地切换的实际状态通过 [PHONE_SCREEN_STATE] 回传。
      */
     const val SET_DISPLAY_POWER: Byte = 0x32
     /**
@@ -58,6 +55,14 @@ object ControlMsg {
      * [TextInput.STATE_FAILED]。老车机忽略未知类型，不影响会话。
      */
     const val TEXT_INPUT_STATE: Byte = 0x35
+    /**
+     * Phone → Car: 手机屏黑遮罩的实际显示/隐藏状态（issue #345）。
+     *
+     * payload 1 字节（见 [PhoneScreenState]）：`0` = 隐藏/黑遮罩，`1` = 显示。
+     * 手机端进入 STREAMING 及每次状态变化时上报，供车机 Home 开关与手机本地双击/
+     * 通知栏操作保持同步；老车机忽略未知类型。
+     */
+    const val PHONE_SCREEN_STATE: Byte = 0x36
 }
 
 /** Video channel message types */
