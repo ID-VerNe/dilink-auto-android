@@ -1,0 +1,45 @@
+# issue #345 真机验证摘要（2026-12-20）
+
+- 对应 issue：https://github.com/ID-VerNe/dilink-auto-android/issues/345
+- 对应 PR：#346（`chore/345-phone-mask-followups`）
+- 被测代码：worktree `.worktrees/wt-345`，实施提交 `6eab254b`（基于 `main` `3d0ed9e4`）
+- 设备：被控端 Redmi 22021211RC（Android 14 / HyperOS，`84e7d229`，TCP ADB 无线调试）→ 控制端 MI 9（Android 15 / PixelOS，`9e779dea`，USB ADB）；两台均重装本 PR debug APK
+- 原始产物：仓库外 `.tmp/issue-345-e2e/real/round2/`（39 个文件，1,696,337 B；脚本 `.tmp/issue-345-e2e/mask-test-345.sh`）
+- 测量口径：单轮完整流程，n=1；**主证据为 round2**（round1 因测试脚本按钮只匹配英文 `Hide phone screen` 漏点中文按钮「隐藏手机屏幕」，已修脚本后重跑；round1 冷启动首帧 869 ms 也一致）
+
+## 关键结果（round2）
+
+| 项 | 观察 | 关键证据 |
+|---|---|---|
+| 冷启动首帧遮罩 | `Phone screen mask: hidden=true (streaming_started)` 后 **679 ms** 抓到首帧遮罩（`launch-1.png` 25,903 B，黑底+2s 提示；`mask-hint.png` 15,580 B 纯黑），较 #338 的 3–8 秒窗口明显缩短 | `launch-timeline.log`、`run.log` `BLACK_VISIBLE_AT_MS=679` |
+| 预热时序 | `vd-server.log`：`Display ready sent` → `moveTopApp` → `Phone screen mask: MainActivity prelaunched for cold-start warm-up` → `Car connected` → `Phone screen mask: MainActivity brought to front`。round1 里 `moveTopApp` 成功把用户原 launcher（`self=false`）迁入 VD 后再预热；round2 顶层已是 client（`self=true`）时同样正常 | `run.log` `VD_ORDER:`、`vd-server.log` |
+| 初始状态回报 | 手机进入 STREAMING 后车机日志 `Phone screen state=hidden`（08:20:02.547，rx=-36ms） | `client.log` |
+| 车机开关 → 手机 | 车机 Home 点开：`hidden=false (vd_server)`（08:20:28.869）→ 车机 `Phone screen state=visible`（08:20:28.954），XML `switch=checked="true"`、文案「手机屏幕可见 — 关闭开关可隐藏」；再点关：`hidden=true (vd_server)`（08:20:34.827）→ `Phone screen state=hidden`（08:20:34.916），`checked="false"` | `run.log` `CAR_SWITCH_SHOW/HIDE`、`car-after-switch-show/hide.xml` |
+| 手机本地双击 → 车机 | 手机双击黑屏显示：`hidden=false (phone_action)`（08:20:41.291）→ 车机 `Phone screen state=visible`（08:20:41.383，rx=14ms）；车机 Home XML `switch=checked="true"`、出现「手机屏幕可见 — 关闭开关可隐藏」 | `run.log` `LOCAL_REVEAL_CAR_SYNC`、`car-after-local-reveal.xml` |
+| 通知动作隐藏 → 车机 | 显式 Intent `HIDE_PHONE_SCREEN`：`hidden=true (phone_action)`（08:20:52.263）→ 车机 `Phone screen state=hidden`（08:20:52.356，rx=-6ms）；XML `switch=checked="false"` | `run.log` `LOCAL_HIDE_CAR_SYNC`、`car-after-local-hide.xml` |
+| MainScreen 按钮隐藏 → 车机 | 双击显示后点「隐藏手机屏幕」（bounds `[393,920][687,986]`）：`hidden=true (phone_action)`（08:21:10.601）→ 车机 `Phone screen state=hidden`（08:21:10.693，rx=-10ms）；XML `switch=checked="false"` | `run.log` `LOCAL_BUTTON_HIDE_CAR_SYNC`、`car-after-local-hide-button.xml` |
+| 投屏持续 | 进入相册应用真实镜像：`Pipeline: 318 frames 4Mbps keys=7 tex=36 cb=36 swapFails=0 q=0 sendDrops=0` | `run.log` `FRAMES streaming`、`car-streaming.png` |
+| 断连撤罩 | 强停车机端后被控端回到 MainScreen「等待车机连接」，无遮罩节点，无遗留黑屏 | `run.log` `AFTER_DISCONNECT_CLIENT`、`after-disconnect-client.xml` |
+| 清理 | 两机 `mWakefulness=Asleep/Dozing`，`stay_on_while_plugged_in=0`，`screen_off_timeout=120000`；Redmi `dilinkauto_allowlist.xml` 恢复原始空名单（`allowlist_configured=true`, `<set name="allowed_packages" />`） | cleanup 命令输出 |
+
+## 哈希（round2 关键截图）
+
+| 文件 | 大小 (B) | SHA-256 前 12 位 |
+|---|---|---|
+| `launch-1.png` | 25,903 | `FA970458F6AB` |
+| `mask-black.png` | 15,580 | `C35BACDB98B5` |
+| `revealed-by-car.png` | 167,559 | `2BC4792EA4F5` |
+| `car-streaming.png` | 318,048 | `47F0E2491574` |
+
+## 单测与门禁（同一被测提交 `6eab254b`）
+
+- `.\gradlew.bat :protocol-core:test :app-server:testDebugUnitTest :vd-server:testDebugUnitTest :app-client:testDebugUnitTest :app-desktop:test` → `BUILD SUCCESSFUL in 2m 39s`, 116 tasks；各模块 0 failures / 0 errors（`protocol-core` 490、`app-server` 401、`app-client` 196、`vd-server` 409、`app-desktop` 181）。
+- 新增/修改：`PhoneScreenStateTest` 7/7、`CarSessionPhoneScreenStateTest` 2/2、`DisplayPowerCodecTest` 5/5 通过。
+- `.\gradlew.bat :app-client:assembleDebug :app-server:assembleDebug :app-client:lintDebug` → `BUILD SUCCESSFUL in 1m 17s`, 130 tasks。
+
+## 已知边界
+
+- 车机开关文案已验证中文界面；英文界面文案沿用 #338 已有字符串资源。
+- 手机端物理电源键按设计不拦截；桌面端开关状态回传不在 #345 范围。
+- 两轮测试均未修改系统物理面板电源路径；`mScreenState=ON` 为黑遮罩方案预期。
+- 原始日志（`client.log`、`vd-server.log`）保留在仓库外 `.tmp/issue-345-e2e/real/round2/`，未入库；本文件只保存关键事实与哈希。
