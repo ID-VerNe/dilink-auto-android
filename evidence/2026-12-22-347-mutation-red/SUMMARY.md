@@ -14,7 +14,7 @@
 ## 2. 被测对象
 
 - 对应 issue：https://github.com/ID-VerNe/dilink-auto-android/issues/347
-- 对应 PR：#347（PR 链接与提交 SHA 于开 PR 后回填本节）。
+- 对应 PR：#362（https://github.com/ID-VerNe/dilink-auto-android/pull/362）；证据提交 `430edded`，基线 `origin/main @ 61686efc`。
 - 协议侧编解码：
   - `protocol-core/src/main/java/com/dilinkauto/protocol/MessageType.kt:65`：`const val PHONE_SCREEN_STATE: Byte = 0x36`。
   - `protocol-core/src/main/java/com/dilinkauto/protocol/PhoneScreenState.kt:25-32`：`decodeHidden` 要求长度 1、取值仅 0/1，否则抛 `IllegalArgumentException`；`encodeHidden` 0=隐藏、1=显示。
@@ -75,11 +75,11 @@
 ## 8. 证据清单
 
 - plan 评论：https://github.com/ID-VerNe/dilink-auto-android/issues/347#issuecomment-7936873810
-- PR：#347（开 PR 后回填链接）
+- PR：#362（https://github.com/ID-VerNe/dilink-auto-android/pull/362）
 - 原始日志（仓库外 `.tmp/issue-347-mutation/`，SHA256 小写）：
   - `green-baseline.txt` — `af15b468d651671f8efd79a14288ffa47d57e4925a25ef2be0b84eeeacd6eca6`（基线绿）
   - `red-mutation-a.txt` — `923db5630c58de9c35de58f95ff1de031d48a58e13b823f97f00b76e4a7c990c`（变异 A 红）
   - `red-mutation-b.txt` — `c992900cda30fde18f7e1c7c7eb2352254ba9796717b550d5fc3111709dac3da`（变异 B 红）
   - `green-after-revert.txt` — `4a7bf8272783c597d09b0ba6e43f3dd8efccfc33d7f96e533d6c210441ec6b6c`（还原绿）
 - 测试报告：`protocol-core/build/reports/tests/test/index.html`、`app-server/build/reports/tests/testDebugUnitTest/index.html`
-- 台账行：`evidence/EVIDENCE.md`（issue #347 / PR #347）
+- 台账行：`evidence/EVIDENCE.md`（issue #347 / PR #362）
