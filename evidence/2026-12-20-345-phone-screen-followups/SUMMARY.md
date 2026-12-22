@@ -10,13 +10,13 @@
 - 测试日期：2026-12-20（Asia/Shanghai）。
 - 被测代码：worktree `.worktrees/wt-345`，实施提交 `6eab254b`（基于 `main` `3d0ed9e4`）。
 - 原始产物：仓库外 `.tmp/issue-345-e2e/real/round2/`（39 个文件，1,696,337 B；脚本 `.tmp/issue-345-e2e/mask-test-345.sh`）。
-- 测量口径：单轮完整流程，n=1；**主证据为 round2**（round1 因测试脚本按钮只匹配英文 `Hide phone screen` 漏点中文按钮「隐藏手机屏幕」，已修脚本后重跑；round1 冷启动首帧 869 ms 也一致）。
+- 测量口径：单轮完整流程，n=1；**主证据为 round2**（round1 因测试脚本按钮只匹配英文 `Hide phone screen` 漏点中文按钮「隐藏手机屏幕」，已修脚本后重跑；round1 记录的首帧 869 ms 与 round2 的 679 ms 同为脚本轮询检测后的截图往返口径，不代表遮罩出现时延）。
 
 ## 2. 被测对象
 
 - 对应 issue：https://github.com/ID-VerNe/dilink-auto-android/issues/345
 - 对应 PR：#346（`chore/345-phone-mask-followups`）；被测提交 `6eab254b`。
-- 被测行为：黑遮罩冷启动首帧表现，以及手机 ↔ 车机的黑遮罩实际状态回报同步——初始 hidden 回报、车机 Home 开关双向切换、手机本地双击显示、通知动作隐藏、MainScreen 按钮隐藏，以及真实镜像 STREAMING 下投屏持续与断连撤罩。
+- 被测行为：黑遮罩首帧截图观察，以及手机 ↔ 车机的黑遮罩实际状态回报同步——初始 hidden 回报、车机 Home 开关双向切换、手机本地双击显示、通知动作隐藏、MainScreen 按钮隐藏，以及真实镜像 STREAMING 下投屏持续与断连撤罩。
 
 ## 3. 方法
 
@@ -36,7 +36,7 @@
 
 | 项 | 观察 | 关键证据 |
 |---|---|---|
-| 冷启动首帧遮罩 | `Phone screen mask: hidden=true (streaming_started)` 后 **679 ms** 抓到首帧遮罩（`launch-1.png` 25,903 B，黑底+2s 提示；`mask-hint.png` 15,580 B 纯黑），较 #338 的 3–8 秒窗口明显缩短 | `launch-timeline.log`、`run.log` `BLACK_VISIBLE_AT_MS=679` |
+| 首帧截图（非冷启动时延口径） | `streaming_started` 事件 `08:20:02.330`（`client.log:83`）；脚本每 0.2s 轮询检测到该日志行后取时刻，`BLACK_VISIBLE_AT_MS=679` 为检测时刻到首张合格截图（`launch-1.png` 25,903 B，黑底+2s 提示；`mask-hint.png` 15,580 B 纯黑）的间隔，实质是 screencap 往返耗时，**不是**遮罩出现时延；事件到首张黑图约 `2.4s`，仅为上界。round2 预热 `am start` 为 no-op（`round2/vd-server.log:44,45,48`：顶层已是 `com.dilinkauto.client/.MainActivity`，`delivered to currently running top-most instance`），**round2 并非冷启动**；#338 的 3–8 秒是 `hidden=true` 到观测 MainActivity 前台，两者口径不同，不做直接比较 | `launch-timeline.log`、`run.log` `BLACK_VISIBLE_AT_MS=679`、`client.log:83`、`round2/vd-server.log:44,45,48` |
 | 预热时序 | `vd-server.log`：`Display ready sent` → `moveTopApp` → `Phone screen mask: MainActivity prelaunched for cold-start warm-up` → `Car connected` → `Phone screen mask: MainActivity brought to front`。round1 里 `moveTopApp` 成功把用户原 launcher（`self=false`）迁入 VD 后再预热；round2 顶层已是 client（`self=true`）时同样正常 | `run.log` `VD_ORDER:`、`vd-server.log` |
 | 初始状态回报 | 手机进入 STREAMING 后车机日志 `Phone screen state=hidden`（08:20:02.547，rx=-36ms） | `client.log` |
 | 车机开关 → 手机 | 车机 Home 点开：`hidden=false (vd_server)`（08:20:28.869）→ 车机 `Phone screen state=visible`（08:20:28.954），XML `switch=checked="true"`、文案「手机屏幕可见 — 关闭开关可隐藏」；再点关：`hidden=true (vd_server)`（08:20:34.827）→ `Phone screen state=hidden`（08:20:34.916），`checked="false"` | `run.log` `CAR_SWITCH_SHOW/HIDE`、`car-after-switch-show/hide.xml` |
@@ -58,7 +58,7 @@
 
 ## 5. 偏差
 
-- 样本数 n=1（单轮完整流程，不外推）；round1 因测试脚本按钮只匹配英文 `Hide phone screen` 漏点中文按钮「隐藏手机屏幕」，修脚本后重跑；round1 冷启动首帧 869 ms 也一致。
+- 样本数 n=1（单轮完整流程，不外推）；round1 因测试脚本按钮只匹配英文 `Hide phone screen` 漏点中文按钮「隐藏手机屏幕」，修脚本后重跑。round1 记录的首帧 869ms 与 round2 的 679ms 同为脚本轮询检测到 `hidden=true` 后到首张截图的往返耗时，不是遮罩出现时延；round1 是 `moveTopApp` 时顶层为 launcher（`self=false`）、由 `am start` 把 MainActivity 带到前台的一轮，round2 顶层已是 client（`self=true`），预热 `am start` 为 no-op（`delivered to currently running top-most instance`），round2 并非冷启动。#338 的 3–8 秒是 `hidden=true` 到观测 MainActivity 前台，两者口径不同，未做直接比较。
 - 原始日志（`client.log`、`vd-server.log`）保留在仓库外 `.tmp/issue-345-e2e/real/round2/`，未入库；本文件只保存关键事实与哈希。
 - 两轮测试均未修改系统物理面板电源路径；`mScreenState=ON` 为黑遮罩方案预期。
 
