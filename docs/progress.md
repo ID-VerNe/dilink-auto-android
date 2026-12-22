@@ -6,6 +6,8 @@ Current state: see [Releases](https://github.com/ID-VerNe/dilink-auto-android/re
 
 The milestones below are the upstream repo's history, preserved as historical context. They describe what landed in `andersonlucasg3/dilink-auto-android` up to `v0.18.0-dev` (2026-05-09). Everything after that point is this independent project's own work — see [Independent Project Changes (post v0.18.0-dev)](#independent-project-changes-post-v0180-dev) below.
 
+> **口径说明（2026-12-22）**：以下里程碑与历史叙事段中的参数值（帧率、I-frame 间隔、解码队列、VD 日志路径等）反映**当时代码**，作为历史记录保留、不回改；当前编码 / 解码参数以文末 [Architecture (Current)](#architecture-current) 段「当前参数对照表」为准。
+
 ### v0.18.0-dev (2026-05-09)
 
 - **PipelineServer — single-threaded VD streaming**: Replaced VirtualDisplayServer (1287 lines, 9 threads, 2 queues) with PipelineServer (~620 lines, 3 threads, 0 queues). Single pipeline thread: frame clock → GL render → encoder drain → TCP write. Eliminates all inter-thread queues and `park()`/`unpark()` synchronization.
@@ -641,9 +643,9 @@ The 2026-10-09 full-project security audit re-reviewed the codebase treating eve
 | Hotspot must be enabled manually | User enables before plugging in | Android 16 limitation |
 | Audio streaming | **FIXED / IMPLEMENTED in v1.0.3** | Full loop operational on port 9640 (AAC-LC 48kHz stereo, synthetic silence pacing at 46.875 fps, 150ms jitter buffer, bidirectional capability negotiation, silence metric audit). |
 | Media controls / navigation widgets | Not implemented | `NowPlayingBar` exists in the source tree but is only composed when `MediaMetadata` is present, which the phone never sends. |
-| `Versioning` zero-version sentinel (testing-audit C-5) | With nothing installed, `readInstalledVersion` returns `"0"`, which compares equal to `versionName` `"0"` / `"0.0"` / `"0.0.0"` — so the car app is judged "already up to date" and the **first install is skipped**. `-SNAPSHOT` also compares equal to its release | **OPEN** — product decision, pinned by a hazard test in `VersioningTest` (commit 8157c86). Not currently reachable by the date-time scheme: its first segment is eight decimal digits and can never equal the `"0"` sentinel, and the date path is exercised by the 8 date cases added to `VersioningTest` in issue #224 — the hazard itself still awaits the product decision. Fix: an explicit "not installed" state that can never compare equal, instead of a `"0"` sentinel |
-| `InstallStatus` classifies by English substring (testing-audit C-6) | Status strings come from `context.getString`, so every non-English `values-*` locale falls into `IDLE` — no progress and no error UI at all. `"not reachable"` / `"Invalid IP"` are not classified as ERROR either | **OPEN** — product decision, pinned by a hazard test in `InstallStatusTest` (8157c86). Fix: classify on a structured state enum rather than localized copy |
-| `CarCommandRouter.dispatch` decode unprotected (testing-audit S-02 residual) | `LAUNCH_APP` / `APP_UNINSTALL` call their decoders outside any try/catch (only `APP_INFO` has one), so a rejected package name escapes into the vd-server's frame-read thread instead of being logged and dropped | **OPEN** — the package-name shape check itself landed (`a7d2b72`, `8601fb1`); only the call-site guard is missing. Fix: wrap the two `decode` calls the way `APP_INFO` does. Pinned by `CarCommandRouterDispatchTest` |
+| `Versioning` zero-version sentinel (testing-audit C-5) | 未安装时 `readInstalledVersion` 曾返回哨兵 `"0"`，与真实 `versionName` `"0"` / `"0.0"` / `"0.0.0"` 比较相等，车机端可能被误判「已最新」而跳过首装。 | **FIXED via PR #334**（独立回签 pass：#330#issuecomment-7438159885）：未安装返回 `null`，协调器仅对非空版本名做版本比较（`CarAppInstaller.kt:94`、`CarInstallCoordinator.kt:92,98-99`）；`compareVersions` 分段相等语义保持不变，由 `VersioningTest:124-128` 锁定 |
+| `InstallStatus` classifies by English substring (testing-audit C-6) | 状态串来自 `context.getString`，非英文 `values-*` 文案原本落 `IDLE`，无进度 / 错误 UI；`"not reachable"` / `"Invalid IP"` 也未归入 ERROR。 | **FIXED via PR #334**（独立回签 pass：#330#issuecomment-7438159885）：主路径由协调器直接产出结构化 `InstallStatus` 枚举并直达三层 UI（`ConnectionService.kt:1302` 枚举流）；`parse` 英文子串规则保留为旧串兜底（`InstallStatus.kt:57-58`），本地化文案不再落 `IDLE` |
+| `CarCommandRouter.dispatch` decode unprotected (testing-audit S-02 residual) | `LAUNCH_APP` / `APP_UNINSTALL` 原本在 try/catch 外调用解码器（仅 `APP_INFO` 有保护），被拒包名会逃逸到 vd-server 读帧线程，而不是被记日志丢弃。 | **FIXED via PR #334**（独立回签 pass：#330#issuecomment-7438159885）：两处 decode 已关进 `try/catch (e: Exception)`，记日志后 `return`，不落 `launchApp` / `pm uninstall`（`CarCommandRouter.kt:76-81,93-98`）；包名形状校验与 shell 引用既有防线保留。恶意 payload 用例由 `CarCommandRouterDispatchTest:302-317,322-334` 锁定 |
 | `AppCategorizer` common apps land in OTHER | e.g. `com.google.android.youtube` matches no keyword, so the car grid cannot group it | **OPEN** — UX gap, not a crash. Pinned by `AppCategorizerTest` (8157c86) |
 | Occasional garbled frame | One corrupted frame from a decoder-restart race; the next keyframe restores the picture (~1s) | **KNOWN** — accepted; the car path deliberately keeps the codec alive across restarts (`switchSurface` re-attach, `35d7821`), which trades this for the black-screen bugs that re-fixing it reintroduced |
 | `app-desktop` ADB deploy path | When the phone has no Shizuku, the Windows receiver deploys the VD server via `adb.exe` | **VERIFIED on-device 2026-10-10** — the e2e reconnect/cleanup run (`scripts/e2e-reconnect-cleanup.sh`, final 32/32 in 2m48s; commit `d8a5900b`) exercised this exact path on a real MI 9 without Shizuku; audit closure recorded in commit `cd4cf15d` (WIN-02). Reproducible markers: e2e batch `20261010-210104`, 32/32, commit `d8a5900b`; the captured `desktop.log` under `debug-logs/e2e/20261010-210104/` is a local git-ignored artifact (`.gitignore:51` `*.log`, `.gitignore:54` `/debug-logs/`) — it is not in the repo and cannot be opened from a fresh clone. The former `.plan/windows-client-plan.md` plan note is a stopped carrier (`.plan/` is git-ignored, PIPE-PLAN-002) and is not in the repo. The rest of Phase 5 (multi-monitor / fullscreen, hardware decode and its fallback, keep-awake, the manual phone-screen switch) still awaits an on-device pass |
@@ -651,6 +653,15 @@ The 2026-10-09 full-project security audit re-reviewed the codebase treating eve
 ---
 
 ## Architecture (Current)
+
+### 当前编码 / 解码参数对照表（main @ e7cfe961 核对，2026-12-22）
+
+| 参数 | 当前值 | 代码锚点 |
+|---|---|---|
+| 目标帧率 | 20 fps | `protocol-core/.../VideoConfig.kt:15`（`TARGET_FPS`）；`:49` `FRAME_INTERVAL_MS` |
+| I-frame 间隔 | 3 s | `vd-server/.../PipelineServer.kt:273`（`I_FRAME_INTERVAL`）；`:466` 传入编码器 |
+| 解码帧队列 | 8 帧 | `app-server/.../decoder/VideoDecoder.kt:1129`（`FRAME_QUEUE_CAPACITY`）；`:87` 建队 |
+| VD 日志路径 | `/sdcard/DiLinkAuto/vd-server.log` | `protocol-core/.../VdDeploy.kt:82`（`DIR_PATH`）、`:84`（`LOG_NAME`）、`:87`（`LOG_PATH`） |
 
 ```
 Phone (Chinese ROM — Xiaomi HyperOS / Meizu etc., Android 14+)
@@ -676,7 +687,7 @@ Phone (Chinese ROM — Xiaomi HyperOS / Meizu etc., Android 14+)
 │   │   ├── Binds 9638 (video), 9639 (input), and 9640 (audio) on 0.0.0.0 via PortAcceptor
 │   │   ├── Accepts car's video, input, and audio connections directly (CAR_HOST pinned)
 │   │   ├── Reverse-connects lifecycle to phone localhost:19647
-│   │   ├── VideoEncoderSelector: candidate-ordered pick (Codec2 before legacy OMX), CBR 4Mbps Main, I-frame 1s
+│   │   ├── VideoEncoderSelector: candidate-ordered pick (Codec2 before legacy OMX), CBR 4Mbps Main, I-frame 3s
 │   │   ├── AudioPipeline: REMOTE_SUBMIX capture, AudioEncoderSelector AAC-LC, 46.875 fps synthetic silence pacing
 │   │   ├── ProcessWatchdog: forces cleanup() if pipeline hangs in native MediaCodec, watches stop-sentinel
 │   │   └── Cleanup: am display move-stack → restore panel → restore IME → kill shell
@@ -699,7 +710,7 @@ Car (BYD DiLink 4.0, Snapdragon 439, Android 9 / API 28, 1280x800)
 │   │   ├── VdServerDeployer: shellBackground launchCommand
 │   │   ├── HandshakeFactory.buildHandshakeRequest (initial + rotation re-handshake)
 │   │   └── startup_dpi SharedPreferences (0 = auto, [120, 480] = override)
-│   ├── VideoDecoder — createDecoderByType, 4-frame queue, keyframe priority, DecodeLivenessTracker
+│   ├── VideoDecoder — createDecoderByType, 8-frame queue, keyframe priority, DecodeLivenessTracker
 │   │   ├── outputSurfaceValid gate (SurfaceView destroy/re-create across navigation)
 │   │   ├── switchSurface re-attaches decoder with zero keyframe loss
 │   │   ├── post-flush IDR resync (skips P-frames until keyframe)
