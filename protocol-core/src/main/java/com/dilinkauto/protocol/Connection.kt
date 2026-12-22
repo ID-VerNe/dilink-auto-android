@@ -389,8 +389,25 @@ class Connection(
         }
     }
 
-    fun sendControl(messageType: Byte, payload: ByteArray = ByteArray(0)): Boolean =
-        sendFrame(FrameCodec.Frame(Channel.CONTROL, messageType, payload))
+    /**
+     * 控制帧同步入队（issue #363，方向 A1）：不经过 [sendDispatcher] 异步派发，
+     * 直接 `trySend` 进写队列并**同步返回真实入队成败**。
+     *
+     * - 队列关闭 / 满载 → 立即返回 false，不挂起、不阻塞调用线程；调用方按 #349 既有
+     *   「false → 回退本地 UI + 失败事件」路径处理；
+     * - 未连接仍抛 IOException（保持既有异常语义，调用方 catch 兜底）；
+     * - 返回 true 只代表「已入 FIFO 队列」，不等于对端已收到（writer 写出 / 网络仍可能失败）。
+     *
+     * 视频 / 音频 / 触摸 / 其它 DATA 仍走 [sendFrame] 的单线程派发器，入队顺序约束不变；
+     * 控制帧与它们之间的跨类型顺序不做承诺（与 [trySendData] 同一口径）。
+     */
+    fun sendControl(messageType: Byte, payload: ByteArray = ByteArray(0)): Boolean {
+        if (!connected.get()) throw IOException("Not connected")
+        pendingSendCount.incrementAndGet()
+        val enqueued = writeQueue.trySend(FrameCodec.Frame(Channel.CONTROL, messageType, payload)).isSuccess
+        if (!enqueued) pendingSendCount.decrementAndGet()
+        return enqueued
+    }
 
     fun sendVideo(messageType: Byte, payload: ByteArray): Boolean =
         sendFrame(FrameCodec.Frame(Channel.VIDEO, messageType, payload))

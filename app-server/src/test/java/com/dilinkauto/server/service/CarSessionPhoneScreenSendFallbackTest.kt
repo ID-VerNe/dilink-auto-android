@@ -1,6 +1,7 @@
 package com.dilinkauto.server.service
 
 import com.dilinkauto.protocol.Connection
+import com.dilinkauto.protocol.FrameCodec
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -151,6 +152,40 @@ class CarSessionPhoneScreenSendFallbackTest {
             service.phoneScreenHidden.value,
         )
         assertEquals("异常路径失败事件必须发出", 1, failures.size)
+        collectJob.cancel()
+    }
+
+    /** 反射关闭私有写队列，模拟「队列关闭 / 满载」导致 `sendControl` 返回 false 的窗口。 */
+    @Suppress("UNCHECKED_CAST")
+    private fun closeWriteQueue(conn: Connection) {
+        val f = Connection::class.java.getDeclaredField("writeQueue")
+        f.isAccessible = true
+        val queue = f.get(conn) as kotlinx.coroutines.channels.Channel<FrameCodec.Frame>
+        queue.close()
+    }
+
+    @Test
+    fun `sendControl false keeps previous hidden state and emits failure`() = runBlocking {
+        val coordinator = allocateInstance(CarSessionCoordinator::class.java)
+        val conn = createConnection(newScope())
+        closeWriteQueue(conn)
+        coordinator.inputConnection = conn
+        val service = newService(coordinator)
+
+        val failures = mutableListOf<Unit>()
+        val collectJob = launch { failedFlow(service).collect { failures.add(Unit) } }
+        delay(50)
+
+        // 队列已关闭：sendControl 返回 false，本地开关必须保持原值并发出失败事件。
+        service.setPhoneScreenHidden(false)
+        delay(50)
+
+        assertEquals(
+            "入队失败（返回 false）时本地开关不得翻成新状态（issue #363）",
+            true,
+            service.phoneScreenHidden.value,
+        )
+        assertEquals("false 路径失败事件必须发出", 1, failures.size)
         collectJob.cancel()
     }
 
