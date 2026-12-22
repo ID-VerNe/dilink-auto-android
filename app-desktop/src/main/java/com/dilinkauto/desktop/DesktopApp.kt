@@ -82,7 +82,7 @@ class DesktopApp(
         fun goBack() = input.goBack()
         fun goRecent() = input.goRecent()
 
-        /** 开关手机物理屏（Phase 5e）；未连上输入口时返回 false，命令被丢弃。 */
+        /** 开关手机屏幕显示/隐藏（Phase 5e）；未连上输入口时返回 false，命令被丢弃。 */
         fun setDisplayPower(on: Boolean) = input.setDisplayPower(on)
     }
 
