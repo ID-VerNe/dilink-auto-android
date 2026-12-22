@@ -77,9 +77,9 @@ class InputSender(private val clock: () -> Long = System::currentTimeMillis) {
         sendCommand(ControlMsg.LAUNCH_APP, LaunchAppMessage(packageName).encode())
 
     /**
-     * 开关手机**物理**屏（payload 1 字节：1=亮屏、0=熄屏）。
+     * 开关手机屏幕显示/隐藏（payload 1 字节：非零=显示手机屏幕、移除黑遮罩，0=隐藏手机屏幕、全屏黑遮罩，不熄物理面板）。
      *
-     * 连上后 vd-server 会**自动**熄屏，这条只用于中途手动干预；与导航命令同走
+     * 连上后 vd-server 会**自动**隐藏手机屏幕（全屏黑遮罩，不熄物理面板），这条只用于中途手动干预；与导航命令同走
      * 输入口的 CONTROL 通道，由手机侧 `PipelineServer.handleCarCommand` 执行。
      */
     fun setDisplayPower(on: Boolean): Boolean =

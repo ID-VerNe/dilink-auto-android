@@ -43,7 +43,7 @@ data class DisplayPanelState(
     val hardwareInUse: Boolean,
     val keepAwake: Boolean,
     val keepAwakeSupported: Boolean,
-    /** 手机**物理**屏的期望状态（连上后 vd-server 默认已熄屏，这里是"让它亮/灭"的意图）。 */
+    /** 手机屏幕的期望显示状态（连上后默认隐藏：全屏黑遮罩，不熄物理面板；这里是"显示/隐藏"的意图）。 */
     val phoneScreenOn: Boolean,
     /** 命令没进入输入通道时的提示（audit WIN-12）；null = 无需提示。 */
     val phoneScreenHint: String? = null,
@@ -59,7 +59,7 @@ data class DisplayPanelState(
  *    不是即时生效的开关；
  *  - **全屏 / 换显示器是本机窗口行为**：不需要重连，点一下即可；
  *  - **常亮开关可以随时切**：由 `KeepAwake` 直接生效，与连接无关；
- *  - **手机物理屏开关走协议**：发到输入口的 CONTROL 通道，由 vd-server 执行（Phase 5e）。
+ *  - **手机屏幕显示/隐藏开关走协议**：发到输入口的 CONTROL 通道，由 vd-server 执行（Phase 5e）。
  */
 @Composable
 internal fun DisplaySettingsView(
