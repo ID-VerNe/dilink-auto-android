@@ -8,9 +8,37 @@
 | ALLOW_DEBUG_SIGNED_RELEASE | ID-VerNe | - | 2027-02-02 | off | active |
 | probe.force | ID-VerNe | #188 | 2027-02-02 | off | active |
 
-## 归类口径（2026-12-05）
+## 归类口径（2026-12-22 复核）
 
 PIPE-FLAG-001 登记表只收「可改变运行时 / 构建行为的真开关」；下列三类不登记。每条附代码 `文件:行号` 依据。
+
+### 判定规则
+
+一条配置项先依次回答三个问题，命中任一「不登记」类即不进登记表；都不命中、且默认可关闭并改变运行时 / 构建行为的特性闸门，才是必须登记的真开关：
+
+1. **产品持久偏好**：是否由设置页 / 配置文件持久化的用户选择（功能偏好、诊断日志开关等）？→ 用户偏好，随产品交付，不做到期转正 / 删除跟踪，**不登记**。
+2. **诊断 / 路由环境变量**：是否只在诊断、部署、测试通道使用的环境变量（数据目录、可执行文件路径覆盖、探针闸门等）？→ 部署路由，非交付控制面，**不登记**。
+3. **密钥 / 签名材料**：是否密钥、口令、keystore 或签名别名等敏感材料？→ 安全材料，不是行为开关，**不登记**（也不入库）。
+
+**真开关判据**：默认可关闭、改变运行时 / 构建行为、需要按到期日跟踪转正或删除的特性闸门 → 必须登记（PIPE-FLAG-001）。
+
+### 反例
+
+| 易误判为「真开关」（实际不登记） | 依据类别 | 代码锚点 |
+|---|---|---|
+| `dev_mode` | 产品持久偏好（桌面端 `config.json` 用户设置） | `protocol-core/.../AppPrefs.kt:33` |
+| `log_enabled` | 产品持久偏好（诊断日志开关，用户选择） | `protocol-core/.../AppPrefs.kt:21`；消费点 `app-client/.../FileLog.kt:106` |
+| `text_input_enabled` | 产品持久偏好（车机文本输入桥偏好，默认开） | `app-server/.../service/CarPrefs.kt:81-88`；键名 `protocol-core/.../AppPrefs.kt:51` |
+| `DILINK_DESKTOP_HOME` | 诊断 / 路由环境变量（数据目录覆盖） | `app-desktop/.../config/DesktopPaths.kt:20,23` |
+| `DILINK_ADB` | 诊断 / 路由环境变量（adb 路径覆盖） | `app-desktop/.../deploy/ProcessAdbRunner.kt:141` |
+| `DILINK_DEV_MODE=1` | 诊断 / 路由环境变量（探针部署闸门） | `app-desktop/.../ProbeRunner.kt:87` |
+| `AMAP_KEY` / `amap.key` | 密钥 / 签名材料（地图密钥） | `app-server/build.gradle.kts:26-40` |
+| `RELEASE_KEYSTORE_FILE` 等 `RELEASE_*` | 密钥 / 签名材料（正式签名材料） | `app-client/build.gradle.kts:42-56` |
+
+| 易误判为「不登记」（实际必须登记） | 依据类别 | 代码锚点 |
+|---|---|---|
+| `ALLOW_DEBUG_SIGNED_RELEASE` | 签名闸门（env 闸门，`== "1"` 才放行） | `app-client/build.gradle.kts:50`；`app-server/build.gradle.kts:60` |
+| `probe.force` | 构建期探针开关（`-Pprobe.force=true` → `BuildConfig.PROBE_FORCE`） | `app-server/build.gradle.kts:22-23`；消费点 `app-server/.../probe/BydVehicleProbe.kt:732` |
 
 ### 必须登记（真开关）
 
