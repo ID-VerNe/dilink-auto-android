@@ -38,6 +38,16 @@ class TextInputUiStateTest {
     }
 
     @Test
+    fun `keyboard action shows on expand hides on collapse and stays idle otherwise`() {
+        // 展开：显式拉起；收起：显式收起
+        assertEquals(KeyboardAction.SHOW, keyboardActionOnBarVisible(barVisible = true, wasBarVisible = false))
+        assertEquals(KeyboardAction.HIDE, keyboardActionOnBarVisible(barVisible = false, wasBarVisible = true))
+        // 状态不变：手势/系统收起键盘后不自动重拉（issue #343 项 4）
+        assertEquals(KeyboardAction.NONE, keyboardActionOnBarVisible(barVisible = true, wasBarVisible = true))
+        assertEquals(KeyboardAction.NONE, keyboardActionOnBarVisible(barVisible = false, wasBarVisible = false))
+    }
+
+    @Test
     fun `draft clears only when service accepted the send`() {
         assertEquals("", draftAfterSendAccepted("你好", accepted = true))
         assertEquals("你好", draftAfterSendAccepted("你好", accepted = false))

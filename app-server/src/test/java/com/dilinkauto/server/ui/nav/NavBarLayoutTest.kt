@@ -80,6 +80,14 @@ class NavBarLayoutTest {
     }
 
     @Test
+    fun `未连接但输入可用时输入键仍可用且出现在动作集合里`() {
+        // 输入键可用性只看 inputAvailable，不看 connected（issue #343 项 2）
+        assertTrue(NavBarLayout.isEnabled(NavAction.Input, connected = false, inputAvailable = true))
+        assertTrue(NavAction.Input in NavBarLayout.actions(reverse = false, inputAvailable = true))
+        assertTrue(NavAction.Input in NavBarLayout.actions(reverse = true, inputAvailable = true))
+    }
+
+    @Test
     fun `输入可用时竖屏底栏最左槽位是输入键`() {
         val portrait = NavBarLayout.actions(reverse = true, inputAvailable = true)
         assertEquals(
