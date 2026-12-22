@@ -364,7 +364,7 @@ internal class GlPipeline(
                         PipeLog.log(
                             "[PtsDiag] pts=${pts.points} mono=${pts.monotonic} " +
                                 "backtracks=${pts.backtracks} maxDrop=${pts.maxBacktrackNanos}ns " +
-                                "enc=${enc.size} effFps=${"%.1f".format(effFps)} " +
+                                "enc=${enc.size} effFps=${pipelineFpsText(effFps)} " +
                                 "winMs=${win.windowMs} winFrames=${win.frames} winKeepAlive=${win.keepAlives}"
                         )
                     }
