@@ -74,8 +74,8 @@ class PipelineServer(
      */
     private val sessionToken: String = "",
     /**
-     * issue #370：一次性 PTS 诊断采样器；`null`（默认）= 关闭。由 [main] 按
-     * `DILINK_DIAG_PTS` 环境变量注入，经 [run] 传给 GlPipeline。
+     * issue #370：一次性 PTS 诊断采样器；`null`（默认）= 不记录。是否开启由
+     * [diagFlagEnabled] 每个周期节拍动态判定（env 优先，回退标记文件）。
      */
     private val diagSampler: PtsDiagSampler? = null,
 ) {
@@ -89,6 +89,22 @@ class PipelineServer(
     // still resolves to the constructor parameter (uncoerced), which would reintroduce
     // the divide-by-zero this guard exists to prevent.
     private val frameIntervalNanos = 1_000_000_000L / this.fps
+
+    /**
+     * issue #370 follow-up：每个周期节拍动态判定诊断开关。env `DILINK_DIAG_PTS` 优先，
+     * 未设则回退标记文件 [DIAG_MARKER_PATH]；任何 IO 异常按关闭处理。删除标记文件后
+     * 下一周期即停止采样，无需重启引擎。
+     */
+    private fun diagFlagEnabled(): Boolean {
+        return try {
+            val marker = java.io.File(DIAG_MARKER_PATH)
+            val exists = marker.exists()
+            val content = if (exists) marker.readText().trim() else null
+            PtsDiagFlag.enabled(System.getenv("DILINK_DIAG_PTS"), exists, content)
+        } catch (_: Exception) {
+            false
+        }
+    }
 
     /**
      * issue #180：本会话（进程）启动时刻，watchdog 据此判断停止哨兵的会话归属。
@@ -312,11 +328,11 @@ class PipelineServer(
         /**
          * issue #370：帧级 PTS 单调性 / 窗口帧率一次性诊断采样开关（默认关闭）。
          *
-         * 未设或 `=0`（含空白）关闭；开启时随既有周期节拍打 `[PtsDiag]` 摘要行，
-         * 不写逐帧常驻日志。关闭路径采样器为 `null`，帧行为与现状一致。
+         * 真机编排链路无法向引擎进程注入环境变量，故回退到标记文件
+         * [PtsDiagFlag.MARKER_PATH]；env `DILINK_DIAG_PTS` 优先。判定在每个周期节拍
+         * 动态进行（见 [diagFlagEnabled]），删除标记文件后下一周期即停止采样。
          */
-        private val DIAG_PTS_ENABLED: Boolean =
-            System.getenv("DILINK_DIAG_PTS")?.let { it != "0" && it.isNotBlank() } == true
+        private const val DIAG_MARKER_PATH = PtsDiagFlag.MARKER_PATH
 
         /** S-L2：把任意 fps（含 0/负数/荒谬值）钳进 [VideoConfig.MIN_FPS]..[VideoConfig.MAX_FPS]。 */
         fun coerceFps(fps: Int): Int = fps.coerceIn(VideoConfig.MIN_FPS, VideoConfig.MAX_FPS)
@@ -352,7 +368,9 @@ class PipelineServer(
                     "${VdDeploy.stopRequestPath(sessionToken)} (this session only)"
                 }
             )
-            val diagSampler = if (DIAG_PTS_ENABLED) PtsDiagSampler() else null
+            // 采样器常驻；是否记录 / 打日志由 diagFlagEnabled() 每周期动态判定
+            // （env 优先，回退标记文件）。关闭态缓冲为空、无诊断日志。
+            val diagSampler = PtsDiagSampler()
             PipelineServer(w, h, d, ph, ew, eh, f, br, carHost, allowed, sessionToken, diagSampler).run()
         }
         private fun log(msg: String) = PipeLog.log(msg)
@@ -374,7 +392,7 @@ class PipelineServer(
 
             glPipeline = GlPipeline(
                 displayWidth, displayHeight, encodeWidth, encodeHeight, fps,
-                frameIntervalNanos, bitrate, diagSampler
+                frameIntervalNanos, bitrate, diagSampler, ::diagFlagEnabled
             ).also { it.encoderSurface = encoderSurface }
 
             // Start pipeline thread — it initializes EGL/GL and signals when VD input surface is ready.

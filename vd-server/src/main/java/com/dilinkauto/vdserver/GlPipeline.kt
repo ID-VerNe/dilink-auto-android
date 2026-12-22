@@ -44,10 +44,12 @@ internal class GlPipeline(
     private val frameIntervalNanos: Long,
     private val bitrate: Int,
     /**
-     * issue #370：一次性 PTS 诊断采样器；`null`（默认）= 开关关闭，帧路径不记录、
-     * 不产生诊断日志，行为与现状一致。开启时在合成帧与编码器输出两路记时间戳。
+     * issue #370：一次性 PTS 诊断采样器；`null`（默认）= 不记录。是否开启由 [flagCheck]
+     * 在每个周期节拍动态判定（标记文件 / env），关闭态不写缓冲、不产生诊断日志。
      */
     private val diagSampler: PtsDiagSampler? = null,
+    /** issue #370 follow-up：每周期判诊断开关；默认关闭。 */
+    private val flagCheck: () -> Boolean = { false },
 ) {
     private var stTexId = 0
     private var eglDisplay: EGLDisplay? = null
@@ -250,7 +252,7 @@ internal class GlPipeline(
                     GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
                     val ptsNanos = computeFramePtsNanos(hasNewFrame, st.timestamp, nowNanos)
                     EGLExt.eglPresentationTimeANDROID(eglDisplay, eglSurface, ptsNanos)
-                    diagSampler?.recordPresentation(ptsNanos)
+                    if (flagCheck()) diagSampler?.recordPresentation(ptsNanos)
                     if (!EGL14.eglSwapBuffers(eglDisplay, eglSurface)) swapFails++
                     lastComposeNanos = nowNanos
                     if (action == ComposeDecision.Action.KEEP_ALIVE) keepAliveCount++
@@ -271,7 +273,7 @@ internal class GlPipeline(
                                 val isKey = (bufInfo.flags and MediaCodec.BUFFER_FLAG_KEY_FRAME) != 0
                                 if (isKey) keyFrameCount++
                                 // CONFIG 帧不带有效 PTS，只对编码帧记录编码器输出时间戳。
-                                if (!isConfig) diagSampler?.recordEncoderBuffer(bufInfo.presentationTimeUs)
+                                if (!isConfig && flagCheck()) diagSampler?.recordEncoderBuffer(bufInfo.presentationTimeUs)
                                 // 入队即返回：写不进队列时按直播优先策略丢 P 帧，本线程不回退。
                                 sender.offer(msgType, payload, isKey)
                                 drained++; frameCount++
@@ -356,8 +358,8 @@ internal class GlPipeline(
                         )
                     )
                     // issue #370：诊断开关开启时，随既有周期节拍补一行 PTS 单调性与
-                    // 窗口帧率摘要；关闭（diagSampler=null）时整段不产生日志。
-                    diagSampler?.let { sampler ->
+                    // 窗口帧率摘要；开关关闭（flagCheck=false）或采样器为 null 时整段不产生日志。
+                    if (flagCheck()) diagSampler?.let { sampler ->
                         val pts = PtsMonotonic.analyze(sampler.presentationSnapshot())
                         val enc = sampler.encoderBufferSnapshot()
                         val effFps = PtsWindowFps.fps(win.frames, win.windowMs)
