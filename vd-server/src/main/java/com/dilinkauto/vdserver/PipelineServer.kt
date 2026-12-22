@@ -72,12 +72,7 @@ class PipelineServer(
      * 非空时只监听 `stop-request-<token>`；空 = 旧客户端/老脚本，回退固定名
      * `stop-request` + mtime。见 [VdDeploy] 类头"会话归属"。
      */
-    private val sessionToken: String = "",
-    /**
-     * issue #345：黑遮罩宿主的组件名，默认复用跨模块单点 [AppTargets.PHONE_MAIN_ACTIVITY]；
-     * 独立构造入口可注入，避免在启动逻辑里写死包名/类名。
-     */
-    private val maskActivity: String = AppTargets.PHONE_MAIN_ACTIVITY
+    private val sessionToken: String = ""
 ) {
     /**
      * S-L2：fps 来自 argv，可能是遗留/被手改的 pref（含 0）。`1_000_000_000L / 0`
@@ -615,11 +610,11 @@ class PipelineServer(
 
     /**
      * issue #345：把黑遮罩宿主 Activity 拉到物理屏 display 0 前台（已导出，shell 可启动）。
-     * 组件名由跨模块单点 [AppTargets.PHONE_MAIN_ACTIVITY] 提供，不再写死字面量。
+     * 组件名直接引用跨模块单点 [AppTargets.PHONE_MAIN_ACTIVITY]，不写死字面量。
      */
     private fun bringPhoneMaskToFront() {
         try {
-            shell.exec("am start --display 0 -n $maskActivity")
+            shell.exec("am start --display 0 -n ${AppTargets.PHONE_MAIN_ACTIVITY}")
         } catch (e: Exception) {
             err("Phone screen mask: am start MainActivity failed: ${e.message}")
         }
