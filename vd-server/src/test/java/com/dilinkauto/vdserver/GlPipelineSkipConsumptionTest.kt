@@ -1,6 +1,7 @@
 package com.dilinkauto.vdserver
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -84,17 +85,122 @@ class GlPipelineSkipConsumptionTest {
         assertTrue("$message（源码里找不到：$needle）", codeOnly.contains(needle))
     }
 
+    // ── deComment 扫描器边界钉子（issue #368）：字符串 / 字符字面量 / 嵌套块注释状态机 ──
+
+    @Test
+    fun `string literal containing line-comment marker is preserved`() {
+        val code = "val url = \"https://example.com/path\""
+        assertEquals("字符串内的 // 不得被当成行注释剥掉", code, deComment(code))
+    }
+
+    @Test
+    fun `string literal containing block markers is preserved`() {
+        val code = "val s = \"a /* nested-looking */ b\""
+        assertEquals("字符串内的 /* */ 不得被当成块注释吞掉", code, deComment(code))
+    }
+
+    @Test
+    fun `nested block comment is fully removed`() {
+        val code = "val x = 1 /* outer /* inner */ still outer */ val y = 2"
+        val out = deComment(code)
+        assertTrue("嵌套块注释外的代码必须保留", out.contains("val x = 1"))
+        assertTrue("嵌套块注释外的代码必须保留", out.contains("val y = 2"))
+        assertFalse("内层注释文本不得残留", out.contains("inner"))
+        assertFalse("外层注释残留文本不得参与匹配", out.contains("still outer"))
+    }
+
+    @Test
+    fun `char literal with escaped quote is preserved`() {
+        val code = "val c = '\\''"
+        assertEquals("字符字面量（含转义引号）必须保留", code, deComment(code))
+    }
+
+    @Test
+    fun `escaped quotes inside string are preserved`() {
+        val code = "val s = \"he said \\\"hi\\\"\""
+        assertEquals("字符串内转义双引号必须保留", code, deComment(code))
+    }
+
+    @Test
+    fun `kdoc and ordinary line block comments are stripped`() {
+        val code = "/** kdoc */\ncode() // line\n/* block */ code2()"
+        val out = deComment(code)
+        assertTrue("普通代码必须保留", out.contains("code()"))
+        assertTrue("普通代码必须保留", out.contains("code2()"))
+        assertFalse("KDoc 文本不得残留", out.contains("kdoc"))
+        assertFalse("行注释文本不得残留", out.contains("line"))
+        assertFalse("块注释文本不得残留", out.contains("block"))
+    }
+
     /**
-     * 剥离块注释与行注释。已核对本文件字符串字面量内不含 `//`；KDoc 全部为 `/** … */`。
-     * 若未来在字符串里写了 `//`，这里需要升级为带引号状态的扫描器。
+     * 去注释扫描器（issue #368）：带字符串 / 字符字面量与嵌套块注释状态机。
+     *
+     * - 字符串 `"..."`、字符字面量 `'.'`（含转义 `\"` `\'` `\\`）原样保留，
+     *   其中的 `//`、`/*`、`*/` 不当注释处理；
+     * - 行注释 `//` 剥到行尾（保留换行）；块注释 `/* ... /* ... */ ... */`
+     *   按嵌套深度整体剥离；
+     * - 代码文本原样保留。仅用于源码钉子，不参与运行时编码。
      */
     private fun deComment(text: String): String {
-        val noBlocks = text.replace(Regex("/\\*[\\s\\S]*?\\*/"), " ")
-        return noBlocks.lineSequence().joinToString("\n") { line ->
-            val idx = line.indexOf("//")
-            if (idx >= 0) line.substring(0, idx) else line
+        val out = StringBuilder(text.length)
+        var i = 0
+        val n = text.length
+        var state = State.Code
+        var blockDepth = 0
+        while (i < n) {
+            val c = text[i]
+            when (state) {
+                State.Code -> when {
+                    c == '"' -> { state = State.Str; out.append(c); i++ }
+                    c == '\'' -> { state = State.Char; out.append(c); i++ }
+                    c == '/' && i + 1 < n && text[i + 1] == '/' -> { state = State.Line; i += 2 }
+                    c == '/' && i + 1 < n && text[i + 1] == '*' -> {
+                        state = State.Block
+                        blockDepth = 1
+                        out.append(' ')
+                        i += 2
+                    }
+                    else -> { out.append(c); i++ }
+                }
+                State.Str -> {
+                    out.append(c)
+                    if (c == '\\' && i + 1 < n) {
+                        out.append(text[i + 1])
+                        i += 2
+                    } else {
+                        if (c == '"') state = State.Code
+                        i++
+                    }
+                }
+                State.Char -> {
+                    out.append(c)
+                    if (c == '\\' && i + 1 < n) {
+                        out.append(text[i + 1])
+                        i += 2
+                    } else {
+                        if (c == '\'') state = State.Code
+                        i++
+                    }
+                }
+                State.Line -> {
+                    if (c == '\n') { state = State.Code; out.append(c) }
+                    i++
+                }
+                State.Block -> when {
+                    c == '/' && i + 1 < n && text[i + 1] == '*' -> { blockDepth++; i += 2 }
+                    c == '*' && i + 1 < n && text[i + 1] == '/' -> {
+                        blockDepth--
+                        i += 2
+                        if (blockDepth == 0) state = State.Code
+                    }
+                    else -> i++
+                }
+            }
         }
+        return out.toString()
     }
+
+    private enum class State { Code, Line, Block, Str, Char }
 
     /** Gradle 测试工作目录不保证是仓库根，向上找到含源文件的目录。 */
     private fun sourceOf(relativePath: String): String {
