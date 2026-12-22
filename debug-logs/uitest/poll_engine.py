@@ -14,7 +14,8 @@ import subprocess
 import sys
 import time
 
-S = "9e779dea"
+# 真机 USB 序列号；运行前替换为真机序列号（占位符不会被 adb 识别）。
+S = "<car-serial>"
 # 整条命令作为单个 argv 交给设备侧 sh；$p/$t/$s 由设备侧展开
 CMD = (
     'p=$(pgrep -f "[P]ipelineServer" | head -1); '

@@ -9,8 +9,8 @@
 
 | 角色 | 设备（2026-10-16 实测） | APK | 职责 |
 |---|---|---|---|
-| 发送端（phone，B） | **MEIZU 20 Inf**（无线 `192.168.3.206:5555`；PIN 经 `DILINK_TEST_PIN_PHONE` 注入，**禁落仓库**） | `com.dilinkauto.client` | 9637 监听；本机跑引擎（VD + GlPipeline + 编码）；无线 adb（**无 USB transport**） |
-| 接收端（car，A） | **MI 9**（USB `9e779dea`；PIN 经 `DILINK_TEST_PIN_CAR` 注入） | `com.dilinkauto.server` | adb host 连 B:5555 部署引擎；拉 B:9638 解码上屏；触摸 → B:9639 |
+| 发送端（phone，B） | **MEIZU 20 Inf**（无线 `<phone-ip>:5555`；PIN 经 `DILINK_TEST_PIN_PHONE` 注入，**禁落仓库**） | `com.dilinkauto.client` | 9637 监听；本机跑引擎（VD + GlPipeline + 编码）；无线 adb（**无 USB transport**） |
+| 接收端（car，A） | **MI 9**（USB `<car-serial>`；PIN 经 `DILINK_TEST_PIN_CAR` 注入） | `com.dilinkauto.server` | adb host 连 B:5555 部署引擎；拉 B:9638 解码上屏；触摸 → B:9639 |
 | 编排者 | PC | — | adb 装 APK、解锁、`input` 驱动两端 UI、screencap、logcat、pgrep 轮询、断言 |
 
 > 初版假设（MI 9 作发送端）与实测相反——实际按上表运行；`--phone`/`--car` 均必填，禁自动挑选设备。

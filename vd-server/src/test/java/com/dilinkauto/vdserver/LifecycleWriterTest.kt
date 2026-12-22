@@ -89,6 +89,33 @@ class LifecycleWriterTest {
     }
 
     @Test
+    fun enqueueWhenNotRunningRoutesDropThroughLogNotWriteBuffer() {
+        // 回归钉子（issue #340 / #337）：running=false 时被拒入队的记录必须走
+        // `log` 回调留痕，而不是误进 `writeBuffer`。历史缺陷是尾随 lambda 被绑到
+        // 末位函数参数（log）而非 running，写线程什么都不发；这里钉死两者归属。
+        val droppedLogs = CopyOnWriteArrayList<String>()
+        val sent = CopyOnWriteArrayList<ByteArray>()
+        val writer = LifecycleWriter(
+            running = { false },
+            capacity = 4,
+            writeBuffer = { buf ->
+                val arr = ByteArray(buf.remaining())
+                buf.get(arr)
+                sent.add(arr)
+            },
+            log = { msg -> droppedLogs.add(msg) }
+        )
+        writer.start()
+
+        writer.enqueue(0x10.toByte(), ByteArray(0))
+        writer.close()
+
+        assertTrue("被拒记录不得进 writeBuffer", sent.isEmpty())
+        assertEquals(1, droppedLogs.size)
+        assertTrue("丢弃记录必须经 log 留痕", droppedLogs[0].contains("not running"))
+    }
+
+    @Test
     fun dropsWhenQueueIsFull() {
         val unblock = CountDownLatch(1)
         val received = CountDownLatch(1)

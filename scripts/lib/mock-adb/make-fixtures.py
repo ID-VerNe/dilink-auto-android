@@ -152,9 +152,9 @@ w("clientlog-s21-fail.log", """=== DiLink Auto Client log started 2026-10-28 08:
 # 连接尝试串（issue #31 INCONCLUSIVE 门禁的判据）：WiFi track: trying / Failed to
 # connect ADB to / WiFi connect failed: ——三串任一命中即视为「A 端确有连接尝试」。
 # 失败证据串与连接尝试串部分重叠（WiFi connect failed: 既是尝试也是失败）。
-w("logcat-car-s21-fail.log", """10-28 08:24:47.792 I/CarConnectionService: WiFi track: trying gateway 192.168.3.206
-10-28 08:24:48.100 E/RemoteAdbController: Failed to connect ADB to 192.168.3.206:5555
-10-28 08:24:49.500 W/CarConnectionService: WiFi connect failed: timeout connecting 192.168.3.206:9637
+w("logcat-car-s21-fail.log", """10-28 08:24:47.792 I/CarConnectionService: WiFi track: trying gateway 203.0.113.20
+10-28 08:24:48.100 E/RemoteAdbController: Failed to connect ADB to 203.0.113.20:5555
+10-28 08:24:49.500 W/CarConnectionService: WiFi connect failed: timeout connecting 203.0.113.20:9637
 10-28 08:24:50.900 I/ActivityManager: Displayed com.dilinkauto.server/.MainActivity: +420ms
 """)
 

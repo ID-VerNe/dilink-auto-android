@@ -436,7 +436,7 @@ dphone_any() {
 }
 
 # ensure_tcp_adb <b_serial> <ip>：幂等。
-#   <b_serial> 可以是 USB 序列号（如 9e779dea）或 TCP id（无线调试场景，如 IP:37245 / IP:5555）。
+#   <b_serial> 可以是 USB 序列号（如 <usb-serial>）或 TCP id（无线调试场景，如 IP:37245 / IP:5555）。
 #   同机判定用硬件序列号 ro.serialno（TCP id 与硬件序列号不同，不能直接相等比较）。
 #   USB 场景：tcpip 后确认 USB 通道仍在（ROM 异常则人工介入）；
 #   无线场景：tcpip 后原通道必然掉线（预期行为），不确认原通道。
