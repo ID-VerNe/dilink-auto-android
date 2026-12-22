@@ -76,7 +76,7 @@ class AdbDeployerTest {
     }
 
     private fun config() = DesktopConfig(
-        phoneHost = "192.168.3.206",
+        phoneHost = "203.0.113.20",
         viewportWidth = 1280,
         viewportHeight = 720,
     )
@@ -99,7 +99,7 @@ class AdbDeployerTest {
 
         // 启动命令必须保持前台（waitForExit=false），否则 adb shell 流一关引擎就被回收
         assertFalse("启动必须异步保持附着", runner.launchCall().waitForExit)
-        assertEquals(listOf("connect", "192.168.3.206:5555"), runner.calls.first().args)
+        assertEquals(listOf("connect", "203.0.113.20:5555"), runner.calls.first().args)
     }
 
     @Test
@@ -110,7 +110,7 @@ class AdbDeployerTest {
 
         assertFalse(ok)
         assertEquals(1, runner.calls.size)
-        assertEquals(listOf("connect", "192.168.3.206:5555"), runner.calls.single().args)
+        assertEquals(listOf("connect", "203.0.113.20:5555"), runner.calls.single().args)
     }
 
     @Test

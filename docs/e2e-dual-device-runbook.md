@@ -26,8 +26,8 @@
 
 | 角色 | 设备 |  app | 连接 |
 |---|---|---|---|
-| **B = 发送端（phone）** | MEIZU 20 Inf（Flyme/Android 15，**无线** `192.168.3.206:5555`） | app-client | 9637 监听等车机；本机跑 vd-server 引擎；H.264 从 9638 出 |
-| **A = 接收端（car）** | MI 9（AOSP 15，**USB** `9e779dea`） | app-server | 经 adb 连 B:5555 部署引擎；拉 B:9638 视频；触摸回注 B:9639 |
+| **B = 发送端（phone）** | MEIZU 20 Inf（Flyme/Android 15，**无线** `<phone-ip>:5555`） | app-client | 9637 监听等车机；本机跑 vd-server 引擎；H.264 从 9638 出 |
+| **A = 接收端（car）** | MI 9（AOSP 15，**USB** `<car-serial>`） | app-server | 经 adb 连 B:5555 部署引擎；拉 B:9638 视频；触摸回注 B:9639 |
 
 - 两端同 WiFi、同网段；PC 侧 A 走 USB、B 走无线 TCP。
 - **B 的无线 adb 模式**：一次性 `adb tcpip 5555` 后长期稳定；手机重启 / 无线调试重开后才需重设（届时用系统「无线调试」里显示的**动态端口**先 `adb connect`，再 `adb tcpip 5555`）。Flyme 会重置 USB 调试授权：卡 `authorizing` 时在手机上点「允许」一次。
@@ -78,7 +78,7 @@ bash scripts/e2e.sh --list                                 # 套件与场景清�
 ```bash
 export DILINK_TEST_PIN_PHONE=<B(MEIZU 20 Inf) 的解锁 PIN>
 export DILINK_TEST_PIN_CAR=<A(MI 9) 的解锁 PIN>
-bash scripts/e2e-dual-device.sh --phone 192.168.3.206:5555 --car 9e779dea \
+bash scripts/e2e-dual-device.sh --phone <phone-ip>:5555 --car <car-serial> \
      --skip-build --scenario S01
 ```
 
@@ -108,7 +108,7 @@ bash scripts/e2e-dual-device.sh --phone 192.168.3.206:5555 --car 9e779dea \
 ### A. 插机前
 
 - [ ] 两台锁屏 PIN 与两个环境变量一致；**人工各试输一次**，绝不让脚本首输即错（failsafe：连错 5 次锁 30 分钟）
-- [ ] `adb devices`：A（MI 9，USB）与 B（MEIZU，`192.168.3.206:5555`）均 `device`（B 不是 `authorizing`/`offline`）；**A 的锁屏已人工解开**（该 ROM 注入触摸解锁无效，见 §0）
+- [ ] `adb devices`：A（MI 9，USB）与 B（MEIZU，`<phone-ip>:5555`）均 `device`（B 不是 `authorizing`/`offline`）；**A 的锁屏已人工解开**（该 ROM 注入触摸解锁无效，见 §0）
 - [ ] 目检角色别搞反：**`--phone` = MEIZU 20 Inf（发送端）**、**`--car` = MI 9（接收端）**
 - [ ] `git status` 干净，确认 PIN 没进任何被跟踪文件（`scripts/` 等）；`.plan/` 本地目录同样不落 PIN
 - [ ] 两端同一 WiFi（无 AP 隔离）、PC 同网段；代理/TUN 规则放行 `127.0.0.1:5037` 与 `192.168.0.0/16` 直连

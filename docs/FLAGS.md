@@ -25,6 +25,7 @@ PIPE-FLAG-001 登记表只收「可改变运行时 / 构建行为的真开关」
 |---|---|---|
 | `dev_mode` | 桌面端 `config.json` 持久化的用户设置（是否允许走本机 adb 部署），是产品偏好而非临时特性开关 | `protocol-core/.../AppPrefs.kt:33`（`DEV_MODE = "dev_mode"`） |
 | `log_enabled` | 设置页持久化的诊断日志开关（用户偏好，经 `DataMsg.LOG_TOGGLE` 下发车机） | `protocol-core/.../AppPrefs.kt:21`（`LOG_ENABLED = "log_enabled"`）；消费点 `app-client/.../FileLog.kt:106` |
+| `text_input_enabled` | 车机文本输入桥持久化偏好（默认开；关闭后握手不宣告 `FEATURE_TEXT_INPUT`、手机不切无 UI IME、车机不显示输入条入口）；当前暂无设置页 UI，消费点为握手 request 构造 | `app-server/.../CarPrefs.kt:81-88`（`textInputEnabledFlow` / `textInputEnabled`）；键名 `protocol-core/.../AppPrefs.kt:51`（`TEXT_INPUT_ENABLED = "text_input_enabled"`） |
 
 ### 不登记（诊断 / 路由环境变量）
 

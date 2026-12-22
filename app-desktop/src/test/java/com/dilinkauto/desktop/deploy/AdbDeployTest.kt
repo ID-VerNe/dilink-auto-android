@@ -25,7 +25,7 @@ class AdbDeployTest {
         dpiOverride: Int = 0,
         screenDpi: Int = 160,
     ) = DesktopConfig(
-        phoneHost = "192.168.3.206",
+        phoneHost = "203.0.113.20",
         viewportWidth = width,
         viewportHeight = height,
         screenDpi = screenDpi,
@@ -34,21 +34,21 @@ class AdbDeployTest {
 
     @Test
     fun `serial 默认拼标准 adb 端口`() {
-        assertEquals("192.168.3.206:${Ports.ADB_PORT}", AdbDeploy.serial("192.168.3.206"))
+        assertEquals("203.0.113.20:${Ports.ADB_PORT}", AdbDeploy.serial("203.0.113.20"))
         assertEquals("10.0.0.5:4321", AdbDeploy.serial("10.0.0.5", 4321))
     }
 
     @Test
     fun `connectArgs 是 connect 加设备号`() {
-        assertEquals(listOf("connect", "192.168.3.206:5555"), AdbDeploy.connectArgs("192.168.3.206"))
-        assertEquals(listOf("connect", "192.168.3.206:4321"), AdbDeploy.connectArgs("192.168.3.206", 4321))
+        assertEquals(listOf("connect", "203.0.113.20:5555"), AdbDeploy.connectArgs("203.0.113.20"))
+        assertEquals(listOf("connect", "203.0.113.20:4321"), AdbDeploy.connectArgs("203.0.113.20", 4321))
     }
 
     @Test
     fun `shellArgs 把整条命令作为单个参数交给设备 shell`() {
         // 整条命令必须是一个 argv：拆开会被本地 shell 先解析，重定向/分号会落到 PC 上
-        val args = AdbDeploy.shellArgs("192.168.3.206:5555", "pkill -f [P]ipelineServer 2>/dev/null")
-        assertEquals(listOf("-s", "192.168.3.206:5555", "shell", "pkill -f [P]ipelineServer 2>/dev/null"), args)
+        val args = AdbDeploy.shellArgs("203.0.113.20:5555", "pkill -f [P]ipelineServer 2>/dev/null")
+        assertEquals(listOf("-s", "203.0.113.20:5555", "shell", "pkill -f [P]ipelineServer 2>/dev/null"), args)
     }
 
     @Test

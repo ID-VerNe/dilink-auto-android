@@ -32,10 +32,10 @@ class DesktopLogTest {
     @Test
     fun writesLevelTagAndMessageToFile() {
         val file = File(temp.root, "desktop.log")
-        log(file).info("session", "连接 192.168.3.206:9637 ...")
+        log(file).info("session", "连接 203.0.113.20:9637 ...")
 
         val line = file.readLines().single()
-        assertEquals("2026-10-08 14:33:01.123 [INFO] [session] 连接 192.168.3.206:9637 ...", line)
+        assertEquals("2026-10-08 14:33:01.123 [INFO] [session] 连接 203.0.113.20:9637 ...", line)
     }
 
     @Test

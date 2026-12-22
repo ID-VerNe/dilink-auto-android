@@ -33,7 +33,7 @@ class DesktopSettingsTest {
     fun save_thenLoad_roundTrips() {
         val file = temp.newFile("config.json")
         val original = DesktopSettings(
-            devPhoneIp = "192.168.3.206",
+            devPhoneIp = "203.0.113.20",
             devMode = true,
             startupDpi = 240,
             startupFps = 30,
@@ -147,7 +147,7 @@ class DesktopSettingsTest {
         file.writeText(
             """
             {
-              "dev_phone_ip": "192.168.3.206",
+              "dev_phone_ip": "203.0.113.20",
               "dev_mode": true,
               "startup_dpi": 320,
               "startup_fps": 25,
@@ -159,7 +159,7 @@ class DesktopSettingsTest {
 
         val s = DesktopSettingsStore(file).load()
 
-        assertEquals("192.168.3.206", s.devPhoneIp)
+        assertEquals("203.0.113.20", s.devPhoneIp)
         assertTrue(s.devMode)
         assertEquals(320, s.startupDpi)
         assertEquals(25, s.startupFps)

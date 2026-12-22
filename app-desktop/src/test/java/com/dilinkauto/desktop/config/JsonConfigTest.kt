@@ -11,7 +11,7 @@ class JsonConfigTest {
     @Test
     fun write_thenParse_roundTripsAllValueKinds() {
         val source = linkedMapOf<String, Any?>(
-            "dev_phone_ip" to "192.168.3.206",
+            "dev_phone_ip" to "203.0.113.20",
             "dev_mode" to false,
             "startup_dpi" to 240,
             "startup_bitrate" to 4_000_000L,
@@ -21,7 +21,7 @@ class JsonConfigTest {
 
         val parsed = JsonConfig.parse(JsonConfig.write(source))
 
-        assertEquals("192.168.3.206", parsed["dev_phone_ip"])
+        assertEquals("203.0.113.20", parsed["dev_phone_ip"])
         assertEquals(false, parsed["dev_mode"])
         // 整数一律解析成 Long，避免调用方在 Int/Long 之间猜
         assertEquals(240L, parsed["startup_dpi"])
