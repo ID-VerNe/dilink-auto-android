@@ -163,7 +163,7 @@ class DesktopConnectionServiceTest {
             service.inputSender.up(0.35f, 0.60f)
             service.inputSender.goHome()
             service.inputSender.launchApp("com.autonavi.minimap")
-            // Phase 5e：手机物理屏电源开关，与导航命令同走输入口的 CONTROL 通道
+            // Phase 5e：手机屏幕显示/隐藏开关（黑遮罩，不熄物理面板），与导航命令同走输入口的 CONTROL 通道
             service.inputSender.setDisplayPower(false)
 
             withTimeout(5_000) { while (phone.inputFrames.size < 6) delay(10) }
@@ -186,7 +186,7 @@ class DesktopConnectionServiceTest {
                 commands.map { it.messageType },
             )
             assertEquals("com.autonavi.minimap", LaunchAppMessage.decode(commands[1].payload).packageName)
-            // Phase 5e：屏幕电源载荷固定为单字节（0=熄屏），要与 GO_HOME 的空载荷区分开
+            // Phase 5e：显示载荷固定为单字节（非零=显示手机屏幕/移除黑遮罩；0=隐藏手机屏幕/全屏黑遮罩，不熄物理面板），要与 GO_HOME 的空载荷区分开
             assertArrayEquals(byteArrayOf(0), commands[2].payload)
         } finally {
             service.stop()
