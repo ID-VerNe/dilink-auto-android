@@ -1101,20 +1101,30 @@ internal class CarSessionCoordinator(
         }
     }
 
-    fun sendCommandToVd(msgType: Byte, payload: ByteArray = ByteArray(0)) {
-        scope.launch(Dispatchers.IO) {
-            val tag = "sendCommandToVd 0x${Integer.toHexString(msgType.toInt() and 0xFF)}"
-            try {
-                val conn = inputConnection
-                if (conn == null) {
-                    carLogSend("$tag dropped: inputConnection is null (VD server not connected?)", "W")
-                    return@launch
-                }
-                conn.sendControl(msgType, payload)
+    /**
+     * issue #349：同步把控制命令交给输入连接，返回是否已入队送达。
+     * null 连接 / `sendControl` 抛异常 / 入队返回 false 均记日志并返回 false；
+     * 调用方可据此回退本地 UI。帧上行顺序仍由 [Connection] 内部单线程派发器保证。
+     */
+    fun sendCommandToVd(msgType: Byte, payload: ByteArray = ByteArray(0)): Boolean {
+        val tag = "sendCommandToVd 0x${Integer.toHexString(msgType.toInt() and 0xFF)}"
+        val conn = inputConnection
+        if (conn == null) {
+            carLogSend("$tag dropped: inputConnection is null (VD server not connected?)", "W")
+            return false
+        }
+        return try {
+            val sent = conn.sendControl(msgType, payload)
+            if (sent) {
                 carLogSend("$tag sent (${payload.size}B)")
-            } catch (e: Exception) {
-                carLogSend("$tag failed: ${e.message}", "E")
+                true
+            } else {
+                carLogSend("$tag dropped: sendControl returned false (queue full / closed)", "W")
+                false
             }
+        } catch (e: Exception) {
+            carLogSend("$tag failed: ${e.message}", "E")
+            false
         }
     }
 
@@ -1135,12 +1145,13 @@ internal class CarSessionCoordinator(
     }
 
     /**
-     * issue #338：控制端切换手机屏幕黑遮罩。`hidden=true` 发 0（隐藏），
-     * `false` 发 1（显示）；走与桌面端相同的 SET_DISPLAY_POWER 控制命令。
+     * issue #338/#349：控制端切换手机屏幕黑遮罩。`hidden=true` 发 0（隐藏），
+     * `false` 发 1（显示）。返回命令是否已送达；未送达时调用方不得翻本地开关。
      */
-    fun setPhoneScreenHidden(hidden: Boolean) {
-        sendCommandToVd(ControlMsg.SET_DISPLAY_POWER, byteArrayOf(if (hidden) 0 else 1))
-        carLogSend("Requested phone screen hidden=$hidden")
+    fun setPhoneScreenHidden(hidden: Boolean): Boolean {
+        val delivered = sendCommandToVd(ControlMsg.SET_DISPLAY_POWER, byteArrayOf(if (hidden) 0 else 1))
+        carLogSend("Requested phone screen hidden=$hidden delivered=$delivered")
+        return delivered
     }
 
     fun requestUninstall(packageName: String) {
