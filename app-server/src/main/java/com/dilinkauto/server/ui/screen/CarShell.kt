@@ -122,6 +122,17 @@ fun CarShell(service: CarConnectionService) {
         }
     }
 
+    // issue #349：手机屏开关未送达（已回滚显示）——同一失败提示文案补用户可见反馈。
+    LaunchedEffect(Unit) {
+        service.phoneScreenToggleFailed.collect {
+            Toast.makeText(
+                localContext,
+                localContext.getString(R.string.ac_write_failed),
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+    }
+
     // issue #39 / #40 / #41 / #151：常驻信息 chip：时间 + 天气 + 手机电量。
     // 天气：state 为 null（从未成功）时也加 chip 渲染 `—`，让用户知道此栏存在；
     // issue #50：海拔 chip 已移除 —— 车机 GPS 不给垂直精度（`vAcc=none`），稳态读数

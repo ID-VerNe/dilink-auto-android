@@ -188,6 +188,10 @@ class CarConnectionService : Service() {
     private val _phoneScreenHidden = MutableStateFlow(true)
     val phoneScreenHidden: StateFlow<Boolean> = _phoneScreenHidden.asStateFlow()
 
+    /** issue #349：手机屏开关发送失败事件（已回滚显示）——CarShell collect 后 toast「设置未生效，请重试」。 */
+    private val _phoneScreenToggleFailed = MutableSharedFlow<Unit>(extraBufferCapacity = 8)
+    val phoneScreenToggleFailed: SharedFlow<Unit> = _phoneScreenToggleFailed.asSharedFlow()
+
     enum class State { IDLE, CONNECTING, CONNECTED, STREAMING }
 
     inner class LocalBinder : Binder() {
@@ -215,11 +219,21 @@ class CarConnectionService : Service() {
     fun goRecent() = sessionCoordinator.goRecent()
     fun goHome() = sessionCoordinator.goHome()
     fun goBack() = sessionCoordinator.goBack()
-    /** issue #338：控制端切换手机屏幕遮罩；仅在已连接会话内生效。 */
+    /**
+     * issue #338/#349：控制端切换手机屏幕遮罩；仅在已连接会话内生效。
+     * 命令送达才乐观翻转本地开关；未送达（input 连接为空 / 发送异常 / 入队失败）
+     * 回退到原值并经 [phoneScreenToggleFailed] 提示 UI，不把本地开关翻成新状态。
+     */
     fun setPhoneScreenHidden(hidden: Boolean) {
         if (state.value != State.STREAMING && state.value != State.CONNECTED) return
-        sessionCoordinator.setPhoneScreenHidden(hidden)
-        _phoneScreenHidden.value = hidden
+        val previous = _phoneScreenHidden.value
+        val delivered = sessionCoordinator.setPhoneScreenHidden(hidden)
+        if (delivered) {
+            _phoneScreenHidden.value = hidden
+        } else {
+            _phoneScreenHidden.value = previous
+            _phoneScreenToggleFailed.tryEmit(Unit)
+        }
     }
     fun onCarViewportChanged(widthPx: Int, heightPx: Int, dpi: Int) = sessionCoordinator.onCarViewportChanged(widthPx, heightPx, dpi)
     fun requestUninstall(packageName: String) = sessionCoordinator.requestUninstall(packageName)
