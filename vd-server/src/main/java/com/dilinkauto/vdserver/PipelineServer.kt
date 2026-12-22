@@ -72,7 +72,12 @@ class PipelineServer(
      * 非空时只监听 `stop-request-<token>`；空 = 旧客户端/老脚本，回退固定名
      * `stop-request` + mtime。见 [VdDeploy] 类头"会话归属"。
      */
-    private val sessionToken: String = ""
+    private val sessionToken: String = "",
+    /**
+     * issue #370：一次性 PTS 诊断采样器；`null`（默认）= 关闭。由 [main] 按
+     * `DILINK_DIAG_PTS` 环境变量注入，经 [run] 传给 GlPipeline。
+     */
+    private val diagSampler: PtsDiagSampler? = null,
 ) {
     /**
      * S-L2：fps 来自 argv，可能是遗留/被手改的 pref（含 0）。`1_000_000_000L / 0`
@@ -304,6 +309,15 @@ class PipelineServer(
          */
         private val TEARDOWN_TRACE_ENABLED: Boolean = System.getenv("DILINK_TEARDOWN_TRACE") != "0"
 
+        /**
+         * issue #370：帧级 PTS 单调性 / 窗口帧率一次性诊断采样开关（默认关闭）。
+         *
+         * 未设或 `=0`（含空白）关闭；开启时随既有周期节拍打 `[PtsDiag]` 摘要行，
+         * 不写逐帧常驻日志。关闭路径采样器为 `null`，帧行为与现状一致。
+         */
+        private val DIAG_PTS_ENABLED: Boolean =
+            System.getenv("DILINK_DIAG_PTS")?.let { it != "0" && it.isNotBlank() } == true
+
         /** S-L2：把任意 fps（含 0/负数/荒谬值）钳进 [VideoConfig.MIN_FPS]..[VideoConfig.MAX_FPS]。 */
         fun coerceFps(fps: Int): Int = fps.coerceIn(VideoConfig.MIN_FPS, VideoConfig.MAX_FPS)
 
@@ -338,7 +352,8 @@ class PipelineServer(
                     "${VdDeploy.stopRequestPath(sessionToken)} (this session only)"
                 }
             )
-            PipelineServer(w, h, d, ph, ew, eh, f, br, carHost, allowed, sessionToken).run()
+            val diagSampler = if (DIAG_PTS_ENABLED) PtsDiagSampler() else null
+            PipelineServer(w, h, d, ph, ew, eh, f, br, carHost, allowed, sessionToken, diagSampler).run()
         }
         private fun log(msg: String) = PipeLog.log(msg)
         private fun err(msg: String) = PipeLog.err(msg)
@@ -359,7 +374,7 @@ class PipelineServer(
 
             glPipeline = GlPipeline(
                 displayWidth, displayHeight, encodeWidth, encodeHeight, fps,
-                frameIntervalNanos, bitrate
+                frameIntervalNanos, bitrate, diagSampler
             ).also { it.encoderSurface = encoderSurface }
 
             // Start pipeline thread — it initializes EGL/GL and signals when VD input surface is ready.

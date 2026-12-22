@@ -42,7 +42,12 @@ internal class GlPipeline(
     private val encodeHeight: Int,
     private val fps: Int,
     private val frameIntervalNanos: Long,
-    private val bitrate: Int
+    private val bitrate: Int,
+    /**
+     * issue #370：一次性 PTS 诊断采样器；`null`（默认）= 开关关闭，帧路径不记录、
+     * 不产生诊断日志，行为与现状一致。开启时在合成帧与编码器输出两路记时间戳。
+     */
+    private val diagSampler: PtsDiagSampler? = null,
 ) {
     private var stTexId = 0
     private var eglDisplay: EGLDisplay? = null
@@ -245,6 +250,7 @@ internal class GlPipeline(
                     GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
                     val ptsNanos = computeFramePtsNanos(hasNewFrame, st.timestamp, nowNanos)
                     EGLExt.eglPresentationTimeANDROID(eglDisplay, eglSurface, ptsNanos)
+                    diagSampler?.recordPresentation(ptsNanos)
                     if (!EGL14.eglSwapBuffers(eglDisplay, eglSurface)) swapFails++
                     lastComposeNanos = nowNanos
                     if (action == ComposeDecision.Action.KEEP_ALIVE) keepAliveCount++
@@ -264,6 +270,8 @@ internal class GlPipeline(
                                 val msgType = if (isConfig) VideoMsg.CONFIG else VideoMsg.FRAME
                                 val isKey = (bufInfo.flags and MediaCodec.BUFFER_FLAG_KEY_FRAME) != 0
                                 if (isKey) keyFrameCount++
+                                // CONFIG 帧不带有效 PTS，只对编码帧记录编码器输出时间戳。
+                                if (!isConfig) diagSampler?.recordEncoderBuffer(bufInfo.presentationTimeUs)
                                 // 入队即返回：写不进队列时按直播优先策略丢 P 帧，本线程不回退。
                                 sender.offer(msgType, payload, isKey)
                                 drained++; frameCount++
@@ -347,6 +355,19 @@ internal class GlPipeline(
                             height = displayHeight,
                         )
                     )
+                    // issue #370：诊断开关开启时，随既有周期节拍补一行 PTS 单调性与
+                    // 窗口帧率摘要；关闭（diagSampler=null）时整段不产生日志。
+                    diagSampler?.let { sampler ->
+                        val pts = PtsMonotonic.analyze(sampler.presentationSnapshot())
+                        val enc = sampler.encoderBufferSnapshot()
+                        val effFps = PtsWindowFps.fps(win.frames, win.windowMs)
+                        PipeLog.log(
+                            "[PtsDiag] pts=${pts.points} mono=${pts.monotonic} " +
+                                "backtracks=${pts.backtracks} maxDrop=${pts.maxBacktrackNanos}ns " +
+                                "enc=${enc.size} effFps=${pipelineFpsText(effFps)} " +
+                                "winMs=${win.windowMs} winFrames=${win.frames} winKeepAlive=${win.keepAlives}"
+                        )
+                    }
                     // issue #203：目标帧率是否兑现按本窗口实测**新帧率**判断，连续若干窗口
                     // 不达标才留一条 W —— 不在此处禁用任何档位，是否可达由实车回签判定。
                     // 静止画面里多数拍被 idleSkip 短路（没有内容可发），不算不达标。
