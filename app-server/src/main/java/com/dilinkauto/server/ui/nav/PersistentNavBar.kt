@@ -20,19 +20,18 @@ import com.dilinkauto.server.ui.InfoChipColumn
 import com.dilinkauto.server.ui.theme.NavBarBackgroundColor
 
 /**
- * Persistent navigation bar — always visible during streaming mode.
+ * 常驻导航栏 —— 串流期间始终可见。
  *
- * Landscape: left rail. Portrait: bottom bar. Both render the same action set:
- * home, back, previous app (issue #152-PA) and disconnect (Eject). The bar width
- * is computed to guarantee an even viewport for the H.264 encoder.
+ * 横屏为左侧 rail，竖屏为底部 bar；两种布局渲染同一组动作：主页、返回、
+ * 最近应用（issue #152-PA）与断开（Eject）。栏宽按 H.264 编码器所需的
+ * 均匀视口计算。
  *
- * [rememberNavBarSize] and [NavActionButtons] are shared between the two
- * layouts so the nav-bar geometry and the button set stay in sync as the
- * viewport rotates. The action set / order / enabled-ness itself lives in
- * [NavBarLayout] so it is unit-testable without Compose.
+ * [rememberNavBarSize] 与 [NavActionButtons] 在两种布局间复用，保证旋转时导航栏
+ * 几何尺寸与按键集合保持同步；动作集合 / 顺序 / 可用性本身收在 [NavBarLayout]，
+ * 以便脱离 Compose 在 JVM 单测里钉死。
  */
 
-/** Compute the nav-bar size in dp from the current screen width. */
+/** 按当前屏幕宽度计算导航栏尺寸（dp）。 */
 @Composable
 private fun rememberNavBarSize(): Dp {
     val density = LocalDensity.current
@@ -44,18 +43,16 @@ private fun rememberNavBarSize(): Dp {
 }
 
 /**
- * The nav actions for both layouts (audit R3-DRY-16, issue #152-PA).
+ * 两种布局共用的导航动作（审计 R3-DRY-16，issue #152-PA）。
  *
- * The rail renders them Home/Back/Recent/Eject top-down; the bottom bar renders
- * them reversed (Eject/Recent/Back/Home) so that rotating the device keeps each
- * button on the same physical side. issue #341 appends the optional Input key
- * at the end of the rail order: bottom of the left rail in landscape, leftmost
- * slot of the bottom bar in portrait. [modifier] supplies the per-layout sizing
- * (vertical padding for the rail, `weight(1f)` for the bar), so the button set
- * itself stays defined in one place.
+ * 左 rail 自上而下渲染 Home/Back/Recent/Eject；底部 bar 取逆序
+ * （Eject/Recent/Back/Home），保证设备旋转后每个键仍落在同一物理侧。issue #341
+ * 在 rail 顺序末尾追加可选的输入键：横屏位于左 rail 底部，竖屏位于底栏最左槽位。
+ * [modifier] 承担各布局的尺寸（rail 用纵向 padding，bar 用 `weight(1f)`），
+ * 按键集合本身只在一处定义。
  *
- * [connected] gates only the new Recent key (see [NavBarLayout.isEnabled]); the
- * other buttons keep their pre-#152 behaviour.
+ * [connected] 只闸住新增的最近键（见 [NavBarLayout.isEnabled]）；其余按键维持
+ * #152 之前的行为。
  */
 @Composable
 private fun NavActionButtons(
@@ -186,9 +183,8 @@ fun PersistentBottomNavBar(
             .background(NavBarBackgroundColor)
             .padding(horizontal = 12.dp, vertical = 4.dp)
     ) {
-        // Reversed order on the bottom bar (Eject, Recent, Back, Home) to mirror
-        // the rail's top-down order when rotated; weight(1f) spreads the keys.
-        // issue #341：输入键逆序后位于最左槽位（物理左侧）。
+        // 底栏取逆序（Eject, Recent, Back, Home），旋转后与 rail 自上而下的顺序互为镜像；
+        // weight(1f) 均分各键槽位。issue #341：输入键逆序后位于最左槽位（物理左侧）。
         NavActionButtons(
             onBack = onBack, onHome = onHome, onRecent = onRecent,
             onDisconnect = onDisconnect, connected = connected,

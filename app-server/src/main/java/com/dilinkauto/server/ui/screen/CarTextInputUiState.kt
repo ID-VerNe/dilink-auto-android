@@ -19,6 +19,28 @@ internal fun textInputBarVisible(
     requested: Boolean,
 ): Boolean = visible && entryVisible && requested
 
+/**
+ * 输入条可见性变化时对系统输入法的显式动作（issue #343 项 4）。
+ */
+internal enum class KeyboardAction { SHOW, HIDE, NONE }
+
+/**
+ * 按输入条可见性转换决定对系统输入法的动作。
+ *
+ * - 由不可见变可见：[KeyboardAction.SHOW]（展开时显式拉起，不等隐式焦点副作用）；
+ * - 由可见变不可见且之前拉过：[KeyboardAction.HIDE]（收起 / 完成 / 断开时显式收起）；
+ * - 状态不变：[KeyboardAction.NONE]。用户用手势或系统收起键盘后输入条仍在，
+ *   **不自动重新拉起**；再次点击输入框由组件默认聚焦行为重新弹出输入法。
+ */
+internal fun keyboardActionOnBarVisible(
+    barVisible: Boolean,
+    wasBarVisible: Boolean
+): KeyboardAction = when {
+    barVisible && !wasBarVisible -> KeyboardAction.SHOW
+    !barVisible && wasBarVisible -> KeyboardAction.HIDE
+    else -> KeyboardAction.NONE
+}
+
 /** 草稿只有非空且 UTF-8 不超过 [TextInput.MAX_TEXT_BYTES] 才可发送。 */
 internal fun canSendText(draft: String): Boolean {
     val bytes = draft.toByteArray(Charsets.UTF_8)
