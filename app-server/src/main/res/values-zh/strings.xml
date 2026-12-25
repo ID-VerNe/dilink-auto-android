@@ -167,6 +167,10 @@
     <string name="now_playing_play">播放</string>
     <string name="now_playing_pause">暂停</string>
     <string name="now_playing_next">下一首</string>
+    <string name="now_playing_expand">展开媒体控制条</string>
+    <string name="now_playing_collapse">收起媒体控制条</string>
+    <string name="now_playing_restore">显示媒体控制条</string>
+    <string name="now_playing_seek">播放进度</string>
 
     <!-- Home screen copy -->
     <string name="search_apps">搜索应用</string>

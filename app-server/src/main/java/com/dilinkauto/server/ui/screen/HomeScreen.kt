@@ -71,8 +71,6 @@ import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import com.dilinkauto.protocol.AppCategory
 import com.dilinkauto.protocol.AppInfo
-import com.dilinkauto.protocol.MediaAction
-import com.dilinkauto.protocol.PlaybackState
 import com.dilinkauto.server.R
 import com.dilinkauto.server.ServerApp
 import com.dilinkauto.server.data.PinnedAppsRepository
@@ -87,20 +85,19 @@ import com.dilinkauto.server.ui.theme.PinnedColor
 import kotlin.math.max
 
 /**
- * Home screen content: app grid (or connection status) + now playing bar.
- * No navigation controls — those are in the persistent nav bar.
+ * Home screen content: app grid (or connection status).
+ * No navigation controls or media bar — those are owned by [CarShell].
  */
 @Composable
 fun HomeContent(
     service: CarConnectionService,
-    onAppClick: (String) -> Unit
+    onAppClick: (String) -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val state by service.state.collectAsState()
     val appList by service.appList.collectAsState()
-    val mediaMetadata by service.mediaMetadata.collectAsState()
-    val playbackState by service.playbackState.collectAsState()
 
-    Column(Modifier.fillMaxSize()) {
+    Column(modifier.fillMaxSize()) {
         // issue #198：应用磁贴不再以 `state == STREAMING` 为门禁。
         // STREAMING 的新前置条件是「解码器已绑定当前 Surface 且渲染过帧」，而第一帧必须
         // 先进入 APP 屏（SurfaceView 可见）才可能有 Surface；若这里仍要求 STREAMING，
@@ -142,21 +139,6 @@ fun HomeContent(
                 state = state,
                 modifier = Modifier.weight(1f),
                 onManualConnect = { ip -> service.connectManual(ip) }
-            )
-        }
-
-        // Now playing bar
-        mediaMetadata?.let { metadata ->
-            NowPlayingBar(
-                metadata = metadata,
-                playbackState = playbackState,
-                onPlayPause = {
-                    val action = if (playbackState?.state == PlaybackState.PLAYING)
-                        MediaAction.PAUSE else MediaAction.PLAY
-                    service.sendMediaAction(action)
-                },
-                onNext = { service.sendMediaAction(MediaAction.NEXT) },
-                onPrevious = { service.sendMediaAction(MediaAction.PREVIOUS) }
             )
         }
     }

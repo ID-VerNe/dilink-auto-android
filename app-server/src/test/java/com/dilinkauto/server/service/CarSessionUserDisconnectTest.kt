@@ -120,6 +120,8 @@ class CarSessionUserDisconnectTest {
         setField(coordinator, "_textInputState", MutableStateFlow(0))
         setField(coordinator, "_videoReady", MutableStateFlow(true))
         setField(coordinator, "_statusMessage", MutableStateFlow(""))
+        setField(coordinator, "_mediaMetadata", MutableStateFlow(null))
+        setField(coordinator, "_playbackState", MutableStateFlow(null))
         setField(coordinator, "logWriter", CarLogWriter("test-183") { null })
         setField(coordinator, "videoDecoder", VideoDecoder())
         setField(coordinator, "audioPlayer", AudioPlayer())

@@ -30,6 +30,9 @@ import androidx.compose.ui.zIndex
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import com.dilinkauto.protocol.MediaAction
+import com.dilinkauto.protocol.MediaMetadata
+import com.dilinkauto.protocol.PlaybackState
 import com.dilinkauto.server.R
 import com.dilinkauto.server.service.AcControlState
 import com.dilinkauto.server.service.AcChipLabel
@@ -76,6 +79,8 @@ fun CarShell(service: CarConnectionService) {
     val acState by service.acState.collectAsState()
     val phoneTextInputSupported by service.phoneTextInputSupported.collectAsState()
     val textInputState by service.textInputState.collectAsState()
+    val mediaMetadata by service.mediaMetadata.collectAsState()
+    val playbackState by service.playbackState.collectAsState()
     val isConnected = state == CarConnectionService.State.STREAMING ||
             state == CarConnectionService.State.CONNECTED
 
@@ -273,6 +278,9 @@ fun CarShell(service: CarConnectionService) {
                     CarContentArea(
                         service = service,
                         currentScreen = currentScreen,
+                        isConnected = isConnected,
+                        mediaMetadata = mediaMetadata,
+                        playbackState = playbackState,
                         videoReady = videoReady,
                         statusMessage = statusMessage,
                         launchApp = launchApp,
@@ -295,6 +303,9 @@ fun CarShell(service: CarConnectionService) {
                 CarContentArea(
                     service = service,
                     currentScreen = currentScreen,
+                    isConnected = isConnected,
+                    mediaMetadata = mediaMetadata,
+                    playbackState = playbackState,
                     videoReady = videoReady,
                     statusMessage = statusMessage,
                     launchApp = launchApp,
@@ -335,14 +346,19 @@ fun CarShell(service: CarConnectionService) {
 
 /**
  * Shared content area for streaming mode. Renders the mirror surface, the
- * "waiting for video" overlay when the stream isn't ready, and the home
- * screen. Used by both the landscape (Row) and portrait (Column) layouts in
- * [CarShell] so the two branches differ only in nav-bar placement.
+ * "waiting for video" overlay when the stream isn't ready, the home screen,
+ * and the shell-level media player (docked on [Screen.HOME], collapsible
+ * overlay on [Screen.APP]). Used by both the landscape (Row) and portrait
+ * (Column) layouts in [CarShell] so the two branches differ only in nav-bar
+ * placement.
  */
 @Composable
 private fun CarContentArea(
     service: CarConnectionService,
     currentScreen: Screen,
+    isConnected: Boolean,
+    mediaMetadata: MediaMetadata?,
+    playbackState: PlaybackState?,
     videoReady: Boolean,
     statusMessage: String,
     launchApp: (String) -> Unit,
@@ -350,6 +366,21 @@ private fun CarContentArea(
     onTextInputRequestedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    var miniPlayerMode by remember { mutableStateOf(MiniPlayerMode.COMPACT) }
+    val showMedia = shouldShowNowPlaying(isConnected, mediaMetadata)
+
+    val onPlayPause = {
+        val action = if (playbackState?.state == PlaybackState.PLAYING) {
+            MediaAction.PAUSE
+        } else {
+            MediaAction.PLAY
+        }
+        service.sendMediaAction(action)
+    }
+    val onNext = { service.sendMediaAction(MediaAction.NEXT) }
+    val onPrevious = { service.sendMediaAction(MediaAction.PREVIOUS) }
+    val onSeek: (Long) -> Unit = { positionMs -> service.seekMedia(positionMs) }
+
     Box(modifier = modifier) {
         MirrorContent(
             service = service,
@@ -375,7 +406,37 @@ private fun CarContentArea(
                     }
                 }
             }
-            currentScreen == Screen.HOME -> HomeContent(service = service, onAppClick = launchApp)
+            currentScreen == Screen.HOME -> {
+                Column(Modifier.fillMaxSize()) {
+                    HomeContent(
+                        service = service,
+                        onAppClick = launchApp,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (showMedia && mediaMetadata != null) {
+                        NowPlayingBar(
+                            metadata = mediaMetadata,
+                            playbackState = playbackState,
+                            onPlayPause = onPlayPause,
+                            onNext = onNext,
+                            onPrevious = onPrevious,
+                            onSeek = onSeek,
+                        )
+                    }
+                }
+            }
+        }
+        if (currentScreen == Screen.APP && showMedia && mediaMetadata != null) {
+            NowPlayingOverlay(
+                metadata = mediaMetadata,
+                playbackState = playbackState,
+                mode = miniPlayerMode,
+                onModeChange = { miniPlayerMode = it },
+                onPlayPause = onPlayPause,
+                onNext = onNext,
+                onPrevious = onPrevious,
+                onSeek = onSeek,
+            )
         }
     }
 }

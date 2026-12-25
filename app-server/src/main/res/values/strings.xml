@@ -169,6 +169,10 @@
     <string name="now_playing_play">Play</string>
     <string name="now_playing_pause">Pause</string>
     <string name="now_playing_next">Next</string>
+    <string name="now_playing_expand">Expand media player</string>
+    <string name="now_playing_collapse">Collapse media player</string>
+    <string name="now_playing_restore">Show media player</string>
+    <string name="now_playing_seek">Playback progress</string>
 
     <!-- Home screen copy -->
     <string name="search_apps">Search apps</string>
