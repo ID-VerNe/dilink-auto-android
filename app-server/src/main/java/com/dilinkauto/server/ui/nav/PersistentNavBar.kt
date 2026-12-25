@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.dilinkauto.server.R
 import com.dilinkauto.server.service.CarViewport
+import com.dilinkauto.server.ui.AdaptiveScrollColumn
 import com.dilinkauto.server.ui.InfoChip
 import com.dilinkauto.server.ui.InfoChipColumn
 import com.dilinkauto.server.ui.theme.NavBarBackgroundColor
@@ -136,18 +137,16 @@ fun PersistentNavBar(
 ) {
     val navBarDp = rememberNavBarSize()
 
-    Column(
+    AdaptiveScrollColumn(
         horizontalAlignment = Alignment.CenterHorizontally,
         // 有 chip 时 chip 与按键作为一个居中的整组，避免按键位置被顶到栏底后跳变。
-        // issue #341：输入键追加后 5 键 + 3 chip 需塞进 1280x800@2.4（约 333dp 高）：
-        // 容错实测 4dp 间距/4dp 内边距时最后一键贴底并被裁掉约 4px，改为间距 3dp、
-        // 上下 padding 2dp，按键保持 48dp 触控高度，总高约 316dp 留出余量。
+        // 宽度仍严格绑定 rememberNavBarSize() 以保持 H.264 编码视口对齐；200% 字体或矮屏下允许纵向滚动。
         verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
+        contentPadding = PaddingValues(vertical = 2.dp, horizontal = 4.dp),
         modifier = modifier
             .width(navBarDp)
             .fillMaxHeight()
             .background(NavBarBackgroundColor)
-            .padding(vertical = 2.dp, horizontal = 4.dp)
     ) {
         InfoChipColumn(chips = chips, modifier = Modifier.padding(bottom = 2.dp))
         NavActionButtons(

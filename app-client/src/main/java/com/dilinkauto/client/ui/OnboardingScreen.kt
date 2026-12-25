@@ -5,8 +5,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -25,7 +27,6 @@ import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Wifi
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -179,11 +180,11 @@ fun OnboardingScreen(onComplete: () -> Unit, onInstallOnCar: () -> Unit, install
         }
     }
 
-    Column(
+    AdaptiveScrollColumn(
         modifier = Modifier
-            .fillMaxWidth()
-            .background(Color(0xFF0D1117))
-            .padding(32.dp),
+            .fillMaxSize()
+            .background(Color(0xFF0D1117)),
+        contentPadding = PaddingValues(32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
@@ -221,7 +222,7 @@ fun OnboardingScreen(onComplete: () -> Unit, onInstallOnCar: () -> Unit, install
 
         // Title
         AnimatedContent(targetState = step.title, label = "title") { title ->
-            Text(
+            ScreenTitle(
                 title,
                 style = MaterialTheme.typography.headlineSmall,
                 color = Color.White,
@@ -302,7 +303,7 @@ fun OnboardingScreen(onComplete: () -> Unit, onInstallOnCar: () -> Unit, install
 
         // Action button
         if (currentStep < steps.lastIndex) {
-            Button(
+            AdaptiveActionButton(
                 onClick = {
                     if (step.isGranted()) {
                         state.next()
@@ -311,9 +312,8 @@ fun OnboardingScreen(onComplete: () -> Unit, onInstallOnCar: () -> Unit, install
                         state.pollPermission(context, scope, currentStep)
                     }
                 },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(56.dp),
+                modifier = Modifier.fillMaxWidth(),
+                minHeight = 56.dp,
                 shape = RoundedCornerShape(16.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = if (step.isGranted()) InstallStatusVisuals.DoneColor else MaterialTheme.colorScheme.primary
@@ -340,11 +340,10 @@ fun OnboardingScreen(onComplete: () -> Unit, onInstallOnCar: () -> Unit, install
             }
         } else {
             // Done step
-            Button(
+            AdaptiveActionButton(
                 onClick = onComplete,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(56.dp),
+                modifier = Modifier.fillMaxWidth(),
+                minHeight = 56.dp,
                 shape = RoundedCornerShape(16.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = InstallStatusVisuals.DoneColor

@@ -1,0 +1,265 @@
+package com.dilinkauto.server.ui
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ApplicationProvider
+import com.dilinkauto.protocol.AppCategory
+import com.dilinkauto.protocol.AppInfo
+import com.dilinkauto.server.R
+import com.dilinkauto.server.service.AcUiState
+import com.dilinkauto.server.service.CarConnectionService
+import com.dilinkauto.server.ui.nav.PersistentNavBar
+import com.dilinkauto.server.ui.screen.AcControlSheet
+import com.dilinkauto.server.ui.screen.AppGrid
+import com.dilinkauto.server.ui.screen.AppTile
+import com.dilinkauto.server.ui.screen.AppTileData
+import com.dilinkauto.server.ui.screen.BrandingSection
+import com.dilinkauto.server.ui.screen.ConnectionStatus
+import com.dilinkauto.server.ui.screen.HowToConnect
+import com.dilinkauto.server.ui.screen.ManualConnectBox
+import com.dilinkauto.server.ui.screen.SettingSection
+import com.dilinkauto.server.ui.screen.WifiAdbSetupCard
+import com.dilinkauto.server.ui.theme.CarTheme
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/**
+ * 车机端 200% 字体缩放、333dp 矮屏滚动与标题语义回归测试（WCAG 2.2 SC 1.3.1 / 1.4.4 / 1.4.10）。
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [33])
+class AccessibleLayoutUiTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private val isHeading = SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)
+
+    private fun res(id: Int): String =
+        ApplicationProvider.getApplicationContext<android.content.Context>().getString(id)
+
+    @Test
+    fun acControlSheetExposesTitleHeadingAndScrollsAt200PercentScale() {
+        composeRule.setContent {
+            CarTheme {
+                CompositionLocalProvider(LocalDensity provides Density(density = 1f, fontScale = 2.0f)) {
+                    Box(Modifier.size(width = 533.dp, height = 333.dp)) {
+                        AcControlSheet(
+                            state = AcUiState(
+                                temperatureC = 24,
+                                started = true,
+                                windLevel = 3,
+                                windMode = 1,
+                                cycleMode = 1,
+                                ventilation = false,
+                                compressor = true,
+                            ),
+                            onStepTemp = {},
+                            onStepWind = {},
+                            onCycleWindMode = {},
+                            onToggleCycle = {},
+                            onToggleVentilation = {},
+                            onToggleCompressor = {},
+                            onTogglePower = {},
+                            onDismiss = {},
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.onNodeWithText(res(R.string.ac_title)).assert(isHeading)
+        // 底部压缩机按钮在 333dp 高视口 + 200% 字体缩放下可滚动触达
+        val compressorLabel = res(R.string.ac_compressor) + " · " + res(R.string.ac_state_on)
+        composeRule.onNodeWithText(compressorLabel).performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun carLaunchHeadingsAndSettingsExposeHeadingSemanticsAndExpandAt200PercentScale() {
+        composeRule.setContent {
+            CarTheme {
+                CompositionLocalProvider(LocalDensity provides Density(density = 1f, fontScale = 2.0f)) {
+                    Box(Modifier.size(width = 533.dp, height = 333.dp)) {
+                        AdaptiveScrollColumn {
+                            BrandingSection()
+                            HowToConnect()
+                            SettingSection(
+                                title = res(R.string.startup_dpi_title),
+                                subtitle = res(R.string.startup_dpi_desc),
+                                hint = res(R.string.startup_dpi_hint),
+                                currentValueText = "160",
+                                manualSeed = "160",
+                                presets = listOf(
+                                    res(R.string.preset_auto) to 0,
+                                    "140" to 140,
+                                    res(R.string.preset_dpi_160) to 160,
+                                ),
+                                selectedPresetValue = 160,
+                                onValueChange = {},
+                                coerceManualValue = { 160 },
+                            )
+                            WifiAdbSetupCard()
+                        }
+                    }
+                }
+            }
+        }
+
+        composeRule.onNodeWithText(res(R.string.branding_title)).assert(isHeading)
+        composeRule.onNodeWithText(res(R.string.how_to_connect_title)).assert(isHeading)
+        composeRule.onNodeWithText(res(R.string.startup_dpi_title)).assert(isHeading)
+        composeRule.onNodeWithText(res(R.string.wifi_adb_setup_title)).assert(isHeading)
+
+        // 预设按钮在 200% 缩放下不锁死在 30dp，高度自适应增长
+        val presetBounds = composeRule.onNodeWithText(res(R.string.preset_auto))
+            .performScrollTo()
+            .getBoundsInRoot()
+        val presetHeight = presetBounds.bottom - presetBounds.top
+        assertTrue("200% 缩放下预设按钮高度应 >= 30dp，实际=$presetHeight", presetHeight >= 30.dp)
+    }
+
+    @Test
+    fun connectionStatusScreensAndManualConnectExposeHeadingsAt200PercentScale() {
+        composeRule.setContent {
+            CarTheme {
+                CompositionLocalProvider(LocalDensity provides Density(density = 1f, fontScale = 2.0f)) {
+                    Box(Modifier.size(width = 533.dp, height = 333.dp)) {
+                        AdaptiveScrollColumn {
+                            ConnectionStatus(
+                                state = CarConnectionService.State.IDLE,
+                                modifier = Modifier.size(width = 533.dp, height = 420.dp),
+                            )
+                            ConnectionStatus(
+                                state = CarConnectionService.State.CONNECTING,
+                                modifier = Modifier.size(width = 533.dp, height = 200.dp),
+                            )
+                            ConnectionStatus(
+                                state = CarConnectionService.State.CONNECTED,
+                                modifier = Modifier.size(width = 533.dp, height = 200.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        composeRule.onNodeWithText(res(R.string.searching_for_phone)).assert(isHeading)
+        composeRule.onNodeWithText(res(R.string.connecting)).assert(isHeading)
+        composeRule.onNodeWithText(res(R.string.connected_waiting_for_data)).assert(isHeading)
+        composeRule.onNodeWithText(res(R.string.manual_connect_label)).assert(isHeading)
+    }
+
+    @Test
+    fun persistentNavBarScrollsVerticallyIn333DpHeadUnitAt200PercentScale() {
+        composeRule.setContent {
+            CarTheme {
+                CompositionLocalProvider(LocalDensity provides Density(density = 1f, fontScale = 2.0f)) {
+                    Box(Modifier.size(width = 533.dp, height = 240.dp)) {
+                        PersistentNavBar(
+                            onBack = {},
+                            onHome = {},
+                            onRecent = {},
+                            onDisconnect = {},
+                            connected = true,
+                            chips = listOf(
+                                InfoChip(text = "12:30"),
+                                InfoChip(text = "26℃"),
+                                InfoChip(text = "85%"),
+                            ),
+                            inputAvailable = true,
+                            inputActive = false,
+                            onInput = {},
+                        )
+                    }
+                }
+            }
+        }
+
+        // 矮屏 + 200% 字体缩放下，导航栏最底部「输入」按键可滚动触达
+        composeRule.onNodeWithContentDescription(res(R.string.ime_input_button))
+            .performScrollTo()
+            .assertIsDisplayed()
+    }
+
+    @Test
+    fun appTileRendersLongLabelAt200PercentScale() {
+        val longName = "高德地图车机导航语音版测试应用"
+        composeRule.setContent {
+            CarTheme {
+                CompositionLocalProvider(LocalDensity provides Density(density = 1f, fontScale = 2.0f)) {
+                    Box(Modifier.size(width = 160.dp, height = 200.dp)) {
+                        Column {
+                            AppTile(
+                                data = AppTileData(
+                                    packageName = "com.autonavi.minimap",
+                                    appName = longName,
+                                    category = AppCategory.NAVIGATION,
+                                    isPinned = false,
+                                ),
+                                onClick = {},
+                                onUninstall = {},
+                                onAppInfo = {},
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        composeRule.onNodeWithText(longName).assertIsDisplayed()
+    }
+
+    @Test
+    fun homeAppGridUninstallDialogExposesHeadingSemantics() {
+        val appName = "导航测试"
+        composeRule.setContent {
+            CarTheme {
+                CompositionLocalProvider(LocalDensity provides Density(density = 1f, fontScale = 2.0f)) {
+                    Box(Modifier.size(width = 533.dp, height = 333.dp)) {
+                        AppGrid(
+                            apps = listOf(
+                                AppInfo(
+                                    packageName = "com.example.nav",
+                                    appName = appName,
+                                    category = AppCategory.NAVIGATION,
+                                    iconPng = ByteArray(0),
+                                )
+                            ),
+                            onAppClick = {},
+                            onUninstall = {},
+                            onAppInfo = {},
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.onNodeWithText(appName).performTouchInput { longClick() }
+        composeRule.onNodeWithText(res(R.string.action_uninstall)).performClick()
+        val dialogTitle = ApplicationProvider.getApplicationContext<android.content.Context>()
+            .getString(R.string.action_uninstall_confirm_title, appName)
+        composeRule.onNodeWithText(dialogTitle).assert(isHeading)
+    }
+}

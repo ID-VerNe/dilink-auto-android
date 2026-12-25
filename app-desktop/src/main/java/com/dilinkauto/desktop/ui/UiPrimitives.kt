@@ -1,20 +1,29 @@
 package com.dilinkauto.desktop.ui
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -30,10 +39,44 @@ import kotlinx.coroutines.flow.MutableStateFlow
  * 二者都属于"桌面 UI 的公共面"，集中到这里后各视图直接复用。
  */
 
-/** 小节标题。 */
+/** 页面或面板主标题：自动声明 `heading()` 无障碍语义。 */
 @Composable
-internal fun SectionTitle(text: String) {
-    BasicText(text, style = TextStyle(color = Palette.Text, fontSize = 14.sp))
+internal fun ScreenTitle(text: String, modifier: Modifier = Modifier) {
+    BasicText(
+        text = text,
+        style = TextStyle(color = Palette.Text, fontSize = 16.sp),
+        modifier = modifier.semantics { heading() },
+    )
+}
+
+/** 小节标题：自动声明 `heading()` 无障碍语义。 */
+@Composable
+internal fun SectionTitle(text: String, modifier: Modifier = Modifier) {
+    BasicText(
+        text = text,
+        style = TextStyle(color = Palette.Text, fontSize = 14.sp),
+        modifier = modifier.semantics { heading() },
+    )
+}
+
+/** 竖向导航栏滚动容器：矮窗口或 200% 字体缩放下保持底部按钮可滚动触达。 */
+@Composable
+internal fun ScrollableNavColumn(
+    modifier: Modifier = Modifier,
+    scrollState: ScrollState = rememberScrollState(),
+    contentPadding: PaddingValues = PaddingValues(0.dp),
+    verticalArrangement: Arrangement.Vertical = Arrangement.Top,
+    horizontalAlignment: Alignment.Horizontal = Alignment.Start,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Column(
+        modifier = modifier
+            .verticalScroll(scrollState)
+            .padding(contentPadding),
+        verticalArrangement = verticalArrangement,
+        horizontalAlignment = horizontalAlignment,
+        content = content,
+    )
 }
 
 /** 正文说明。 */
@@ -61,9 +104,10 @@ internal fun CheckRow(
     ) {
         Box(
             modifier = Modifier
-                .size(16.dp)
+                .defaultMinSize(minWidth = 16.dp, minHeight = 16.dp)
                 .clip(RoundedCornerShape(4.dp))
-                .background(if (checked) Palette.Accent else Palette.Button),
+                .background(if (checked) Palette.Accent else Palette.Button)
+                .padding(horizontal = 2.dp),
             contentAlignment = Alignment.Center,
         ) {
             if (checked) BasicText("✓", style = TextStyle(color = Palette.Backdrop, fontSize = 11.sp))

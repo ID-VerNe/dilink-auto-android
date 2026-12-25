@@ -46,8 +46,11 @@ import com.dilinkauto.server.R
 import com.dilinkauto.server.service.AudioSwitchBlockReason
 import com.dilinkauto.server.service.CarConnectionService
 import com.dilinkauto.server.service.audioSwitchState
+import com.dilinkauto.server.ui.AdaptiveScrollColumn
 import com.dilinkauto.server.ui.InfoBar
 import com.dilinkauto.server.ui.InfoChip
+import com.dilinkauto.server.ui.ScreenTitle
+import com.dilinkauto.server.ui.SectionHeading
 import com.dilinkauto.server.ui.theme.SuccessColor
 import com.dilinkauto.server.ui.theme.WarningColor
 
@@ -135,8 +138,8 @@ fun CarLaunchScreen(service: CarConnectionService, infoChips: List<InfoChip> = e
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(48.dp)
                 ) {
-                    // Left: branding + instructions
-                    Column(
+                    // Left: branding + instructions（200% 字体或矮横屏下允许独立纵向滚动）
+                    AdaptiveScrollColumn(
                         modifier = Modifier.weight(1f),
                         horizontalAlignment = Alignment.Start
                     ) {
@@ -221,7 +224,7 @@ fun CarLaunchScreen(service: CarConnectionService, infoChips: List<InfoChip> = e
 }
 
 @Composable
-private fun BrandingSection() {
+internal fun BrandingSection() {
     Icon(
         Icons.Default.PhoneAndroid,
         contentDescription = null,
@@ -229,7 +232,7 @@ private fun BrandingSection() {
         modifier = Modifier.size(64.dp)
     )
     Spacer(Modifier.height(16.dp))
-    Text(
+    ScreenTitle(
         stringResource(R.string.branding_title),
         style = MaterialTheme.typography.headlineLarge,
         color = Color.White,
@@ -563,14 +566,14 @@ private fun ConnectionStatusCard(
 
 
 @Composable
-private fun HowToConnect() {
+internal fun HowToConnect() {
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
         Column(modifier = Modifier.padding(20.dp)) {
-            Text(
+            SectionHeading(
                 stringResource(R.string.how_to_connect_title),
                 style = MaterialTheme.typography.titleMedium,
                 color = Color.White

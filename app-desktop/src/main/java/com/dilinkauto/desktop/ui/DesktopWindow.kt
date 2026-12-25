@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -311,7 +312,7 @@ fun DesktopWindow(app: DesktopApp, onClose: () -> Unit) {
  * 汇聚）并提供「重试连接」，等价于「应用并重连」但不改任何参数。
  */
 @Composable
-private fun VideoFailurePanel(
+internal fun VideoFailurePanel(
     error: String?,
     onRetry: () -> Unit,
     onReconfigure: () -> Unit,
@@ -322,7 +323,7 @@ private fun VideoFailurePanel(
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        BasicText("连接未建立", style = TextStyle(color = Palette.Text, fontSize = 16.sp))
+        ScreenTitle("连接未建立")
         Spacer(Modifier.height(8.dp))
         BasicText(
             error ?: "会话已断开",
@@ -339,19 +340,19 @@ private fun VideoFailurePanel(
 
 /** 左侧竖向导航栏：上方是视图切换，下方是发给手机的导航键。 */
 @Composable
-private fun NavRail(
+internal fun NavRail(
     view: DesktopView,
     onSelectView: (DesktopView) -> Unit,
     onGoHome: () -> Unit,
     onGoBack: () -> Unit,
     onGoRecent: () -> Unit,
 ) {
-    Column(
+    ScrollableNavColumn(
         modifier = Modifier
             .width(RAIL_WIDTH)
             .fillMaxHeight()
-            .background(Palette.Rail)
-            .padding(8.dp),
+            .background(Palette.Rail),
+        contentPadding = PaddingValues(8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         RailButton("镜像", onClick = { onSelectView(DesktopView.MIRROR) }, selected = view == DesktopView.MIRROR)

@@ -39,6 +39,9 @@ import androidx.compose.ui.unit.dp
 import com.dilinkauto.server.R
 import com.dilinkauto.server.data.ManualConnectState
 import com.dilinkauto.server.service.CarConnectionService
+import com.dilinkauto.server.ui.ScreenTitle
+import com.dilinkauto.server.ui.SectionHeading
+import com.dilinkauto.server.ui.adaptiveMinHeight
 import com.dilinkauto.server.ui.theme.SuccessColor
 import com.dilinkauto.server.ui.theme.WarningColor
 
@@ -68,7 +71,7 @@ fun ConnectionStatus(
                         modifier = Modifier.size(48.dp)
                     )
                     Spacer(Modifier.height(24.dp))
-                    Text(
+                    ScreenTitle(
                         stringResource(R.string.searching_for_phone),
                         style = MaterialTheme.typography.headlineMedium,
                         color = Color.White
@@ -91,7 +94,7 @@ fun ConnectionStatus(
                         modifier = Modifier.size(48.dp)
                     )
                     Spacer(Modifier.height(24.dp))
-                    Text(
+                    ScreenTitle(
                         stringResource(R.string.connecting),
                         style = MaterialTheme.typography.headlineMedium,
                         color = Color.White
@@ -105,7 +108,7 @@ fun ConnectionStatus(
                         modifier = Modifier.size(48.dp)
                     )
                     Spacer(Modifier.height(24.dp))
-                    Text(
+                    ScreenTitle(
                         stringResource(R.string.connected_waiting_for_data),
                         style = MaterialTheme.typography.headlineMedium,
                         color = Color.White
@@ -138,7 +141,7 @@ fun ManualConnectBox(onConnect: (String) -> Unit) {
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
     ) {
         Column(modifier = Modifier.padding(20.dp)) {
-            Text(
+            SectionHeading(
                 stringResource(R.string.manual_connect_label),
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -169,7 +172,7 @@ fun ManualConnectBox(onConnect: (String) -> Unit) {
                             onConnect(ip)
                         }
                     },
-                    modifier = Modifier.height(56.dp),
+                    modifier = Modifier.adaptiveMinHeight(56.dp),
                     shape = RoundedCornerShape(12.dp)
                 ) {
                     Text(stringResource(R.string.manual_connect_button))

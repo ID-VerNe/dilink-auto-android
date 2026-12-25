@@ -39,6 +39,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dilinkauto.server.R
+import com.dilinkauto.server.ui.SectionHeading
+import com.dilinkauto.server.ui.adaptiveMinHeight
+import com.dilinkauto.server.ui.adaptiveMinWidth
 import com.dilinkauto.server.ui.theme.CardElevatedColor
 import com.dilinkauto.server.ui.theme.ChipUnselectedColor
 import com.dilinkauto.server.ui.theme.WarningColor
@@ -108,7 +111,7 @@ internal fun SettingSection(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
+                    SectionHeading(
                         title,
                         color = Color.White,
                         style = MaterialTheme.typography.titleSmall
@@ -150,7 +153,7 @@ internal fun SettingSection(
                     focusManager.clearFocus()
                 }),
                 modifier = Modifier
-                    .width(96.dp)
+                    .adaptiveMinWidth(96.dp, maxWidth = 148.dp)
                     .onFocusChanged { focusState ->
                         if (focusState.isFocused) hadFocus = true
                         else if (hadFocus) commit()
@@ -184,8 +187,8 @@ internal fun SettingSection(
                         // container measured 2.00:1 (audit UX-03).
                         contentColor = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
                     ),
-                    modifier = Modifier.height(30.dp),
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                    modifier = Modifier.adaptiveMinHeight(30.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
                 ) {
                     Text(label, style = MaterialTheme.typography.labelSmall, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal)
                 }
@@ -221,7 +224,7 @@ internal fun WifiAdbSetupCard() {
         colors = CardDefaults.cardColors(containerColor = CardElevatedColor)
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
-            Text(
+            SectionHeading(
                 stringResource(R.string.wifi_adb_setup_title),
                 color = WarningColor,
                 style = MaterialTheme.typography.titleSmall

@@ -77,6 +77,7 @@ import com.dilinkauto.server.R
 import com.dilinkauto.server.ServerApp
 import com.dilinkauto.server.data.PinnedAppsRepository
 import com.dilinkauto.server.service.CarConnectionService
+import com.dilinkauto.server.ui.ScreenTitle
 import com.dilinkauto.server.ui.theme.CommunicationColor
 import com.dilinkauto.server.ui.theme.InfoColor
 import com.dilinkauto.server.ui.theme.MusicColor
@@ -373,7 +374,7 @@ fun AppGrid(
         AlertDialog(
             onDismissRequest = { pendingUninstall = null },
             title = {
-                Text(
+                ScreenTitle(
                     stringResource(R.string.action_uninstall_confirm_title, target.appName),
                     color = Color.White,
                     style = MaterialTheme.typography.titleLarge
@@ -474,7 +475,7 @@ fun AppTile(
             style = MaterialTheme.typography.bodyMedium,
             color = Color.White,
             textAlign = TextAlign.Center,
-            maxLines = 1,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis
         )
     }

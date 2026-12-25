@@ -5,13 +5,9 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
@@ -33,6 +29,11 @@ import com.dilinkauto.server.R
 import com.dilinkauto.server.service.AcControlState
 import com.dilinkauto.server.service.AcUiState
 import com.dilinkauto.server.service.AcWindMode
+import com.dilinkauto.server.ui.AdaptiveScrollColumn
+import com.dilinkauto.server.ui.ScreenTitle
+import com.dilinkauto.server.ui.adaptiveMinHeight
+import com.dilinkauto.server.ui.adaptiveMinSize
+import com.dilinkauto.server.ui.adaptiveMinWidth
 
 /**
  * 空调就地设置块（issue #278-PA 温度档 + #278-PB 全量控制）。
@@ -71,14 +72,14 @@ internal fun AcControlSheet(
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
-            Text(
+            ScreenTitle(
                 stringResource(R.string.ac_title),
                 color = Color.White,
                 style = MaterialTheme.typography.titleLarge
             )
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            AdaptiveScrollColumn(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 // 状态概览 + 开/关。
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -114,7 +115,7 @@ internal fun AcControlSheet(
                         ),
                         enabled = started != null,
                         onClick = onTogglePower,
-                        modifier = Modifier.width(96.dp),
+                        modifier = Modifier.adaptiveMinWidth(96.dp),
                     )
                 }
 
@@ -132,7 +133,9 @@ internal fun AcControlSheet(
                     )
                     Box(
                         contentAlignment = Alignment.Center,
-                        modifier = Modifier.size(width = 96.dp, height = 56.dp)
+                        modifier = Modifier
+                            .adaptiveMinSize(minWidth = 96.dp, minHeight = 56.dp)
+                            .padding(horizontal = 8.dp)
                     ) {
                         Text(
                             text = temperature?.let { AcControlState.formatChipTemp(it) } ?: "--",
@@ -171,7 +174,9 @@ internal fun AcControlSheet(
                     )
                     Box(
                         contentAlignment = Alignment.Center,
-                        modifier = Modifier.size(width = 56.dp, height = 56.dp)
+                        modifier = Modifier
+                            .adaptiveMinSize(minWidth = 56.dp, minHeight = 56.dp)
+                            .padding(horizontal = 8.dp)
                     ) {
                         Text(
                             text = wind?.toString() ?: "--",
@@ -279,7 +284,7 @@ private fun AcStepButton(
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
-            .size(56.dp)
+            .adaptiveMinSize(minWidth = 56.dp, minHeight = 56.dp)
             .clip(CircleShape)
             .background(
                 if (enabled) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
@@ -313,7 +318,7 @@ private fun AcActionButton(
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
-            .height(48.dp)
+            .adaptiveMinHeight(48.dp)
             .clip(RoundedCornerShape(24.dp))
             .background(
                 if (enabled) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
@@ -325,12 +330,14 @@ private fun AcActionButton(
                 RoundedCornerShape(24.dp)
             )
             .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 8.dp)
     ) {
         Text(
             label,
             color = if (enabled) Color.White else Color.White.copy(alpha = 0.38f),
             style = MaterialTheme.typography.bodyLarge,
-            maxLines = 1,
+            textAlign = TextAlign.Center,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis
         )
     }

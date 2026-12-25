@@ -16,7 +16,6 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -108,9 +107,10 @@ internal fun CarSetupInstallSection(
                 Text(carSkipBtn, style = MaterialTheme.typography.bodySmall, color = Color.Gray)
             } else {
                 // Idle — offer the initial install button.
-                Button(
+                AdaptiveActionButton(
                     onClick = onInstallOnCar,
-                    modifier = Modifier.fillMaxWidth().height(48.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                    minHeight = 48.dp,
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1A73E8))
                 ) {
@@ -132,9 +132,10 @@ internal fun CarSetupInstallSection(
 
 @Composable
 private fun InstallRetryButton(onInstallOnCar: () -> Unit, label: String) {
-    Button(
+    AdaptiveActionButton(
         onClick = onInstallOnCar,
-        modifier = Modifier.fillMaxWidth().height(48.dp),
+        modifier = Modifier.fillMaxWidth(),
+        minHeight = 48.dp,
         shape = RoundedCornerShape(12.dp),
         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1A73E8))
     ) {

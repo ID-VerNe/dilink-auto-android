@@ -85,7 +85,7 @@ private fun AppTile(app: AppEntry, onClick: () -> Unit) {
                 fontSize = 12.sp,
                 textAlign = TextAlign.Center,
             ),
-            maxLines = 1,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
     }
