@@ -6,14 +6,9 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
-import org.junit.rules.TemporaryFolder
 
 class ShizukuVdDeployerTest {
-
-    @get:Rule
-    val tmp = TemporaryFolder()
 
     @Test
     fun `deploy runs sequence with custom executor and succeeds`() = runBlocking {
@@ -34,9 +29,11 @@ class ShizukuVdDeployerTest {
             }
         }
 
-        val testDir = tmp.newFolder("shizuku_vd")
-        val jarPath = "${testDir.absolutePath}/vd-server.jar"
-        val logPath = "${testDir.absolutePath}/vd-server.log"
+        // Device-side POSIX paths: VdDeploy.commandLine rejects ':' so a Windows
+        // TemporaryFolder path would fail this local test on Windows hosts.
+        val dirPath = "/data/local/tmp/dilink/shizuku_vd"
+        val jarPath = "$dirPath/vd-server.jar"
+        val logPath = "$dirPath/vd-server.log"
 
         val outcome = ShizukuVdDeployer.deploy(
             carWidth = 1920,
@@ -50,7 +47,7 @@ class ShizukuVdDeployerTest {
             allowedPackages = listOf("com.example.app"),
             jarPath = jarPath,
             logPath = logPath,
-            dirPath = testDir.absolutePath,
+            dirPath = dirPath,
             executorOverride = fakeExecutor
         )
 
@@ -71,7 +68,7 @@ class ShizukuVdDeployerTest {
             override suspend fun probe(): VdProbeResult = VdProbeResult.GONE
         }
 
-        val testDir = tmp.newFolder("shizuku_vd_token")
+        val dirPath = "/data/local/tmp/dilink/shizuku_vd_token"
         val tokenHex = com.dilinkauto.protocol.VdLifecycle.encodeAuthTokenHex(
             com.dilinkauto.protocol.VdLifecycle.generateAuthToken()
         )
@@ -84,9 +81,9 @@ class ShizukuVdDeployerTest {
             targetFps = 30,
             targetBitrate = 4000000,
             lifecycleTokenHex = tokenHex,
-            jarPath = "${testDir.absolutePath}/vd-server.jar",
-            logPath = "${testDir.absolutePath}/vd-server.log",
-            dirPath = testDir.absolutePath,
+            jarPath = "$dirPath/vd-server.jar",
+            logPath = "$dirPath/vd-server.log",
+            dirPath = dirPath,
             executorOverride = fakeExecutor
         )
 

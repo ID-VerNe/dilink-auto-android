@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.media.AudioManager
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
@@ -17,8 +18,10 @@ import android.os.IBinder
 import android.os.PowerManager
 import android.os.SystemClock
 import android.util.DisplayMetrics
+import android.view.KeyEvent
 import android.view.WindowManager
 import androidx.core.app.NotificationCompat
+import com.dilinkauto.client.BuildConfig
 import com.dilinkauto.client.ClientApp
 import com.dilinkauto.client.FileLog
 import com.dilinkauto.client.MainActivity
@@ -39,8 +42,13 @@ class ConnectionService : Service() {
     private var serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     @Volatile private var controlConnection: Connection? = null
     @Volatile private var vdClient: VirtualDisplayClient? = null
-    private var pendingAppLaunch: String? = null
     private var handshakeJob: Job? = null
+
+    /**
+     * issue #392：最近一次自动推送车机包的尝试时刻（墙钟毫秒；0 = 本进程尚未尝试）。
+     * 冷却窗口见 [CarAutoUpdatePolicy.FAILURE_COOLDOWN_MS]，成功/失败都计入，避免重试死循环。
+     */
+    @Volatile private var carAutoUpdateLastAttemptAtMs = 0L
 
     /**
      * issue #76：本会话是否收到过 `HANDSHAKE_REQUEST`。
@@ -748,6 +756,9 @@ class ConnectionService : Service() {
         // trailing fields read at the wrong offsets. Reject at the boundary.
         requireSupportedProtocolVersion(request.protocolVersion)
         val conn = controlConnection ?: return
+        // issue #392：初始握手阶段若发现车机 App 版本落后，触发自动推送并断开当前会话让车机重连。
+        // 返回 true 表示本次握手已被接管（不发握手响应、不建 VD、不部署），必须直接结束。
+        if (handleCarAutoUpdate(request, conn)) return
         peerTextInputRequested = (request.supportedFeatures and FEATURE_TEXT_INPUT) != 0
         FileLog.i(TAG, "Text input bridge requested by car=$peerTextInputRequested")
         FileLog.i(TAG, "Car display: ${request.screenWidth}x${request.screenHeight} @${request.screenDpi}dpi fps=${request.targetFps} bitrate=${request.bitrate}")
@@ -953,6 +964,46 @@ class ConnectionService : Service() {
     }
 
     /**
+     * issue #392：握手阶段比对车机版本，发现车机 App 落后时自动推送内嵌车机包。
+     *
+     * 判定全部在纯函数 [CarAutoUpdatePolicy.decide]；这里只负责读开关/prefs 与接线：
+     * 开关 `car_auto_update`（[AppPrefs.CAR_AUTO_UPDATE]，默认关，登记 `docs/FLAGS.md`）。
+     * 仅在初始握手（非 STREAMING）触发；触发后立刻记冷却时间戳、以控制连接对端 IP
+     * 调 [CarAppInstallHost.installCarApp]（复用 `CarInstallCoordinator` 的 ADB 推装与版本复查，
+     * 受 `installInFlight` 单飞护栏约束），再在 Main 上 `cleanupSession()` 断开当前会话让车机重连。
+     *
+     * @return true 表示已触发自动推送并安排断开会话，调用方必须直接结束本次握手。
+     */
+    private fun handleCarAutoUpdate(request: HandshakeRequest, conn: Connection): Boolean {
+        val now = System.currentTimeMillis()
+        val decision = CarAutoUpdatePolicy.decide(
+            enabled = getSharedPreferences(AppPrefs.FILE_NAME, MODE_PRIVATE)
+                .getBoolean(AppPrefs.CAR_AUTO_UPDATE, false),
+            streaming = _serviceState.value == State.STREAMING,
+            phoneVersionName = BuildConfig.VERSION_NAME,
+            carVersionName = request.appVersionName,
+            embeddedApkExists = java.io.File(filesDir, "app-server.apk").exists(),
+            installInFlight = carAppInstallHost.installInFlight.get(),
+            nowMs = now,
+            lastAttemptAtMs = carAutoUpdateLastAttemptAtMs,
+        )
+        if (decision != CarAutoUpdateDecision.TRIGGER) {
+            if (decision != CarAutoUpdateDecision.DISABLED) {
+                FileLog.d(TAG, "Car auto update skipped: $decision (car=${request.appVersionName}, phone=${BuildConfig.VERSION_NAME})")
+            }
+            return false
+        }
+        // 先记冷却时间戳再触发：成功/失败都计入，车机重连或安装未生效时不会紧循环重试。
+        carAutoUpdateLastAttemptAtMs = now
+        val carIp = conn.remoteAddress
+        FileLog.i(TAG, "Car app outdated (car=${request.appVersionName}, phone=${BuildConfig.VERSION_NAME}) — auto push to $carIp via ADB")
+        carAppInstallHost.installCarApp(carIp)
+        // 断开当前控制连接让车机重连（不改协议、不恢复旧车机更新控制帧；安装成功后 CarAppInstaller 会 am start 重启车机 App）。
+        serviceScope.launch(Dispatchers.Main) { cleanupSession() }
+        return true
+    }
+
+    /**
      * 把手机端的诊断日志开关下发给车机（issue #72）。
      *
      * 车机端 CarConnectionService 每次 `startConnection` 都会把
@@ -1048,6 +1099,23 @@ class ConnectionService : Service() {
                 // 「产生时刻」并追加 rx=<延迟>ms；没有基准（老车机 / 未握手）原样落盘。
                 val bridge = carLogClock
                 FileLog.i("CarLog", bridge?.annotate(line, SystemClock.elapsedRealtime()) ?: line)
+            }
+            DataMsg.MEDIA_ACTION -> {
+                val audioManager = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+                if (audioManager == null) {
+                    FileLog.w(TAG, "MEDIA_ACTION dropped: AudioManager unavailable")
+                } else {
+                    val downTime = SystemClock.uptimeMillis()
+                    handleMediaActionPayload(
+                        payload = frame.payload,
+                        dispatchKeyEvent = { keyAction, keyCode ->
+                            audioManager.dispatchMediaKeyEvent(
+                                KeyEvent(downTime, downTime, keyAction, keyCode, 0)
+                            )
+                        },
+                        logWarn = { msg -> FileLog.w(TAG, msg) },
+                    )
+                }
             }
         }
     }
@@ -1282,9 +1350,6 @@ class ConnectionService : Service() {
         /** issue #338：手机本地切换黑屏遮罩（来自 MainActivity 双击显示、通知动作、页面按钮）。 */
         const val ACTION_SET_PHONE_SCREEN = "com.dilinkauto.client.SET_PHONE_SCREEN"
         const val EXTRA_PHONE_SCREEN_HIDDEN = "com.dilinkauto.client.extra.PHONE_SCREEN_HIDDEN"
-        const val ALLOWLIST_PREFS = AllowlistRepository.PREFS_NAME
-        const val ALLOWLIST_PACKAGES_KEY = AllowlistRepository.KEY_PACKAGES
-        const val ALLOWLIST_CONFIGURED_KEY = AllowlistRepository.KEY_CONFIGURED
         const val NOTIFICATION_ID = 1001
 
         /** Propagate log toggle to car. Called from settings UI and onCreate. */

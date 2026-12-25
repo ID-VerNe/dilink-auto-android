@@ -293,6 +293,16 @@ object VdDeploy {
         background: Boolean,
         lifecycleTokenHex: String? = null
     ): String {
+        // 防御性校验：拒绝空路径、ART classpath 分隔符 `:`、路径穿越 `..` 与控制字符，
+        // 避免后续调用方将未校验的对端输入传入 CLASSPATH 导致任意代码加载（CWE-427）。
+        require(
+            jarPath.isNotBlank() &&
+                !jarPath.contains(':') &&
+                !jarPath.contains("..") &&
+                jarPath.none { it.isISOControl() }
+        ) {
+            "非法的 vd-server jarPath：禁止为空或包含 ':'、'..' 及控制字符"
+        }
         val prefix = if (background) "setsid " else "exec "
         val amp = if (background) " &" else ""
         // Append (>>), not truncate (>): a reconnect storm runs pkill + restart
@@ -301,10 +311,8 @@ object VdDeploy {
         // first stdout flush — erases the FIRST failure's diagnostic output,
         // leaving a 0-byte log. Append preserves every run's output in order.
         //
-        // 路径一律经 [shellQuote]（audit WIN-09）：`jarPath` 来自**对端**（握手响应的
-        // `vdServerJarPath`），原样拼进设备侧 shell 就是把"对端可控字符串"喂给
-        // `sh -c`（执行身份 shell）。三条部署路径最后都是 shell，所以单引号在这里
-        // 是通用且必要的。`logPath` 目前只来自本端常量，同样加上以免日后被人接到参数上。
+        // 路径一律经 [shellQuote]（audit WIN-09）作为纵深防御，确保单引号包裹后的路径
+        // 不会破坏设备侧 shell 命令词结构。
         //
         // 生命周期鉴权令牌通过环境变量注入（不进 argv、不落盘），且严格校验为 64 位十六进制
         // 后再经 shellQuote 引用，防止对端注入任意 shell 字符。

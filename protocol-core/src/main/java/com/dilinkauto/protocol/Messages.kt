@@ -598,7 +598,7 @@ data class AppListMessage(val apps: List<AppInfo>) {
             buf.require(2)
             val count = buf.getShort().toInt() and 0xFFFF
             val apps = (0 until count).map {
-                val pkg = buf.readShortLengthPrefixed()
+                val pkg = requirePackageName(buf.readShortLengthPrefixed())
                 val name = buf.readShortLengthPrefixed()
                 buf.require(1)
                 val category = AppCategory.fromId(buf.get())

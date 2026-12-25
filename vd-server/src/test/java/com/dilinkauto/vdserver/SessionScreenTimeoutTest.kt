@@ -136,4 +136,40 @@ class SessionScreenTimeoutTest {
             )
         }
     }
+
+    // ── 严格整数校验与命令注入防护（CWE-78）──
+
+    @Test
+    fun `valueToRestore rejects non-numeric strings whitespace newlines and shell separators`() {
+        val maliciousInputs = listOf(
+            "abc",
+            "60000abc",
+            "60000 30000",
+            "60000\t30000",
+            "60000\nid",
+            "60000\r\nid",
+            "60000; id",
+            "60000 && touch /data/local/tmp/pwn",
+            "60000 || id",
+            "60000 | id",
+            "60000 > /data/local/tmp/pwn",
+            "\$(id)",
+            "`id`",
+            "99999999999999999999999999", // Long 溢出
+            "   ",
+        )
+        for (input in maliciousInputs) {
+            assertNull(
+                "非规范正整数 '$input' 必须被拒绝",
+                SessionScreenTimeout.valueToRestore(input)
+            )
+        }
+    }
+
+    @Test
+    fun `valueToRestore returns canonical decimal integer string`() {
+        assertEquals("60000", SessionScreenTimeout.valueToRestore("+60000"))
+        assertEquals("60000", SessionScreenTimeout.valueToRestore("0060000"))
+        assertEquals("60000", SessionScreenTimeout.valueToRestore("  60000  "))
+    }
 }

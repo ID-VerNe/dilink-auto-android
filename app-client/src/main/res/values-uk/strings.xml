@@ -82,6 +82,8 @@
     <string name="onboarding_battery_desc">Підтримує з\'єднання, коли екран вимкнено. Без цього трансляція зупиняється, коли телефон переходить у сон.</string>
     <string name="onboarding_accessibility_title">Спеціальні можливості</string>
     <string name="onboarding_accessibility_desc">Дозволяє сенсорному екрану автомобіля керувати телефоном. Без цього ви бачитимете екран, але не зможете торкатися.</string>
+    <string name="onboarding_notifications_title">Сповіщення</string>
+    <string name="onboarding_notifications_desc">Показує елементи керування у сповіщенні («Зупинити» та «Показати/сховати екран») під час трансляції.</string>
     <string name="onboarding_car_setup_title">Перед підключенням</string>
     <string name="onboarding_car_setup_desc">Переконайтеся, що все готово до підключення:</string>
     <string name="onboarding_car_prereq_wifi_adb">Wi-Fi ADB увімкнено на авто</string>

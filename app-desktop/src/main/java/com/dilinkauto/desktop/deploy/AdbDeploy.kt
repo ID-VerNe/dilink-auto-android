@@ -61,30 +61,28 @@ object AdbDeploy {
     /**
      * 校验手机握手响应里下发的 VD server jar 路径（audit D-01）。
      *
-     * 这个字符串会原样进入设备侧 `CLASSPATH=<path> exec app_process ...`，执行身份是
+     * 这个字符串会进入设备侧 `CLASSPATH=<path> exec app_process ...`，执行身份是
      * shell —— 等于"对端点哪段代码就跑哪段代码"。[VdDeploy.shellQuote] 只保证它
-     * **逃不出这条命令**（不会注入额外命令），防不住"选择跑什么"，所以必须白名单：
-     *  - 空 / 纯空白 → 退回 [VdDeploy.JAR_PATH]（本端自己落盘的那份）；
-     *  - 等于 [VdDeploy.JAR_PATH]，或以 `VdDeploy.DIR_PATH + "/"` 开头
-     *    （同目录下的其它文件名，兼容手机侧改名的少数 ROM）。
+     * **逃不出这条命令**（不会注入额外命令），防不住"选择跑什么"或通过 ART 的
+     * 冒号分隔符追加外部 DEX/APK，所以只允许固定常量路径：
+     *  - 空 / 纯空白 → 退回 [VdDeploy.JAR_PATH]（本端约定的固定路径）；
+     *  - 去除首尾空白后与 [VdDeploy.JAR_PATH] 精确相等。
      *
-     * 其它一律拒绝。注意白名单**不是**为了防注入而是为了防"选代码"：`..` 穿越也会
-     * 被 `startsWith` 放行，所以额外排除含 `..` 的路径。
+     * 其它任何值（包括同目录下的其它文件名或带 `:` 的 classpath 串）一律拒绝。
      *
-     * @return 可直接使用的 jar 路径（空输入时是 [VdDeploy.JAR_PATH]）
+     * @return 固定返回 [VdDeploy.JAR_PATH]
      * @throws IOException 路径不在白名单内
      */
     fun sanitizeJarPath(raw: String): String {
         val path = raw.trim()
         if (path.isEmpty()) return VdDeploy.JAR_PATH
-        val allowed = path == VdDeploy.JAR_PATH || (path.startsWith(VdDeploy.DIR_PATH + "/") && !path.contains(".."))
-        if (!allowed) {
+        if (path != VdDeploy.JAR_PATH) {
             throw IOException(
                 "手机下发的 VD server 路径不在白名单内：\"$path\"（只允许 " +
-                    "${VdDeploy.DIR_PATH}/ 下的文件）—— 会话已终止以防在设备上执行非预期的代码",
+                    "${VdDeploy.JAR_PATH}）—— 会话已终止以防在设备上执行非预期的代码",
             )
         }
-        return path
+        return VdDeploy.JAR_PATH
     }
 
     /** `adb connect <host>:<port>`。 */

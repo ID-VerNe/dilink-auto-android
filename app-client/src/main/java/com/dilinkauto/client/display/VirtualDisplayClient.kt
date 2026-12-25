@@ -398,49 +398,24 @@ class VirtualDisplayClient(
      * bind），投递到异步 scope 会引入端口占用竞态。写线程用 `Future.get(timeout)`
      * 同步汇合，对调用方保持"返回即已发出（或已失败）"的原语义。
      */
-    fun stopVdServer(): Boolean {
-        val ch = channel
-        if (ch == null || !ch.isOpen) {
-            FileLog.d(TAG, "stopVdServer: no lifecycle channel (displayId=$displayId) — engine will be stopped by the shell kill instead")
-            return false
-        }
-        val write = FutureTask(Callable {
-            try {
-                synchronized(writeLock) {
-                    writeBuf.clear()
-                    writeBuf.put(VdLifecycle.CMD_STOP.toByte())
-                    writeBuf.flip()
-                    FrameCodec.writeAll(ch, writeBuf)
-                }
-                FileLog.i(TAG, "Sent CMD_STOP to VD server")
-                true
-            } catch (e: Exception) {
-                // Was `Failed to send CMD_STOP: null` in every teardown: writeAll's
-                // exception message is null on a closed socket, so the log looked
-                // like a no-op even though the graceful stop had already failed and
-                // the caller was about to escalate to pkill.
-                FileLog.w(TAG, "Failed to send CMD_STOP (${ch.isOpen}), falling back to shell kill: ${e.javaClass.simpleName}: ${e.message}")
-                false
-            }
-        })
-        val worker = Thread(write, "vd-cmd-stop").apply { isDaemon = true }
-        worker.start()
-        return try {
-            // 正常 1 字节写 <1ms；上限只兜底"对端 TCP 缓冲满"的病态场景
-            // （writeAll 自身有 5s deadline，超时后它自己收敛，不取消它）。
-            write.get(STOP_WRITE_JOIN_MS, TimeUnit.MILLISECONDS)
-        } catch (e: java.util.concurrent.TimeoutException) {
-            FileLog.w(TAG, "CMD_STOP write still blocked after ${STOP_WRITE_JOIN_MS}ms (send buffer full?) — channel close will unblock it")
-            false
-        } catch (e: java.util.concurrent.ExecutionException) {
-            // Callable 全路径自带 catch，这里只防御 JVM 级异常（OOM 等）。
-            FileLog.w(TAG, "CMD_STOP write task aborted: ${e.cause?.javaClass?.simpleName}")
-            false
-        } catch (e: InterruptedException) {
-            Thread.currentThread().interrupt()
-            false
-        }
-    }
+    fun stopVdServer(): Boolean = sendLifecycleCommand(
+        command = VdLifecycle.CMD_STOP.toByte(),
+        commandName = "CMD_STOP",
+        threadName = "vd-cmd-stop",
+        noChannelMessage = {
+            "stopVdServer: no lifecycle channel (displayId=$displayId) — engine will be stopped by the shell kill instead"
+        },
+        writeFailureMessage = { ch, e ->
+            // Was `Failed to send CMD_STOP: null` in every teardown: writeAll's
+            // exception message is null on a closed socket, so the log looked
+            // like a no-op even though the graceful stop had already failed and
+            // the caller was about to escalate to pkill.
+            "Failed to send CMD_STOP (${ch.isOpen}), falling back to shell kill: ${e.javaClass.simpleName}: ${e.message}"
+        },
+        timeoutMessage = { timeoutMs ->
+            "CMD_STOP write still blocked after ${timeoutMs}ms (send buffer full?) — channel close will unblock it"
+        },
+    )
 
     /**
      * issue #337：请求 vd-server 把手机默认输入法切到无 UI IME（`CMD_ENABLE_TEXT_IME`）。
@@ -449,36 +424,65 @@ class VirtualDisplayClient(
      * 结果是异步的：vd-server 完成后经 19647 回 `MSG_TEXT_IME_STATE` → [onTextImeState]。
      * 返回 true 只代表字节已写出，不代表切换成功。
      */
-    fun sendEnableTextIme(): Boolean {
+    fun sendEnableTextIme(): Boolean = sendLifecycleCommand(
+        command = VdLifecycle.CMD_ENABLE_TEXT_IME.toByte(),
+        commandName = "CMD_ENABLE_TEXT_IME",
+        threadName = "vd-cmd-ime",
+        noChannelMessage = {
+            "sendEnableTextIme: no lifecycle channel (displayId=$displayId)"
+        },
+        writeFailureMessage = { _, e ->
+            "Failed to send CMD_ENABLE_TEXT_IME: ${e.javaClass.simpleName}: ${e.message}"
+        },
+        timeoutMessage = { timeoutMs ->
+            "CMD_ENABLE_TEXT_IME write still blocked after ${timeoutMs}ms"
+        },
+    )
+
+    /**
+     * 经后台 daemon 线程向 19647 生命周期通道写入单字节控制命令，并在 [timeoutMs] 内同步汇合。
+     */
+    private fun sendLifecycleCommand(
+        command: Byte,
+        commandName: String,
+        threadName: String,
+        noChannelMessage: () -> String,
+        writeFailureMessage: (SocketChannel, Exception) -> String,
+        timeoutMessage: (Long) -> String,
+        timeoutMs: Long = COMMAND_WRITE_JOIN_MS,
+    ): Boolean {
         val ch = channel
         if (ch == null || !ch.isOpen) {
-            FileLog.d(TAG, "sendEnableTextIme: no lifecycle channel (displayId=$displayId)")
+            FileLog.d(TAG, noChannelMessage())
             return false
         }
         val write = FutureTask(Callable {
             try {
                 synchronized(writeLock) {
                     writeBuf.clear()
-                    writeBuf.put(VdLifecycle.CMD_ENABLE_TEXT_IME.toByte())
+                    writeBuf.put(command)
                     writeBuf.flip()
                     FrameCodec.writeAll(ch, writeBuf)
                 }
-                FileLog.i(TAG, "Sent CMD_ENABLE_TEXT_IME to VD server")
+                FileLog.i(TAG, "Sent $commandName to VD server")
                 true
             } catch (e: Exception) {
-                FileLog.w(TAG, "Failed to send CMD_ENABLE_TEXT_IME: ${e.javaClass.simpleName}: ${e.message}")
+                FileLog.w(TAG, writeFailureMessage(ch, e))
                 false
             }
         })
-        val worker = Thread(write, "vd-cmd-ime").apply { isDaemon = true }
+        val worker = Thread(write, threadName).apply { isDaemon = true }
         worker.start()
         return try {
-            write.get(TEXT_IME_WRITE_JOIN_MS, TimeUnit.MILLISECONDS)
+            // 正常 1 字节写 <1ms；上限只兜底"对端 TCP 缓冲满"的病态场景
+            // （writeAll 自身有 5s deadline，超时后它自己收敛，不取消它）。
+            write.get(timeoutMs, TimeUnit.MILLISECONDS)
         } catch (e: java.util.concurrent.TimeoutException) {
-            FileLog.w(TAG, "CMD_ENABLE_TEXT_IME write still blocked after ${TEXT_IME_WRITE_JOIN_MS}ms")
+            FileLog.w(TAG, timeoutMessage(timeoutMs))
             false
         } catch (e: java.util.concurrent.ExecutionException) {
-            FileLog.w(TAG, "CMD_ENABLE_TEXT_IME write task aborted: ${e.cause?.javaClass?.simpleName}")
+            // Callable 全路径自带 catch，这里只防御 JVM 级异常（OOM 等）。
+            FileLog.w(TAG, "$commandName write task aborted: ${e.cause?.javaClass?.simpleName}")
             false
         } catch (e: InterruptedException) {
             Thread.currentThread().interrupt()
@@ -507,14 +511,11 @@ class VirtualDisplayClient(
         // live in com.dilinkauto.protocol.VdLifecycle — shared with vd-server.
 
         /**
-         * [stopVdServer] 等待写线程汇合的毫秒上限。见该方法的线程说明：
+         * 单字节生命周期控制命令（[stopVdServer] / [sendEnableTextIme]）等待写线程汇合的毫秒上限。
          * 等待只为把"写失败/缓冲满"与"写成功"区分开，超时后放行调用方
          * （随之而来的 `disconnect()` 关 channel 会让写线程立即收敛）。
          */
-        private const val STOP_WRITE_JOIN_MS = 1000L
-
-        /** issue #337：`CMD_ENABLE_TEXT_IME` 写线程汇合上限（1 字节写，与 CMD_STOP 同量级）。 */
-        private const val TEXT_IME_WRITE_JOIN_MS = 1000L
+        private const val COMMAND_WRITE_JOIN_MS = 1000L
 
         /** 单个回环候选连接完成首帧鉴权 + `MSG_DISPLAY_READY` 的默认超时（防恶意进程建连不发字节阻塞 accept）。 */
         internal const val DEFAULT_CANDIDATE_HANDSHAKE_TIMEOUT_MS = 2000L

@@ -54,6 +54,30 @@ object PermissionIntents {
         }
     }
 
+    /** 打开应用通知设置页（POST_NOTIFICATIONS 被永久拒绝时的兜底跳转）。 */
+    fun openNotificationSettings(context: Context): Boolean {
+        return try {
+            context.startActivity(
+                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                    putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                }
+            )
+            true
+        } catch (_: Exception) {
+            try {
+                context.startActivity(
+                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                        data = android.net.Uri.parse("package:${context.packageName}")
+                    }
+                )
+                true
+            } catch (e: Exception) {
+                FileLog.w("PermissionIntents", "Notification settings request failed: ${e.message}")
+                false
+            }
+        }
+    }
+
     /** Open developer options, falling back to the raw settings action. */
     fun openDeveloperOptions(context: Context): Boolean {
         return try {
