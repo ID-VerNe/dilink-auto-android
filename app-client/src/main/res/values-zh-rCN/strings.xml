@@ -86,6 +86,8 @@
     <string name="onboarding_battery_desc">确保手机在熄屏休眠时依然维持网络串流。若缺少该权限，手机锁屏时投屏将中断。</string>
     <string name="onboarding_accessibility_title">无障碍服务</string>
     <string name="onboarding_accessibility_desc">允许车机触摸屏反向控制手机。若缺少该权限，车机上只能看画面而无法点击交互。</string>
+    <string name="onboarding_notifications_title">通知权限</string>
+    <string name="onboarding_notifications_desc">投屏时在通知栏显示前台控制按钮（停止服务、显示/隐藏手机屏幕）。</string>
     <string name="onboarding_car_setup_title">连接前准备</string>
     <string name="onboarding_car_setup_desc">连接前请确认以下事项已就绪：</string>
     <string name="onboarding_car_prereq_wifi_adb">车机已开启网络 ADB 调试</string>
