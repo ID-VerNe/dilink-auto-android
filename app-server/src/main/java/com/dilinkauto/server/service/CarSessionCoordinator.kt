@@ -71,8 +71,6 @@ internal class CarSessionCoordinator(
      */
     @Volatile var handshakeAllowedPackages: Set<String> = emptySet()
         internal set
-    var vdServerJarPath: String = VdDeploy.JAR_PATH
-        internal set
     var vdWidth: Int = 1408
         internal set
     var vdHeight: Int = 792
@@ -732,8 +730,14 @@ internal class CarSessionCoordinator(
                 // 两者都从这次握手响应里取（不新增协议）。
                 _effectiveVdDpi.value = response.vdDpi
                 _effectiveVdSafeMaxDpi.value = VideoConfig.maxSafeDpi(vdWidth, vdHeight)
-                if (response.vdServerJarPath.isNotEmpty()) {
-                    vdServerJarPath = response.vdServerJarPath
+                // 车机部署路径固定使用 VdDeploy.JAR_PATH，不再保存或转发对端下发的 vdServerJarPath，
+                // 防止未认证 LAN 对端通过 CLASSPATH 注入在设备侧以 shell UID 2000 执行任意代码。
+                if (response.vdServerJarPath.isNotBlank() && response.vdServerJarPath.trim() != VdDeploy.JAR_PATH) {
+                    carLogSend(
+                        "Ignoring non-default peer vdServerJarPath=${response.vdServerJarPath}; " +
+                            "using fixed ${VdDeploy.JAR_PATH}",
+                        "W"
+                    )
                 }
 
                 handshakeDone = true

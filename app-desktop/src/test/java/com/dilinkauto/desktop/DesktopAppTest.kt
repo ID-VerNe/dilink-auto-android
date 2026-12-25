@@ -263,6 +263,42 @@ class DesktopAppTest {
     }
 
     /**
+     * 对端通过 ART 冒号分隔符拼接外部 DEX/APK 路径 → 会话终止。
+     */
+    @Test
+    fun `冒号拼接的 classpath 注入路径被拒绝并终止会话`() {
+        val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+        val phone = NoShizukuPhone(
+            scope,
+            vdServerJarPath = "/sdcard/DiLinkAuto/vd-server.jar:/data/local/tmp/canary.jar",
+        )
+        val logLines = Collections.synchronizedList(mutableListOf<String>())
+        val app = newApp(
+            phone.port,
+            logLines,
+            settings = DesktopSettings(devMode = true),
+        )
+        try {
+            app.start()
+            val session = awaitSession(app)
+            awaitCondition("假手机收到握手请求") { phone.handshakeReceived.isCompleted }
+
+            awaitCondition("会话因冒号 classpath 注入而终止（DISCONNECTED）") {
+                session.state.value == SessionState.DISCONNECTED
+            }
+            assertFalse("越界路径（未到过 STREAMING）不得触发自动关窗", session.sessionEnded.value)
+            assertTrue(
+                "日志里应说明 jar 路径被拒: ${synchronized(logLines) { logLines.toList() }}",
+                synchronized(logLines) { logLines.any { it.contains("白名单") && it.contains("vd-server.jar") } },
+            )
+        } finally {
+            app.stop()
+            phone.close()
+            scope.cancel()
+        }
+    }
+
+    /**
      * 手机下发非标准 adb 端口 → 会话终止。
      *
      * 端口拼进 `adb connect <host>:<port>`：对端写任意值就能让本端去连它选定的
