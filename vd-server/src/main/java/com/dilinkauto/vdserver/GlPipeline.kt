@@ -208,6 +208,8 @@ internal class GlPipeline(
         PipeLog.log("Pipeline: ${encodeWidth}x${encodeHeight} ${fps}fps ${bitrate/1_000_000}Mbps")
 
         try {
+            // 仅在循环入口与周期节拍（plan.periodicLog）判诊断开关，避免每帧同步碰 /sdcard。
+            var diagEnabled = if (diagSampler != null) flagCheck() else false
             while (running()) {
                 tickCount++
                 val waitNs = nextFrameNanos - System.nanoTime()
@@ -252,7 +254,7 @@ internal class GlPipeline(
                     GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
                     val ptsNanos = computeFramePtsNanos(hasNewFrame, st.timestamp, nowNanos)
                     EGLExt.eglPresentationTimeANDROID(eglDisplay, eglSurface, ptsNanos)
-                    if (flagCheck()) diagSampler?.recordPresentation(ptsNanos)
+                    if (diagEnabled) diagSampler?.recordPresentation(ptsNanos)
                     if (!EGL14.eglSwapBuffers(eglDisplay, eglSurface)) swapFails++
                     lastComposeNanos = nowNanos
                     if (action == ComposeDecision.Action.KEEP_ALIVE) keepAliveCount++
@@ -273,7 +275,7 @@ internal class GlPipeline(
                                 val isKey = (bufInfo.flags and MediaCodec.BUFFER_FLAG_KEY_FRAME) != 0
                                 if (isKey) keyFrameCount++
                                 // CONFIG 帧不带有效 PTS，只对编码帧记录编码器输出时间戳。
-                                if (!isConfig && flagCheck()) diagSampler?.recordEncoderBuffer(bufInfo.presentationTimeUs)
+                                if (!isConfig && diagEnabled) diagSampler?.recordEncoderBuffer(bufInfo.presentationTimeUs)
                                 // 入队即返回：写不进队列时按直播优先策略丢 P 帧，本线程不回退。
                                 sender.offer(msgType, payload, isKey)
                                 drained++; frameCount++
@@ -357,18 +359,21 @@ internal class GlPipeline(
                             height = displayHeight,
                         )
                     )
-                    // issue #370：诊断开关开启时，随既有周期节拍补一行 PTS 单调性与
-                    // 窗口帧率摘要；开关关闭（flagCheck=false）或采样器为 null 时整段不产生日志。
-                    if (flagCheck()) diagSampler?.let { sampler ->
-                        val pts = PtsMonotonic.analyze(sampler.presentationSnapshot())
-                        val enc = sampler.encoderBufferSnapshot()
-                        val effFps = PtsWindowFps.fps(win.frames, win.windowMs)
-                        PipeLog.log(
-                            "[PtsDiag] pts=${pts.points} mono=${pts.monotonic} " +
-                                "backtracks=${pts.backtracks} maxDrop=${pts.maxBacktrackNanos}ns " +
-                                "enc=${enc.size} effFps=${pipelineFpsText(effFps)} " +
-                                "winMs=${win.windowMs} winFrames=${win.frames} winKeepAlive=${win.keepAlives}"
-                        )
+                    // issue #370：诊断开关开启时，随既有周期节拍刷新开关并补一行 PTS 单调性与
+                    // 窗口帧率摘要；开关关闭（diagEnabled=false）或采样器为 null 时整段不产生日志。
+                    diagSampler?.let { sampler ->
+                        diagEnabled = flagCheck()
+                        if (diagEnabled) {
+                            val pts = PtsMonotonic.analyze(sampler.presentationSnapshot())
+                            val enc = sampler.encoderBufferSnapshot()
+                            val effFps = PtsWindowFps.fps(win.frames, win.windowMs)
+                            PipeLog.log(
+                                "[PtsDiag] pts=${pts.points} mono=${pts.monotonic} " +
+                                    "backtracks=${pts.backtracks} maxDrop=${pts.maxBacktrackNanos}ns " +
+                                    "enc=${enc.size} effFps=${pipelineFpsText(effFps)} " +
+                                    "winMs=${win.windowMs} winFrames=${win.frames} winKeepAlive=${win.keepAlives}"
+                            )
+                        }
                     }
                     // issue #203：目标帧率是否兑现按本窗口实测**新帧率**判断，连续若干窗口
                     // 不达标才留一条 W —— 不在此处禁用任何档位，是否可达由实车回签判定。

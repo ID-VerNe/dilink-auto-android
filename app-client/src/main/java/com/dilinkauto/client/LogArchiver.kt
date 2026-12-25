@@ -46,7 +46,7 @@ internal class LogArchiver(
         if (currentFile.exists() && currentFile.length() > 0) {
             val archive = File(
                 logDir,
-                archivePrefix + SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
+                archivePrefix + SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date()) + ".log"
             )
             if (!currentFile.renameTo(archive)) {
                 Log.e(TAG, "Failed to rename ${currentFile.name} to ${archive.name}")

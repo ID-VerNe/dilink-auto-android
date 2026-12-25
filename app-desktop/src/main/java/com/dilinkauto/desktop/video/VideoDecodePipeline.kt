@@ -367,8 +367,8 @@ class VideoDecodePipeline(
                 )
                 // 指数退避（audit D-M3）：持续失败时固定 500ms 的紧凑重试会以
                 // ~2 次/秒无限转下去（坏 CONFIG 重放让 grab() 立刻抛），既烧 CPU
-                // 又没有任何症状变化。从第 [BACKOFF_ESCALATE_AFTER] 次起退避加倍，
-                // 封顶 [REBUILD_BACKOFF_MAX_MS]；到 [MAX_REBUILDS] 向上升级。
+                // 又没有任何症状变化。退避曲线由 [BackoffPolicy.TOLERANT] 统一控制；
+                // 到 [MAX_REBUILDS] 向上升级。
                 val backoff = rebuildBackoffMs(decoderRebuilds.get())
                 try {
                     Thread.sleep(backoff)
@@ -396,9 +396,9 @@ class VideoDecodePipeline(
     /**
      * 第 [rebuilds] 次重建前要睡多久（audit D-M3，统一引用 [BackoffPolicy.TOLERANT]）。
      *
-     * 前 [BACKOFF_ESCALATE_AFTER] 次保持 [REBUILD_BACKOFF_MS] 的紧凑恢复
-     * （正常的单次码流抖动值得快速爬起来），之后每次翻倍直到
-     * [REBUILD_BACKOFF_MAX_MS] 封顶。抽成纯函数是为了能单测退避曲线 ——
+     * 按 [BackoffPolicy.TOLERANT] 策略在前几次保持紧凑恢复
+     * （正常的单次码流抖动值得快速爬起来），之后指数退避直到上限封顶。
+     * 抽成纯函数是为了能单测退避曲线 ——
      * 这条曲线的形状直接决定"持续失败时是否空转"。
      */
     internal fun rebuildBackoffMs(rebuilds: Long): Long = BackoffPolicy.TOLERANT.compute(rebuilds)
@@ -426,16 +426,6 @@ class VideoDecodePipeline(
         private const val DECODE_ALIVE_WINDOW_MS = DecodeLivenessTracker.DEFAULT_WINDOW_MS
 
         private const val STOP_JOIN_TIMEOUT_MS = 2_000L
-        private const val REBUILD_BACKOFF_MS = BackoffPolicy.DEFAULT_BASE_MS
-
-        /** 从第几次重建开始加倍退避（audit D-M3，对应 [BackoffPolicy.TOLERANT]）。 */
-        private const val BACKOFF_ESCALATE_AFTER = 3L
-
-        /** 退避上限（audit D-M3）：8s —— 足够让编码器/网络缓过来，又不至于让用户等太久。 */
-        private const val REBUILD_BACKOFF_MAX_MS = BackoffPolicy.DEFAULT_MAX_MS
-
-        /** 500ms 翻几次到 8s：500→1000→2000→4000→8000，共 4 次。 */
-        private const val MAX_BACKOFF_DOUBLINGS = BackoffPolicy.DEFAULT_MAX_DOUBLINGS
 
         /** 连续重建到这个次数就向上升级（audit D-M3）。 */
         private const val MAX_REBUILDS = 30L

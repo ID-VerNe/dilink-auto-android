@@ -478,7 +478,7 @@ internal class AcSettingsProvider(
     /** 全 int 参数的写方法（`start(0)` / `setAcWindLevel(0, n)` / …）。 */
     private fun invokeWrite(dev: Any, method: String, args: IntArray): Int? = runCatching {
         val types = Array<Class<*>>(args.size) { Int::class.javaPrimitiveType!! }
-        val boxed = Array<Any>(args.size) { args[it] as Any }
+        val boxed = Array<Any>(args.size) { args[it] }
         dev.javaClass.getMethod(method, *types).invoke(dev, *boxed) as? Int
     }.getOrElse {
         lastWriteError = describe(it)

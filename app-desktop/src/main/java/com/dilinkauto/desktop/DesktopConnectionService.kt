@@ -2,6 +2,7 @@ package com.dilinkauto.desktop
 
 import com.dilinkauto.desktop.input.InputSender
 import com.dilinkauto.protocol.AppListMessage
+import com.dilinkauto.protocol.AppUninstalledMessage
 import com.dilinkauto.protocol.CONNECTION_METHOD_SHIZUKU
 import com.dilinkauto.protocol.Channel
 import com.dilinkauto.protocol.Connection
@@ -9,6 +10,7 @@ import com.dilinkauto.protocol.ControlMsg
 import com.dilinkauto.protocol.DataMsg
 import com.dilinkauto.protocol.FrameCodec
 import com.dilinkauto.protocol.HandshakeResponse
+import com.dilinkauto.protocol.ProtocolDecodeException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CancellationException
@@ -16,6 +18,7 @@ import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import java.io.IOException
+import java.util.concurrent.atomic.AtomicReference
 
 /** 会话状态机。与车机端一致：IDLE → CONNECTING → HANDSHAKING → WAITING_VD → STREAMING。 */
 enum class SessionState { IDLE, CONNECTING, HANDSHAKING, WAITING_VD, STREAMING, DISCONNECTED }
@@ -85,6 +88,8 @@ class DesktopConnectionService(
     private val handshakeResponse = CompletableDeferred<HandshakeResponse>()
     private val vdPortsBound = CompletableDeferred<Unit>()
     private val sessionEnded = CompletableDeferred<Unit>()
+    /** 记录首次触发 [endSession] 的原因，供推流中断后上报给恢复卡片显示。 */
+    private val disconnectReason = AtomicReference<String?>(null)
 
     /**
      * teardown 真正跑完的信号（audit D-L3）。
@@ -131,6 +136,10 @@ class DesktopConnectionService(
             connectVideoAndInput()
 
             sessionEnded.await()
+            val reason = disconnectReason.get()
+            if (reason != null && reason != STOPPED_BY_CALLER) {
+                onSessionError?.invoke(reason)
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -181,7 +190,7 @@ class DesktopConnectionService(
      * "停完会话再停解码"顺序。
      */
     fun stop() {
-        endSession("stopped by caller")
+        endSession(STOPPED_BY_CALLER)
         runCatching {
             runBlocking {
                 withTimeout(TEARDOWN_TIMEOUT_MS) { tornDown.await() }
@@ -255,14 +264,27 @@ class DesktopConnectionService(
      */
     private fun onDataFrame(frame: FrameCodec.Frame) {
         when (frame.messageType) {
-            DataMsg.APP_LIST -> onAppList?.invoke(AppListMessage.decode(frame.payload))
-            DataMsg.APP_UNINSTALLED -> onAppUninstalled?.invoke(String(frame.payload, Charsets.UTF_8))
+            DataMsg.APP_LIST -> {
+                try {
+                    onAppList?.invoke(AppListMessage.decode(frame.payload))
+                } catch (e: ProtocolDecodeException) {
+                    log("Malformed APP_LIST ignored: ${e.message}")
+                }
+            }
+            DataMsg.APP_UNINSTALLED -> {
+                try {
+                    onAppUninstalled?.invoke(AppUninstalledMessage.decode(frame.payload).packageName)
+                } catch (e: ProtocolDecodeException) {
+                    log("Malformed APP_UNINSTALLED ignored: ${e.message}")
+                }
+            }
             else -> Unit
         }
     }
 
     /** 结束会话：把三个一次性信号都收尾（已完成的重复调用是安全的 no-op）。 */
     private fun endSession(reason: String) {
+        disconnectReason.compareAndSet(null, reason)
         log("session ended: $reason")
         handshakeResponse.completeExceptionally(IOException(reason))
         vdPortsBound.completeExceptionally(IOException(reason))
@@ -310,5 +332,7 @@ class DesktopConnectionService(
          * "IO 协程被取消到跑不到 finally"的病态情况。
          */
         const val TEARDOWN_TIMEOUT_MS = 5_000L
+
+        private const val STOPPED_BY_CALLER = "stopped by caller"
     }
 }

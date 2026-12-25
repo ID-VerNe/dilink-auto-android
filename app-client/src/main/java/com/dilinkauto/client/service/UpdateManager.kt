@@ -90,7 +90,7 @@ object UpdateManager {
         synchronized(stateLock) {
             try { File(app.filesDir, APK_TMP_NAME).delete() } catch (_: Exception) {}
             val apk = File(app.filesDir, APK_NAME)
-            val restored = restorePendingPackage(app, p, apk)
+            val restored = restorePendingPackage(p, apk)
             latestManifest = null
             downloadedFile = if (restored != null) apk else null
             _updateState.value = restored ?: UpdateState.Idle
@@ -103,7 +103,6 @@ object UpdateManager {
 
     /** 读落盘元数据并交给 [UpdatePendingPolicy] 判定；一致才恢复 [UpdateState.ReadyToInstall]。 */
     private fun restorePendingPackage(
-        app: Context,
         p: SharedPreferences,
         apk: File,
     ): UpdateState.ReadyToInstall? {

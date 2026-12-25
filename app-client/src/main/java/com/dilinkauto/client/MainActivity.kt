@@ -112,52 +112,54 @@ class MainActivity : ComponentActivity() {
                 }
 
                 Box(modifier = Modifier.fillMaxSize()) {
-                    // 子页吃系统返回；Main 不吃，保留「主界面返回 = 退出 App」的既有语义。
-                    BackHandler(enabled = screen == Screen.Settings || screen == Screen.Allowlist) {
-                        navigation.back()
-                    }
-                    when (screen) {
-                        Screen.Onboarding -> OnboardingScreen(
-                            onComplete = {
-                                onboardingCompleted = true
-                                navigation.reset(Screen.Main)
-                                // 首次完成引导后立刻按偏好做一次自动检查（不阻塞 UI）。
-                                UpdateManager.checkForUpdate(force = false)
-                            },
-                            onInstallOnCar = { installOnCar(null) },
-                            installStatus = installStatus,
-                            installStatusKind = installStatusKind
-                        )
-                        Screen.Allowlist -> AllowlistScreen(onBack = { navigation.back() })
-                        Screen.Settings -> SettingsScreen(
-                            onBack = { navigation.back() },
-                            onOpenAllFilesAccess = { PermissionIntents.openAllFilesAccess(this@MainActivity) },
-                            onOpenBatteryExemption = { PermissionIntents.openBatteryExemption(this@MainActivity) },
-                            onOpenAccessibility = { PermissionIntents.openAccessibilitySettings(this@MainActivity) },
-                            onOpenDeveloperOptions = { PermissionIntents.openDeveloperOptions(this@MainActivity) },
-                            onOpenAllowlist = { navigation.navigate(Screen.Allowlist) }
-                        )
-                        Screen.Main -> MainScreen(
-                            // issue #306：手动点「开始」用更长的空闲窗口（设置页可配）；
-                            // onCreate 的自动拉起走默认的短窗口。
-                            onStartService = { startConnectionService(manual = true) },
-                            onStopService = { stopConnectionService() },
-                            onInstallOnCar = { ip -> installOnCar(ip) },
-                            onOpenSettings = { navigation.navigate(Screen.Settings) },
-                            onShareLogs = { LogSharer.share(this@MainActivity) },
-                            onHidePhoneScreen = {
-                                ConnectionService.setPhoneScreenHidden(this@MainActivity, hidden = true)
-                            }
-                        )
-                    }
                     if (masked) {
-                        // 遮罩期间返回键被消费；双击黑屏 = 临时显示手机屏幕（不中断会话）。
+                        // 遮罩期间返回键被消费；双击黑屏、键盘确认键或无障碍点击 = 临时显示手机屏幕（不中断会话）。
+                        // 使用条件组合隔离底层页面，防止键盘与 TalkBack 焦点穿透到被遮罩的控件。
                         BackHandler(enabled = true) { }
                         PhoneScreenMask(
                             onReveal = {
                                 ConnectionService.setPhoneScreenHidden(this@MainActivity, hidden = false)
                             }
                         )
+                    } else {
+                        // 子页吃系统返回；Main 不吃，保留「主界面返回 = 退出 App」的既有语义。
+                        BackHandler(enabled = screen == Screen.Settings || screen == Screen.Allowlist) {
+                            navigation.back()
+                        }
+                        when (screen) {
+                            Screen.Onboarding -> OnboardingScreen(
+                                onComplete = {
+                                    onboardingCompleted = true
+                                    navigation.reset(Screen.Main)
+                                    // 首次完成引导后立刻按偏好做一次自动检查（不阻塞 UI）。
+                                    UpdateManager.checkForUpdate(force = false)
+                                },
+                                onInstallOnCar = { installOnCar(null) },
+                                installStatus = installStatus,
+                                installStatusKind = installStatusKind
+                            )
+                            Screen.Allowlist -> AllowlistScreen(onBack = { navigation.back() })
+                            Screen.Settings -> SettingsScreen(
+                                onBack = { navigation.back() },
+                                onOpenAllFilesAccess = { PermissionIntents.openAllFilesAccess(this@MainActivity) },
+                                onOpenBatteryExemption = { PermissionIntents.openBatteryExemption(this@MainActivity) },
+                                onOpenAccessibility = { PermissionIntents.openAccessibilitySettings(this@MainActivity) },
+                                onOpenDeveloperOptions = { PermissionIntents.openDeveloperOptions(this@MainActivity) },
+                                onOpenAllowlist = { navigation.navigate(Screen.Allowlist) }
+                            )
+                            Screen.Main -> MainScreen(
+                                // issue #306：手动点「开始」用更长的空闲窗口（设置页可配）；
+                                // onCreate 的自动拉起走默认的短窗口。
+                                onStartService = { startConnectionService(manual = true) },
+                                onStopService = { stopConnectionService() },
+                                onInstallOnCar = { ip -> installOnCar(ip) },
+                                onOpenSettings = { navigation.navigate(Screen.Settings) },
+                                onShareLogs = { LogSharer.share(this@MainActivity) },
+                                onHidePhoneScreen = {
+                                    ConnectionService.setPhoneScreenHidden(this@MainActivity, hidden = true)
+                                }
+                            )
+                        }
                     }
                 }
             }
