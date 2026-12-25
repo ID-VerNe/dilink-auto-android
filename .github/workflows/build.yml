@@ -28,7 +28,10 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
+      # 完整拉取历史，确保 Spotless ratchetFrom("origin/main") 在 PR 与 push 上都能解析基线引用。
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Set up Android and Gradle
         uses: ./.github/actions/setup-android-gradle
@@ -36,12 +39,12 @@ jobs:
           cache-read-only: ${{ github.event_name == 'pull_request' }}
 
       # L2 门禁：lint 与 test 必须同时存在（PIPE-CI-001）。
-      # 存量 14 条 lint error 由 app-client/lint-baseline.xml 锁定，新增 error 仍会红；
-      # baseline 不是“已修复”，烧基线另开 issue。
+      # Android Lint 存量由 app-client/lint-baseline.xml 锁定，Detekt 存量由各模块 detekt-baseline.xml 锁定，
+      # Spotless ktlint 通过 ratchetFrom("origin/main") 仅强校验变更文件；新增违规一律红。
       - name: Lint
         run: |
           chmod +x gradlew
-          ./gradlew :app-client:lintDebug
+          ./gradlew :app-client:lintDebug detekt spotlessCheck
 
   build-and-test:
     runs-on: ubuntu-latest
@@ -123,11 +126,21 @@ jobs:
       - name: Test desktop
         run: .\gradlew.bat :app-desktop:test
 
+<<<<<<< HEAD
   # 轻量汇总门禁：为 gh pr checks 与后续分支保护提供单一稳定的检查项。
   ci-gate:
     runs-on: ubuntu-latest
     needs: [lint, build-and-test, script-tests, test-desktop]
     if: always()
+=======
+      # L2 门禁：lint 与 test 必须同时存在（PIPE-CI-001）。
+      # Android Lint 存量由基线锁定，Detekt 存量由各模块 detekt-baseline.xml 锁定，
+      # Spotless ktlint 通过 ratchetFrom("origin/main") 仅强校验变更文件；新增违规一律红。
+      - name: Lint
+        run: |
+          chmod +x gradlew
+          ./gradlew :app-client:lintDebug detekt spotlessCheck
+>>>>>>> pr/436
 
     steps:
       - name: Verify required CI jobs succeeded
