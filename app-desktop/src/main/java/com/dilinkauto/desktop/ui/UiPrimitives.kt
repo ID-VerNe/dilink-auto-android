@@ -1,16 +1,10 @@
 package com.dilinkauto.desktop.ui
 
 import androidx.compose.foundation.ScrollState
-import androidx.compose.foundation.Indication
-import androidx.compose.foundation.IndicationInstance
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.interaction.InteractionSource
-import androidx.compose.foundation.interaction.collectIsFocusedAsState
-import androidx.compose.foundation.interaction.collectIsHoveredAsState
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -31,7 +25,6 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -77,43 +70,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
  * 别的视图要用只能再写一份；占位流此前是 `DesktopWindow.kt` 的私有实现。
  * 二者都属于"桌面 UI 的公共面"，集中到这里后各视图直接复用。
  */
-
-/**
- * 桌面端自定义 `LocalIndication`：替代 Compose Foundation 在无 MaterialTheme 时
- * 回落的 `DefaultDebugIndication`（深色表面上对比度仅 1.01:1–1.21:1）。
- *
- * 按下/悬停/聚焦使用浅色半透明叠层，与各控件外层的 [accessibleFocusRing] 配合呈现清晰反馈。
- */
-internal object DesktopFocusIndication : Indication {
-    @Composable
-    override fun rememberUpdatedInstance(interactionSource: InteractionSource): IndicationInstance {
-        val isPressed = interactionSource.collectIsPressedAsState()
-        val isHovered = interactionSource.collectIsHoveredAsState()
-        val isFocused = interactionSource.collectIsFocusedAsState()
-        return remember(interactionSource) {
-            DesktopFocusIndicationInstance(
-                isPressed = isPressed,
-                isHovered = isHovered,
-                isFocused = isFocused,
-            )
-        }
-    }
-
-    private class DesktopFocusIndicationInstance(
-        private val isPressed: State<Boolean>,
-        private val isHovered: State<Boolean>,
-        private val isFocused: State<Boolean>,
-    ) : IndicationInstance {
-        override fun ContentDrawScope.drawIndication() {
-            drawContent()
-            when {
-                isPressed.value -> drawRect(color = Palette.FocusRing.copy(alpha = 0.16f), size = size)
-                isHovered.value -> drawRect(color = Palette.FocusRing.copy(alpha = 0.08f), size = size)
-                isFocused.value -> drawRect(color = Palette.FocusRing.copy(alpha = 0.10f), size = size)
-            }
-        }
-    }
-}
 
 /**
  * 高对比度焦点环修饰符（2dp `#FFFFFF`，可选 1dp [Palette.Backdrop] 内间隔）。
