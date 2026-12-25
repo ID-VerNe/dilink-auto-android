@@ -62,7 +62,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -75,7 +74,6 @@ import com.dilinkauto.protocol.MediaAction
 import com.dilinkauto.protocol.PlaybackState
 import com.dilinkauto.server.R
 import com.dilinkauto.server.ServerApp
-import com.dilinkauto.server.data.PinnedAppsRepository
 import com.dilinkauto.server.service.CarConnectionService
 import com.dilinkauto.server.ui.theme.CommunicationColor
 import com.dilinkauto.server.ui.theme.InfoColor
@@ -93,7 +91,9 @@ import kotlin.math.max
 @Composable
 fun HomeContent(
     service: CarConnectionService,
-    onAppClick: (String) -> Unit
+    onAppClick: (String) -> Unit,
+    pinnedApps: Set<String> = emptySet(),
+    onTogglePin: (String) -> Unit = {}
 ) {
     val state by service.state.collectAsState()
     val appList by service.appList.collectAsState()
@@ -132,6 +132,8 @@ fun HomeContent(
         } else if (sessionConnected && appList.isNotEmpty()) {
             AppGrid(
                 apps = appList,
+                pinnedApps = pinnedApps,
+                onTogglePin = onTogglePin,
                 onAppClick = onAppClick,
                 onUninstall = { pkg -> service.requestUninstall(pkg) },
                 onAppInfo = { pkg -> service.requestAppInfo(pkg) },
@@ -232,6 +234,8 @@ data class AppTileData(
 @Composable
 fun AppGrid(
     apps: List<AppInfo>,
+    pinnedApps: Set<String>,
+    onTogglePin: (String) -> Unit,
     onAppClick: (String) -> Unit,
     onUninstall: (String) -> Unit,
     onAppInfo: (String) -> Unit,
@@ -244,16 +248,6 @@ fun AppGrid(
     // (audit UX-01). Holds the tile whose menu entry was tapped.
     var pendingUninstall by remember { mutableStateOf<AppTileData?>(null) }
     val gridState = rememberLazyGridState()
-
-    val context = LocalContext.current
-    val pinnedRepo = remember(context) { PinnedAppsRepository(context) }
-    // Local observable copy — this state only drives recomposition; the
-    // persistence itself is the repository's job (SRP-07).
-    var pinnedApps by remember { mutableStateOf(pinnedRepo.load()) }
-
-    val togglePin: (String) -> Unit = { pkg ->
-        pinnedApps = pinnedRepo.toggle(pkg)
-    }
 
     val filteredApps = remember(apps, searchQuery, pinnedApps) {
         val distinct = apps.distinctBy { it.packageName }
@@ -315,7 +309,7 @@ fun AppGrid(
                                 onClick = { onAppClick(app.packageName) },
                                 onUninstall = { pendingUninstall = tile },
                                 onAppInfo = { onAppInfo(app.packageName) },
-                                onTogglePin = { togglePin(app.packageName) }
+                                onTogglePin = { onTogglePin(app.packageName) }
                             )
                         }
                     }
