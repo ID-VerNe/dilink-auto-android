@@ -6,8 +6,10 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -43,6 +45,7 @@ import com.dilinkauto.server.R
 import com.dilinkauto.server.service.AcControlState
 import com.dilinkauto.server.service.AcUiState
 import com.dilinkauto.server.service.AcWindMode
+import com.dilinkauto.server.ui.ScreenTitle
 import com.dilinkauto.server.ui.theme.ChipUnselectedColor
 import com.dilinkauto.server.ui.theme.OutlineBorderColor
 
