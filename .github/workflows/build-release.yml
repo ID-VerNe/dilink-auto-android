@@ -24,18 +24,19 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: release-main
   cancel-in-progress: false
 
 jobs:
-  release:
+  build:
     # 本仓库没有 self-hosted runner，必须走 ubuntu-latest。
     runs-on: ubuntu-latest
-    # 沿用 release environment（当前没有保护规则，push main 会直接发版）。
-    environment: release
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
 
     steps:
       - uses: actions/checkout@v4
@@ -181,12 +182,27 @@ jobs:
             dist/update.json
             dist/release-notes.md
 
+  publish:
+    runs-on: ubuntu-latest
+    needs: build
+    # 沿用 release environment（当前没有保护规则，push main 会直接发版）。
+    environment: release
+    permissions:
+      contents: write
+
+    steps:
+      - name: Download release artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: dilink-auto-release-${{ needs.build.outputs.version }}
+          path: dist
+
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ steps.version.outputs.tag }}
+          tag_name: ${{ needs.build.outputs.tag }}
           target_commitish: ${{ github.sha }}
-          name: ${{ steps.version.outputs.tag }}
+          name: ${{ needs.build.outputs.tag }}
           body_path: dist/release-notes.md
           files: |
             dist/DiLinkAuto-Phone.apk
