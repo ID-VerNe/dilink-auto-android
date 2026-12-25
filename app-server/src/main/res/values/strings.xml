@@ -31,12 +31,23 @@
     <!-- How to Connect -->
     <string name="how_to_connect_title">How to connect</string>
 
-    <!-- Connection Mode (WiFi ADB / USB ADB) -->
-    <string name="dev_mode_title">WiFi ADB Mode</string>
-    <string name="dev_mode_desc_on">WiFi ADB (car connects to phone over WiFi — no USB cable needed)</string>
-    <string name="dev_mode_desc_off">USB ADB (car connects to phone via USB cable)</string>
-    <string name="wifi_adb_setup_title">WiFi ADB Setup</string>
-    <string name="wifi_adb_setup_desc">Set up wireless ADB on your phone first — see the DiLink Auto phone app.</string>
+    <!-- Connection Mode (Wireless / USB) -->
+    <string name="dev_mode_title">Wireless connection mode</string>
+    <string name="dev_mode_desc_on">Connect over Wi-Fi without a USB cable</string>
+    <string name="dev_mode_desc_off">Connect via USB cable (recommended)</string>
+    <string name="wifi_adb_setup_title">Wireless setup</string>
+    <string name="wifi_adb_setup_desc">Enable wireless debugging on your phone first — see the DiLink Auto phone app.</string>
+    <string name="wireless_mode_badge">Wireless</string>
+
+    <!-- Launch Settings Drawer -->
+    <string name="launch_settings_button_title">Display &amp; connection settings</string>
+    <string name="launch_settings_drawer_title">Display &amp; connection settings</string>
+    <string name="launch_settings_close">Close settings</string>
+    <string name="launch_settings_summary">%1$s · %2$s · %3$d FPS</string>
+    <string name="launch_settings_summary_audio_on">Audio on</string>
+    <string name="launch_settings_summary_audio_off">Audio off</string>
+    <string name="launch_settings_summary_scale_auto">Auto scale</string>
+    <string name="launch_settings_summary_scale_dpi">%1$d DPI</string>
 
     <!-- Audio mirroring (issue #72, Refs #13) -->
     <string name="audio_mirror_title">Audio mirroring</string>
@@ -44,32 +55,32 @@
     <string name="audio_mirror_desc_off">Audio is not sent to the car</string>
     <string name="audio_mirror_unsupported">Phone does not support audio mirroring (requires Android 11 or newer)</string>
 
-    <!-- Startup DPI Override -->
-    <string name="startup_dpi_title">Startup DPI</string>
-    <string name="startup_dpi_desc">0 = auto-calibrate (recommended for most cars)</string>
-    <string name="startup_dpi_hint">Higher DPI = larger UI. Values 120–480. May squeeze portrait-only apps.</string>
-    <string name="dpi_hint_static">Inputs outside 120–480 or above this viewport\'s cap fall back to the auto-calibrated DPI</string>
-    <string name="dpi_hint_basis">(based on the previous session\'s viewport)</string>
-    <string name="dpi_hint_auto">Last session ran at %1$d dpi; viewport cap %2$d dpi %3$s</string>
-    <string name="dpi_hint_in_range">Last session ran at %1$d dpi; viewport cap %2$d dpi, %3$d dpi will be used as-is %4$s</string>
-    <string name="dpi_hint_over_cap">Last session ran at %1$d dpi; viewport cap %2$d dpi, %3$d dpi exceeds the cap so the auto-calibrated value is used %4$s</string>
-    <string name="dpi_hint_invalid">Last session ran at %1$d dpi; viewport cap %2$d dpi, %3$d dpi is out of range so the auto-calibrated value is used %4$s</string>
+    <!-- Display Scale (DPI) -->
+    <string name="startup_dpi_title">Display scale (DPI)</string>
+    <string name="startup_dpi_desc">Auto adjusts text and icon size for your car screen</string>
+    <string name="startup_dpi_hint">Higher values make text and buttons larger (120–480). Very high values may crowd some apps.</string>
+    <string name="dpi_hint_static">Values outside 120–480 or above your screen limit automatically use Auto</string>
+    <string name="dpi_hint_basis">(from last session)</string>
+    <string name="dpi_hint_auto">Last session used %1$d DPI; screen limit is %2$d DPI %3$s</string>
+    <string name="dpi_hint_in_range">Last session used %1$d DPI; screen limit is %2$d DPI, %3$d DPI will be applied %4$s</string>
+    <string name="dpi_hint_over_cap">Last session used %1$d DPI; screen limit is %2$d DPI, %3$d DPI exceeds the limit so Auto is used %4$s</string>
+    <string name="dpi_hint_invalid">Last session used %1$d DPI; screen limit is %2$d DPI, %3$d DPI is out of range so Auto is used %4$s</string>
 
-    <!-- Video Bitrate Settings -->
-    <string name="video_bitrate_title">Video Bitrate</string>
-    <string name="video_bitrate_desc">Lower bitrate reduces Wi-Fi transmission &amp; decoder pressure</string>
-    <string name="video_bitrate_hint">Recommended: 2.5–4 Mbps for weak car chips (Snapdragon 439)</string>
+    <!-- Video Quality (Bitrate) -->
+    <string name="video_bitrate_title">Video quality (Bitrate)</string>
+    <string name="video_bitrate_desc">Lower values improve stability on weaker Wi-Fi or slower head units</string>
+    <string name="video_bitrate_hint">Recommended: 2.5–4 Mbps for smooth playback on standard car screens</string>
 
-    <!-- Video FPS Settings -->
-    <string name="video_fps_title">Target FPS</string>
-    <string name="video_fps_desc">Frame rate sent to decoder. Lower FPS reduces CPU/GPU load</string>
-    <string name="video_fps_hint">24 FPS cuts 20% CPU/GPU and Wi-Fi load vs 30 FPS</string>
-    <string name="video_fps_hint_measured">Measured %1$s fps on the current stream (target %2$d fps). 30/60 FPS is still pending an on-vehicle check — read this number before keeping it</string>
+    <!-- Frame Rate (FPS) -->
+    <string name="video_fps_title">Frame rate (FPS)</string>
+    <string name="video_fps_desc">Lower frame rates reduce lag and keep your car screen responsive</string>
+    <string name="video_fps_hint">24 FPS balances smooth motion with lower wireless and processor load</string>
+    <string name="video_fps_hint_measured">Measured %1$s FPS on the current stream (target %2$d FPS)</string>
 
-    <!-- VD composite area tier (issue #153 PB) -->
-    <string name="vd_area_tier_title">VD composite area tier</string>
-    <string name="vd_area_tier_desc_off">Default: cap at 1.6x car width (min 1600), ~44% less composite area. Applies on next connect.</string>
-    <string name="vd_area_tier_desc_on">Keyboard compatibility: keeps the 2560 cap, full IME but largest composite area. Applies on next connect.</string>
+    <!-- Keyboard compatibility mode (issue #153 PB) -->
+    <string name="vd_area_tier_title">Keyboard compatibility mode</string>
+    <string name="vd_area_tier_desc_off">Standard mode: optimized screen area for smoother performance. Applies on next connect.</string>
+    <string name="vd_area_tier_desc_on">Compatibility mode: maximizes on-screen keyboard visibility with slightly higher load. Applies on next connect.</string>
 
     <!-- Setting Presets -->
     <string name="preset_auto">Auto</string>
@@ -97,8 +108,8 @@
 
     <!-- Connection Status -->
     <string name="status_ready_to_connect">Ready to connect</string>
-    <!-- issue #201：用户主动断开是持久化状态，重启 App 也不会自动连，必须明确提示。 -->
-    <string name="status_disconnected_by_user">Disconnected as requested — press Reconnect to connect again</string>
+    <!-- 用户主动断开仅在本次行程内暂停自动重连，车机冷启动后会恢复自动连接。 -->
+    <string name="status_disconnected_by_user">Disconnected for this session — tap Reconnect now to connect again</string>
     <string name="reconnect_button">Reconnect</string>
     <string name="reconnect_button_after_disconnect">Reconnect now</string>
     <string name="status_connecting">Connecting…</string>
@@ -163,12 +174,17 @@
     <!-- Destructive action confirmation -->
     <string name="action_uninstall_confirm_title">Uninstall %1$s?</string>
     <string name="action_uninstall_confirm_body">This uninstalls the app from your phone. It cannot be undone.</string>
+    <string name="action_disconnect">Disconnect</string>
+    <string name="action_disconnect_confirm_title">Disconnect phone?</string>
+    <string name="action_disconnect_confirm_body">Active projection will stop and automatic reconnect will pause until you tap Reconnect.</string>
 
     <!-- Now playing transport -->
     <string name="now_playing_previous">Previous</string>
     <string name="now_playing_play">Play</string>
     <string name="now_playing_pause">Pause</string>
     <string name="now_playing_next">Next</string>
+    <string name="now_playing_collapse">Minimize media bar</string>
+    <string name="now_playing_expand">Expand media bar</string>
 
     <!-- Home screen copy -->
     <string name="search_apps">Search apps</string>
@@ -223,6 +239,9 @@
     <string name="phone_screen_title">Phone screen</string>
     <string name="phone_screen_hidden_desc">Hidden by black mask (mirroring continues)</string>
     <string name="phone_screen_shown_desc">Visible on phone — switch off to hide</string>
+    <string name="phone_screen_status_hidden">Phone screen · Hidden</string>
+    <string name="phone_screen_status_shown">Phone screen · On</string>
+    <string name="pinned_badge_desc">Pinned</string>
 
     <!-- Accessibility semantics -->
     <string name="app_state_pinned">Pinned</string>
