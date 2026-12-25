@@ -73,6 +73,24 @@
 - 桌面端日志：`%APPDATA%\DiLinkAuto\desktop.log`，每秒一行 `decoded fps / total / rebuilds / recv / cfg / hw`。
 - 日志与截图属于证据，不要修改原文后贴出；长日志截取关键行并标注文件路径。
 
+### 5.1 真机实测收尾（2026-12-25 Redmi 事故后新增）
+
+- **手机实测结束必须恢复设备原状**：不仅 `adb shell svc power stayon false` 并关屏，测试期间改过的系统设置（息屏超时、锁屏开关、开发者选项等）也必须改回原值，绝不允许留下「永不熄屏 / 禁用锁屏 / 直接进入系统」。
+- **改前先快照**：执行前先记录原值，例如 `adb shell settings get system screen_off_timeout`（并留一份到设备 `/sdcard/DiLinkAuto/screen-timeout.snapshot` 便于回滚）、`adb shell locksettings get-disabled`。
+- **收尾验收（逐条核对）**：
+  - `settings get system screen_off_timeout` 为正常值（本机 Redmi 原值 `120000`），不得为 `2147483647`；
+  - `settings get global stay_on_while_plugged_in` 为 `0`；
+  - `locksettings get-disabled` 为 `false`，`settings get secure lockscreen.disabled` 为 `0`；
+  - `dumpsys power | grep -E 'mWakefulness=|mStayOn='` 显示 `mStayOn=false`，实测结束应处于 `Asleep`。
+- **HyperOS 坑与恢复手法**（Redmi / Android 14 实测）：HyperOS 会拦截 `adb shell settings put`（`SecurityException: com.android.shell was not granted WRITE_SETTINGS`），同时 `adb shell input tap` / `uiautomator2` 注入会被 `INJECT_EVENTS` 拒绝。恢复系统设置可临时放行 shell 的 appop：
+  ```powershell
+  adb -s <serial> shell appops set com.android.shell WRITE_SETTINGS allow
+  adb -s <serial> shell settings put system screen_off_timeout 120000
+  adb -s <serial> shell locksettings set-disabled false
+  adb -s <serial> shell appops set com.android.shell WRITE_SETTINGS default   # 改完立刻还原
+  ```
+  若确实需要模拟点击，须先在开发者选项打开「USB 调试（安全设置）」；不要为了图省事长期放行 appop 或禁用锁屏。
+
 ## 6. 文档与计划目录
 
 | 目录 | 用途 |
