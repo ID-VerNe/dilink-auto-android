@@ -365,26 +365,31 @@ internal class DisplayPowerController(
     }
 
     /**
-     * 把快照 [value] 写回 `system.[key]`；只在「不像有效快照」时跳过。
+     * 把快照 [value] 写回 `system.[key]`；只在通过键白名单与严格整数校验时执行。
      *
-     * 「不像有效快照」= 空白或 `settings get` 未命中标记（`null` / `undefined`）——
-     * 读取失败得到的正是这些标记，写回去只会让设备比保持现状更糟。数值键还要求
-     * 正数（`screen_off_timeout` 的 0 / 负值不是有效超时）——但 [allowZero] 为
-     * true 的键（issue #230：`lift_wakeup_enabled` / `proximity_wakeup_enabled`，
-     * 合法值域 {0, 1}）里 **0 是最常见的用户选择**，不能当「无效快照」拒写，
-     * 只拒负值；否则原值被会话改成的 0 永远写不回去，恢复成了空操作。
+     * [key] 必须命中 [ALLOWED_SYSTEM_SETTING_KEYS]，[value] 必须能解析为合法整数
+     * （拒绝空白、`null`/`undefined`、非数字及含 shell 元字符的文本）：默认要求正数
+     * （`screen_off_timeout` 的 0 / 负值不是有效超时），[allowZero] 为 true 的键
+     * （issue #230：`lift_wakeup_enabled` / `proximity_wakeup_enabled`，合法值域 {0, 1}）
+     * 允许 0、只拒负值。传给 shell 的一律是规范整数串 `numeric.toString()`。
      */
     private fun restoreSetting(key: String, value: String?, allowZero: Boolean = false) {
+        if (key !in ALLOWED_SYSTEM_SETTING_KEYS) return
         val v = value?.trim()
-        if (v.isNullOrEmpty() || v.equals("null", true) || v.equals("undefined", true)) return
-        val numeric = v.toLongOrNull()
-        if (numeric != null && (if (allowZero) numeric < 0L else numeric <= 0L)) return
-        try { execShell("settings put system $key $v") } catch (_: Exception) {}
+        val numeric = v?.toLongOrNull() ?: return
+        if (if (allowZero) numeric < 0L else numeric <= 0L) return
+        try { execShell("settings put system $key $numeric") } catch (_: Exception) {}
     }
 
     private fun execShell(cmd: String) = ShellExec.execShell(shellProvider(), cmd)
 
     companion object {
+        /** 允许经 [restoreSetting] 写回的 `system` 设置键白名单（防键名拼入 shell 元字符）。 */
+        private val ALLOWED_SYSTEM_SETTING_KEYS = setOf(
+            "screen_off_timeout",
+            "lift_wakeup_enabled",
+            "proximity_wakeup_enabled",
+        )
         /** 点亮物理屏的子命令；退出码由 [ShellVerdict] 判定。 */
         const val POWER_RESET_COMMAND = "cmd display power-reset 0"
         /** issue #337：Headless IME 切换后回读轮询次数与间隔（Flyme Settings 写入异步）。 */
