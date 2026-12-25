@@ -225,4 +225,10 @@
     <string name="phone_screen_status_hidden">手机屏幕 · 已隐藏</string>
     <string name="phone_screen_status_shown">手机屏幕 · 可见</string>
     <string name="pinned_badge_desc">已置顶</string>
+
+    <string name="theme_mode_title">界面主题</string>
+    <string name="theme_mode_desc">自动跟随系统昼夜模式，或手动固定浅色 / 深色</string>
+    <string name="theme_mode_auto">自动</string>
+    <string name="theme_mode_light">浅色</string>
+    <string name="theme_mode_dark">深色</string>
 </resources>

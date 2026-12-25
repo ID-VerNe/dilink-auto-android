@@ -73,9 +73,11 @@ import com.dilinkauto.server.service.audioSwitchState
 import com.dilinkauto.server.ui.InfoBar
 import com.dilinkauto.server.ui.InfoChip
 import com.dilinkauto.server.ui.theme.CardElevatedColor
+import com.dilinkauto.server.ui.theme.CarThemeMode
 import com.dilinkauto.server.ui.theme.OutlineBorderColor
 import com.dilinkauto.server.ui.theme.SuccessColor
 import com.dilinkauto.server.ui.theme.WarningColor
+import com.dilinkauto.server.ui.theme.carColors
 
 /**
  * Full-screen launch / connection screen — no nav bar, connection-focused.
@@ -106,6 +108,7 @@ fun CarLaunchScreen(service: CarConnectionService, infoChips: List<InfoChip> = e
     // 能力位（service.phoneAudioSupported），不是车机自身 SDK。
     val audioEnabled by service.carPrefs.audioEnabledFlow.collectAsState()
     val phoneAudioSupported by service.phoneAudioSupported.collectAsState()
+    val themeMode by service.carPrefs.themeModeFlow.collectAsState()
     // 用户主动断开在当前行程内抑制自动重连（服务冷启动时清除）；IDLE 态据此换文案，
     // 明确提示点「立即重新连接」可重新连上，避免被误当成故障。
     // 普通读取即可：进入/离开 IDLE 都由上面被观察的 state 触发重组。
@@ -116,6 +119,41 @@ fun CarLaunchScreen(service: CarConnectionService, infoChips: List<InfoChip> = e
     var showSettingsDrawer by remember { mutableStateOf(false) }
     LaunchedEffect(canShowSettings) {
         if (!canShowSettings) showSettingsDrawer = false
+=======
+    val themeMode by service.carPrefs.themeModeFlow.collectAsState()
+    // issue #201：用户主动断开是**持久化**状态，进程重启后重新打开 App 也不会自动连，
+    // 只能点「重新连接」。IDLE 态必须据此换文案，否则「就绪，等待连接」会被当成故障。
+    // 普通读取即可：进入/离开 IDLE 都由上面被观察的 state 触发重组。
+    val disconnectedByUser = service.carPrefs.userDisconnected
+
+    // Both layouts below render the very same card; hoisting the wiring here
+    // keeps the 11-argument call and its callbacks in one place.
+    val statusCard: @Composable () -> Unit = {
+        ConnectionStatusCard(
+            state = state,
+            phoneName = phoneName,
+            statusMessage = statusMessage,
+            disconnectedByUser = disconnectedByUser,
+            devMode = devMode,
+            onDevModeChange = { service.carPrefs.devMode = it },
+            audioEnabled = audioEnabled,
+            phoneAudioSupported = phoneAudioSupported,
+            onAudioEnabledChange = { service.carPrefs.audioEnabled = it },
+            startupDpi = startupDpi,
+            onStartupDpiChange = { service.carPrefs.startupDpi = it },
+            dpiNote = dpiHintText(DpiHint.of(startupDpi, effectiveVdDpi, effectiveVdSafeMaxDpi)),
+            startupFps = startupFps,
+            onStartupFpsChange = { service.setStartupFps(it) },
+            measuredFps = measuredFps,
+            startupBitrate = startupBitrate,
+            onStartupBitrateChange = { service.carPrefs.startupBitrate = it },
+            vdAreaTier = vdAreaTier,
+            onVdAreaTierChange = { service.carPrefs.vdAreaTier = it },
+            themeMode = themeMode,
+            onThemeModeChange = { service.carPrefs.themeMode = it },
+            onReconnect = { service.reconnect() }
+        )
+>>>>>>> pr/454
     }
 
     val audioSummary = stringResource(
@@ -245,6 +283,8 @@ fun CarLaunchScreen(service: CarConnectionService, infoChips: List<InfoChip> = e
                 visible = showSettingsDrawer && canShowSettings,
                 isWide = isWide,
                 topInsetForInfoBar = infoChips.isNotEmpty(),
+                themeMode = themeMode,
+                onThemeModeChange = { service.carPrefs.themeMode = it },
                 devMode = devMode,
                 onDevModeChange = { service.carPrefs.devMode = it },
                 audioEnabled = audioEnabled,
@@ -294,7 +334,7 @@ private fun BrandingSection(compact: Boolean = false) {
             Text(
                 stringResource(R.string.branding_title),
                 style = if (compact) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.headlineLarge,
-                color = Color.White,
+                color = MaterialTheme.colorScheme.onSurface,
                 fontWeight = FontWeight.Bold
             )
             Spacer(Modifier.height(2.dp))
@@ -368,7 +408,7 @@ private fun ConnectionStatusCard(
                             CarConnectionService.State.STREAMING -> stringResource(R.string.status_streaming)
                         },
                         style = MaterialTheme.typography.titleMedium,
-                        color = Color.White,
+                        color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -381,7 +421,7 @@ private fun ConnectionStatusCard(
                             Text(
                                 phoneName,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = Color.White,
+                                color = MaterialTheme.colorScheme.onSurface,
                                 fontWeight = FontWeight.Medium,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -458,7 +498,7 @@ private fun ConnectionStatusCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(1.dp)
-                        .background(Color.White.copy(alpha = 0.1f))
+                        .background(MaterialTheme.carColors.divider)
                 )
                 Spacer(Modifier.height(if (compact) 6.dp else 12.dp))
                 Surface(
@@ -487,7 +527,7 @@ private fun ConnectionStatusCard(
                             Text(
                                 stringResource(R.string.launch_settings_button_title),
                                 style = MaterialTheme.typography.titleSmall,
-                                color = Color.White,
+                                color = MaterialTheme.colorScheme.onSurface,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -542,6 +582,8 @@ private fun LaunchSettingsDrawer(
     visible: Boolean,
     isWide: Boolean,
     topInsetForInfoBar: Boolean,
+    themeMode: CarThemeMode,
+    onThemeModeChange: (CarThemeMode) -> Unit,
     devMode: Boolean,
     onDevModeChange: (Boolean) -> Unit,
     audioEnabled: Boolean,
@@ -597,6 +639,8 @@ private fun LaunchSettingsDrawer(
                 ) {
                     LaunchSettingsDrawerBody(
                         topPaddingExtra = if (topInsetForInfoBar) 24.dp else 0.dp,
+                        themeMode = themeMode,
+                        onThemeModeChange = onThemeModeChange,
                         devMode = devMode,
                         onDevModeChange = onDevModeChange,
                         audioEnabled = audioEnabled,
@@ -627,6 +671,8 @@ private fun LaunchSettingsDrawer(
         ) {
             LaunchSettingsDrawerBody(
                 topPaddingExtra = 0.dp,
+                themeMode = themeMode,
+                onThemeModeChange = onThemeModeChange,
                 devMode = devMode,
                 onDevModeChange = onDevModeChange,
                 audioEnabled = audioEnabled,
@@ -651,6 +697,8 @@ private fun LaunchSettingsDrawer(
 @Composable
 private fun LaunchSettingsDrawerBody(
     topPaddingExtra: androidx.compose.ui.unit.Dp,
+    themeMode: CarThemeMode,
+    onThemeModeChange: (CarThemeMode) -> Unit,
     devMode: Boolean,
     onDevModeChange: (Boolean) -> Unit,
     audioEnabled: Boolean,
@@ -686,7 +734,7 @@ private fun LaunchSettingsDrawerBody(
             Text(
                 stringResource(R.string.launch_settings_drawer_title),
                 style = MaterialTheme.typography.titleLarge,
-                color = Color.White,
+                color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.weight(1f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -707,7 +755,7 @@ private fun LaunchSettingsDrawerBody(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(1.dp)
-                .background(Color.White.copy(alpha = 0.1f))
+                .background(MaterialTheme.carColors.divider)
         )
 
         Column(
@@ -716,6 +764,13 @@ private fun LaunchSettingsDrawerBody(
                 .verticalScroll(rememberScrollState())
                 .padding(top = 16.dp)
         ) {
+            ThemeModeSection(
+                selectedMode = themeMode,
+                onModeChange = onThemeModeChange
+            )
+
+            Spacer(Modifier.height(16.dp))
+
             // 1. Wireless connection mode + inline setup card when enabled
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -724,7 +779,7 @@ private fun LaunchSettingsDrawerBody(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         stringResource(R.string.dev_mode_title),
-                        color = Color.White,
+                        color = MaterialTheme.colorScheme.onSurface,
                         style = MaterialTheme.typography.titleSmall
                     )
                     Text(
@@ -764,7 +819,7 @@ private fun LaunchSettingsDrawerBody(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         stringResource(R.string.audio_mirror_title),
-                        color = Color.White,
+                        color = MaterialTheme.colorScheme.onSurface,
                         style = MaterialTheme.typography.titleSmall
                     )
                     Text(
@@ -885,7 +940,7 @@ private fun LaunchSettingsDrawerBody(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         stringResource(R.string.vd_area_tier_title),
-                        color = Color.White,
+                        color = MaterialTheme.colorScheme.onSurface,
                         style = MaterialTheme.typography.titleSmall
                     )
                     Text(

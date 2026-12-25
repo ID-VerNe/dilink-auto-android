@@ -21,6 +21,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -28,6 +29,7 @@ import com.dilinkauto.server.service.CarConnectionService
 import com.dilinkauto.server.service.isHandledMediaKeyCode
 import com.dilinkauto.server.ui.screen.CarShell
 import com.dilinkauto.server.ui.theme.CarTheme
+import com.dilinkauto.server.ui.theme.CarThemeMode
 
 /**
  * Car-side launcher Activity. Owns only process-level concerns:
@@ -190,11 +192,13 @@ class MainActivity : ComponentActivity() {
         }
 
         setContent {
-            CarTheme {
-                if (serviceBound) {
-                    carService?.let { service ->
-                        CarShell(service)
-                    }
+            val service = if (serviceBound) carService else null
+            val themeMode = service?.let {
+                it.carPrefs.themeModeFlow.collectAsState().value
+            } ?: CarThemeMode.AUTO
+            CarTheme(themeMode = themeMode) {
+                if (service != null) {
+                    CarShell(service)
                 }
             }
         }

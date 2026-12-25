@@ -60,6 +60,7 @@ import com.dilinkauto.protocol.PlaybackState
 import com.dilinkauto.server.R
 import com.dilinkauto.server.ui.theme.NavBarBackgroundColor
 import com.dilinkauto.server.ui.theme.OutlineBorderColor
+import com.dilinkauto.server.ui.theme.carColors
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 
@@ -479,7 +480,7 @@ fun NowPlayingBar(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .background(backgroundColor)
+            .background(MaterialTheme.carColors.navBarBackground)
             .padding(horizontal = 24.dp, vertical = 12.dp)
     ) {
         Row(
@@ -491,7 +492,7 @@ fun NowPlayingBar(
                 Text(
                     text = metadata.title,
                     style = MaterialTheme.typography.titleMedium,
-                    color = Color.White,
+                    color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )

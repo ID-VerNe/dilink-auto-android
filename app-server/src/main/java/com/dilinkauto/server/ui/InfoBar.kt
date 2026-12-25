@@ -30,7 +30,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.dilinkauto.server.ui.theme.NavBarBackgroundColor
+import com.dilinkauto.server.ui.theme.carColors
 
 /**
  * 顶部信息条（issue #39 落地脚手架）。
@@ -41,7 +41,7 @@ import com.dilinkauto.server.ui.theme.NavBarBackgroundColor
  *
  * - `chips` 为空时不渲染（也不占位）。镜像页不再传空：横屏走 [InfoChipColumn] 常驻左栏（issue #54）。
  * - 非交互：不抢焦点、不响应点击（issue #39 验收标准「非交互」）。
- * - 背景与导航条同色 [NavBarBackgroundColor]，视觉上是顶部 chrome 的一部分。
+ * - 背景与导航条同色（`MaterialTheme.carColors.navBarBackground`），视觉上是顶部 chrome 的一部分。
  *
  * 落位见 `CarShell` / `CarLaunchScreen`：竖屏顶部；横屏自 issue #54 起移入左侧常驻栏
  *（[InfoChipColumn]），不再占内容区高度，镜像页也常驻。
@@ -84,7 +84,7 @@ fun InfoChipColumn(chips: List<InfoChip>, modifier: Modifier = Modifier) {
             if (chip.onClick == null) {
                 Text(
                     text = chip.text,
-                    color = Color.White,
+                    color = MaterialTheme.colorScheme.onSurface,
                     style = railTextStyle,
                     textAlign = TextAlign.Center,
                     maxLines = 1,
@@ -128,7 +128,7 @@ private fun ClickableInfoChip(
         ) {
             Text(
                 text = chip.text,
-                color = Color.White,
+                color = MaterialTheme.colorScheme.onSurface,
                 style = textStyle,
                 textAlign = TextAlign.Center,
                 maxLines = 1,
@@ -144,7 +144,7 @@ fun InfoBar(chips: List<InfoChip>, modifier: Modifier = Modifier) {
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .background(NavBarBackgroundColor)
+            .background(MaterialTheme.carColors.navBarBackground)
             .padding(horizontal = 16.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.End,
         verticalAlignment = Alignment.CenterVertically
@@ -154,7 +154,7 @@ fun InfoBar(chips: List<InfoChip>, modifier: Modifier = Modifier) {
             if (chip.onClick == null) {
                 Text(
                     text = chip.text,
-                    color = Color.White,
+                    color = MaterialTheme.colorScheme.onSurface,
                     style = MaterialTheme.typography.titleMedium,
                     textAlign = TextAlign.End,
                     // issue #245-F：竖屏行内与 [InfoChipColumn] 对齐，超长时省略而不是硬撑破栏。

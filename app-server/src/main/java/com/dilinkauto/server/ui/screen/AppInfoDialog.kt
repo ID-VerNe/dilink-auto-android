@@ -11,7 +11,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.dilinkauto.protocol.AppInfoDataMessage
@@ -32,7 +31,7 @@ internal fun AppInfoDialog(info: AppInfoDataMessage, onDismiss: () -> Unit) {
     }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(info.appName, color = Color.White, style = MaterialTheme.typography.titleLarge) },
+        title = { Text(info.appName, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleLarge) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 InfoRow(stringResource(R.string.app_info_package), info.packageName)
@@ -48,7 +47,7 @@ internal fun AppInfoDialog(info: AppInfoDataMessage, onDismiss: () -> Unit) {
             }
         },
         containerColor = MaterialTheme.colorScheme.surface,
-        titleContentColor = Color.White,
+        titleContentColor = MaterialTheme.colorScheme.onSurface,
         textContentColor = MaterialTheme.colorScheme.onSurfaceVariant
     )
 }
@@ -66,7 +65,7 @@ private fun InfoRow(label: String, value: String) {
         )
         Text(
             value,
-            color = Color.White,
+            color = MaterialTheme.colorScheme.onSurface,
             style = MaterialTheme.typography.bodyMedium
         )
     }

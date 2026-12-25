@@ -19,7 +19,7 @@ import com.dilinkauto.server.R
 import com.dilinkauto.server.service.CarViewport
 import com.dilinkauto.server.ui.InfoChip
 import com.dilinkauto.server.ui.InfoChipColumn
-import com.dilinkauto.server.ui.theme.NavBarBackgroundColor
+import com.dilinkauto.server.ui.theme.carColors
 
 /**
  * 常驻导航栏 —— 串流期间始终可见。
@@ -170,7 +170,8 @@ fun PersistentNavBar(
         modifier = modifier
             .width(navBarDp)
             .fillMaxHeight()
-            .background(NavBarBackgroundColor)
+            .background(MaterialTheme.carColors.navBarBackground)
+            .padding(vertical = 2.dp, horizontal = 4.dp)
     ) {
         val maxSlots = NavBarLayout.maxRailShortcutSlots(
             availableHeightDp = maxHeight.value.toInt(),
@@ -233,7 +234,8 @@ fun PersistentBottomNavBar(
         modifier = modifier
             .fillMaxWidth()
             .height(navBarDp)
-            .background(NavBarBackgroundColor)
+            .background(MaterialTheme.carColors.navBarBackground)
+            .padding(horizontal = 12.dp, vertical = 4.dp)
     ) {
         val maxSlots = NavBarLayout.maxBottomBarShortcutSlots(
             availableWidthDp = maxWidth.value.toInt(),

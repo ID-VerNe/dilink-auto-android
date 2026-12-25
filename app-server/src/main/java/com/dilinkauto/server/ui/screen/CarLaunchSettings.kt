@@ -33,7 +33,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -42,9 +41,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dilinkauto.server.R
-import com.dilinkauto.server.ui.theme.CardElevatedColor
-import com.dilinkauto.server.ui.theme.ChipUnselectedColor
-import com.dilinkauto.server.ui.theme.WarningColor
+import com.dilinkauto.server.ui.theme.CarThemeMode
+import com.dilinkauto.server.ui.theme.carColors
 
 /**
  * Settings row + WiFi-ADB setup card from the car launch screen.
@@ -113,13 +111,13 @@ internal fun SettingSection(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         title,
-                        color = Color.White,
+                        color = MaterialTheme.colorScheme.onSurface,
                         style = MaterialTheme.typography.titleSmall
                     )
                     Spacer(Modifier.width(8.dp))
                     Text(
                         currentValueText,
-                        color = WarningColor,
+                        color = MaterialTheme.carColors.warning,
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold
                     )
@@ -159,8 +157,8 @@ internal fun SettingSection(
                         else if (hadFocus) commit()
                     },
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedTextColor = Color.White,
-                    unfocusedTextColor = Color.White,
+                    focusedTextColor = MaterialTheme.colorScheme.onSurface,
+                    unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
                     focusedBorderColor = MaterialTheme.colorScheme.primary,
                     unfocusedBorderColor = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -183,9 +181,8 @@ internal fun SettingSection(
                     shape = RoundedCornerShape(8.dp),
                     border = if (isSelected) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = if (isSelected) MaterialTheme.colorScheme.primary else ChipUnselectedColor,
-                        // onPrimary is black in this theme: white on the light-blue
-                        // container measured 2.00:1 (audit UX-03).
+                        containerColor = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.carColors.chipUnselected,
+                        // 选中态严格使用 onPrimary，避免浅色主色按钮上出现低对比度文字（audit UX-03）。
                         contentColor = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
                     ),
                     // 车机触控下限 48dp，使用 sizeIn 允许大字号缩放时自适应增高不裁字。
@@ -210,10 +207,79 @@ internal fun SettingSection(
             Spacer(Modifier.height(4.dp))
             Text(
                 note,
-                color = WarningColor,
+                color = MaterialTheme.carColors.warning,
                 style = MaterialTheme.typography.bodySmall,
                 lineHeight = 16.sp
             )
+        }
+    }
+}
+
+/**
+ * 昼夜主题一键切换行（自动 / 浅色 / 深色）。
+ *
+ * 复用与 [SettingSection] 一致的芯片按钮视觉与 onPrimary 高对比度规则，
+ * 选中后立即写入 [com.dilinkauto.server.service.CarPrefs.themeMode] 并触发全界面重组。
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun ThemeModeSection(
+    selectedMode: CarThemeMode,
+    onModeChange: (CarThemeMode) -> Unit
+) {
+    val options = listOf(
+        CarThemeMode.AUTO to stringResource(R.string.theme_mode_auto),
+        CarThemeMode.LIGHT to stringResource(R.string.theme_mode_light),
+        CarThemeMode.DARK to stringResource(R.string.theme_mode_dark),
+    )
+    val currentLabel = options.first { it.first == selectedMode }.second
+
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                stringResource(R.string.theme_mode_title),
+                color = MaterialTheme.colorScheme.onSurface,
+                style = MaterialTheme.typography.titleSmall
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                currentLabel,
+                color = MaterialTheme.carColors.warning,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold
+            )
+        }
+        Spacer(Modifier.height(2.dp))
+        Text(
+            stringResource(R.string.theme_mode_desc),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodySmall
+        )
+        Spacer(Modifier.height(8.dp))
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            options.forEach { (mode, label) ->
+                val isSelected = selectedMode == mode
+                Button(
+                    onClick = { onModeChange(mode) },
+                    shape = RoundedCornerShape(8.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.carColors.chipUnselected,
+                        contentColor = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+                    ),
+                    modifier = Modifier.height(34.dp),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp)
+                ) {
+                    Text(
+                        label,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
+                    )
+                }
+            }
         }
     }
 }
@@ -223,12 +289,12 @@ internal fun WifiAdbSetupCard() {
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = CardElevatedColor)
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.carColors.cardElevated)
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Text(
                 stringResource(R.string.wifi_adb_setup_title),
-                color = WarningColor,
+                color = MaterialTheme.carColors.warning,
                 style = MaterialTheme.typography.titleSmall
             )
             Spacer(Modifier.height(8.dp))
