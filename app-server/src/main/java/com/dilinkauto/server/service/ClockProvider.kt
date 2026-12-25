@@ -4,8 +4,8 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.os.Build
 import android.text.format.DateFormat
+import androidx.core.content.ContextCompat
 import com.dilinkauto.protocol.ClockFormat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -76,11 +76,12 @@ internal class ClockProvider(
                 emitNow()
             }
         }
-        if (Build.VERSION.SDK_INT >= 33) {
-            context.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
-        } else {
-            context.registerReceiver(receiver, filter)
-        }
+        ContextCompat.registerReceiver(
+            context,
+            receiver,
+            filter,
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
         this.receiver = receiver
     }
 

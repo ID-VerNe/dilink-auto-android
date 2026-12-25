@@ -5,8 +5,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.BatteryManager
-import android.os.Build
 import android.os.SystemClock
+import androidx.core.content.ContextCompat
 import com.dilinkauto.client.FileLog
 import com.dilinkauto.protocol.BatteryReportGate
 import com.dilinkauto.protocol.DataMsg
@@ -104,11 +104,12 @@ internal class PhoneBatteryReporter(
                 readSample(intent)?.let { onSample(it) }
             }
         }
-        if (Build.VERSION.SDK_INT >= 33) {
-            context.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
-        } else {
-            context.registerReceiver(receiver, filter)
-        }
+        ContextCompat.registerReceiver(
+            context,
+            receiver,
+            filter,
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
         this.receiver = receiver
 
         // 电量不变时 ACTION_BATTERY_CHANGED 不会再来，靠这条定时兜底证明手机还活着，

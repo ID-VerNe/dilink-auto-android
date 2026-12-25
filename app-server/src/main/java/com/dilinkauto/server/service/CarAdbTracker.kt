@@ -7,7 +7,8 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbManager
-import android.os.Build
+import androidx.core.content.ContextCompat
+import androidx.core.content.IntentCompat
 import com.dilinkauto.protocol.AppTargets
 import com.dilinkauto.protocol.Ports
 import com.dilinkauto.protocol.VdDeploy
@@ -78,14 +79,22 @@ internal class CarAdbTracker(
         override fun onReceive(ctx: Context, intent: Intent) {
             when (intent.action) {
                 UsbManager.ACTION_USB_DEVICE_ATTACHED -> {
-                    val device = intent.getParcelableExtra<UsbDevice>(UsbManager.EXTRA_DEVICE)
+                    val device = IntentCompat.getParcelableExtra(
+                        intent,
+                        UsbManager.EXTRA_DEVICE,
+                        UsbDevice::class.java
+                    )
                     if (device != null) {
                         onUsbDeviceAttached(device)
                         startUsbTrack(scope)
                     }
                 }
                 UsbManager.ACTION_USB_DEVICE_DETACHED -> {
-                    val detachedDevice = intent.getParcelableExtra<UsbDevice>(UsbManager.EXTRA_DEVICE)
+                    val detachedDevice = IntentCompat.getParcelableExtra(
+                        intent,
+                        UsbManager.EXTRA_DEVICE,
+                        UsbDevice::class.java
+                    )
                     val currentDevice = currentUsbDevice
                     if (detachedDevice != null && currentDevice != null && !isSameUsbDevice(detachedDevice, currentDevice)) {
                         log("Non-ADB USB device detached (${detachedDevice.deviceName}) — ignoring", "I")
@@ -103,7 +112,11 @@ internal class CarAdbTracker(
                 }
                 usbPermissionAction -> {
                     val granted = intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false)
-                    val device = intent.getParcelableExtra<UsbDevice>(UsbManager.EXTRA_DEVICE)
+                    val device = IntentCompat.getParcelableExtra(
+                        intent,
+                        UsbManager.EXTRA_DEVICE,
+                        UsbDevice::class.java
+                    )
                     if (granted && device != null) {
                         log("USB permission granted", "I")
                         connectUsbAdb(device)
@@ -122,11 +135,12 @@ internal class CarAdbTracker(
             addAction(UsbManager.ACTION_USB_DEVICE_DETACHED)
             addAction(usbPermissionAction)
         }
-        if (Build.VERSION.SDK_INT >= 33) {
-            context.registerReceiver(usbReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
-        } else {
-            context.registerReceiver(usbReceiver, filter)
-        }
+        ContextCompat.registerReceiver(
+            context,
+            usbReceiver,
+            filter,
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
         receiverRegistered = true
     }
 

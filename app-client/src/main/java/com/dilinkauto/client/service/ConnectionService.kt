@@ -22,6 +22,7 @@ import android.util.DisplayMetrics
 import android.view.KeyEvent
 import android.view.WindowManager
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 import com.dilinkauto.client.BuildConfig
 import com.dilinkauto.client.ClientApp
 import com.dilinkauto.client.FileLog
@@ -373,7 +374,12 @@ class ConnectionService : Service() {
             addAction(Intent.ACTION_PACKAGE_REMOVED)
             addDataScheme("package")
         }
-        registerReceiver(receiver, filter)
+        ContextCompat.registerReceiver(
+            this,
+            receiver,
+            filter,
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
         packageRemovedReceiver = receiver
     }
 
