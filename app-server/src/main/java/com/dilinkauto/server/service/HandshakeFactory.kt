@@ -1,8 +1,10 @@
 package com.dilinkauto.server.service
 
 import android.content.Context
+import android.content.pm.PackageInfo
 import android.os.Build
 import android.os.SystemClock
+import androidx.core.content.pm.PackageInfoCompat
 import com.dilinkauto.protocol.HandshakeRequest
 import com.dilinkauto.protocol.VdAreaTier
 
@@ -37,9 +39,11 @@ internal fun buildHandshakeRequest(
      * 手机用它在收到握手的同一刻建立 CarLog 跨端基准。
      */
     monoAtHandshakeMs: Long = SystemClock.elapsedRealtime(),
-    wallClockAtHandshakeMs: Long = System.currentTimeMillis()
+    wallClockAtHandshakeMs: Long = System.currentTimeMillis(),
+    /** 供 JVM 单测注入 [PackageInfo]，默认从 [context] 的 PackageManager 读取。 */
+    packageInfo: PackageInfo? = null
 ): HandshakeRequest {
-    val pi = context.packageManager.getPackageInfo(context.packageName, 0)
+    val pi = packageInfo ?: context.packageManager.getPackageInfo(context.packageName, 0)
     // Dimensions arrive pre-aligned from the caller (CarViewport.size), because
     // on this side the nav bar makes the correct direction "widen the bar" —
     // the opposite of the desktop's floor. Aligning again here would undo it.
@@ -47,7 +51,7 @@ internal fun buildHandshakeRequest(
         .deviceName("DiLink-${Build.MODEL}")
         .screenSize(screenWidth, screenHeight)
         .screenDpi(screenDpi)
-        .appVersionCode(@Suppress("DEPRECATION") pi.versionCode)
+        .appVersionCode(PackageInfoCompat.getLongVersionCode(pi).toInt())
         .targetFps(targetFps)
         .appVersionName(pi.versionName ?: "")
         .dpiOverride(dpiOverride)

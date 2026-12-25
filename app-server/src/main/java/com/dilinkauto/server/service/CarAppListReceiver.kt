@@ -5,6 +5,8 @@ import android.graphics.BitmapFactory
 import com.dilinkauto.protocol.AppInfo
 import com.dilinkauto.protocol.AppInfoDataMessage
 import com.dilinkauto.protocol.AppListMessage
+import com.dilinkauto.protocol.AppUninstalledMessage
+import com.dilinkauto.protocol.ProtocolDecodeException
 import com.dilinkauto.server.ServerApp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -28,7 +30,12 @@ class CarAppListReceiver(
     val appInfoData: StateFlow<AppInfoDataMessage?> = _appInfoData.asStateFlow()
 
     fun onAppList(payload: ByteArray, scope: CoroutineScope) {
-        val apps = AppListMessage.decode(payload).apps
+        val apps = try {
+            AppListMessage.decode(payload).apps
+        } catch (e: ProtocolDecodeException) {
+            log("Malformed APP_LIST ignored: ${e.message}", "W")
+            return
+        }
         // Set the app list immediately so the grid can render placeholder
         // (category-icon) tiles while icons are still decoding. The phone's
         // icon PNGs are persisted on Dispatchers.IO below — never on Main.
@@ -62,7 +69,12 @@ class CarAppListReceiver(
     }
 
     fun onAppUninstalled(payload: ByteArray) {
-        val pkg = String(payload, Charsets.UTF_8)
+        val pkg = try {
+            AppUninstalledMessage.decode(payload).packageName
+        } catch (e: ProtocolDecodeException) {
+            log("Malformed APP_UNINSTALLED ignored: ${e.message}", "W")
+            return
+        }
         _appList.value = _appList.value.filter { it.packageName != pkg }
         ServerApp.iconCache.evict(pkg)
         log("App uninstalled: $pkg — removed from grid, evicted icon cache", "I")
@@ -98,8 +110,8 @@ class CarAppListReceiver(
             val w = bounds.outWidth
             val h = bounds.outHeight
             if (w <= 0 || h <= 0) {
-                // Header unreadable — let normal decode path fail later on its own
-                true
+                log("App icon header unreadable, skipped: $packageName (${w}x${h})", "W")
+                false
             } else if (w > MAX_ICON_DIM || h > MAX_ICON_DIM) {
                 log("App icon too big, skipped: $packageName (${w}x${h} > $MAX_ICON_DIM)", "W")
                 false
@@ -107,8 +119,8 @@ class CarAppListReceiver(
                 true
             }
         } catch (e: Exception) {
-            log("App icon header decode failed, keeping: $packageName (${e.message})", "W")
-            true
+            log("App icon header decode failed, skipped: $packageName (${e.message})", "W")
+            false
         }
     }
 

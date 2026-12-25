@@ -22,5 +22,5 @@ object UiPalette {
     val ON_SURFACE: Int = 0xFFFFFFFF.toInt()
     val ON_SURFACE_VARIANT: Int = 0xFFB0BEC5.toInt()
     val OUTLINE: Int = 0xFF6E7681.toInt()
-    val MASK_HINT: Int = 0xFF7A7A7A.toInt()
+    val MASK_HINT: Int = 0xFF8E8E8E.toInt()
 }

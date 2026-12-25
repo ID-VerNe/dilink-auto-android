@@ -13,18 +13,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.DirectionsCar
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -32,27 +27,21 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.dilinkauto.client.R
 import com.dilinkauto.client.service.InstallStatus
 
 /**
- * The car-setup step's install-status section, extracted from OnboardingScreen
- * (audit R3-SRP-05). Shows the live install status from
- * [com.dilinkauto.client.service.ConnectionService.installStatusFlow] with the
- * appropriate action button (install / retry on auth / retry on error / skip
- * while installing).
+ * 车机安装步骤的实时安装状态展示区（audit R3-SRP-05）。
  *
- * Status colors come from [InstallStatusVisuals] — shared with the main
- * screen's install card (audit R3-DRY-10).
+ * 仅展示来自 [com.dilinkauto.client.service.ConnectionService.installStatusFlow]
+ * 的进度/成功/授权提示/错误反馈；主操作按钮（安装/重试/继续）与次操作按钮（暂时跳过）
+ * 统一由 [OnboardingScreen] 底部固定操作栏承载，避免出现重复按钮或小屏裁切。
+ *
+ * 状态色复用 [InstallStatusVisuals]（audit R3-DRY-10）。
  */
 @Composable
 internal fun CarSetupInstallSection(
     installStatus: String,
-    installStatusKind: InstallStatus?,
-    onInstallOnCar: () -> Unit,
-    onSkip: () -> Unit,
-    carInstallBtn: String,
-    carSkipBtn: String
+    installStatusKind: InstallStatus?
 ) {
     // C-6：优先结构化枚举；无枚举信号时回落旧串 parse 兜底（兼容旧 producer / 历史串）。
     val status = installStatusKind ?: InstallStatus.parse(installStatus)
@@ -64,83 +53,69 @@ internal fun CarSetupInstallSection(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Icon(Icons.Default.CheckCircle, contentDescription = null, tint = InstallStatusVisuals.DoneColor, modifier = Modifier.size(20.dp))
+                Icon(
+                    Icons.Default.CheckCircle,
+                    contentDescription = null,
+                    tint = InstallStatusVisuals.DoneColor,
+                    modifier = Modifier.size(20.dp)
+                )
                 Spacer(Modifier.width(8.dp))
-                Text(installStatus, style = MaterialTheme.typography.labelLarge, color = InstallStatusVisuals.DoneColor)
+                Text(
+                    installStatus,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = InstallStatusVisuals.DoneColor
+                )
             }
-            Spacer(Modifier.height(8.dp))
         }
         InstallStatus.AUTH_NEEDED -> {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Icon(Icons.Default.Warning, contentDescription = null, tint = InstallStatusVisuals.AttentionColor, modifier = Modifier.size(20.dp))
+                Icon(
+                    Icons.Default.Warning,
+                    contentDescription = null,
+                    tint = InstallStatusVisuals.AttentionColor,
+                    modifier = Modifier.size(20.dp)
+                )
                 Spacer(Modifier.width(8.dp))
-                Text(installStatus, style = MaterialTheme.typography.bodySmall, color = InstallStatusVisuals.AttentionColor)
+                Text(
+                    installStatus,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = InstallStatusVisuals.AttentionColor
+                )
             }
-            Spacer(Modifier.height(8.dp))
-            InstallRetryButton(onInstallOnCar, stringResource(R.string.car_app_retry))
         }
         InstallStatus.ERROR -> {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Icon(Icons.Default.Warning, contentDescription = null, tint = InstallStatusVisuals.ErrorColor, modifier = Modifier.size(20.dp))
+                Icon(
+                    Icons.Default.Warning,
+                    contentDescription = null,
+                    tint = InstallStatusVisuals.ErrorColor,
+                    modifier = Modifier.size(20.dp)
+                )
                 Spacer(Modifier.width(8.dp))
-                Text(installStatus, style = MaterialTheme.typography.bodyMedium, color = InstallStatusVisuals.ErrorColor)
+                Text(
+                    installStatus,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = InstallStatusVisuals.ErrorColor
+                )
             }
-            Spacer(Modifier.height(8.dp))
-            InstallRetryButton(onInstallOnCar, stringResource(R.string.car_app_retry))
         }
         else -> {
-            // In-progress (searching/connecting/pushing/installing/launching) or idle.
             if (status.isInProgress) {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color(0xFF1A2332))
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                 ) {
                     InstallStageProgress(installStatus, stageIndex)
                 }
-                Spacer(Modifier.height(8.dp))
-                Text(carSkipBtn, style = MaterialTheme.typography.bodySmall, color = Color.Gray)
-            } else {
-                // Idle — offer the initial install button.
-                Button(
-                    onClick = onInstallOnCar,
-                    modifier = Modifier.fillMaxWidth().height(48.dp),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1A73E8))
-                ) {
-                    Icon(Icons.Default.DirectionsCar, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text(carInstallBtn, style = MaterialTheme.typography.labelLarge)
-                }
             }
         }
-    }
-
-    if (!status.isInProgress) {
-        Spacer(Modifier.height(8.dp))
-        TextButton(onClick = onSkip) {
-            Text(carSkipBtn, color = Color.Gray)
-        }
-    }
-}
-
-@Composable
-private fun InstallRetryButton(onInstallOnCar: () -> Unit, label: String) {
-    Button(
-        onClick = onInstallOnCar,
-        modifier = Modifier.fillMaxWidth().height(48.dp),
-        shape = RoundedCornerShape(12.dp),
-        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1A73E8))
-    ) {
-        Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
-        Spacer(Modifier.width(8.dp))
-        Text(label, style = MaterialTheme.typography.labelLarge)
     }
 }
 

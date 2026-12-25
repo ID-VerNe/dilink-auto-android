@@ -82,6 +82,8 @@
     <string name="onboarding_battery_desc">Ekran o\'chiq bo\'lganda ulanishni faol saqlaydi. Busiz telefon uyquga ketganda uzatish to\'xtaydi.</string>
     <string name="onboarding_accessibility_title">Maxsus imkoniyatlar xizmati</string>
     <string name="onboarding_accessibility_desc">Avtomobilning sensorli ekrani telefoningizni boshqarishiga imkon beradi. Busiz ekranni ko\'rasiz, lekin tegina olmaysiz.</string>
+    <string name="onboarding_notifications_title">Bildirishnomalar</string>
+    <string name="onboarding_notifications_desc">Translatsiya paytida bildirishnomada boshqaruv tugmalarini (To\'xtatish va Ekranni ko\'rsatish/yashirish) ko\'rsatadi.</string>
     <string name="onboarding_car_setup_title">Ulanishdan oldin</string>
     <string name="onboarding_car_setup_desc">Ulanishdan oldin hammasi tayyorligiga ishonch hosil qiling:</string>
     <string name="onboarding_car_prereq_wifi_adb">Avtomobilda Wi-Fi ADB yoqilgan</string>

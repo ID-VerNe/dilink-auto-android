@@ -1,6 +1,7 @@
 package com.dilinkauto.protocol
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -153,5 +154,62 @@ class CityFormatTest {
         val d = CityFormat.distanceMeters(23.1103, 113.4593, 22.5410, 114.0550)
         assertTrue("实测 $d 米，期望 80~110km", d in 80_000.0..110_000.0)
         assertTrue(d > CityFormat.CITY_RELOCATE_METERS)
+    }
+
+    // ─── redactUrlForLog ───
+
+    @Test
+    fun redactsAmapRegeoKeyAndLocation() {
+        val raw = "https://restapi.amap.com/v3/geocode/regeo" +
+            "?key=CANARY_SECRET_KEY&location=113.4593,23.1103&extensions=base"
+        val redacted = CityFormat.redactUrlForLog(raw)
+        assertEquals("https://restapi.amap.com/v3/geocode/regeo", redacted)
+        assertFalse(redacted.contains("CANARY_SECRET_KEY"))
+        assertFalse(redacted.contains("113.4593"))
+    }
+
+    @Test
+    fun redactsAmapIpKey() {
+        val raw = "https://restapi.amap.com/v3/ip?key=CANARY_SECRET_KEY"
+        val redacted = CityFormat.redactUrlForLog(raw)
+        assertEquals("https://restapi.amap.com/v3/ip", redacted)
+        assertFalse(redacted.contains("CANARY_SECRET_KEY"))
+    }
+
+    @Test
+    fun redactsUserinfoQueryAndFragmentWhilePreservingPortAndPath() {
+        val raw = "https://user:CANARY_SECRET_KEY@mirror.example.test:8443/v2/weather?token=CANARY_SECRET_KEY#frag"
+        val redacted = CityFormat.redactUrlForLog(raw)
+        assertEquals("https://mirror.example.test:8443/v2/weather", redacted)
+        assertFalse(redacted.contains("CANARY_SECRET_KEY"))
+        assertFalse(redacted.contains("user"))
+        assertFalse(redacted.contains("frag"))
+    }
+
+    @Test
+    fun preservesNoPathAndTrailingSlash() {
+        assertEquals("https://myip.ipip.net", CityFormat.redactUrlForLog("https://myip.ipip.net"))
+        assertEquals("https://ipwho.is/", CityFormat.redactUrlForLog("https://ipwho.is/?lang=zh-CN"))
+    }
+
+    @Test
+    fun handlesMalformedUrlsWithoutLeakingSecrets() {
+        val unencodedQuery = CityFormat.redactUrlForLog(
+            "https://mirror.example.test:8443/v2/weather?q=hello world&key=CANARY_SECRET_KEY"
+        )
+        assertEquals("https://mirror.example.test:8443/v2/weather", unencodedQuery)
+        assertFalse(unencodedQuery.contains("CANARY_SECRET_KEY"))
+
+        val invalid = CityFormat.redactUrlForLog("not a url?key=CANARY_SECRET_KEY#secret")
+        assertEquals("<invalid-url>", invalid)
+        assertFalse(invalid.contains("CANARY_SECRET_KEY"))
+
+        val invalidWithUserinfo = CityFormat.redactUrlForLog(
+            "https://user:CANARY_SECRET_KEY@bad host/path?token=CANARY_SECRET_KEY"
+        )
+        assertEquals("<invalid-url>", invalidWithUserinfo)
+        assertFalse(invalidWithUserinfo.contains("CANARY_SECRET_KEY"))
+
+        assertEquals("<invalid-url>", CityFormat.redactUrlForLog("   "))
     }
 }

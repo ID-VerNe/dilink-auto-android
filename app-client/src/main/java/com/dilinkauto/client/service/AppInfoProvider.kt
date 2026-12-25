@@ -7,18 +7,24 @@ import com.dilinkauto.protocol.AppInfo
 
 /**
  * Assembles the wire-ready [AppInfo] list (audit R3-SRP-18): query the enabled
- * launcher apps, derive each package's change hash, gate the icon through
- * [IconHashGate], categorize and sort.
+ * launcher apps (filtered by `allowedPackages` before IPC/icon work), derive
+ * each package's change hash, gate the icon through [IconHashGate], categorize
+ * and sort.
  *
- * Extracted from `AppListBuilder`, which keeps only the allowlist filter and
+ * Extracted from `AppListBuilder`, which resolves the allowlist and performs
  * the actual send.
  */
-internal class AppInfoProvider(private val context: Context) {
+internal class AppInfoProvider(
+    private val context: Context,
+    private val iconLoader: (PackageManager, String, Int, String) -> ByteArray = { pm, pkg, size, hash ->
+        ClientApp.loadIconPng(pm, pkg, size, cacheKey = hash)
+    }
+) {
 
-    fun build(iconGate: IconHashGate): List<AppInfo> {
+    fun build(iconGate: IconHashGate, allowedPackages: Set<String>? = null): List<AppInfo> {
         val pm = context.packageManager
-        // Hidden-component filtering lives in LauncherApps (audit R3-DRY-08).
-        return LauncherApps.queryEnabled(pm).map { info ->
+        // Hidden-component and early allowlist filtering live in LauncherApps (audit R3-DRY-08).
+        return LauncherApps.queryEnabled(pm, allowedPackages).map { info ->
             val pkg = info.activityInfo.packageName
             // Use lastUpdateTime as a lightweight change indicator. The car-side
             // AppIconCache handles persistence, multi-size resizing, and
@@ -28,7 +34,7 @@ internal class AppInfoProvider(private val context: Context) {
                 pkg,
                 info.loadLabel(pm).toString(),
                 AppCategorizer.categorize(pkg),
-                iconGate.iconFor(pkg, hash) { ClientApp.loadIconPng(pm, pkg, 192, cacheKey = hash) },
+                iconGate.iconFor(pkg, hash) { iconLoader(pm, pkg, 192, hash) },
                 hash
             )
         }.sortedBy { it.category.id }

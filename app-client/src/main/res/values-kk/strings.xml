@@ -82,6 +82,8 @@
     <string name="onboarding_battery_desc">Экран өшірулі кезде қосылымды сақтайды. Онсыз телефон ұйқы режиміне өткенде трансляция тоқтайды.</string>
     <string name="onboarding_accessibility_title">Арнайы мүмкіндіктер қызметі</string>
     <string name="onboarding_accessibility_desc">Автокөліктің сенсорлық экраны телефонды басқаруына мүмкіндік береді. Онсыз экранды көресіз, бірақ түрте алмайсыз.</string>
+    <string name="onboarding_notifications_title">Хабарландырулар</string>
+    <string name="onboarding_notifications_desc">Трансляция кезінде хабарландыруда басқару батырмаларын («Тоқтату» және «Экранды көрсету/жасыру») көрсетеді.</string>
     <string name="onboarding_car_setup_title">Қосылу алдында</string>
     <string name="onboarding_car_setup_desc">Қосылу алдында барлығы дайын екеніне көз жеткізіңіз:</string>
     <string name="onboarding_car_prereq_wifi_adb">Автокөлікте Wi-Fi ADB қосулы</string>

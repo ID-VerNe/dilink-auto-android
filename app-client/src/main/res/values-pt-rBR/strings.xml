@@ -80,6 +80,8 @@
     <string name="onboarding_battery_desc">Mantém a conexão ativa com a tela desligada. Sem isso, a transmissão para quando o telefone dorme.</string>
     <string name="onboarding_accessibility_title">Serviço de Acessibilidade</string>
     <string name="onboarding_accessibility_desc">Permite que a tela do carro controle seu telefone. Sem isso, você verá a tela mas não poderá tocar.</string>
+    <string name="onboarding_notifications_title">Notificações</string>
+    <string name="onboarding_notifications_desc">Exibe os controles em primeiro plano para Parar e Mostrar/Ocultar a tela do telefone durante a transmissão.</string>
     <string name="onboarding_car_setup_title">Antes de Conectar</string>
     <string name="onboarding_car_setup_desc">Certifique-se de que tudo está pronto antes de conectar:</string>
     <string name="onboarding_car_prereq_wifi_adb">ADB Wi-Fi ativado no carro</string>

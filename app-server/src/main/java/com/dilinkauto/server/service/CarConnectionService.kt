@@ -19,6 +19,7 @@ import com.dilinkauto.server.R
 import com.dilinkauto.server.ServerApp
 import com.dilinkauto.server.adb.RemoteAdbController
 import com.dilinkauto.server.decoder.AudioPlayer
+import com.dilinkauto.server.decoder.CarAudioFocusManager
 import com.dilinkauto.server.decoder.VideoDecoder
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
@@ -125,6 +126,8 @@ class CarConnectionService : Service() {
 
     private lateinit var notifier: ForegroundNotifier
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
+    private var audioFocusManager: CarAudioFocusManager? = null
+    private var mediaSessionManager: CarMediaSessionManager? = null
 
     // ─── Observable StateFlows (Delegated to sub-components) ───
     val state: StateFlow<State> get() = sessionCoordinator.state
@@ -268,6 +271,14 @@ class CarConnectionService : Service() {
     /** 用户点「重新连接」（issue #183）：从断开态重新发起发现/连接。 */
     fun reconnect() = sessionCoordinator.reconnect()
     fun sendMediaAction(action: MediaAction) = sessionCoordinator.sendMediaAction(action)
+
+    /**
+     * 供 `MainActivity` 兜底转发未处理的硬件方向盘媒体键（仅在 `STREAMING` 会话期生效）。
+     */
+    fun handleMediaKeyEvent(keyCode: Int): Boolean {
+        if (state.value != State.STREAMING) return false
+        return mediaSessionManager?.handleMediaKeyCode(keyCode, source = "MainActivity.onKeyDown") ?: false
+    }
     internal fun carLogSend(msg: String, level: String = "I") = logWriter.send(msg, level)
     internal fun setStatusMessage(resId: Int, vararg formatArgs: Any) = sessionCoordinator.setStatusMessage(resId, *formatArgs)
 
@@ -311,6 +322,24 @@ class CarConnectionService : Service() {
         // 否则正式包上车后 `grep AudioDiag` 什么都抓不到。
         audioPlayer.diagSink = { msg -> logWriter.sendUnconditional(msg) }
 
+        // 车机端音频焦点管理：播放前申请 AUDIOFOCUS_GAIN，导航避让压低音量，失焦静音并通知手机暂停。
+        audioFocusManager = CarAudioFocusManager(
+            context = this,
+            onGainChanged = { gain -> audioPlayer.setFocusGain(gain) },
+            onMediaAction = { action -> sendMediaAction(action) },
+            log = { msg -> carLogSend("[AudioFocus] $msg") },
+        ).also { manager ->
+            audioPlayer.audioFocusController = manager
+        }
+
+        // 车机端框架 MediaSession：STREAMING 期间激活以接管方向盘媒体键并同步播放状态。
+        mediaSessionManager = CarMediaSessionManager(
+            context = this,
+            sendMediaAction = { action -> sendMediaAction(action) },
+            currentPlaybackState = { playbackState.value },
+            log = { msg -> carLogSend("[MediaSession] $msg") },
+        )
+
         // issue #9 / #75 / #163 / #198：两端共用 protocol-core 的 SyncRequestGate（滑动窗口：
         // 1s 内最多 2 次）。IDR 请求统一走 sessionCoordinator.requestSyncFrame —— 参考链断裂
         // 与「Surface 重绑失败后重建解码器」共用同一闸门，任何一方都不能绕过限流。
@@ -336,15 +365,12 @@ class CarConnectionService : Service() {
             sessionCoordinator.handleSustainedBlackScreen()
         }
 
-        CarCrashHandler.logSink = { msg -> carLogSend(msg) }
-        carLogSend(CarCrashReport.deviceInfo(this))
-
-        val crash = CarCrashHandler.consumePendingCrash()
-        if (crash != null) {
-            carLogSend("──── PREVIOUS CRASH REPORT ────", "E")
-            crash.lines().forEach { carLogSend(it, "E") }
-            carLogSend("──── END CRASH REPORT ────", "E")
+        // 崩溃日志走 sendUnconditional 并带 LOG_MARKER，避免 release 默认关日志时丢弃，
+        // 且断线重连经过 beginSession 仍可保留；历史崩溃文件推迟到握手完成后再消费。
+        CarCrashHandler.logSink = { msg ->
+            logWriter.sendUnconditional("${CarCrashHandler.LOG_MARKER} $msg", "E")
         }
+        carLogSend(CarCrashReport.deviceInfo(this))
 
         acquireWakeLock()
         registerNetworkCallback()
@@ -382,10 +408,27 @@ class CarConnectionService : Service() {
             acSettingsProvider = it
             it.start()
         }
-        // issue #338：新会话/断开时复位手机屏遮罩状态，切回默认隐藏。
+        // issue #338：新会话/断开时复位手机屏遮罩状态，切回默认隐藏；
+        // 同时按会话状态同步激活/释放 MediaSession，断开时兜底释放音频焦点。
         scope.launch {
             state.collect { s ->
                 if (s == State.IDLE || s == State.CONNECTING) _phoneScreenHidden.value = true
+                if (s == State.STREAMING) {
+                    mediaSessionManager?.activate(playbackState.value)
+                } else {
+                    mediaSessionManager?.release()
+                    if (s == State.IDLE) {
+                        audioFocusManager?.abandonFocus()
+                    }
+                }
+            }
+        }
+        // 同步协议层 playbackState 到框架 MediaSession，确保 DiLink 将方向盘媒体键路由到本应用。
+        scope.launch {
+            playbackState.collect { ps ->
+                if (state.value == State.STREAMING) {
+                    mediaSessionManager?.updatePlaybackState(ps)
+                }
             }
         }
     }
@@ -446,6 +489,8 @@ class CarConnectionService : Service() {
     }
 
     private fun shutdown() {
+        mediaSessionManager?.release()
+        audioFocusManager?.abandonFocus()
         sessionCoordinator.shutdown()
         adbTracker.destroy()
         logWriter.shutdown()
@@ -458,6 +503,11 @@ class CarConnectionService : Service() {
 
     override fun onDestroy() {
         shutdown()
+        mediaSessionManager?.release()
+        mediaSessionManager = null
+        audioFocusManager?.abandonFocus()
+        audioFocusManager = null
+        audioPlayer.audioFocusController = null
         touchSender.shutdown()
         clockProvider?.stop()
         clockProvider = null
@@ -499,12 +549,6 @@ class CarConnectionService : Service() {
          * 单张图标的原始 PNG 字节上限（1MB，audit S-M5, D-M5 对齐）。
          */
         const val MAX_ICON_BYTES = CarAppListReceiver.MAX_ICON_BYTES
-
-        @Deprecated("Use MAX_ICON_DIM", ReplaceWith("MAX_ICON_DIM"))
-        internal const val MAX_ICON_DIMENSION = MAX_ICON_DIM
-
-        @Deprecated("Use MAX_ICON_BYTES", ReplaceWith("MAX_ICON_BYTES"))
-        internal const val MAX_ICON_PNG_BYTES = MAX_ICON_BYTES
 
         /**
          * 单个 APP_LIST 消息的聚合图标字节预算（64MB，audit S-M5）。
