@@ -78,8 +78,9 @@ object UpdateManager {
      * 在 Application.onCreate 调用：初始化偏好并处理上次遗留的更新包。
      *
      * issue #396 OBS-1：不再无条件删除 `filesDir/update.apk`。落盘的待安装元数据齐全、
-     * 包仍在且大小与 SHA-256 都对得上时恢复 [UpdateState.ReadyToInstall]（重启后主界面
-     * 直接出现「准备安装」横幅，不被 6h 冷却遮住）；否则视为无效残留，删包清元数据回 Idle。
+     * 包仍在且大小与 SHA-256 都对得上、**且当前已装版本仍低于待安装版本**时恢复
+     * [UpdateState.ReadyToInstall]（重启后主界面直接出现「准备安装」横幅，不被 6h 冷却遮住）；
+     * 否则视为无效残留（含系统安装器已装成功后的同版本残留），删包清元数据回 Idle。
      */
     fun init(context: Context) {
         val app = context.applicationContext
@@ -122,9 +123,14 @@ object UpdateManager {
         } else {
             null
         }
-        val restored = UpdatePendingPolicy.restore(meta, exists, apk.length(), actualSha) as? UpdateState.ReadyToInstall
+        val restored = UpdatePendingPolicy.restore(
+            meta, exists, apk.length(), actualSha, BuildConfig.VERSION_NAME
+        ) as? UpdateState.ReadyToInstall
         if (restored != null) {
             FileLog.i(TAG, "Restored pending update ${restored.version}: ${apk.absolutePath} (${apk.length()} bytes)")
+        } else if (meta != null) {
+            // 系统安装器成功 → 进程被替换重启后，已装版本 >= 待安装版本会走到这里（按无效残留清理）。
+            FileLog.i(TAG, "Discarding pending update ${meta.version} (installed=${BuildConfig.VERSION_NAME}, exists=$exists)")
         }
         return restored
     }

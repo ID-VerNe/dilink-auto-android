@@ -30,6 +30,21 @@ class UpdateWiringTest {
     }
 
     @Test
+    fun `OBS-1 restore compares the pending version against the installed app version`() {
+        // 系统安装器成功 → 重启后已装版本 == 待安装版本，必须按无效残留清理而不是恢复横幅
+        assertTrue(
+            "UpdateManager 必须把当前已安装版本 BuildConfig.VERSION_NAME 传给 UpdatePendingPolicy.restore",
+            manager.contains("UpdatePendingPolicy.restore(") &&
+                manager.contains("actualSha, BuildConfig.VERSION_NAME")
+        )
+        val state = sourceOf("app-client/src/main/java/com/dilinkauto/client/service/UpdateState.kt")
+        assertTrue(
+            "恢复判定必须拒绝「已装版本 >= 待安装版本」",
+            state.contains("compareVersions(installedVersion, meta.version) >= 0")
+        )
+    }
+
+    @Test
     fun `OBS-2 install failure keeps version and retry dispatches to install instead of re-download`() {
         assertTrue(
             "installUpdate() 必须接受 Error(REINSTALL) 直接重试安装",

@@ -144,11 +144,16 @@ internal object UpdatePolicy {
 data class PendingUpdateMeta(val version: String, val sizeBytes: Long, val sha256: String)
 
 /**
- * 进程重启后对上次遗留更新包的处置（issue #396 OBS-1）。
+ * 进程重启后对上次遗留更新包的处置（issue #396 OBS-1；系统安装器成功后按已装版本收口）。
  *
- * 只有元数据齐全、包仍在且大小与 SHA-256 都与元数据一致，才恢复
- * [UpdateState.ReadyToInstall]；任一条件不满足都返回 null，由调用方删除残留包、
+ * 只有元数据齐全、包仍在且大小与 SHA-256 都与元数据一致，**且当前已安装版本仍低于待安装版本**
+ * 时，才恢复 [UpdateState.ReadyToInstall]；任一条件不满足都返回 null，由调用方删除残留包、
  * 清理元数据并回到 [UpdateState.Idle]。
+ *
+ * `installedVersion` 条件覆盖「系统安装器拉起成功 → 系统覆盖安装 → 进程被替换重启」：
+ * 此时 `filesDir/update.apk` 与 `update_pending_*` 仍保留，仅凭哈希校验会把**已安装的同一版本**
+ * 误恢复成 `ReadyToInstall`（无忽略入口且 `startCheck` 拒绝 `ReadyToInstall`，会卡住后续检查），
+ * 所以已装版本 >= 待安装版本一律按无效残留清理。
  */
 internal object UpdatePendingPolicy {
     private val SHA256_HEX = Regex("""^[0-9a-fA-F]{64}$""")
@@ -158,9 +163,12 @@ internal object UpdatePendingPolicy {
         apkExists: Boolean,
         apkSize: Long,
         apkSha256: String?,
+        installedVersion: String,
     ): UpdateState? {
         if (meta == null || !apkExists) return null
         if (meta.version.isBlank() || meta.sizeBytes <= 0L || !SHA256_HEX.matches(meta.sha256)) return null
+        // 已安装版本不低于待安装版本（相等 = 系统安装器已装成功；更新 = 外部已装更新版本）→ 不恢复。
+        if (installedVersion.isNotBlank() && compareVersions(installedVersion, meta.version) >= 0) return null
         if (apkSize != meta.sizeBytes) return null
         if (apkSha256 == null || !apkSha256.equals(meta.sha256, ignoreCase = true)) return null
         return UpdateState.ReadyToInstall(meta.version)
