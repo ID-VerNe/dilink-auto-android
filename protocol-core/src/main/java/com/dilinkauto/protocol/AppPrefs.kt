@@ -31,6 +31,10 @@ object AppPrefs {
     const val UPDATE_AUTO_CHECK = "update_auto_check"
     const val UPDATE_AUTO_DOWNLOAD = "update_auto_download"
 
+    // 手机端握手发现车机版本落后时自动推送内嵌车机包（issue #392）。
+    // 真开关，默认关（PIPE-FLAG-001），登记在 docs/FLAGS.md，真机证据后再转正。
+    const val CAR_AUTO_UPDATE = "car_auto_update"
+
     // Car-side session/settings state (CarConnectionService reads+writes).
     // The desktop app mirrors these same key names in DesktopSettings for
     // config parity — keep both ends resolving to these constants.

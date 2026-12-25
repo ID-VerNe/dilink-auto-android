@@ -123,7 +123,7 @@ fun ConnectionStatus(
  * gateway when no saved IP exists.
  */
 @Composable
-fun ManualConnectBox(onConnect: (String) -> Unit) {
+fun ManualConnectBox(onConnect: (String) -> Unit, compact: Boolean = false) {
     val context = LocalContext.current
     // Prefs + gateway probing live in the state holder (SRP-08); this box only
     // binds to its default and writes the last-used address back through it.
@@ -135,16 +135,16 @@ fun ManualConnectBox(onConnect: (String) -> Unit) {
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
     ) {
-        Column(modifier = Modifier.padding(20.dp)) {
+        Column(modifier = Modifier.padding(if (compact) 12.dp else 20.dp)) {
             Text(
                 stringResource(R.string.manual_connect_label),
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(if (compact) 6.dp else 12.dp))
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                horizontalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 12.dp)
             ) {
                 OutlinedTextField(
                     value = ipAddress,
@@ -167,7 +167,7 @@ fun ManualConnectBox(onConnect: (String) -> Unit) {
                             onConnect(ip)
                         }
                     },
-                    modifier = Modifier.height(56.dp),
+                    modifier = Modifier.height(if (compact) 48.dp else 56.dp),
                     shape = RoundedCornerShape(12.dp)
                 ) {
                     Text(stringResource(R.string.manual_connect_button))

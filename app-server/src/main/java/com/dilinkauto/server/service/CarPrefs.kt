@@ -39,9 +39,9 @@ internal class CarPrefs internal constructor(
     /**
      * Set when the user explicitly disconnected.
      *
-     * issue #201：它只由用户显式操作清除（重连按钮 / 手填 IP / 携带 host 的 CONNECT
-     * intent）—— USB 重新枚举、ADB 就绪、服务 START、网络恢复都不许再改写它，
-     * 判定见 [AutoReconnectPolicy]。
+     * 当前行程内只由用户显式操作清除（重连按钮 / 手填 IP / 携带 host 的 CONNECT
+     * intent）—— USB 重新枚举、ADB 就绪、服务 START、网络恢复都不许改写它，
+     * 判定见 [AutoReconnectPolicy]；服务冷启动时由 [CarSessionCoordinator] 复位为 false。
      */
     var userDisconnected: Boolean
         get() = prefs.getBoolean(AppPrefs.USER_DISCONNECTED, false)
