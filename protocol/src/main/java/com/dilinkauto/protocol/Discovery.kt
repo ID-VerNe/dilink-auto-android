@@ -27,12 +27,10 @@ import kotlin.coroutines.resumeWithException
  * Default port: 9637
  */
 object Discovery {
-
     const val SERVICE_TYPE = "_dilinkauto._tcp."
     const val SERVICE_NAME = "DiLink-Auto"
 
-    fun isCompatibleServiceName(name: String?): Boolean =
-        name != null && name.startsWith(SERVICE_NAME)
+    fun isCompatibleServiceName(name: String?): Boolean = name != null && name.startsWith(SERVICE_NAME)
 
     /**
      * Registers the DiLink-Auto service on the local network.
@@ -43,45 +41,56 @@ object Discovery {
     suspend fun registerService(
         context: Context,
         port: Int = Ports.DEFAULT_PORT,
-        deviceName: String = android.os.Build.MODEL
-    ): ServiceRegistration = suspendCancellableCoroutine { cont ->
-        val nsdManager = context.getSystemService(Context.NSD_SERVICE) as NsdManager
+        deviceName: String = android.os.Build.MODEL,
+    ): ServiceRegistration =
+        suspendCancellableCoroutine { cont ->
+            val nsdManager = context.getSystemService(Context.NSD_SERVICE) as NsdManager
 
-        val serviceInfo = NsdServiceInfo().apply {
-            serviceName = SERVICE_NAME
-            serviceType = SERVICE_TYPE
-            setPort(port)
-            setAttribute("device", deviceName)
-            setAttribute("version", "1")
-        }
+            val serviceInfo =
+                NsdServiceInfo().apply {
+                    serviceName = SERVICE_NAME
+                    serviceType = SERVICE_TYPE
+                    setPort(port)
+                    setAttribute("device", deviceName)
+                    setAttribute("version", "1")
+                }
 
-        val listener = object : NsdManager.RegistrationListener {
-            override fun onServiceRegistered(info: NsdServiceInfo) {
-                if (cont.isActive) {
-                    cont.resume(ServiceRegistration(nsdManager, this))
+            val listener =
+                object : NsdManager.RegistrationListener {
+                    override fun onServiceRegistered(info: NsdServiceInfo) {
+                        if (cont.isActive) {
+                            cont.resume(ServiceRegistration(nsdManager, this))
+                        }
+                    }
+
+                    override fun onRegistrationFailed(
+                        info: NsdServiceInfo,
+                        errorCode: Int,
+                    ) {
+                        if (cont.isActive) {
+                            cont.resumeWithException(
+                                DiscoveryException("Service registration failed: error $errorCode"),
+                            )
+                        }
+                    }
+
+                    override fun onServiceUnregistered(info: NsdServiceInfo) {}
+
+                    override fun onUnregistrationFailed(
+                        info: NsdServiceInfo,
+                        errorCode: Int,
+                    ) {}
+                }
+
+            nsdManager.registerService(serviceInfo, NsdManager.PROTOCOL_DNS_SD, listener)
+
+            cont.invokeOnCancellation {
+                try {
+                    nsdManager.unregisterService(listener)
+                } catch (_: Exception) {
                 }
             }
-
-            override fun onRegistrationFailed(info: NsdServiceInfo, errorCode: Int) {
-                if (cont.isActive) {
-                    cont.resumeWithException(
-                        DiscoveryException("Service registration failed: error $errorCode")
-                    )
-                }
-            }
-
-            override fun onServiceUnregistered(info: NsdServiceInfo) {}
-            override fun onUnregistrationFailed(info: NsdServiceInfo, errorCode: Int) {}
         }
-
-        nsdManager.registerService(serviceInfo, NsdManager.PROTOCOL_DNS_SD, listener)
-
-        cont.invokeOnCancellation {
-            try {
-                nsdManager.unregisterService(listener)
-            } catch (_: Exception) {}
-        }
-    }
 
     internal fun selectHostAddress(addresses: List<InetAddress>): String? {
         val selected = addresses.firstOrNull { it is Inet4Address } ?: addresses.firstOrNull()
@@ -92,7 +101,7 @@ object Discovery {
         name: String?,
         host: String?,
         port: Int,
-        attributes: Map<String, ByteArray?>?
+        attributes: Map<String, ByteArray?>?,
     ): DiscoveredService? {
         if (name.isNullOrEmpty() || host.isNullOrEmpty()) return null
         // A resolved port outside the protocol's known range is
@@ -105,47 +114,49 @@ object Discovery {
             name = name,
             host = host,
             port = port,
-            deviceName = attributes?.get("device")?.let { String(it) } ?: "Unknown"
+            deviceName = attributes?.get("device")?.let { String(it) } ?: "Unknown",
         )
     }
 
     @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
     private class Api34ServiceResolver(
         private val nsdManager: NsdManager,
-        private val onResolved: (DiscoveredService) -> Unit
+        private val onResolved: (DiscoveredService) -> Unit,
     ) {
         private val activeCallbacks: MutableSet<NsdManager.ServiceInfoCallback> =
             Collections.newSetFromMap(ConcurrentHashMap())
         private val directExecutor = Executor { it.run() }
 
         fun resolve(serviceInfo: NsdServiceInfo) {
-            val callback = object : NsdManager.ServiceInfoCallback {
-                override fun onServiceInfoCallbackRegistrationFailed(errorCode: Int) {
-                    activeCallbacks.remove(this)
-                }
+            val callback =
+                object : NsdManager.ServiceInfoCallback {
+                    override fun onServiceInfoCallbackRegistrationFailed(errorCode: Int) {
+                        activeCallbacks.remove(this)
+                    }
 
-                override fun onServiceUpdated(info: NsdServiceInfo) {
-                    val host = selectHostAddress(info.hostAddresses)
-                    val service = buildDiscoveredService(
-                        name = info.serviceName,
-                        host = host,
-                        port = info.port,
-                        attributes = info.attributes
-                    )
-                    unregister(this)
-                    if (service != null) {
-                        onResolved(service)
+                    override fun onServiceUpdated(info: NsdServiceInfo) {
+                        val host = selectHostAddress(info.hostAddresses)
+                        val service =
+                            buildDiscoveredService(
+                                name = info.serviceName,
+                                host = host,
+                                port = info.port,
+                                attributes = info.attributes,
+                            )
+                        unregister(this)
+                        if (service != null) {
+                            onResolved(service)
+                        }
+                    }
+
+                    override fun onServiceLost() {
+                        unregister(this)
+                    }
+
+                    override fun onServiceInfoCallbackUnregistered() {
+                        activeCallbacks.remove(this)
                     }
                 }
-
-                override fun onServiceLost() {
-                    unregister(this)
-                }
-
-                override fun onServiceInfoCallbackUnregistered() {
-                    activeCallbacks.remove(this)
-                }
-            }
 
             activeCallbacks.add(callback)
             try {
@@ -159,7 +170,8 @@ object Discovery {
             if (activeCallbacks.remove(callback)) {
                 try {
                     nsdManager.unregisterServiceInfoCallback(callback)
-                } catch (_: Exception) {}
+                } catch (_: Exception) {
+                }
             }
         }
 
@@ -172,21 +184,28 @@ object Discovery {
     private fun resolveServiceLegacy(
         nsdManager: NsdManager,
         serviceInfo: NsdServiceInfo,
-        onResolved: (DiscoveredService) -> Unit
+        onResolved: (DiscoveredService) -> Unit,
     ) {
-        nsdManager.resolveService(serviceInfo, object : NsdManager.ResolveListener {
-            override fun onResolveFailed(info: NsdServiceInfo, errorCode: Int) {}
+        nsdManager.resolveService(
+            serviceInfo,
+            object : NsdManager.ResolveListener {
+                override fun onResolveFailed(
+                    info: NsdServiceInfo,
+                    errorCode: Int,
+                ) {}
 
-            override fun onServiceResolved(info: NsdServiceInfo) {
-                val service = buildDiscoveredService(
-                    name = info.serviceName,
-                    host = info.host?.hostAddress,
-                    port = info.port,
-                    attributes = info.attributes
-                ) ?: return
-                onResolved(service)
-            }
-        })
+                override fun onServiceResolved(info: NsdServiceInfo) {
+                    val service =
+                        buildDiscoveredService(
+                            name = info.serviceName,
+                            host = info.host?.hostAddress,
+                            port = info.port,
+                            attributes = info.attributes,
+                        ) ?: return
+                    onResolved(service)
+                }
+            },
+        )
     }
 
     /**
@@ -195,70 +214,82 @@ object Discovery {
      *
      * Emits discovered services as a Flow. The discovery runs until the flow is cancelled.
      */
-    fun discoverServices(context: Context): Flow<DiscoveredService> = callbackFlow {
-        val nsdManager = context.getSystemService(Context.NSD_SERVICE) as NsdManager
-        val api34Resolver = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            Api34ServiceResolver(nsdManager) { trySend(it) }
-        } else {
-            null
-        }
-
-        val listener = object : NsdManager.DiscoveryListener {
-            override fun onDiscoveryStarted(serviceType: String) {}
-
-            override fun onServiceFound(serviceInfo: NsdServiceInfo) {
-                // Only trust our own service name (or conflict-renamed instances):
-                // NSD's service-type discovery returns every responder advertising
-                // `_dilinkauto._tcp`, and an impostor on the same LAN was previously
-                // resolved and shown to the user as a connection target (the car has no
-                // other authentication, so this is the first gate).
-                if (!isCompatibleServiceName(serviceInfo.serviceName)) {
-                    android.util.Log.w(
-                        "Discovery",
-                        "Ignoring foreign mDNS responder: '${serviceInfo.serviceName}'"
-                    )
-                    return
-                }
-                // Resolve the service to get IP and port
+    fun discoverServices(context: Context): Flow<DiscoveredService> =
+        callbackFlow {
+            val nsdManager = context.getSystemService(Context.NSD_SERVICE) as NsdManager
+            val api34Resolver =
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                    api34Resolver?.resolve(serviceInfo)
+                    Api34ServiceResolver(nsdManager) { trySend(it) }
                 } else {
-                    resolveServiceLegacy(nsdManager, serviceInfo) { trySend(it) }
+                    null
+                }
+
+            val listener =
+                object : NsdManager.DiscoveryListener {
+                    override fun onDiscoveryStarted(serviceType: String) {}
+
+                    override fun onServiceFound(serviceInfo: NsdServiceInfo) {
+                        // Only trust our own service name (or conflict-renamed instances):
+                        // NSD's service-type discovery returns every responder advertising
+                        // `_dilinkauto._tcp`, and an impostor on the same LAN was previously
+                        // resolved and shown to the user as a connection target (the car has no
+                        // other authentication, so this is the first gate).
+                        if (!isCompatibleServiceName(serviceInfo.serviceName)) {
+                            android.util.Log.w(
+                                "Discovery",
+                                "Ignoring foreign mDNS responder: '${serviceInfo.serviceName}'",
+                            )
+                            return
+                        }
+                        // Resolve the service to get IP and port
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                            api34Resolver?.resolve(serviceInfo)
+                        } else {
+                            resolveServiceLegacy(nsdManager, serviceInfo) { trySend(it) }
+                        }
+                    }
+
+                    override fun onServiceLost(serviceInfo: NsdServiceInfo) {}
+
+                    override fun onDiscoveryStopped(serviceType: String) {}
+
+                    override fun onStartDiscoveryFailed(
+                        serviceType: String,
+                        errorCode: Int,
+                    ) {
+                        // Error 4 = FAILURE_ALREADY_ACTIVE — not fatal, just close the flow
+                        android.util.Log.w("Discovery", "Discovery start failed: error $errorCode")
+                        close()
+                    }
+
+                    override fun onStopDiscoveryFailed(
+                        serviceType: String,
+                        errorCode: Int,
+                    ) {}
+                }
+
+            nsdManager.discoverServices(SERVICE_TYPE, NsdManager.PROTOCOL_DNS_SD, listener)
+
+            awaitClose {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                    api34Resolver?.unregisterAll()
+                }
+                try {
+                    nsdManager.stopServiceDiscovery(listener)
+                } catch (_: Exception) {
                 }
             }
-
-            override fun onServiceLost(serviceInfo: NsdServiceInfo) {}
-            override fun onDiscoveryStopped(serviceType: String) {}
-
-            override fun onStartDiscoveryFailed(serviceType: String, errorCode: Int) {
-                // Error 4 = FAILURE_ALREADY_ACTIVE — not fatal, just close the flow
-                android.util.Log.w("Discovery", "Discovery start failed: error $errorCode")
-                close()
-            }
-
-            override fun onStopDiscoveryFailed(serviceType: String, errorCode: Int) {}
         }
-
-        nsdManager.discoverServices(SERVICE_TYPE, NsdManager.PROTOCOL_DNS_SD, listener)
-
-        awaitClose {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                api34Resolver?.unregisterAll()
-            }
-            try {
-                nsdManager.stopServiceDiscovery(listener)
-            } catch (_: Exception) {}
-        }
-    }
 
     class ServiceRegistration(
         private val nsdManager: NsdManager,
-        private val listener: NsdManager.RegistrationListener
+        private val listener: NsdManager.RegistrationListener,
     ) {
         fun unregister() {
             try {
                 nsdManager.unregisterService(listener)
-            } catch (_: Exception) {}
+            } catch (_: Exception) {
+            }
         }
     }
 
@@ -266,8 +297,10 @@ object Discovery {
         val name: String,
         val host: String,
         val port: Int,
-        val deviceName: String
+        val deviceName: String,
     )
 }
 
-class DiscoveryException(message: String) : Exception(message)
+class DiscoveryException(
+    message: String,
+) : Exception(message)

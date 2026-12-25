@@ -15,9 +15,16 @@ import java.nio.ByteOrder
  * 这两段已从实例方法提取为 companion 纯函数（可注入 InputStream），故无需 socket/线程即可覆盖。
  */
 class TcpAdbConnectionTest {
-
-    private fun cnxnBanner(version: Int, peerMax: Int): ByteArray =
-        ByteBuffer.allocate(8).order(ByteOrder.LITTLE_ENDIAN).putInt(version).putInt(peerMax).array()
+    private fun cnxnBanner(
+        version: Int,
+        peerMax: Int,
+    ): ByteArray =
+        ByteBuffer
+            .allocate(8)
+            .order(ByteOrder.LITTLE_ENDIAN)
+            .putInt(version)
+            .putInt(peerMax)
+            .array()
 
     // ---- negotiateMaxPayload ----
 
@@ -68,9 +75,17 @@ class TcpAdbConnectionTest {
     fun `read message rejects a payload crc mismatch`() {
         // 正确 magic、故意写错 data_crc：必须因 CRC 不符抛 IOException（WiFi 损坏类）
         val payload = ByteArray(4) { 0x7F }
-        val header = ByteBuffer.allocate(AdbProtocol.HEADER_SIZE).order(ByteOrder.LITTLE_ENDIAN)
-            .putInt(AdbProtocol.A_WRTE).putInt(1).putInt(2)
-            .putInt(payload.size).putInt(999).putInt(AdbProtocol.A_WRTE xor -1).array()
+        val header =
+            ByteBuffer
+                .allocate(AdbProtocol.HEADER_SIZE)
+                .order(ByteOrder.LITTLE_ENDIAN)
+                .putInt(AdbProtocol.A_WRTE)
+                .putInt(1)
+                .putInt(2)
+                .putInt(payload.size)
+                .putInt(999)
+                .putInt(AdbProtocol.A_WRTE xor -1)
+                .array()
         var threw: IOException? = null
         try {
             TcpAdbConnection.readMessageFrom(ByteArrayInputStream(header + payload))
@@ -102,63 +117,64 @@ class TcpAdbConnectionTest {
             tempDir.mkdirs()
             val conn = TcpAdbConnection("127.0.0.1", server.localPort, tempDir)
 
-            val serverThread = Thread {
-                val client = server.accept()
-                val inp = client.getInputStream()
-                val out = client.getOutputStream()
+            val serverThread =
+                Thread {
+                    val client = server.accept()
+                    val inp = client.getInputStream()
+                    val out = client.getOutputStream()
 
-                // 1. Read CNXN
-                TcpAdbConnection.readMessageFrom(inp)
-                // Send CNXN response
-                out.write(AdbProtocol.encode(AdbProtocol.A_CNXN, 0x01000000, 4096, "device::\u0000".toByteArray()))
-                out.flush()
+                    // 1. Read CNXN
+                    TcpAdbConnection.readMessageFrom(inp)
+                    // Send CNXN response
+                    out.write(AdbProtocol.encode(AdbProtocol.A_CNXN, 0x01000000, 4096, "device::\u0000".toByteArray()))
+                    out.flush()
 
-                // 2. Read A_OPEN for shellBackground
-                val openBg = TcpAdbConnection.readMessageFrom(inp)
-                assertEquals(AdbProtocol.A_OPEN, openBg.command)
-                val bgLocalId = openBg.arg0 // localId of client
-                val bgRemoteId = 100
-                // Send A_OKAY
-                out.write(AdbProtocol.encode(AdbProtocol.A_OKAY, bgRemoteId, bgLocalId, null))
-                out.flush()
+                    // 2. Read A_OPEN for shellBackground
+                    val openBg = TcpAdbConnection.readMessageFrom(inp)
+                    assertEquals(AdbProtocol.A_OPEN, openBg.command)
+                    val bgLocalId = openBg.arg0 // localId of client
+                    val bgRemoteId = 100
+                    // Send A_OKAY
+                    out.write(AdbProtocol.encode(AdbProtocol.A_OKAY, bgRemoteId, bgLocalId, null))
+                    out.flush()
 
-                // Send background stream WRTE
-                out.write(AdbProtocol.encode(AdbProtocol.A_WRTE, bgRemoteId, bgLocalId, "bg output\n".toByteArray()))
-                out.flush()
+                    // Send background stream WRTE
+                    out.write(AdbProtocol.encode(AdbProtocol.A_WRTE, bgRemoteId, bgLocalId, "bg output\n".toByteArray()))
+                    out.flush()
 
-                // 3. 客户端 reader 线程回背景流 A_OKAY 与主线程发同步 shell A_OPEN 并发，
-                //    TCP 上到达顺序不固定，mock server 按到达顺序分别处理两条消息。
-                var bgAcked = false
-                var openSync: TcpAdbConnection.AdbMessage? = null
-                while (!bgAcked || openSync == null) {
-                    val msg = TcpAdbConnection.readMessageFrom(inp)
-                    when {
-                        msg.command == AdbProtocol.A_OKAY && !bgAcked -> {
-                            bgAcked = true
-                            out.write(AdbProtocol.encodeClose(bgRemoteId, bgLocalId))
-                            out.flush()
+                    // 3. 客户端 reader 线程回背景流 A_OKAY 与主线程发同步 shell A_OPEN 并发，
+                    //    TCP 上到达顺序不固定，mock server 按到达顺序分别处理两条消息。
+                    var bgAcked = false
+                    var openSync: TcpAdbConnection.AdbMessage? = null
+                    while (!bgAcked || openSync == null) {
+                        val msg = TcpAdbConnection.readMessageFrom(inp)
+                        when {
+                            msg.command == AdbProtocol.A_OKAY && !bgAcked -> {
+                                bgAcked = true
+                                out.write(AdbProtocol.encodeClose(bgRemoteId, bgLocalId))
+                                out.flush()
+                            }
+                            msg.command == AdbProtocol.A_OPEN && openSync == null -> {
+                                openSync = msg
+                            }
+                            else -> throw AssertionError("Unexpected ADB command while awaiting bg A_OKAY and sync A_OPEN: ${msg.command}")
                         }
-                        msg.command == AdbProtocol.A_OPEN && openSync == null -> {
-                            openSync = msg
-                        }
-                        else -> throw AssertionError("Unexpected ADB command while awaiting bg A_OKAY and sync A_OPEN: ${msg.command}")
                     }
+
+                    val syncLocalId = openSync.arg0
+                    val syncRemoteId = 101
+                    out.write(AdbProtocol.encode(AdbProtocol.A_OKAY, syncRemoteId, syncLocalId, null))
+                    out.flush()
+
+                    out.write(AdbProtocol.encode(AdbProtocol.A_WRTE, syncRemoteId, syncLocalId, "sync output\n".toByteArray()))
+                    out.flush()
+
+                    val ackSyncWrte = TcpAdbConnection.readMessageFrom(inp)
+                    assertEquals(AdbProtocol.A_OKAY, ackSyncWrte.command)
+
+                    out.write(AdbProtocol.encodeClose(syncRemoteId, syncLocalId))
+                    out.flush()
                 }
-
-                val syncLocalId = openSync.arg0
-                val syncRemoteId = 101
-                out.write(AdbProtocol.encode(AdbProtocol.A_OKAY, syncRemoteId, syncLocalId, null))
-                out.flush()
-
-                out.write(AdbProtocol.encode(AdbProtocol.A_WRTE, syncRemoteId, syncLocalId, "sync output\n".toByteArray()))
-                out.flush()
-
-                val ackSyncWrte = TcpAdbConnection.readMessageFrom(inp)
-                assertEquals(AdbProtocol.A_OKAY, ackSyncWrte.command)
-
-                out.write(AdbProtocol.encodeClose(syncRemoteId, syncLocalId))
-                out.flush()
-            }
             serverThread.start()
 
             try {
@@ -186,30 +202,31 @@ class TcpAdbConnectionTest {
             tempDir.mkdirs()
             val conn = TcpAdbConnection("127.0.0.1", server.localPort, tempDir)
 
-            val serverThread = Thread {
-                val client = server.accept()
-                val inp = client.getInputStream()
-                val out = client.getOutputStream()
+            val serverThread =
+                Thread {
+                    val client = server.accept()
+                    val inp = client.getInputStream()
+                    val out = client.getOutputStream()
 
-                TcpAdbConnection.readMessageFrom(inp)
-                out.write(AdbProtocol.encode(AdbProtocol.A_CNXN, 0x01000000, 4096, "device::\u0000".toByteArray()))
-                out.flush()
-
-                // 连续多次短命令：单次 flush 连续下发 A_OKAY + A_WRTE + A_CLSE，放大建流即关闭的时序窗口
-                repeat(20) { idx ->
-                    val open = TcpAdbConnection.readMessageFrom(inp)
-                    assertEquals(AdbProtocol.A_OPEN, open.command)
-                    val localId = open.arg0
-                    val remoteId = 200 + idx
-                    out.write(AdbProtocol.encode(AdbProtocol.A_OKAY, remoteId, localId, null))
-                    out.write(AdbProtocol.encode(AdbProtocol.A_WRTE, remoteId, localId, "fast-$idx\n".toByteArray()))
-                    out.write(AdbProtocol.encodeClose(remoteId, localId))
+                    TcpAdbConnection.readMessageFrom(inp)
+                    out.write(AdbProtocol.encode(AdbProtocol.A_CNXN, 0x01000000, 4096, "device::\u0000".toByteArray()))
                     out.flush()
 
-                    val ack = TcpAdbConnection.readMessageFrom(inp)
-                    assertEquals(AdbProtocol.A_OKAY, ack.command)
+                    // 连续多次短命令：单次 flush 连续下发 A_OKAY + A_WRTE + A_CLSE，放大建流即关闭的时序窗口
+                    repeat(20) { idx ->
+                        val open = TcpAdbConnection.readMessageFrom(inp)
+                        assertEquals(AdbProtocol.A_OPEN, open.command)
+                        val localId = open.arg0
+                        val remoteId = 200 + idx
+                        out.write(AdbProtocol.encode(AdbProtocol.A_OKAY, remoteId, localId, null))
+                        out.write(AdbProtocol.encode(AdbProtocol.A_WRTE, remoteId, localId, "fast-$idx\n".toByteArray()))
+                        out.write(AdbProtocol.encodeClose(remoteId, localId))
+                        out.flush()
+
+                        val ack = TcpAdbConnection.readMessageFrom(inp)
+                        assertEquals(AdbProtocol.A_OKAY, ack.command)
+                    }
                 }
-            }
             serverThread.start()
 
             try {
@@ -235,21 +252,22 @@ class TcpAdbConnectionTest {
             tempDir.mkdirs()
             val conn = TcpAdbConnection("127.0.0.1", server.localPort, tempDir)
 
-            val serverThread = Thread {
-                val client = server.accept()
-                val inp = client.getInputStream()
-                val out = client.getOutputStream()
+            val serverThread =
+                Thread {
+                    val client = server.accept()
+                    val inp = client.getInputStream()
+                    val out = client.getOutputStream()
 
-                TcpAdbConnection.readMessageFrom(inp)
-                out.write(AdbProtocol.encode(AdbProtocol.A_CNXN, 0x01000000, 4096, "device::\u0000".toByteArray()))
-                out.flush()
+                    TcpAdbConnection.readMessageFrom(inp)
+                    out.write(AdbProtocol.encode(AdbProtocol.A_CNXN, 0x01000000, 4096, "device::\u0000".toByteArray()))
+                    out.flush()
 
-                val open = TcpAdbConnection.readMessageFrom(inp)
-                assertEquals(AdbProtocol.A_OPEN, open.command)
-                // 未回 A_OKAY 直接回 A_CLSE 表示拒绝建流
-                out.write(AdbProtocol.encodeClose(300, open.arg0))
-                out.flush()
-            }
+                    val open = TcpAdbConnection.readMessageFrom(inp)
+                    assertEquals(AdbProtocol.A_OPEN, open.command)
+                    // 未回 A_OKAY 直接回 A_CLSE 表示拒绝建流
+                    out.write(AdbProtocol.encodeClose(300, open.arg0))
+                    out.flush()
+                }
             serverThread.start()
 
             try {

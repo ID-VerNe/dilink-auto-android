@@ -2,76 +2,99 @@
 <SmellBaseline>
   <ManuallySuppressedIssues></ManuallySuppressedIssues>
   <CurrentIssues>
-    <ID>ComplexCondition:OnboardingScreen.kt$currentStep &gt; 0 &amp;&amp; currentStep != 4 &amp;&amp; currentStep &lt; steps.lastIndex &amp;&amp; step.isGranted()</ID>
+    <ID>CyclomaticComplexMethod:AllowlistScreen.kt$@Composable fun AllowlistScreen(onBack: () -&gt; Unit)</ID>
     <ID>CyclomaticComplexMethod:AppCategorizer.kt$AppCategorizer$fun categorize(pkg: String): AppCategory</ID>
     <ID>CyclomaticComplexMethod:CarIpLocator.kt$CarIpLocator$suspend fun findCarAdb(controlConnectionRemoteIp: String?): String?</ID>
     <ID>CyclomaticComplexMethod:ConnectionService.kt$ConnectionService$private fun handleHandshake(request: HandshakeRequest)</ID>
     <ID>CyclomaticComplexMethod:InstallStatus.kt$InstallStatus.Companion$fun parse(status: String): InstallStatus</ID>
-    <ID>CyclomaticComplexMethod:OnboardingScreen.kt$@Composable fun OnboardingScreen(onComplete: () -&gt; Unit, onInstallOnCar: () -&gt; Unit, installStatus: String, installStatusKind: com.dilinkauto.client.service.InstallStatus? = null)</ID>
+    <ID>CyclomaticComplexMethod:MainScreen.kt$@Composable fun CarInstallCard( installStatus: String, installStatusKind: InstallStatus?, onInstallOnCar: (String?) -&gt; Unit, onDismissInstallStatus: () -&gt; Unit = { ConnectionService.clearInstallStatus() } )</ID>
+    <ID>CyclomaticComplexMethod:OnboardingScreen.kt$@Composable fun OnboardingScreen( onComplete: () -&gt; Unit, onInstallOnCar: (String?) -&gt; Unit, installStatus: String, installStatusKind: InstallStatus? = null, onDismissInstallStatus: () -&gt; Unit = {} )</ID>
+    <ID>CyclomaticComplexMethod:OnboardingScreen.kt$@Composable private fun OnboardingBottomBar( step: OnboardingStep, isGranted: Boolean, installStatus: InstallStatus, continueLabel: String, skipLabel: String, installBtnLabel: String, installingBtnLabel: String, retryBtnLabel: String, onNext: () -&gt; Unit, onComplete: () -&gt; Unit, onCarInstall: () -&gt; Unit )</ID>
     <ID>CyclomaticComplexMethod:SettingsScreen.kt$@Composable fun SettingsScreen( onBack: () -&gt; Unit, onOpenAllFilesAccess: () -&gt; Unit, onOpenBatteryExemption: () -&gt; Unit, onOpenAccessibility: () -&gt; Unit, onOpenDeveloperOptions: () -&gt; Unit, onOpenAllowlist: () -&gt; Unit )</ID>
     <ID>CyclomaticComplexMethod:ShizukuManager.kt$ShizukuManager$fun execAndWait(command: String): ExecResult?</ID>
+    <ID>CyclomaticComplexMethod:ShizukuManager.kt$ShizukuManager$fun stageJarFile( source: File, expectedSha256: String, destinationPath: String = com.dilinkauto.protocol.VdDeploy.JAR_PATH, ): Boolean</ID>
+    <ID>CyclomaticComplexMethod:ShizukuVdDeployer.kt$ShizukuVdDeployer$suspend fun deploy( carWidth: Int, carHeight: Int, vdWidth: Int, vdHeight: Int, dpi: Int = VideoConfig.DEFAULT_FALLBACK_DPI, targetFps: Int, targetBitrate: Int, carHost: String = VdDeployArgs.CAR_HOST_ANY, allowedPackages: Collection&lt;String&gt; = emptyList(), /** issue #202 A：DPI 来源令牌，透传到引擎启动行（`-` = 不上报）。 */ dpiSource: String = "-", /** 每会话认证密钥（通过环境变量传入 vd-server；缺失或非法时 fail-closed 拒绝部署）。 */ authToken: String = "", /** 每次会话 256-bit 生命周期通道鉴权令牌（64 字符十六进制），经环境变量注入引擎进程。 */ lifecycleTokenHex: String? = null, jarPath: String = VdDeploy.JAR_PATH, logPath: String = VdDeploy.LOG_PATH, expectedSha256: String, localJarFile: File? = null, executorOverride: VdDeployExecutor? = null, jarStagerOverride: (suspend (String, String) -&gt; Boolean)? = null, jarVerifierOverride: (suspend (String, String) -&gt; Boolean)? = null, ): VdDeployOutcome?</ID>
     <ID>CyclomaticComplexMethod:UpdateManager.kt$UpdateManager$fun downloadUpdate()</ID>
     <ID>CyclomaticComplexMethod:UpdateManager.kt$UpdateManager$fun installUpdate()</ID>
     <ID>CyclomaticComplexMethod:UpdateManifest.kt$UpdateManifest.Companion$fun parse(json: String): UpdateManifest?</ID>
     <ID>CyclomaticComplexMethod:VirtualDisplayClient.kt$VirtualDisplayClient$suspend fun acceptConnection(port: Int = SERVER_PORT, timeoutMs: Int = 60000): Boolean</ID>
     <ID>EmptyFunctionBlock:AllowlistRepositoryTest.kt$AllowlistRepositoryTest.FakePrefs${}</ID>
+    <ID>EmptyFunctionBlock:AppListFilteringTest.kt$AppListFilteringTest.FakePrefs${}</ID>
     <ID>EmptyFunctionBlock:CarAppInstallHostTest.kt$CarAppInstallHostTest.FakeInstaller${}</ID>
     <ID>EmptyFunctionBlock:InputInjectionService.kt$InputInjectionService${}</ID>
+    <ID>FunctionNaming:AccessiblePrimitives.kt$@Composable fun AdaptiveActionButton( onClick: () -&gt; Unit, modifier: Modifier = Modifier, minHeight: Dp = 56.dp, enabled: Boolean = true, shape: Shape = RoundedCornerShape(16.dp), colors: ButtonColors = ButtonDefaults.buttonColors(), contentPadding: PaddingValues = ButtonDefaults.ContentPadding, content: @Composable RowScope.() -&gt; Unit, )</ID>
+    <ID>FunctionNaming:AccessiblePrimitives.kt$@Composable fun AdaptiveScrollColumn( modifier: Modifier = Modifier, scrollState: ScrollState = rememberScrollState(), contentPadding: PaddingValues = PaddingValues(0.dp), verticalArrangement: Arrangement.Vertical = Arrangement.Top, horizontalAlignment: Alignment.Horizontal = Alignment.Start, content: @Composable ColumnScope.() -&gt; Unit, )</ID>
+    <ID>FunctionNaming:AccessiblePrimitives.kt$@Composable fun ScreenTitle( text: String, modifier: Modifier = Modifier, style: TextStyle = MaterialTheme.typography.headlineMedium, color: Color = Color.White, fontWeight: FontWeight? = null, textAlign: TextAlign? = null, )</ID>
+    <ID>FunctionNaming:AccessiblePrimitives.kt$@Composable fun SectionHeading( text: String, modifier: Modifier = Modifier, style: TextStyle = MaterialTheme.typography.labelLarge, color: Color = Color.Gray, fontWeight: FontWeight? = FontWeight.Bold, textAlign: TextAlign? = null, )</ID>
     <ID>FunctionNaming:AllowlistScreen.kt$@Composable fun AllowlistScreen(onBack: () -&gt; Unit)</ID>
-    <ID>FunctionNaming:CarSetupInstallSection.kt$@Composable fun InstallStageProgress(status: String, stageIndex: Int = InstallStatus.stageIndex(status))</ID>
-    <ID>FunctionNaming:CarSetupInstallSection.kt$@Composable internal fun CarSetupInstallSection( installStatus: String, installStatusKind: InstallStatus?, onInstallOnCar: () -&gt; Unit, onSkip: () -&gt; Unit, carInstallBtn: String, carSkipBtn: String )</ID>
-    <ID>FunctionNaming:CarSetupInstallSection.kt$@Composable private fun InstallRetryButton(onInstallOnCar: () -&gt; Unit, label: String)</ID>
-    <ID>FunctionNaming:MainScreen.kt$@Composable fun CarInstallCard(installStatus: String, installStatusKind: InstallStatus?, onInstallOnCar: (String?) -&gt; Unit)</ID>
-    <ID>FunctionNaming:MainScreen.kt$@Composable fun MainScreen( onStartService: () -&gt; Unit, onStopService: () -&gt; Unit, onInstallOnCar: (String?) -&gt; Unit, onOpenSettings: () -&gt; Unit, onShareLogs: () -&gt; Unit, onHidePhoneScreen: () -&gt; Unit = {} )</ID>
+    <ID>FunctionNaming:CarSetupInstallSection.kt$@Composable fun InstallStageProgress( status: String, statusKind: InstallStatus = InstallStatus.parse(status) )</ID>
+    <ID>FunctionNaming:CarSetupInstallSection.kt$@Composable internal fun CarSetupInstallSection( installStatus: String, installStatusKind: InstallStatus?, manualIp: String = "", onManualIpChange: (String) -&gt; Unit = {}, showManualIp: Boolean = false, onToggleManualIp: () -&gt; Unit = {}, ipValidationError: String? = null, onDismissError: () -&gt; Unit = {}, onInstallOnCar: () -&gt; Unit = {}, onSkip: () -&gt; Unit = {}, carInstallBtn: String = "", carSkipBtn: String = "" )</ID>
+    <ID>FunctionNaming:CarSetupInstallSection.kt$@Composable internal fun ManualCarIpField( value: String, onValueChange: (String) -&gt; Unit, errorText: String?, modifier: Modifier = Modifier )</ID>
+    <ID>FunctionNaming:LabeledControls.kt$@Composable fun LabeledRadioRow( selected: Boolean, onClick: () -&gt; Unit, label: String, modifier: Modifier = Modifier, enabled: Boolean = true, contentPadding: PaddingValues = PaddingValues(vertical = 8.dp), )</ID>
+    <ID>FunctionNaming:LabeledControls.kt$@Composable fun LabeledSwitchRow( checked: Boolean, onCheckedChange: (Boolean) -&gt; Unit, title: String, modifier: Modifier = Modifier, description: String? = null, enabled: Boolean = true, leadingContent: (@Composable () -&gt; Unit)? = null, contentPadding: PaddingValues = PaddingValues(0.dp), titleStyle: TextStyle = LocalTextStyle.current, titleColor: Color = Color.Unspecified, titleFontWeight: FontWeight? = null, titleMaxLines: Int = Int.MAX_VALUE, descriptionStyle: TextStyle = MaterialTheme.typography.bodySmall, descriptionColor: Color = Color.Gray, descriptionMaxLines: Int = Int.MAX_VALUE, switchColors: SwitchColors = SwitchDefaults.colors(), )</ID>
+    <ID>FunctionNaming:MainScreen.kt$@Composable fun CarInstallCard( installStatus: String, installStatusKind: InstallStatus?, onInstallOnCar: (String?) -&gt; Unit, onDismissInstallStatus: () -&gt; Unit = { ConnectionService.clearInstallStatus() } )</ID>
+    <ID>FunctionNaming:MainScreen.kt$@Composable fun MainScreen( onStartService: () -&gt; Unit, onStopService: () -&gt; Unit, onInstallOnCar: (String?) -&gt; Unit, onOpenSettings: () -&gt; Unit, onShareLogs: () -&gt; Unit, onHidePhoneScreen: () -&gt; Unit = {}, onDismissInstallStatus: () -&gt; Unit = { ConnectionService.clearInstallStatus() } )</ID>
     <ID>FunctionNaming:MainScreen.kt$@Composable fun StatusCard(state: com.dilinkauto.client.service.SessionState)</ID>
     <ID>FunctionNaming:MainScreen.kt$@Composable private fun PhoneScreenVisibleCard(onHidePhoneScreen: () -&gt; Unit)</ID>
-    <ID>FunctionNaming:OnboardingScreen.kt$@Composable fun OnboardingScreen(onComplete: () -&gt; Unit, onInstallOnCar: () -&gt; Unit, installStatus: String, installStatusKind: com.dilinkauto.client.service.InstallStatus? = null)</ID>
+    <ID>FunctionNaming:OnboardingScreen.kt$@Composable fun OnboardingScreen( onComplete: () -&gt; Unit, onInstallOnCar: (String?) -&gt; Unit, installStatus: String, installStatusKind: InstallStatus? = null, onDismissInstallStatus: () -&gt; Unit = {} )</ID>
+    <ID>FunctionNaming:OnboardingScreen.kt$@Composable private fun CarSetupPrerequisitesCard(prerequisites: List&lt;String&gt;)</ID>
+    <ID>FunctionNaming:OnboardingScreen.kt$@Composable private fun OnboardingBottomBar( step: OnboardingStep, isGranted: Boolean, installStatus: InstallStatus, continueLabel: String, skipLabel: String, installBtnLabel: String, installingBtnLabel: String, retryBtnLabel: String, onNext: () -&gt; Unit, onComplete: () -&gt; Unit, onCarInstall: () -&gt; Unit )</ID>
+    <ID>FunctionNaming:OnboardingScreen.kt$@Composable private fun OnboardingTopBar( stepCount: Int, currentStep: Int, showBack: Boolean, onBack: () -&gt; Unit )</ID>
     <ID>FunctionNaming:PhoneScreenMask.kt$@Composable fun PhoneScreenMask(onReveal: () -&gt; Unit)</ID>
     <ID>FunctionNaming:SettingsScreen.kt$@Composable fun SettingsScreen( onBack: () -&gt; Unit, onOpenAllFilesAccess: () -&gt; Unit, onOpenBatteryExemption: () -&gt; Unit, onOpenAccessibility: () -&gt; Unit, onOpenDeveloperOptions: () -&gt; Unit, onOpenAllowlist: () -&gt; Unit )</ID>
-    <ID>FunctionNaming:SettingsScreen.kt$@Composable fun SetupItem( icon: ImageVector, title: String, description: String, onClick: () -&gt; Unit )</ID>
+    <ID>FunctionNaming:SettingsScreen.kt$@Composable fun SetupItem( icon: ImageVector, title: String, description: String, onClick: () -&gt; Unit, stateDescription: String? = null )</ID>
     <ID>FunctionNaming:Theme.kt$@Composable fun DiLinkAutoTheme(content: @Composable () -&gt; Unit)</ID>
     <ID>FunctionNaming:UpdateUi.kt$@Composable fun AboutUpdateSection()</ID>
     <ID>FunctionNaming:UpdateUi.kt$@Composable fun MainUpdateBanner()</ID>
     <ID>LargeClass:ConnectionService.kt$ConnectionService : Service</ID>
     <ID>LongMethod:AllowlistScreen.kt$@Composable fun AllowlistScreen(onBack: () -&gt; Unit)</ID>
-    <ID>LongMethod:CarInstallCoordinator.kt$CarInstallCoordinator$suspend fun install(explicitIp: String? = null)</ID>
     <ID>LongMethod:CarIpLocator.kt$CarIpLocator$suspend fun findCarAdb(controlConnectionRemoteIp: String?): String?</ID>
-    <ID>LongMethod:CarSetupInstallSection.kt$@Composable internal fun CarSetupInstallSection( installStatus: String, installStatusKind: InstallStatus?, onInstallOnCar: () -&gt; Unit, onSkip: () -&gt; Unit, carInstallBtn: String, carSkipBtn: String )</ID>
+    <ID>LongMethod:CarSetupInstallSection.kt$@Composable internal fun CarSetupInstallSection( installStatus: String, installStatusKind: InstallStatus?, manualIp: String = "", onManualIpChange: (String) -&gt; Unit = {}, showManualIp: Boolean = false, onToggleManualIp: () -&gt; Unit = {}, ipValidationError: String? = null, onDismissError: () -&gt; Unit = {}, onInstallOnCar: () -&gt; Unit = {}, onSkip: () -&gt; Unit = {}, carInstallBtn: String = "", carSkipBtn: String = "" )</ID>
     <ID>LongMethod:ConnectionService.kt$ConnectionService$private fun handleHandshake(request: HandshakeRequest)</ID>
     <ID>LongMethod:ConnectionService.kt$ConnectionService$private suspend fun listenAndHandleOneConnection()</ID>
     <ID>LongMethod:DisplayRestoreSequence.kt$DisplayRestoreSequence$fun run(imeToRestore: String?): RestoreReport</ID>
     <ID>LongMethod:MainActivity.kt$MainActivity$override fun onCreate(savedInstanceState: Bundle?)</ID>
-    <ID>LongMethod:MainScreen.kt$@Composable fun MainScreen( onStartService: () -&gt; Unit, onStopService: () -&gt; Unit, onInstallOnCar: (String?) -&gt; Unit, onOpenSettings: () -&gt; Unit, onShareLogs: () -&gt; Unit, onHidePhoneScreen: () -&gt; Unit = {} )</ID>
-    <ID>LongMethod:OnboardingScreen.kt$@Composable fun OnboardingScreen(onComplete: () -&gt; Unit, onInstallOnCar: () -&gt; Unit, installStatus: String, installStatusKind: com.dilinkauto.client.service.InstallStatus? = null)</ID>
+    <ID>LongMethod:MainScreen.kt$@Composable fun CarInstallCard( installStatus: String, installStatusKind: InstallStatus?, onInstallOnCar: (String?) -&gt; Unit, onDismissInstallStatus: () -&gt; Unit = { ConnectionService.clearInstallStatus() } )</ID>
+    <ID>LongMethod:MainScreen.kt$@Composable fun MainScreen( onStartService: () -&gt; Unit, onStopService: () -&gt; Unit, onInstallOnCar: (String?) -&gt; Unit, onOpenSettings: () -&gt; Unit, onShareLogs: () -&gt; Unit, onHidePhoneScreen: () -&gt; Unit = {}, onDismissInstallStatus: () -&gt; Unit = { ConnectionService.clearInstallStatus() } )</ID>
+    <ID>LongMethod:MainScreen.kt$@Composable fun StatusCard(state: com.dilinkauto.client.service.SessionState)</ID>
+    <ID>LongMethod:OnboardingScreen.kt$@Composable fun OnboardingScreen( onComplete: () -&gt; Unit, onInstallOnCar: (String?) -&gt; Unit, installStatus: String, installStatusKind: InstallStatus? = null, onDismissInstallStatus: () -&gt; Unit = {} )</ID>
+    <ID>LongMethod:OnboardingScreen.kt$@Composable private fun OnboardingBottomBar( step: OnboardingStep, isGranted: Boolean, installStatus: InstallStatus, continueLabel: String, skipLabel: String, installBtnLabel: String, installingBtnLabel: String, retryBtnLabel: String, onNext: () -&gt; Unit, onComplete: () -&gt; Unit, onCarInstall: () -&gt; Unit )</ID>
+    <ID>LongMethod:PhoneScreenMask.kt$@Composable fun PhoneScreenMask(onReveal: () -&gt; Unit)</ID>
     <ID>LongMethod:SettingsScreen.kt$@Composable fun SettingsScreen( onBack: () -&gt; Unit, onOpenAllFilesAccess: () -&gt; Unit, onOpenBatteryExemption: () -&gt; Unit, onOpenAccessibility: () -&gt; Unit, onOpenDeveloperOptions: () -&gt; Unit, onOpenAllowlist: () -&gt; Unit )</ID>
+    <ID>LongMethod:ShizukuVdDeployer.kt$ShizukuVdDeployer$suspend fun deploy( carWidth: Int, carHeight: Int, vdWidth: Int, vdHeight: Int, dpi: Int = VideoConfig.DEFAULT_FALLBACK_DPI, targetFps: Int, targetBitrate: Int, carHost: String = VdDeployArgs.CAR_HOST_ANY, allowedPackages: Collection&lt;String&gt; = emptyList(), /** issue #202 A：DPI 来源令牌，透传到引擎启动行（`-` = 不上报）。 */ dpiSource: String = "-", /** 每会话认证密钥（通过环境变量传入 vd-server；缺失或非法时 fail-closed 拒绝部署）。 */ authToken: String = "", /** 每次会话 256-bit 生命周期通道鉴权令牌（64 字符十六进制），经环境变量注入引擎进程。 */ lifecycleTokenHex: String? = null, jarPath: String = VdDeploy.JAR_PATH, logPath: String = VdDeploy.LOG_PATH, expectedSha256: String, localJarFile: File? = null, executorOverride: VdDeployExecutor? = null, jarStagerOverride: (suspend (String, String) -&gt; Boolean)? = null, jarVerifierOverride: (suspend (String, String) -&gt; Boolean)? = null, ): VdDeployOutcome?</ID>
     <ID>LongMethod:UpdateManager.kt$UpdateManager$fun installUpdate()</ID>
     <ID>LongMethod:UpdateUi.kt$@Composable fun AboutUpdateSection()</ID>
     <ID>LongMethod:UpdateUi.kt$@Composable fun MainUpdateBanner()</ID>
-    <ID>LongMethod:VirtualDisplayClient.kt$VirtualDisplayClient$suspend fun acceptConnection(port: Int = SERVER_PORT, timeoutMs: Int = 60000): Boolean</ID>
-    <ID>LongParameterList:CarAppInstallHost.kt$CarAppInstallHost$( private val context: Context, private val scope: CoroutineScope, private val connectedCarIp: () -&gt; String?, private val onReinstalled: () -&gt; Unit, private val ensureAssetsReady: suspend () -&gt; Unit = {}, private val onStatus: (InstallStatus, String) -&gt; Unit, private val apkFile: File = File(context.filesDir, "app-server.apk"), private val installer: CarInstaller&lt;dadb.Dadb&gt; = CarAppInstaller(context) { kind, text -&gt; onStatus(kind, text) }, private val coordinator: CarInstallCoordinator&lt;*&gt; = CarInstallCoordinator( context = context, apkFile = apkFile, installer = installer, connectedCarIp = connectedCarIp, onReinstalled = onReinstalled, status = onStatus ), private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO )</ID>
+    <ID>LongParameterList:AccessiblePrimitives.kt$( modifier: Modifier = Modifier, scrollState: ScrollState = rememberScrollState(), contentPadding: PaddingValues = PaddingValues(0.dp), verticalArrangement: Arrangement.Vertical = Arrangement.Top, horizontalAlignment: Alignment.Horizontal = Alignment.Start, content: @Composable ColumnScope.() -&gt; Unit, )</ID>
+    <ID>LongParameterList:AccessiblePrimitives.kt$( onClick: () -&gt; Unit, modifier: Modifier = Modifier, minHeight: Dp = 56.dp, enabled: Boolean = true, shape: Shape = RoundedCornerShape(16.dp), colors: ButtonColors = ButtonDefaults.buttonColors(), contentPadding: PaddingValues = ButtonDefaults.ContentPadding, content: @Composable RowScope.() -&gt; Unit, )</ID>
+    <ID>LongParameterList:AccessiblePrimitives.kt$( text: String, modifier: Modifier = Modifier, style: TextStyle = MaterialTheme.typography.headlineMedium, color: Color = Color.White, fontWeight: FontWeight? = null, textAlign: TextAlign? = null, )</ID>
+    <ID>LongParameterList:AccessiblePrimitives.kt$( text: String, modifier: Modifier = Modifier, style: TextStyle = MaterialTheme.typography.labelLarge, color: Color = Color.Gray, fontWeight: FontWeight? = FontWeight.Bold, textAlign: TextAlign? = null, )</ID>
+    <ID>LongParameterList:CarAppInstallHost.kt$CarAppInstallHost$( private val context: Context, private val scope: CoroutineScope, private val connectedCarIp: () -&gt; String?, private val onReinstalled: () -&gt; Unit, private val ensureAssetsReady: suspend () -&gt; Unit = {}, private val onStatus: (InstallStatus, String) -&gt; Unit, private val apkFile: File = File(context.filesDir, "app-server.apk"), private val installer: CarInstaller&lt;dadb.Dadb&gt; = CarAppInstaller(context) { kind, text -&gt; onStatus(kind, text) }, private val coordinator: CarInstallCoordinator&lt;*&gt; = CarInstallCoordinator( context = context, apkFile = apkFile, installer = installer, connectedCarIp = connectedCarIp, onReinstalled = onReinstalled, status = onStatus ), private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO, private val formatString: (Int, Array&lt;out Any?&gt;) -&gt; String = { res, args -&gt; context.getString(res, *args) ?: "res:$res(${args.joinToString()})" } )</ID>
     <ID>LongParameterList:CarAutoUpdatePolicy.kt$CarAutoUpdatePolicy$( enabled: Boolean, streaming: Boolean, phoneVersionName: String, carVersionName: String, embeddedApkExists: Boolean, installInFlight: Boolean, nowMs: Long, lastAttemptAtMs: Long, )</ID>
     <ID>LongParameterList:CarAutoUpdatePolicyTest.kt$CarAutoUpdatePolicyTest$( enabled: Boolean = true, streaming: Boolean = false, phoneVersionName: String = phone, carVersionName: String = carOld, embeddedApkExists: Boolean = true, installInFlight: Boolean = false, nowMs: Long = now, lastAttemptAtMs: Long = 0L, )</ID>
-    <ID>LongParameterList:CarInstallCoordinator.kt$CarInstallCoordinator$( private val context: Context, private val apkFile: File, private val installer: CarInstaller&lt;S&gt;, /** Supplies the streaming connection's remote IP, or null when not connected. */ private val connectedCarIp: () -&gt; String?, /** Clears the car's icon cache after a reinstall. */ private val onReinstalled: () -&gt; Unit, private val status: (InstallStatus, String) -&gt; Unit, /** Resolves the car IP to install against. Injected for tests; defaults to the real probe/scan. */ private val resolveCarIp: suspend (String?) -&gt; String? = { explicitIp -&gt; if (!explicitIp.isNullOrBlank()) { if (CarIpLocator.probePortSync(explicitIp, Ports.ADB_PORT)) explicitIp else { status(InstallStatus.ERROR, context.getString(R.string.car_install_status_not_reachable, explicitIp) ?: "res:${R.string.car_install_status_not_reachable}($explicitIp)") null } } else CarIpLocator.findCarAdb(connectedCarIp()) }, /** The phone's embedded version label. Injected for tests; defaults to AppVersion.label(context). */ private val myVersionName: () -&gt; String = { AppVersion.label(context) } )</ID>
+    <ID>LongParameterList:CarInstallCoordinator.kt$CarInstallCoordinator$( private val context: Context, private val apkFile: File, private val installer: CarInstaller&lt;S&gt;, /** Supplies the streaming connection's remote IP, or null when not connected. */ private val connectedCarIp: () -&gt; String?, /** Clears the car's icon cache after a reinstall. */ private val onReinstalled: () -&gt; Unit, private val status: (InstallStatus, String) -&gt; Unit, /** Resolves the car IP to install against. Injected for tests; defaults to the real probe/scan. */ private val resolveCarIp: suspend (String?) -&gt; String? = { explicitIp -&gt; if (!explicitIp.isNullOrBlank()) { if (CarIpLocator.probePortSync(explicitIp, Ports.ADB_PORT)) explicitIp else null } else CarIpLocator.findCarAdb(connectedCarIp()) }, /** The phone's embedded version label. Injected for tests; defaults to AppVersion.label(context). */ private val myVersionName: () -&gt; String = { AppVersion.label(context) } )</ID>
     <ID>LongParameterList:CarInstallCoordinatorTest.kt$CarInstallCoordinatorTest$( apk: File, installer: FakeInstaller, myVersion: String, statuses: MutableList&lt;Pair&lt;InstallStatus, String&gt;&gt;, onReinstalled: () -&gt; Unit = {}, resolveCarIp: suspend (String?) -&gt; String? = { ip -&gt; ip ?: "10.0.0.9" } )</ID>
-    <ID>LongParameterList:CarSetupInstallSection.kt$( installStatus: String, installStatusKind: InstallStatus?, onInstallOnCar: () -&gt; Unit, onSkip: () -&gt; Unit, carInstallBtn: String, carSkipBtn: String )</ID>
-    <ID>LongParameterList:ConnectionService.kt$ConnectionService$(carWidth: Int, carHeight: Int, vdWidth: Int, vdHeight: Int, dpi: Int = VideoConfig.DEFAULT_FALLBACK_DPI, jarCrc: Long = -1L, dpiSource: String = "-")</ID>
-    <ID>LongParameterList:MainScreen.kt$( onStartService: () -&gt; Unit, onStopService: () -&gt; Unit, onInstallOnCar: (String?) -&gt; Unit, onOpenSettings: () -&gt; Unit, onShareLogs: () -&gt; Unit, onHidePhoneScreen: () -&gt; Unit = {} )</ID>
+    <ID>LongParameterList:CarSetupInstallSection.kt$( installStatus: String, installStatusKind: InstallStatus?, manualIp: String = "", onManualIpChange: (String) -&gt; Unit = {}, showManualIp: Boolean = false, onToggleManualIp: () -&gt; Unit = {}, ipValidationError: String? = null, onDismissError: () -&gt; Unit = {}, onInstallOnCar: () -&gt; Unit = {}, onSkip: () -&gt; Unit = {}, carInstallBtn: String = "", carSkipBtn: String = "" )</ID>
+    <ID>LongParameterList:ConnectionService.kt$ConnectionService$( carWidth: Int, carHeight: Int, vdWidth: Int, vdHeight: Int, dpi: Int = VideoConfig.DEFAULT_FALLBACK_DPI, jarSha256: String, dpiSource: String = "-", authToken: String = "", lifecycleTokenHex: String? = null )</ID>
+    <ID>LongParameterList:LabeledControls.kt$( checked: Boolean, onCheckedChange: (Boolean) -&gt; Unit, title: String, modifier: Modifier = Modifier, description: String? = null, enabled: Boolean = true, leadingContent: (@Composable () -&gt; Unit)? = null, contentPadding: PaddingValues = PaddingValues(0.dp), titleStyle: TextStyle = LocalTextStyle.current, titleColor: Color = Color.Unspecified, titleFontWeight: FontWeight? = null, titleMaxLines: Int = Int.MAX_VALUE, descriptionStyle: TextStyle = MaterialTheme.typography.bodySmall, descriptionColor: Color = Color.Gray, descriptionMaxLines: Int = Int.MAX_VALUE, switchColors: SwitchColors = SwitchDefaults.colors(), )</ID>
+    <ID>LongParameterList:LabeledControls.kt$( selected: Boolean, onClick: () -&gt; Unit, label: String, modifier: Modifier = Modifier, enabled: Boolean = true, contentPadding: PaddingValues = PaddingValues(vertical = 8.dp), )</ID>
+    <ID>LongParameterList:MainScreen.kt$( onStartService: () -&gt; Unit, onStopService: () -&gt; Unit, onInstallOnCar: (String?) -&gt; Unit, onOpenSettings: () -&gt; Unit, onShareLogs: () -&gt; Unit, onHidePhoneScreen: () -&gt; Unit = {}, onDismissInstallStatus: () -&gt; Unit = { ConnectionService.clearInstallStatus() } )</ID>
+    <ID>LongParameterList:OnboardingScreen.kt$( step: OnboardingStep, isGranted: Boolean, installStatus: InstallStatus, continueLabel: String, skipLabel: String, installBtnLabel: String, installingBtnLabel: String, retryBtnLabel: String, onNext: () -&gt; Unit, onComplete: () -&gt; Unit, onCarInstall: () -&gt; Unit )</ID>
     <ID>LongParameterList:SettingsScreen.kt$( onBack: () -&gt; Unit, onOpenAllFilesAccess: () -&gt; Unit, onOpenBatteryExemption: () -&gt; Unit, onOpenAccessibility: () -&gt; Unit, onOpenDeveloperOptions: () -&gt; Unit, onOpenAllowlist: () -&gt; Unit )</ID>
-    <ID>LongParameterList:ShizukuVdDeployer.kt$ShizukuVdDeployer$( carWidth: Int, carHeight: Int, vdWidth: Int, vdHeight: Int, dpi: Int = VideoConfig.DEFAULT_FALLBACK_DPI, targetFps: Int, targetBitrate: Int, carHost: String = VdDeployArgs.CAR_HOST_ANY, allowedPackages: Collection&lt;String&gt; = emptyList(), /** issue #202 A：DPI 来源令牌，透传到引擎启动行（`-` = 不上报）。 */ dpiSource: String = "-", jarPath: String = VdDeploy.JAR_PATH, logPath: String = VdDeploy.LOG_PATH, dirPath: String = VdDeploy.DIR_PATH, executorOverride: VdDeployExecutor? = null )</ID>
+    <ID>LongParameterList:ShizukuVdDeployer.kt$ShizukuVdDeployer$( carWidth: Int, carHeight: Int, vdWidth: Int, vdHeight: Int, dpi: Int = VideoConfig.DEFAULT_FALLBACK_DPI, targetFps: Int, targetBitrate: Int, carHost: String = VdDeployArgs.CAR_HOST_ANY, allowedPackages: Collection&lt;String&gt; = emptyList(), /** issue #202 A：DPI 来源令牌，透传到引擎启动行（`-` = 不上报）。 */ dpiSource: String = "-", /** 每会话认证密钥（通过环境变量传入 vd-server；缺失或非法时 fail-closed 拒绝部署）。 */ authToken: String = "", /** 每次会话 256-bit 生命周期通道鉴权令牌（64 字符十六进制），经环境变量注入引擎进程。 */ lifecycleTokenHex: String? = null, jarPath: String = VdDeploy.JAR_PATH, logPath: String = VdDeploy.LOG_PATH, expectedSha256: String, localJarFile: File? = null, executorOverride: VdDeployExecutor? = null, jarStagerOverride: (suspend (String, String) -&gt; Boolean)? = null, jarVerifierOverride: (suspend (String, String) -&gt; Boolean)? = null, )</ID>
     <ID>LongParameterList:UpdateManifestTest.kt$UpdateManifestTest$( version: String = "20261225-1924", tag: String = "v$version", phoneSha: String = "ba1fe4a5377acaedbeb587847c88b0ac72d09d3906c2dff349855eb0327506aa", phoneUrl: String = "https://github.com/ID-VerNe/dilink-auto-android/releases/download/v20261225-1924/DiLinkAuto-Phone.apk", phoneName: String = "DiLinkAuto-Phone.apk", phoneSize: Any = 6083590L, carJson: String? = """{"name":"DiLinkAuto-Car.apk","size":1933509,"sha256":"4fdc84e2ae9498296b3a48ec954c28aa0f91f8c575c1a819f7f9640e71f7f4ce","url":"https://github.com/ID-VerNe/dilink-auto-android/releases/download/v20261225-1924/DiLinkAuto-Car.apk"}""", schema: Any = 1, includeHtml: Boolean = true, includeNotes: Boolean = true, )</ID>
-    <ID>LoopWithTooManyJumpStatements:CarIpLocator.kt$CarIpLocator$for</ID>
+    <ID>LongParameterList:VirtualDisplayClient.kt$VirtualDisplayClient$( command: Byte, commandName: String, threadName: String, noChannelMessage: () -&gt; String, writeFailureMessage: (SocketChannel, Exception) -&gt; String, timeoutMessage: (Long) -&gt; String, timeoutMs: Long = COMMAND_WRITE_JOIN_MS, )</ID>
     <ID>LoopWithTooManyJumpStatements:LogArchiver.kt$LogArchiver$for</ID>
+    <ID>LoopWithTooManyJumpStatements:VirtualDisplayClient.kt$VirtualDisplayClient$while</ID>
+    <ID>MagicNumber:AllowlistIconCache.kt$AllowlistIconCache.&lt;no name provided&gt;$0.75f</ID>
+    <ID>MagicNumber:AllowlistIconCache.kt$AllowlistIconCache.&lt;no name provided&gt;$16</ID>
     <ID>MagicNumber:AllowlistScreen.kt$0xFFFFA726</ID>
     <ID>MagicNumber:AllowlistScreen.kt$28</ID>
     <ID>MagicNumber:ApkInstaller.kt$10L</ID>
     <ID>MagicNumber:AppInfoProvider.kt$AppInfoProvider$192</ID>
     <ID>MagicNumber:CarAppInstaller.kt$CarAppInstaller$1024</ID>
-    <ID>MagicNumber:CarInstallCoordinator.kt$CarInstallCoordinator$5000</ID>
     <ID>MagicNumber:CarIpLocator.kt$CarIpLocator$254</ID>
-    <ID>MagicNumber:CarIpLocator.kt$CarIpLocator$500</ID>
-    <ID>MagicNumber:CarSetupInstallSection.kt$0xFF1A2332</ID>
     <ID>MagicNumber:CarSetupInstallSection.kt$0xFF1A73E8</ID>
-    <ID>MagicNumber:CarSetupInstallSection.kt$0xFF30363D</ID>
     <ID>MagicNumber:ClientApp.kt$ClientApp.Companion$80</ID>
     <ID>MagicNumber:ConnectionService.kt$ConnectionService$100</ID>
     <ID>MagicNumber:ConnectionService.kt$ConnectionService$1000</ID>
@@ -82,6 +105,9 @@
     <ID>MagicNumber:DisplayRestoreSequence.kt$DisplayRestoreSequence$1_000_000</ID>
     <ID>MagicNumber:FileLog.kt$FileLog$3</ID>
     <ID>MagicNumber:IdleExitPolicy.kt$IdleExitPolicy$60_000L</ID>
+    <ID>MagicNumber:InstallStatus.kt$InstallStatus$3</ID>
+    <ID>MagicNumber:InstallStatus.kt$InstallStatus$4</ID>
+    <ID>MagicNumber:InstallStatus.kt$InstallStatus$5</ID>
     <ID>MagicNumber:InstallStatusVisuals.kt$InstallStatusVisuals$0xFF4CAF50</ID>
     <ID>MagicNumber:InstallStatusVisuals.kt$InstallStatusVisuals$0xFFEF5350</ID>
     <ID>MagicNumber:InstallStatusVisuals.kt$InstallStatusVisuals$0xFFFFA726</ID>
@@ -93,15 +119,10 @@
     <ID>MagicNumber:MainScreen.kt$0xFFB0BEC5</ID>
     <ID>MagicNumber:MainScreen.kt$0xFFD32F2F</ID>
     <ID>MagicNumber:MainScreen.kt$0xFFFFA726</ID>
-    <ID>MagicNumber:OnboardingScreen.kt$0xFF0D1117</ID>
     <ID>MagicNumber:OnboardingScreen.kt$0xFF30363D</ID>
-    <ID>MagicNumber:OnboardingScreen.kt$0xFF8AB4F8</ID>
     <ID>MagicNumber:OnboardingScreen.kt$0xFFB0BEC5</ID>
+    <ID>MagicNumber:OnboardingScreen.kt$250L</ID>
     <ID>MagicNumber:OnboardingScreen.kt$3</ID>
-    <ID>MagicNumber:OnboardingScreen.kt$300</ID>
-    <ID>MagicNumber:OnboardingScreen.kt$4</ID>
-    <ID>MagicNumber:OnboardingScreen.kt$50</ID>
-    <ID>MagicNumber:OnboardingState.kt$OnboardingState$3</ID>
     <ID>MagicNumber:OnboardingState.kt$OnboardingState$30</ID>
     <ID>MagicNumber:OnboardingState.kt$OnboardingState$300</ID>
     <ID>MagicNumber:PermissionChecker.kt$PermissionChecker$30</ID>
@@ -109,11 +130,10 @@
     <ID>MagicNumber:PhoneBatteryReporter.kt$10.0</ID>
     <ID>MagicNumber:PhoneBatteryReporter.kt$100</ID>
     <ID>MagicNumber:PhoneBatteryReporter.kt$100L</ID>
-    <ID>MagicNumber:PhoneBatteryReporter.kt$PhoneBatteryReporter$33</ID>
     <ID>MagicNumber:PhoneDisplayRestorer.kt$PhoneDisplayRestorer$300</ID>
     <ID>MagicNumber:PhoneDisplayRestorer.kt$PhoneDisplayRestorer$3000</ID>
     <ID>MagicNumber:PhoneDisplayRestorer.kt$PhoneDisplayRestorer$5</ID>
-    <ID>MagicNumber:PhoneScreenMask.kt$0xFF4A4A4A</ID>
+    <ID>MagicNumber:PhoneScreenMask.kt$0xFF8E8E8E</ID>
     <ID>MagicNumber:SettingsScreen.kt$0xFFB0BEC5</ID>
     <ID>MagicNumber:SettingsScreen.kt$10</ID>
     <ID>MagicNumber:SettingsScreen.kt$15</ID>
@@ -135,12 +155,14 @@
     <ID>MagicNumber:UpdateState.kt$UpdatePolicy$100L</ID>
     <ID>MagicNumber:UpdateState.kt$UpdateStateMachine$100</ID>
     <ID>MagicNumber:UpdateUi.kt$0xFF1B3A2A</ID>
-    <ID>MagicNumber:UpdateUi.kt$0xFF30363D</ID>
     <ID>MagicNumber:UpdateUi.kt$0xFF4CAF50</ID>
     <ID>MagicNumber:UpdateUi.kt$0xFFB0BEC5</ID>
     <ID>MagicNumber:UpdateUi.kt$0xFFEF5350</ID>
     <ID>MagicNumber:UpdateUi.kt$0xFFFFA726</ID>
+    <ID>MagicNumber:UpdateUi.kt$100</ID>
     <ID>MagicNumber:UpdateUi.kt$1024.0</ID>
+    <ID>MagicNumber:UpdateUi.kt$25</ID>
+    <ID>MagicNumber:VirtualDisplayClient.kt$VirtualDisplayClient$0xFF</ID>
     <ID>MagicNumber:VirtualDisplayClient.kt$VirtualDisplayClient$16</ID>
     <ID>MagicNumber:VirtualDisplayClient.kt$VirtualDisplayClient$50</ID>
     <ID>MagicNumber:VirtualDisplayClient.kt$VirtualDisplayClient$64</ID>
@@ -156,11 +178,16 @@
     <ID>MaxLineLength:AllowlistRepositoryTest.kt$AllowlistRepositoryTest.FakePrefs.FakeEditor$override fun putStringSet(key: String?, values: MutableSet&lt;String&gt;?): SharedPreferences.Editor</ID>
     <ID>MaxLineLength:AllowlistScreen.kt$Icon(Icons.Default.Apps, contentDescription = null, tint = Color.Gray, modifier = Modifier.size(28.dp))</ID>
     <ID>MaxLineLength:AllowlistScreen.kt$Icon(Icons.Default.ArrowBack, contentDescription = stringResource(R.string.action_back), tint = Color.White)</ID>
+    <ID>MaxLineLength:AllowlistScreen.kt$ScreenTitle(stringResource(R.string.allowlist_title), style = MaterialTheme.typography.titleLarge, color = Color.White)</ID>
     <ID>MaxLineLength:AllowlistScreen.kt$Text(stringResource(R.string.allowlist_desc), style = MaterialTheme.typography.bodySmall, color = Color.Gray)</ID>
-    <ID>MaxLineLength:AllowlistScreen.kt$Text(stringResource(R.string.allowlist_empty), style = MaterialTheme.typography.bodySmall, color = Color(0xFFFFA726))</ID>
-    <ID>MaxLineLength:AllowlistScreen.kt$Text(stringResource(R.string.allowlist_title), style = MaterialTheme.typography.titleLarge, color = Color.White)</ID>
     <ID>MaxLineLength:AllowlistScreen.kt$try { pm.getApplicationIcon(row.pkg) } catch (_: PackageManager.NameNotFoundException) { null }</ID>
-    <ID>MaxLineLength:AppListBuilder.kt$AppListBuilder$FileLog.i(TAG, "App list sent: ${apps.size}/${allApps.size} apps allowed (${skipped} icons skipped/unchanged)")</ID>
+    <ID>MaxLineLength:AppListFilteringTest.kt$AppListFilteringTest.FakePrefs$override fun registerOnSharedPreferenceChangeListener(listener: SharedPreferences.OnSharedPreferenceChangeListener?)</ID>
+    <ID>MaxLineLength:AppListFilteringTest.kt$AppListFilteringTest.FakePrefs$override fun unregisterOnSharedPreferenceChangeListener(listener: SharedPreferences.OnSharedPreferenceChangeListener?)</ID>
+    <ID>MaxLineLength:AppListFilteringTest.kt$AppListFilteringTest.FakePrefs.FakeEditor$override fun putBoolean(key: String?, value: Boolean): SharedPreferences.Editor</ID>
+    <ID>MaxLineLength:AppListFilteringTest.kt$AppListFilteringTest.FakePrefs.FakeEditor$override fun putFloat(key: String?, value: Float): SharedPreferences.Editor</ID>
+    <ID>MaxLineLength:AppListFilteringTest.kt$AppListFilteringTest.FakePrefs.FakeEditor$override fun putLong(key: String?, value: Long): SharedPreferences.Editor</ID>
+    <ID>MaxLineLength:AppListFilteringTest.kt$AppListFilteringTest.FakePrefs.FakeEditor$override fun putString(key: String?, value: String?): SharedPreferences.Editor</ID>
+    <ID>MaxLineLength:AppListFilteringTest.kt$AppListFilteringTest.FakePrefs.FakeEditor$override fun putStringSet(key: String?, values: MutableSet&lt;String&gt;?): SharedPreferences.Editor</ID>
     <ID>MaxLineLength:CarAppInstaller.kt$CarAppInstaller$onStatus.invoke(InstallStatus.INSTALLING, context.getString(R.string.car_install_status_installing_version, versionLabel))</ID>
     <ID>MaxLineLength:CarAppInstaller.kt$CarAppInstaller$onStatus.invoke(InstallStatus.PUSHING, context.getString(R.string.car_install_status_pushing_apk, apkFile.length() / 1024 / 1024))</ID>
     <ID>MaxLineLength:CarAutoUpdateWiringTest.kt$CarAutoUpdateWiringTest$Regex("""\|\s*car_auto_update\s*\|\s*ID-VerNe\s*\|\s*#392\s*\|\s*2027-02-23\s*\|\s*off\s*\|\s*active\s*\|""")</ID>
@@ -173,11 +200,6 @@
     <ID>MaxLineLength:CarInstallCoordinatorTest.kt$CarInstallCoordinatorTest$val installer = FakeInstaller().apply { connectResult = FakeSession(); installedVersion = "0.17.0-dev-01"; pushResult = "Success\n" }</ID>
     <ID>MaxLineLength:CarInstallCoordinatorTest.kt$CarInstallCoordinatorTest$val installer = FakeInstaller().apply { connectResult = FakeSession(); installedVersion = null; pushResult = "Success\n" }</ID>
     <ID>MaxLineLength:CarInstallCoordinatorTest.kt$CarInstallCoordinatorTest.FakeInstaller$override fun readInstalledVersion(session: FakeSession): String?</ID>
-    <ID>MaxLineLength:CarSetupInstallSection.kt$Icon(Icons.Default.CheckCircle, contentDescription = null, tint = InstallStatusVisuals.DoneColor, modifier = Modifier.size(20.dp))</ID>
-    <ID>MaxLineLength:CarSetupInstallSection.kt$Icon(Icons.Default.Warning, contentDescription = null, tint = InstallStatusVisuals.AttentionColor, modifier = Modifier.size(20.dp))</ID>
-    <ID>MaxLineLength:CarSetupInstallSection.kt$Icon(Icons.Default.Warning, contentDescription = null, tint = InstallStatusVisuals.ErrorColor, modifier = Modifier.size(20.dp))</ID>
-    <ID>MaxLineLength:CarSetupInstallSection.kt$Text(installStatus, style = MaterialTheme.typography.bodyMedium, color = InstallStatusVisuals.ErrorColor)</ID>
-    <ID>MaxLineLength:CarSetupInstallSection.kt$Text(installStatus, style = MaterialTheme.typography.bodySmall, color = InstallStatusVisuals.AttentionColor)</ID>
     <ID>MaxLineLength:CarSetupInstallSection.kt$Text(status, style = MaterialTheme.typography.bodySmall, color = Color.White, fontWeight = FontWeight.Medium)</ID>
     <ID>MaxLineLength:ConnectionService.kt$ConnectionService$FileLog.d(TAG, "Car auto update skipped: $decision (car=${request.appVersionName}, phone=${BuildConfig.VERSION_NAME})")</ID>
     <ID>MaxLineLength:ConnectionService.kt$ConnectionService$FileLog.i(TAG, "Car app outdated (car=${request.appVersionName}, phone=${BuildConfig.VERSION_NAME}) — auto push to $carIp via ADB")</ID>
@@ -186,38 +208,36 @@
     <ID>MaxLineLength:ConnectionService.kt$ConnectionService$FileLog.i(TAG, "Stale headless IME detected but Shizuku unavailable — deferring to vd-server snapshot recovery")</ID>
     <ID>MaxLineLength:ConnectionService.kt$ConnectionService$FileLog.i(TAG, "VD: ${vdWidth}x${vdHeight} @${displayDpi}dpi (car ${request.screenWidth}x${request.screenHeight} @${request.screenDpi}dpi, phone real ${phoneRealW}x${phoneRealH}, override=${request.dpiOverride}, areaTier=$areaTier, dpiSource=${vd.token})")</ID>
     <ID>MaxLineLength:ConnectionService.kt$ConnectionService$private</ID>
-    <ID>MaxLineLength:ConnectionService.kt$ConnectionService$private suspend</ID>
-    <ID>MaxLineLength:ConnectionService.kt$ConnectionService$startVdServerViaShizuku(request.screenWidth, request.screenHeight, vdWidth, vdHeight, displayDpi, vdJarCrc, vd.token)</ID>
     <ID>MaxLineLength:ConnectionService.kt$ConnectionService$val currentIme = android.provider.Settings.Secure.getString(contentResolver, android.provider.Settings.Secure.DEFAULT_INPUT_METHOD)</ID>
     <ID>MaxLineLength:ConnectionService.kt$ConnectionService.&lt;no name provided&gt;$FileLog.i(TAG, "Network available while $state — control silent ${silence}ms, keep session (issue #200)")</ID>
     <ID>MaxLineLength:ConnectionService.kt$ConnectionService.&lt;no name provided&gt;$FileLog.w(TAG, "Network available while $state, control silent ${silence}ms — proactive rebuild (issue #200)")</ID>
     <ID>MaxLineLength:ConnectionServiceInitGuardTest.kt$ConnectionServiceInitGuardTest$*</ID>
+    <ID>MaxLineLength:ConnectionServiceRecoveryTest.kt$ConnectionServiceRecoveryTest$fun</ID>
     <ID>MaxLineLength:DisplayRestoreSequence.kt$DisplayRestoreSequence$powerResetOk -&gt; log.i("Physical display restored via power-reset ($POWER_RESET_COMMAND, ${elapsedMs}ms)")</ID>
     <ID>MaxLineLength:FileLog.kt$FileLog$val (level, tag, msg) = if (parts.size == 3) Triple(parts[0], parts[1], parts[2]) else Triple("I", "FileLog", line)</ID>
     <ID>MaxLineLength:FileLog.kt$FileLog$writer?.write("=== DiLink Auto Client log started ${SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())} ===\n")</ID>
     <ID>MaxLineLength:InputInjectionService.kt$InputInjectionService$@Deprecated("Touch injection is handled by VD server shell UID. InputInjectionService is retained only for system manifest backwards compatibility.")</ID>
+    <ID>MaxLineLength:LiveRegionSemanticsTest.kt$LiveRegionSemanticsTest$assertTrue("AboutUpdateSection 错误态必须声明 LiveRegionMode.Assertive", errorBranch.contains("LiveRegionMode.Assertive"))</ID>
+    <ID>MaxLineLength:MainActivity.kt$MainActivity$onOpenAccessibility = { PermissionIntents.openAccessibilitySettings(this@MainActivity) }</ID>
     <ID>MaxLineLength:MainScreen.kt$Icon(Icons.Default.BugReport, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))</ID>
     <ID>MaxLineLength:MainScreen.kt$Icon(Icons.Default.CheckCircle, contentDescription = null, tint = InstallStatusVisuals.DoneColor, modifier = Modifier.size(24.dp))</ID>
     <ID>MaxLineLength:MainScreen.kt$Icon(Icons.Default.Info, contentDescription = null, tint = Color(0xFFFFA726), modifier = Modifier.size(24.dp))</ID>
     <ID>MaxLineLength:MainScreen.kt$Icon(Icons.Default.Settings, contentDescription = stringResource(R.string.action_settings), tint = Color.Gray)</ID>
     <ID>MaxLineLength:MainScreen.kt$Icon(if (isRunning) Icons.Default.Stop else Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(24.dp))</ID>
+    <ID>MaxLineLength:MainScreen.kt$ScreenTitle(stringResource(R.string.main_title), style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)</ID>
     <ID>MaxLineLength:MainScreen.kt$Text(if (isRunning) stringResource(R.string.stop_service) else stringResource(R.string.start_service), style = MaterialTheme.typography.titleMedium)</ID>
     <ID>MaxLineLength:MainScreen.kt$Text(stringResource(R.string.main_subtitle), style = MaterialTheme.typography.bodyMedium, color = Color.Gray)</ID>
-    <ID>MaxLineLength:MainScreen.kt$Text(stringResource(R.string.main_title), style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)</ID>
-    <ID>MaxLineLength:MainScreen.kt$Text(stringResource(R.string.onboarding_skip_btn), style = MaterialTheme.typography.bodySmall, color = Color.Gray)</ID>
+    <ID>MaxLineLength:MainScreen.kt$Text(stringResource(R.string.onboarding_skip_btn), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)</ID>
     <ID>MaxLineLength:MainScreen.kt$Text(stringResource(R.string.samsung_settings_guide), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)</ID>
     <ID>MaxLineLength:MainScreen.kt$Text(stringResource(R.string.samsung_warning_desc), style = MaterialTheme.typography.bodySmall, color = Color(0xFFB0BEC5))</ID>
     <ID>MaxLineLength:MainScreen.kt$Text(stringResource(R.string.samsung_warning_title), fontWeight = FontWeight.Medium, color = Color.White)</ID>
     <ID>MaxLineLength:MainScreen.kt$Text(stringResource(R.string.share_logs_desc), style = MaterialTheme.typography.bodySmall, color = Color.Gray)</ID>
     <ID>MaxLineLength:MainScreen.kt$Text(stringResource(R.string.share_logs_title), fontWeight = FontWeight.Medium, color = Color.White)</ID>
     <ID>MaxLineLength:MainScreen.kt$contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 8.dp)</ID>
-    <ID>MaxLineLength:MainScreen.kt$tint = if (isDone) InstallStatusVisuals.DoneColor else if (isError || isAuthNeeded) InstallStatusVisuals.AttentionColor else MaterialTheme.colorScheme.primary</ID>
-    <ID>MaxLineLength:OnboardingScreen.kt$Text(stringResource(R.string.onboarding_granted_label), style = MaterialTheme.typography.labelLarge, color = InstallStatusVisuals.DoneColor)</ID>
-    <ID>MaxLineLength:OnboardingScreen.kt$containerColor = if (step.isGranted()) InstallStatusVisuals.DoneColor else MaterialTheme.colorScheme.primary</ID>
-    <ID>MaxLineLength:OnboardingScreen.kt$fun</ID>
-    <ID>MaxLineLength:OnboardingScreen.kt$if (!PermissionChecker.hasBatteryExemption(context, pkg)) PermissionIntents.openBatteryExemption(context)</ID>
+    <ID>MaxLineLength:MainScreen.kt$contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 2.dp)</ID>
+    <ID>MaxLineLength:MainScreen.kt$contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 2.dp)</ID>
     <ID>MaxLineLength:SettingsScreen.kt$Icon(Icons.Default.ArrowBack, contentDescription = stringResource(R.string.action_back), tint = Color.White)</ID>
-    <ID>MaxLineLength:SettingsScreen.kt$Text</ID>
+    <ID>MaxLineLength:SettingsScreen.kt$ScreenTitle(stringResource(R.string.settings_title), style = MaterialTheme.typography.headlineSmall, color = Color.White)</ID>
     <ID>MaxLineLength:SettingsScreen.kt$Text(stringResource(R.string.about_lib_compose), style = MaterialTheme.typography.bodySmall, color = Color.Gray)</ID>
     <ID>MaxLineLength:SettingsScreen.kt$Text(stringResource(R.string.about_lib_coroutines), style = MaterialTheme.typography.bodySmall, color = Color.Gray)</ID>
     <ID>MaxLineLength:SettingsScreen.kt$Text(stringResource(R.string.about_lib_dadb), style = MaterialTheme.typography.bodySmall, color = Color.Gray)</ID>
@@ -225,17 +245,10 @@
     <ID>MaxLineLength:SettingsScreen.kt$Text(stringResource(R.string.about_libs_heading), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium, color = Color(0xFFB0BEC5))</ID>
     <ID>MaxLineLength:SettingsScreen.kt$Text(stringResource(R.string.about_tagline), style = MaterialTheme.typography.bodySmall, color = Color.Gray)</ID>
     <ID>MaxLineLength:SettingsScreen.kt$Text(stringResource(R.string.about_version, versionName), fontWeight = FontWeight.Medium, color = Color.White)</ID>
-    <ID>MaxLineLength:SettingsScreen.kt$Text(stringResource(R.string.log_enabled_desc), style = MaterialTheme.typography.bodySmall, color = Color.Gray)</ID>
-    <ID>MaxLineLength:SettingsScreen.kt$Text(stringResource(R.string.settings_title), style = MaterialTheme.typography.headlineSmall, color = Color.White)</ID>
     <ID>MaxLineLength:SettingsScreen.kt$context.getSharedPreferences(com.dilinkauto.protocol.AppPrefs.FILE_NAME, android.content.Context.MODE_PRIVATE)</ID>
     <ID>MaxLineLength:SettingsScreen.kt$description = if (hasAccessibility) stringResource(R.string.perm_granted) else stringResource(R.string.perm_accessibility_granted)</ID>
     <ID>MaxLineLength:SettingsScreen.kt$description = if (hasAllFiles) stringResource(R.string.perm_granted) else stringResource(R.string.perm_all_files_granted)</ID>
     <ID>MaxLineLength:SettingsScreen.kt$description = if (hasBattery) stringResource(R.string.perm_granted) else stringResource(R.string.perm_battery_granted)</ID>
-    <ID>MaxLineLength:SettingsScreen.kt$title = if (hasAccessibility) "${stringResource(R.string.perm_accessibility)} ✓" else stringResource(R.string.perm_accessibility)</ID>
-    <ID>MaxLineLength:SettingsScreen.kt$title = if (hasAllFiles) "${stringResource(R.string.perm_all_files)} ✓" else stringResource(R.string.perm_all_files)</ID>
-    <ID>MaxLineLength:SettingsScreen.kt$title = if (hasBattery) "${stringResource(R.string.perm_battery)} ✓" else stringResource(R.string.perm_battery)</ID>
-    <ID>MaxLineLength:ShizukuManager.kt$ShizukuManager$@Deprecated("Use ShizukuNav.openShizukuApp instead", ReplaceWith("com.dilinkauto.client.ui.ShizukuNav.openShizukuApp(context)"))</ID>
-    <ID>MaxLineLength:ShizukuManager.kt$ShizukuManager$@Deprecated("Use ShizukuNav.openShizukuStorePage instead", ReplaceWith("com.dilinkauto.client.ui.ShizukuNav.openShizukuStorePage(context)"))</ID>
     <ID>MaxLineLength:UpdateManager.kt$UpdateManager$FileLog.i(TAG, "Discarding pending update ${meta.version} (installed=${BuildConfig.VERSION_NAME}, exists=$exists)")</ID>
     <ID>MaxLineLength:UpdateManager.kt$UpdateManager$FileLog.i(TAG, "Update available: $current -&gt; ${manifest.version} (${manifest.phoneApk.size} bytes)")</ID>
     <ID>MaxLineLength:UpdateManager.kt$UpdateManager$UpdateStateMachine.checkFoundNewer(it, manifest.version, manifest.phoneApk.size, manifest.notes)</ID>
@@ -261,24 +274,24 @@
     <ID>MaxLineLength:UpdateUi.kt$CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.primary)</ID>
     <ID>MaxLineLength:UpdateUi.kt$Icon(Icons.Default.CheckCircle, contentDescription = null, tint = UPDATE_GREEN, modifier = Modifier.size(24.dp))</ID>
     <ID>MaxLineLength:UpdateUi.kt$Icon(Icons.Default.Download, contentDescription = null, tint = UPDATE_GREEN, modifier = Modifier.size(24.dp))</ID>
-    <ID>MaxLineLength:UpdateUi.kt$Text(stringResource(R.string.updates_auto_check_desc), style = MaterialTheme.typography.bodySmall, color = Color.Gray)</ID>
-    <ID>MaxLineLength:UpdateUi.kt$Text(stringResource(R.string.updates_auto_download_desc), style = MaterialTheme.typography.bodySmall, color = Color.Gray)</ID>
     <ID>MaxLineLength:UpdateUi.kt$Text(stringResource(R.string.updates_available, s.version), style = MaterialTheme.typography.bodySmall, color = UPDATE_ORANGE)</ID>
     <ID>MaxLineLength:UpdateUi.kt$Text(stringResource(R.string.updates_available, s.version), style = MaterialTheme.typography.bodySmall, color = UPDATE_SUBTEXT)</ID>
     <ID>MaxLineLength:UpdateUi.kt$Text(stringResource(R.string.updates_available_title), fontWeight = FontWeight.Medium, color = Color.White)</ID>
     <ID>MaxLineLength:UpdateUi.kt$Text(stringResource(R.string.updates_checking), style = MaterialTheme.typography.bodySmall, color = Color.Gray)</ID>
-    <ID>MaxLineLength:UpdateUi.kt$Text(stringResource(R.string.updates_downloading, s.progress), style = MaterialTheme.typography.bodySmall, color = Color.Gray)</ID>
+    <ID>MaxLineLength:UpdateUi.kt$Text(stringResource(R.string.updates_dismiss_btn), color = MaterialTheme.colorScheme.onSurfaceVariant)</ID>
     <ID>MaxLineLength:UpdateUi.kt$Text(stringResource(R.string.updates_downloading_title, s.version), fontWeight = FontWeight.Medium, color = Color.White)</ID>
     <ID>MaxLineLength:UpdateUi.kt$Text(stringResource(R.string.updates_installing, s.version), style = MaterialTheme.typography.bodySmall, color = Color.Gray)</ID>
     <ID>MaxLineLength:UpdateUi.kt$Text(stringResource(R.string.updates_installing, s.version), style = MaterialTheme.typography.bodySmall, color = UPDATE_SUBTEXT)</ID>
-    <ID>MaxLineLength:UpdateUi.kt$Text(stringResource(R.string.updates_ready, s.version), style = MaterialTheme.typography.bodySmall, color = UPDATE_GREEN)</ID>
     <ID>MaxLineLength:UpdateUi.kt$Text(stringResource(R.string.updates_ready, s.version), style = MaterialTheme.typography.bodySmall, color = UPDATE_SUBTEXT)</ID>
     <ID>MaxLineLength:UpdateUi.kt$Text(stringResource(R.string.updates_ready_title), fontWeight = FontWeight.Medium, color = Color.White)</ID>
-    <ID>MaxLineLength:UpdateUi.kt$Text(stringResource(R.string.updates_up_to_date, s.version), style = MaterialTheme.typography.bodySmall, color = UPDATE_GREEN)</ID>
     <ID>MaxLineLength:UpdateWiringTest.kt$UpdateWiringTest$val init = manager.substringAfter("fun init(context: Context)").substringBefore("private fun restorePendingPackage")</ID>
-    <ID>MaxLineLength:VirtualDisplayClient.kt$VirtualDisplayClient$FileLog.d(TAG, "stopVdServer: no lifecycle channel (displayId=$displayId) — engine will be stopped by the shell kill instead")</ID>
-    <ID>MaxLineLength:VirtualDisplayClient.kt$VirtualDisplayClient$FileLog.w(TAG, "CMD_STOP write still blocked after ${STOP_WRITE_JOIN_MS}ms (send buffer full?) — channel close will unblock it")</ID>
-    <ID>MaxLineLength:VirtualDisplayClient.kt$VirtualDisplayClient$FileLog.w(TAG, "Failed to send CMD_STOP (${ch.isOpen}), falling back to shell kill: ${e.javaClass.simpleName}: ${e.message}")</ID>
+    <ID>MaxLineLength:VirtualDisplayClient.kt$VirtualDisplayClient$"Failed to send CMD_STOP (${ch.isOpen}), falling back to shell kill: ${e.javaClass.simpleName}: ${e.message}"</ID>
+    <ID>MaxLineLength:VirtualDisplayClient.kt$VirtualDisplayClient$"stopVdServer: no lifecycle channel (displayId=$displayId) — engine will be stopped by the shell kill instead"</ID>
+    <ID>MaxLineLength:VirtualDisplayClient.kt$VirtualDisplayClient$log.error("acceptConnection: Failed to open ServerSocket on port $port", IOException("ServerSocket not open"))</ID>
+    <ID>MaxLineLength:VirtualDisplayClient.kt$VirtualDisplayClient$log.info("VD server connected (authenticated), displayId=$displayId directInjection=$hasDirectInjection")</ID>
+    <ID>MaxLineLength:VirtualDisplayClientAuthTest.kt$VirtualDisplayClientAuthTest$attacker.getOutputStream().write(buildValidHandshake(wrongToken, displayId = 88, directInjection = false))</ID>
+    <ID>MaxLineLength:VirtualDisplayClientAuthTest.kt$VirtualDisplayClientAuthTest$legit.getOutputStream().write(buildValidHandshake(expectedToken, displayId = 12, directInjection = false))</ID>
+    <ID>MaxLineLength:VirtualDisplayClientAuthTest.kt$VirtualDisplayClientAuthTest$legit.getOutputStream().write(buildValidHandshake(expectedToken, displayId = 21, directInjection = true))</ID>
     <ID>NestedBlockDepth:LogArchiver.kt$LogArchiver$fun zip(extraFiles: List&lt;File&gt; = emptyList()): File?</ID>
     <ID>NestedBlockDepth:PhoneDisplayRestorer.kt$PhoneDisplayRestorer$private suspend fun restoreInternal(savedIme: String?, sessionToken: String?)</ID>
     <ID>NestedBlockDepth:ShizukuManager.kt$ShizukuManager$fun copyToFile(source: File, destinationPath: String): Boolean</ID>
@@ -310,20 +323,28 @@
     <ID>NewLineAtEndOfFile:UpdateStateMachineTest.kt$com.dilinkauto.client.service.UpdateStateMachineTest.kt</ID>
     <ID>NewLineAtEndOfFile:UpdateUi.kt$com.dilinkauto.client.ui.UpdateUi.kt</ID>
     <ID>NewLineAtEndOfFile:UpdateWiringTest.kt$com.dilinkauto.client.service.UpdateWiringTest.kt</ID>
+    <ID>ReturnCount:AllowlistIconCache.kt$AllowlistIconCache$suspend fun getOrLoad(key: String, loader: () -&gt; T?): T?</ID>
     <ID>ReturnCount:AssetDeployer.kt$AssetDeployer$fun extract(assetName: String, target: File): Result</ID>
     <ID>ReturnCount:CarAutoUpdatePolicy.kt$CarAutoUpdatePolicy$fun decide( enabled: Boolean, streaming: Boolean, phoneVersionName: String, carVersionName: String, embeddedApkExists: Boolean, installInFlight: Boolean, nowMs: Long, lastAttemptAtMs: Long, ): CarAutoUpdateDecision</ID>
     <ID>ReturnCount:CarInstallCoordinator.kt$CarInstallCoordinator$suspend fun install(explicitIp: String? = null)</ID>
+    <ID>ReturnCount:CarIpLocator.kt$CarIpLocator$private fun resolveWifiGatewayIp(cm: ConnectivityManager?): String?</ID>
+    <ID>ReturnCount:ConnectionService.kt$ConnectionService$private fun handleHandshake(request: HandshakeRequest)</ID>
     <ID>ReturnCount:ConnectionService.kt$ConnectionService$private fun realDisplaySize(): Pair&lt;Int, Int&gt;</ID>
     <ID>ReturnCount:ConnectionService.kt$ConnectionService$private fun restoreStaleHeadlessIme()</ID>
+    <ID>ReturnCount:MediaActionDispatcher.kt$internal fun handleMediaActionPayload( payload: ByteArray, dispatchKeyEvent: (keyAction: Int, keyCode: Int) -&gt; Unit, logWarn: (String) -&gt; Unit, ): Boolean</ID>
     <ID>ReturnCount:NetworkRebuildPolicy.kt$NetworkRebuildPolicy$@Synchronized fun onNetworkAvailable(nowMs: Long, streaming: Boolean, controlSilenceMs: Long): Action</ID>
     <ID>ReturnCount:NetworkRecoveryPolicy.kt$NetworkRecoveryPolicy$@Synchronized fun onDebounceExpired(nowMs: Long, recheck: Recheck): Decision</ID>
+    <ID>ReturnCount:OnboardingScreen.kt$private fun isScreenReaderActive(context: Context): Boolean</ID>
     <ID>ReturnCount:PhoneBatteryReporter.kt$PhoneBatteryReporter$private fun maybeSend(sample: BatterySample)</ID>
     <ID>ReturnCount:ShizukuManager.kt$ShizukuManager$fun copyToFile(source: File, destinationPath: String): Boolean</ID>
     <ID>ReturnCount:ShizukuManager.kt$ShizukuManager$fun execAndWait(command: String): ExecResult?</ID>
     <ID>ReturnCount:ShizukuManager.kt$ShizukuManager$fun execBackground(command: String): Boolean</ID>
     <ID>ReturnCount:ShizukuManager.kt$ShizukuManager$fun probeVdServer(): VdProbeResult</ID>
     <ID>ReturnCount:ShizukuManager.kt$ShizukuManager$fun requestPermission()</ID>
+    <ID>ReturnCount:ShizukuManager.kt$ShizukuManager$fun stageJarFile( source: File, expectedSha256: String, destinationPath: String = com.dilinkauto.protocol.VdDeploy.JAR_PATH, ): Boolean</ID>
+    <ID>ReturnCount:ShizukuManager.kt$ShizukuManager$fun verifyJarSha256( expectedSha256: String, jarPath: String = com.dilinkauto.protocol.VdDeploy.JAR_PATH, ): Boolean</ID>
     <ID>ReturnCount:ShizukuManager.kt$ShizukuManager$private fun getService(): IShizukuService?</ID>
+    <ID>ReturnCount:ShizukuVdDeployer.kt$ShizukuVdDeployer$suspend fun deploy( carWidth: Int, carHeight: Int, vdWidth: Int, vdHeight: Int, dpi: Int = VideoConfig.DEFAULT_FALLBACK_DPI, targetFps: Int, targetBitrate: Int, carHost: String = VdDeployArgs.CAR_HOST_ANY, allowedPackages: Collection&lt;String&gt; = emptyList(), /** issue #202 A：DPI 来源令牌，透传到引擎启动行（`-` = 不上报）。 */ dpiSource: String = "-", /** 每会话认证密钥（通过环境变量传入 vd-server；缺失或非法时 fail-closed 拒绝部署）。 */ authToken: String = "", /** 每次会话 256-bit 生命周期通道鉴权令牌（64 字符十六进制），经环境变量注入引擎进程。 */ lifecycleTokenHex: String? = null, jarPath: String = VdDeploy.JAR_PATH, logPath: String = VdDeploy.LOG_PATH, expectedSha256: String, localJarFile: File? = null, executorOverride: VdDeployExecutor? = null, jarStagerOverride: (suspend (String, String) -&gt; Boolean)? = null, jarVerifierOverride: (suspend (String, String) -&gt; Boolean)? = null, ): VdDeployOutcome?</ID>
     <ID>ReturnCount:TextInputBridge.kt$TextInputBridge$private fun runOnMain(block: () -&gt; Boolean): Boolean</ID>
     <ID>ReturnCount:UpdateManager.kt$UpdateManager$fun checkForUpdate(force: Boolean = false)</ID>
     <ID>ReturnCount:UpdateManager.kt$UpdateManager$fun downloadUpdate()</ID>
@@ -334,6 +355,8 @@
     <ID>ReturnCount:UpdateState.kt$UpdatePendingPolicy$fun restore( meta: PendingUpdateMeta?, apkExists: Boolean, apkSize: Long, apkSha256: String?, installedVersion: String, ): UpdateState?</ID>
     <ID>ReturnCount:UpdateState.kt$UpdatePolicy$fun autoCheckAllowed( enabled: Boolean, lastCheckMs: Long, nowMs: Long, cooldownMs: Long = CHECK_COOLDOWN_MS ): Boolean</ID>
     <ID>ReturnCount:Versioning.kt$internal fun compareVersions(a: String, b: String): Int</ID>
+    <ID>ReturnCount:VirtualDisplayClient.kt$VirtualDisplayClient$private suspend fun tryAuthenticateCandidate( candidate: SocketChannel, remote: java.net.SocketAddress?, handshakeTimeoutMs: Long ): AuthenticatedCandidate?</ID>
+    <ID>SpreadOperator:CarAppInstallHost.kt$CarAppInstallHost$(res, *args)</ID>
     <ID>SwallowedException:AdbKeyUtil.kt$AdbKeyUtil$e: java.util.concurrent.TimeoutException</ID>
     <ID>SwallowedException:AssetCrcPolicyTest.kt$AssetCrcPolicyTest$e: java.io.IOException</ID>
     <ID>SwallowedException:ShizukuManager.kt$ShizukuManager$e: Exception</ID>
@@ -356,27 +379,30 @@
     <ID>TooGenericExceptionCaught:FileLog.kt$FileLog$e: Exception</ID>
     <ID>TooGenericExceptionCaught:HeadlessImeService.kt$HeadlessImeService$e: Exception</ID>
     <ID>TooGenericExceptionCaught:LogArchiver.kt$LogArchiver$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:MediaActionDispatcher.kt$e: Exception</ID>
     <ID>TooGenericExceptionCaught:PermissionIntents.kt$PermissionIntents$e: Exception</ID>
     <ID>TooGenericExceptionCaught:PhoneBatteryReporter.kt$PhoneBatteryReporter$e: Exception</ID>
     <ID>TooGenericExceptionCaught:PhoneDisplayRestorer.kt$PhoneDisplayRestorer$e: Exception</ID>
     <ID>TooGenericExceptionCaught:ShizukuManager.kt$ShizukuManager$e: Exception</ID>
     <ID>TooGenericExceptionCaught:ShizukuNav.kt$ShizukuNav$e: Exception</ID>
-    <ID>TooGenericExceptionCaught:ShizukuVdDeployer.kt$ShizukuVdDeployer$e: Exception</ID>
     <ID>TooGenericExceptionCaught:UpdateManager.kt$UpdateManager$e: Exception</ID>
     <ID>TooGenericExceptionCaught:VirtualDisplayClient.kt$VirtualDisplayClient$e: Exception</ID>
     <ID>TooGenericExceptionCaught:VirtualDisplayClient.kt$e: Exception</ID>
+    <ID>TooManyFunctions:CarIpLocator.kt$CarIpLocator</ID>
     <ID>TooManyFunctions:ConnectionService.kt$ConnectionService : Service</ID>
     <ID>TooManyFunctions:HeadlessImeService.kt$HeadlessImeService : InputMethodServiceTarget</ID>
     <ID>TooManyFunctions:ShizukuManager.kt$ShizukuManager</ID>
     <ID>TooManyFunctions:UpdateManager.kt$UpdateManager</ID>
     <ID>TooManyFunctions:UpdateState.kt$UpdateStateMachine</ID>
     <ID>TooManyFunctions:VirtualDisplayClient.kt$VirtualDisplayClient</ID>
-    <ID>UnusedParameter:UpdateManager.kt$UpdateManager$app: Context</ID>
+    <ID>UnusedParameter:CarSetupInstallSection.kt$carInstallBtn: String = ""</ID>
+    <ID>UnusedParameter:CarSetupInstallSection.kt$carSkipBtn: String = ""</ID>
+    <ID>UnusedParameter:CarSetupInstallSection.kt$onSkip: () -&gt; Unit = {}</ID>
+    <ID>UnusedPrivateMember:AllowlistScreen.kt$private fun loadAllowlistIconPainter(pm: PackageManager, pkg: String): BitmapPainter?</ID>
+    <ID>UnusedPrivateProperty:AllowlistScreen.kt$val iconCache = remember { AllowlistIconCache&lt;BitmapPainter&gt;() }</ID>
     <ID>UnusedPrivateProperty:CarAppInstaller.kt$CarAppInstaller$private val privKey: File = File(context.filesDir, "adbkey")</ID>
     <ID>UnusedPrivateProperty:CarAppInstaller.kt$CarAppInstaller$private val pubKey: File = File(context.filesDir, "adbkey.pub")</ID>
-    <ID>UnusedPrivateProperty:ConnectionService.kt$ConnectionService$private var pendingAppLaunch: String? = null</ID>
     <ID>UnusedPrivateProperty:OnboardingState.kt$OnboardingState$i</ID>
-    <ID>UnusedPrivateProperty:VirtualDisplayClient.kt$VirtualDisplayClient$private val appContext: android.content.Context</ID>
     <ID>UseCheckOrError:TextInputBridgeCoreTest.kt$TextInputBridgeCoreTest.FakeTarget$throw IllegalStateException("boom")</ID>
     <ID>WildcardImport:AdversarialM2Test.kt$import org.junit.Assert.*</ID>
     <ID>WildcardImport:AllowlistScreen.kt$import androidx.compose.foundation.layout.*</ID>

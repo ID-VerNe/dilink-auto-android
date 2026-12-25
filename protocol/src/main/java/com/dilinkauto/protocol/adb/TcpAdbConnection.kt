@@ -2,8 +2,6 @@ package com.dilinkauto.protocol.adb
 
 import java.io.Closeable
 import java.io.File
-import java.io.FileInputStream
-import java.io.FileOutputStream
 import java.io.IOException
 import java.net.InetSocketAddress
 import java.net.Socket
@@ -33,7 +31,7 @@ import java.security.PrivateKey
 open class TcpAdbConnection(
     private val host: String,
     private val port: Int,
-    private val keyDir: File
+    private val keyDir: File,
 ) : Closeable {
     private var socket: Socket? = null
     private var maxPayload = AdbProtocol.MAX_PAYLOAD
@@ -44,6 +42,7 @@ open class TcpAdbConnection(
     private val streamClosed = java.util.concurrent.ConcurrentHashMap<Int, Boolean>()
     private val streamOpenLatch = java.util.concurrent.ConcurrentHashMap<Int, java.util.concurrent.CountDownLatch>()
     private val writeLock = Any()
+
     @Volatile private var readerRunning = false
     private var readerThread: Thread? = null
 
@@ -53,7 +52,8 @@ open class TcpAdbConnection(
         try {
             val sock = Socket()
             sock.connect(InetSocketAddress(host, port), 5000)
-            sock.tcpNoDelay = true; sock.keepAlive = true
+            sock.tcpNoDelay = true
+            sock.keepAlive = true
             sock.soTimeout = 30000
             socket = sock
             val keyPair = getOrCreateKeyPair()
@@ -73,7 +73,8 @@ open class TcpAdbConnection(
                     }
                     else -> {
                         android.util.Log.w("TcpAdb", "Unexpected cmd: ${msg.command}")
-                        close(); return false
+                        close()
+                        return false
                     }
                 }
             }
@@ -85,21 +86,22 @@ open class TcpAdbConnection(
 
     private fun startReaderThread() {
         readerRunning = true
-        readerThread = Thread({
-            try {
-                while (readerRunning && isConnected) {
-                    val msg = readMessage()
-                    handleIncomingMessage(msg)
+        readerThread =
+            Thread({
+                try {
+                    while (readerRunning && isConnected) {
+                        val msg = readMessage()
+                        handleIncomingMessage(msg)
+                    }
+                } catch (_: Exception) {
+                } finally {
+                    readerRunning = false
+                    cleanupStreams()
                 }
-            } catch (_: Exception) {
-            } finally {
-                readerRunning = false
-                cleanupStreams()
+            }, "TcpAdb-Reader").apply {
+                isDaemon = true
+                start()
             }
-        }, "TcpAdb-Reader").apply {
-            isDaemon = true
-            start()
-        }
     }
 
     private fun handleIncomingMessage(msg: AdbMessage) {
@@ -128,7 +130,10 @@ open class TcpAdbConnection(
 
     /** Execute a shell command synchronously. Returns exit code (0 = stream closed, -1 = error). */
     @JvmOverloads
-    open fun shell(command: String, outputSink: StringBuilder? = null): Int {
+    open fun shell(
+        command: String,
+        outputSink: StringBuilder? = null,
+    ): Int {
         if (!isConnected) return -1
         val localId = nextLocalId()
         val queue = java.util.concurrent.LinkedBlockingQueue<ByteArray>()
@@ -153,11 +158,12 @@ open class TcpAdbConnection(
             while (System.currentTimeMillis() < deadline) {
                 val closedBeforePoll = streamClosed[localId] == true
                 val disconnected = !isConnected || !readerRunning
-                val chunk = if (closedBeforePoll || disconnected) {
-                    queue.poll()
-                } else {
-                    queue.poll(500, java.util.concurrent.TimeUnit.MILLISECONDS)
-                }
+                val chunk =
+                    if (closedBeforePoll || disconnected) {
+                        queue.poll()
+                    } else {
+                        queue.poll(500, java.util.concurrent.TimeUnit.MILLISECONDS)
+                    }
                 if (chunk == null) {
                     if (closedBeforePoll || disconnected) break
                     continue
@@ -217,16 +223,20 @@ open class TcpAdbConnection(
     }
 
     /** Fire-and-forget shell command. Returns true if OPEN+OKAY succeeded. */
-    open fun shellNoWait(command: String): Boolean {
-        return shellBackground(command) >= 0
-    }
+    open fun shellNoWait(command: String): Boolean = shellBackground(command) >= 0
 
     override fun close() {
         readerRunning = false
-        try { socket?.close() } catch (_: Exception) {}
+        try {
+            socket?.close()
+        } catch (_: Exception) {
+        }
         socket = null
         cleanupStreams()
-        try { readerThread?.interrupt() } catch (_: Exception) {}
+        try {
+            readerThread?.interrupt()
+        } catch (_: Exception) {
+        }
         readerThread = null
     }
 
@@ -249,19 +259,31 @@ open class TcpAdbConnection(
 
     // -- Message I/O --
 
-    data class AdbMessage(val command: Int, val arg0: Int, val arg1: Int, val data: ByteArray?)
+    data class AdbMessage(
+        val command: Int,
+        val arg0: Int,
+        val arg1: Int,
+        val data: ByteArray?,
+    )
 
     private fun readMessage(): AdbMessage {
         val inp = socket?.getInputStream() ?: throw IllegalStateException("Not connected")
         return readMessageFrom(inp)
     }
 
-    private val nextLocalId = java.util.concurrent.atomic.AtomicInteger(1)
+    private val nextLocalId =
+        java.util.concurrent.atomic
+            .AtomicInteger(1)
+
     private fun nextLocalId(): Int = nextLocalId.getAndIncrement()
 
     // -- AUTH (delegated to AdbCrypto; shared with UsbAdbConnection) --
 
-    private fun handleAuth(type: Int, data: ByteArray, keyPair: KeyPair) {
+    private fun handleAuth(
+        type: Int,
+        data: ByteArray,
+        keyPair: KeyPair,
+    ) {
         // Reply sequencing (sign token first, public key on the second challenge)
         // is shared with UsbAdbConnection via AdbCrypto.buildAuthReply.
         val reply = AdbCrypto.buildAuthReply(type, data, keyPair, authSignatureSent) ?: return
@@ -309,21 +331,28 @@ open class TcpAdbConnection(
          */
         internal fun readMessageFrom(inp: java.io.InputStream): AdbMessage {
             val header = readFullyFrom(inp, ByteArray(AdbProtocol.HEADER_SIZE))
-            val parsed = AdbProtocol.parseHeader(header)
-                ?: throw IOException("Malformed ADB header (bad magic or oversized data_len)")
+            val parsed =
+                AdbProtocol.parseHeader(header)
+                    ?: throw IOException("Malformed ADB header (bad magic or oversized data_len)")
             val dataLen = parsed[3]
             val dataCrc = parsed[4]
-            val data = if (dataLen > 0) {
-                val d = readFullyFrom(inp, ByteArray(dataLen))
-                if (AdbProtocol.checksum(d) != dataCrc) {
-                    throw IOException("ADB payload CRC mismatch (len=$dataLen)")
+            val data =
+                if (dataLen > 0) {
+                    val d = readFullyFrom(inp, ByteArray(dataLen))
+                    if (AdbProtocol.checksum(d) != dataCrc) {
+                        throw IOException("ADB payload CRC mismatch (len=$dataLen)")
+                    }
+                    d
+                } else {
+                    null
                 }
-                d
-            } else null
             return AdbMessage(parsed[0], parsed[1], parsed[2], data)
         }
 
-        private fun readFullyFrom(inp: java.io.InputStream, buf: ByteArray): ByteArray {
+        private fun readFullyFrom(
+            inp: java.io.InputStream,
+            buf: ByteArray,
+        ): ByteArray {
             var off = 0
             while (off < buf.size) {
                 val n = inp.read(buf, off, buf.size - off)
@@ -356,16 +385,21 @@ open class TcpAdbConnection(
         val text = file.readText()
         return if (text.startsWith("-----BEGIN")) {
             // PEM format (used by Dadb)
-            val b64 = text.lines()
-                .filter { !it.startsWith("-----") }
-                .joinToString("")
+            val b64 =
+                text
+                    .lines()
+                    .filter { !it.startsWith("-----") }
+                    .joinToString("")
             android.util.Base64.decode(b64, android.util.Base64.DEFAULT)
         } else {
             file.readBytes()
         }
     }
 
-    private fun generateAndStore(privFile: File, pubFile: File): KeyPair {
+    private fun generateAndStore(
+        privFile: File,
+        pubFile: File,
+    ): KeyPair {
         val kp = AdbCrypto.generateKeyPair()
         // Save in PEM format (compatible with both PEM-aware and direct readers).
         // Dadb reads PEM; the AdbCrypto auth path only ever uses the in-memory
@@ -375,10 +409,14 @@ open class TcpAdbConnection(
         return kp
     }
 
-    private fun saveKey(file: File, key: java.security.Key) {
+    private fun saveKey(
+        file: File,
+        key: java.security.Key,
+    ) {
         val encoded = key.encoded
         val b64 = android.util.Base64.encodeToString(encoded, android.util.Base64.DEFAULT)
-        val pem = "-----BEGIN ${if (key is PrivateKey) "RSA PRIVATE" else "PUBLIC"} KEY-----\n" +
+        val pem =
+            "-----BEGIN ${if (key is PrivateKey) "RSA PRIVATE" else "PUBLIC"} KEY-----\n" +
                 b64 +
                 "-----END ${if (key is PrivateKey) "RSA PRIVATE" else "PUBLIC"} KEY-----\n"
         file.writeText(pem)

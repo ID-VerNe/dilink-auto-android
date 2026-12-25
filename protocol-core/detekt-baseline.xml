@@ -2,12 +2,14 @@
 <SmellBaseline>
   <ManuallySuppressedIssues></ManuallySuppressedIssues>
   <CurrentIssues>
+    <ID>ComplexCondition:VdDeploy.kt$VdDeploy$trimmed.contains("..") || trimmed.contains('\u0000') || trimmed.contains('\n') || trimmed.contains('\r')</ID>
     <ID>CyclomaticComplexMethod:Connection.kt$Connection$fun start( enableHeartbeat: Boolean = true, heartbeatIntervalMs: Long = HEARTBEAT_INTERVAL_MS, heartbeatTimeoutMs: Long = HEARTBEAT_TIMEOUT_MS, writeTimeoutMs: Long = this.writeTimeoutMs )</ID>
     <ID>CyclomaticComplexMethod:TouchSequenceTest.kt$TouchSequenceTest.PipelineServerTouchStateMachine$fun injectTouch(action: Int, ptr: Int, x: Int, y: Int, pressure: Float, now: Long): Boolean</ID>
     <ID>ImplicitDefaultLocale:WifiGatewayIp.kt$WifiGatewayIp$String.format( "%d.%d.%d.%d", gw and 0xFF, (gw shr 8) and 0xFF, (gw shr 16) and 0xFF, (gw shr 24) and 0xFF )</ID>
     <ID>LongMethod:Connection.kt$Connection$fun start( enableHeartbeat: Boolean = true, heartbeatIntervalMs: Long = HEARTBEAT_INTERVAL_MS, heartbeatTimeoutMs: Long = HEARTBEAT_TIMEOUT_MS, writeTimeoutMs: Long = this.writeTimeoutMs )</ID>
     <ID>LongParameterList:TouchSequenceTest.kt$TouchSequenceTest.PipelineServerTouchStateMachine$(action: Int, ptr: Int, x: Int, y: Int, pressure: Float, now: Long)</ID>
-    <ID>LongParameterList:VdDeploy.kt$VdDeploy$( jarPath: String, logPath: String, vdWidth: Int, vdHeight: Int, dpi: Int, encodeWidth: Int, encodeHeight: Int, phoneHost: String, fps: Int, bitrate: Int = VideoConfig.DEFAULT_BITRATE, background: Boolean, carHost: String = VdDeployArgs.CAR_HOST_ANY, allowedPackages: Collection&lt;String&gt; = emptyList(), sessionToken: String? = null, /** issue #202 A：DPI 来源令牌，只用于引擎启动行取证（`-` = 不上报）。 */ dpiSource: String = VdDpiResolver.SOURCE_UNKNOWN )</ID>
+    <ID>LongParameterList:VdDeploy.kt$VdDeploy$( jarPath: String, logPath: String, args: String, background: Boolean, expectedSha256: String? = null, authToken: String? = null, lifecycleTokenHex: String? = null, )</ID>
+    <ID>LongParameterList:VdDeploy.kt$VdDeploy$( jarPath: String, logPath: String, vdWidth: Int, vdHeight: Int, dpi: Int, encodeWidth: Int, encodeHeight: Int, phoneHost: String, fps: Int, bitrate: Int = VideoConfig.DEFAULT_BITRATE, background: Boolean, carHost: String = VdDeployArgs.CAR_HOST_ANY, allowedPackages: Collection&lt;String&gt; = emptyList(), sessionToken: String? = null, /** issue #202 A：DPI 来源令牌，只用于引擎启动行取证（`-` = 不上报）。 */ dpiSource: String = VdDpiResolver.SOURCE_UNKNOWN, /** 期望的 vd-server.jar SHA-256 摘要；非空时在特权 shell 内启动 app_process 前强制核验。 */ expectedSha256: String? = null, authToken: String? = null, /** 每次会话 256-bit 生命周期通道鉴权令牌（64 字符十六进制），经环境变量注入引擎进程。 */ lifecycleTokenHex: String? = null )</ID>
     <ID>LongParameterList:VdDeployArgs.kt$VdDeployArgs$( vdWidth: Int, vdHeight: Int, dpi: Int, phoneHost: String, encodeWidth: Int, encodeHeight: Int, fps: Int, bitrate: Int = VideoConfig.DEFAULT_BITRATE, carHost: String = CAR_HOST_ANY, allowedPackages: Collection&lt;String&gt; = emptyList(), sessionToken: String? = null, /** * issue #202 A：DPI 来源令牌（[VdDpiResolver.sanitizeToken] 的输出）。 * 只用于引擎 `Starting:` 行打印"最终生效值是谁定的"；`-` = 旧部署端未上报。 */ dpiSource: String = VdDpiResolver.SOURCE_UNKNOWN )</ID>
     <ID>LongParameterList:VdDeploySequence.kt$( executor: VdDeployExecutor, /** * 本会话的 token（issue #180 第三版）。**必须**是部署时记住的那一个：停止 * 请求要写进本会话专属的哨兵，回读设备状态只会读到下一代引擎。 * null = 旧格式（固定名 + mtime），供没有 token 的老路径使用。 */ sessionToken: String? = null, gracefulTimeoutMs: Long = VdDeploySequence.GRACEFUL_EXIT_TIMEOUT_MS, timeoutMs: Long = VdDeploySequence.EXIT_WAIT_TIMEOUT_MS, pollMs: Long = VdDeploySequence.EXIT_WAIT_POLL_MS, now: () -&gt; Long = System::currentTimeMillis, sleep: suspend (Long) -&gt; Unit = { delay(it) }, )</ID>
     <ID>LongParameterList:VdDeploySequence.kt$( executor: VdDeployExecutor, gracefulTimeoutMs: Long, timeoutMs: Long, pollMs: Long, now: () -&gt; Long, sleep: suspend (Long) -&gt; Unit, )</ID>
@@ -35,6 +37,7 @@
     <ID>MagicNumber:Connection.kt$Connection$60</ID>
     <ID>MagicNumber:ConnectionFactory.kt$ConnectionFactory$100</ID>
     <ID>MagicNumber:ConnectionFactory.kt$ConnectionFactory$50</ID>
+    <ID>MagicNumber:ConnectionFactory.kt$ConnectionFactory$500L</ID>
     <ID>MagicNumber:FrameCodec.kt$FrameCodec$16</ID>
     <ID>MagicNumber:FrameCodec.kt$FrameCodec$24</ID>
     <ID>MagicNumber:FrameCodec.kt$FrameCodec$3</ID>
@@ -67,6 +70,8 @@
     <ID>MagicNumber:Messages.kt$HandshakeResponse.Companion$8</ID>
     <ID>MagicNumber:Messages.kt$MediaAction.PREVIOUS$3</ID>
     <ID>MagicNumber:Messages.kt$MediaAction.SEEK$4</ID>
+    <ID>MagicNumber:Messages.kt$MediaActionMessage$8</ID>
+    <ID>MagicNumber:Messages.kt$MediaActionMessage.Companion$8</ID>
     <ID>MagicNumber:Messages.kt$MediaMetadata$8</ID>
     <ID>MagicNumber:Messages.kt$MediaMetadata.Companion$8</ID>
     <ID>MagicNumber:Messages.kt$PhoneStatus$100</ID>
@@ -106,9 +111,19 @@
     <ID>MagicNumber:SettingsFormat.kt$SettingsFormat$6_000_000</ID>
     <ID>MagicNumber:TextInput.kt$TextInput$0xFF</ID>
     <ID>MagicNumber:TextInput.kt$TextInput$4</ID>
+    <ID>MagicNumber:VdDeploy.kt$VdDeploy$0xFF</ID>
+    <ID>MagicNumber:VdDeploy.kt$VdDeploy$4</ID>
     <ID>MagicNumber:VdDeployArgs.kt$VdDeployArgs$253</ID>
     <ID>MagicNumber:VdDeployArgs.kt$VdDeployArgs$255</ID>
     <ID>MagicNumber:VdDpiResolution.kt$VdDpiResolver$99_999</ID>
+    <ID>MagicNumber:VdLifecycle.kt$VdLifecycle$0xFF</ID>
+    <ID>MagicNumber:VdLifecycle.kt$VdLifecycle$10</ID>
+    <ID>MagicNumber:VdLifecycle.kt$VdLifecycle$255</ID>
+    <ID>MagicNumber:VdLifecycle.kt$VdLifecycle$4</ID>
+    <ID>MagicNumber:VdSessionAuth.kt$VdSessionAuth$0xFF</ID>
+    <ID>MagicNumber:VdSessionAuth.kt$VdSessionAuth$0xFFFF</ID>
+    <ID>MagicNumber:VdSessionAuth.kt$VdSessionAuth$4</ID>
+    <ID>MagicNumber:VdSessionAuth.kt$VdSessionAuth$5</ID>
     <ID>MagicNumber:VideoConfig.kt$VideoConfig$0.52f</ID>
     <ID>MagicNumber:VideoConfig.kt$VideoConfig$120</ID>
     <ID>MagicNumber:VideoConfig.kt$VideoConfig$160f</ID>
@@ -135,6 +150,7 @@
     <ID>MaxLineLength:Connection.kt$Connection$log("writer: frame #$writeCount ch=${frame.channel} size=${frame.payload.size} stalls=$writeStallCount")</ID>
     <ID>MaxLineLength:Connection.kt$Connection$val relevant = trace.drop(2).take(5).joinToString(" &lt;- ") { "${it.className.substringAfterLast('.')}:${it.methodName}:${it.lineNumber}" }</ID>
     <ID>MaxLineLength:ConnectionBackpressureTest.kt$ConnectionBackpressureTest$assertTrue("pendingSends must be bounded by QUEUE_CAPACITY", clientConn.pendingSends &lt;= Connection.QUEUE_CAPACITY)</ID>
+    <ID>MaxLineLength:ConnectionSendFrameFastPathTest.kt$ConnectionSendFrameFastPathTest$fun</ID>
     <ID>MaxLineLength:FrameCodec.kt$FrameCodec$PlatformLog.w("FrameCodec", "Large frame: ch=$channelId type=0x${msgType.toString(16)} payload=$payloadSize bytes")</ID>
     <ID>MaxLineLength:ImeRestoreGuardTest.kt$ImeRestoreGuardTest$org.junit.Assert.assertEquals("com.dilinkauto.client/.ime.HeadlessImeService", ImeRestore.HEADLESS_IME_COMPONENT)</ID>
     <ID>MaxLineLength:Ipv4ValidatorTest.kt$Ipv4ValidatorTest$assertFalse("Expected $ip to be rejected by isValid(strict=false)", Ipv4Validator.isValid(ip, strict = false))</ID>
@@ -154,7 +170,9 @@
     <ID>MaxLineLength:TextInputCodecTest.kt$TextInputCodecTest$assertThrows(IllegalArgumentException::class.java) { TextInput.decodeDelete(byteArrayOf(0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte())) }</ID>
     <ID>MaxLineLength:VdDeployArgs.kt$VdDeployArgs$val encodeScale = minOf(1f, MAX_ENCODE_WIDTH.toFloat() / encodeWidth, MAX_ENCODE_HEIGHT.toFloat() / encodeHeight)</ID>
     <ID>MaxLineLength:VdDeployConstantsTest.kt$VdDeployConstantsTest$assertFalse("不得再出现 `cat pid &gt; 哨兵`（非原子）", cmd.contains("cat ${VdDeploy.PID_PATH} &gt; ${VdDeploy.STOP_REQUEST_PATH}"))</ID>
+    <ID>MaxLineLength:VdSessionAuth.kt$VdSessionAuth$throw IOException("vd-server rejected auth handshake (unexpected ack=0x${Integer.toHexString(ack.toInt() and 0xFF)})")</ID>
     <ID>NestedBlockDepth:H264NalParser.kt$H264NalParser$fun isKeyFrame(data: ByteArray): Boolean</ID>
+    <ID>NestedBlockDepth:NioWriter.kt$NioWriter$@JvmStatic fun writeAll(channel: SocketChannel, bufs: Array&lt;ByteBuffer&gt;, timeoutNs: Long)</ID>
     <ID>NestedBlockDepth:WifiGatewayIpTest.kt$WifiGatewayIpTest$@Test fun `every octet value round trips`()</ID>
     <ID>NewLineAtEndOfFile:DimAlign.kt$com.dilinkauto.protocol.DimAlign.kt</ID>
     <ID>NewLineAtEndOfFile:DimAlignTest.kt$com.dilinkauto.protocol.DimAlignTest.kt</ID>
@@ -178,11 +196,14 @@
     <ID>ReturnCount:CityFormat.kt$CityFormat$fun parseAmapIpCity(json: String?): String?</ID>
     <ID>ReturnCount:CityFormat.kt$CityFormat$fun parseIpCity(body: String?): String?</ID>
     <ID>ReturnCount:CityFormat.kt$CityFormat$fun parseIpwhoCity(json: String?): String?</ID>
+    <ID>ReturnCount:CityFormat.kt$CityFormat$fun redactUrlForLog(rawUrl: String): String</ID>
     <ID>ReturnCount:CityFormat.kt$CityFormat$private fun com.google.gson.JsonElement?.asOptionalString(): String?</ID>
     <ID>ReturnCount:ComposeDecision.kt$ComposeDecision$fun decide( hasNewFrame: Boolean, nowNanos: Long, lastComposeNanos: Long, keepAliveIntervalNanos: Long, ): Action</ID>
+    <ID>ReturnCount:Connection.kt$Connection$fun sendFrame(frame: FrameCodec.Frame): Boolean</ID>
     <ID>ReturnCount:ContentBlackHealTracker.kt$ContentBlackHealTracker$fun onAliveBlackFrame(nowMs: Long): Boolean</ID>
     <ID>ReturnCount:DecodeLivenessTracker.kt$DecodeLivenessTracker$@Synchronized fun isAlive(count: Long, nowMs: Long): Boolean</ID>
     <ID>ReturnCount:FrameCodecWriteTimeoutTest.kt$FrameCodecWriteTimeoutTest.ScriptedChannel$override fun write(src: ByteBuffer): Int</ID>
+    <ID>ReturnCount:FrameCodecWriteTimeoutTest.kt$FrameCodecWriteTimeoutTest.ScriptedChannel$override fun write(srcs: Array&lt;out ByteBuffer&gt;, offset: Int, length: Int): Long</ID>
     <ID>ReturnCount:FrameRateBudget.kt$FrameRateBudget$fun capFor(decodeMs: Double?): Cap?</ID>
     <ID>ReturnCount:Messages.kt$private fun ByteBuffer.readShortLengthPrefixedOrEmpty(): String</ID>
     <ID>ReturnCount:NioReader.kt$NioReader$private fun checkStallDeadline(needed: Int)</ID>
@@ -190,7 +211,12 @@
     <ID>ReturnCount:NioReader.kt$NioReader$private suspend fun fillOrEof(needed: Int): Boolean</ID>
     <ID>ReturnCount:ShellVerdict.kt$ShellVerdict$fun succeeded(stdout: String?, stderr: String?): Boolean</ID>
     <ID>ReturnCount:TouchSequenceTest.kt$TouchSequenceTest.PipelineServerTouchStateMachine$fun injectTouch(action: Int, ptr: Int, x: Int, y: Int, pressure: Float, now: Long): Boolean</ID>
+    <ID>ReturnCount:VdDeploy.kt$VdDeploy$fun isValidJarPath(path: String): Boolean</ID>
     <ID>ReturnCount:VdDeploySequence.kt$suspend fun vdAwaitExit( executor: VdDeployExecutor, timeoutMs: Long = VdDeploySequence.EXIT_WAIT_TIMEOUT_MS, pollMs: Long = VdDeploySequence.EXIT_WAIT_POLL_MS, confirmations: Int = VdDeploySequence.EXIT_CONFIRMATIONS, now: () -&gt; Long = System::currentTimeMillis, sleep: suspend (Long) -&gt; Unit = { delay(it) }, ): Boolean</ID>
+    <ID>ReturnCount:VdLifecycle.kt$VdLifecycle$fun decodeAuthTokenHex(hex: String?): ByteArray?</ID>
+    <ID>ReturnCount:VdSessionAuth.kt$VdSessionAuth$fun readAndVerifyServerHandshake( channel: SocketChannel, expectedToken: String?, timeoutMs: Long = DEFAULT_HANDSHAKE_TIMEOUT_MS, isRunning: () -&gt; Boolean = { true }, ): Boolean</ID>
+    <ID>ReturnCount:VdSessionAuth.kt$VdSessionAuth$private fun readFullyNonBlocking( channel: SocketChannel, buf: ByteBuffer, deadlineMs: Long, isRunning: () -&gt; Boolean, ): Boolean</ID>
+    <ID>ReturnCount:VdSessionAuth.kt$VdSessionAuth$private fun writeFullyNonBlocking( channel: SocketChannel, buf: ByteBuffer, deadlineMs: Long, isRunning: () -&gt; Boolean, ): Boolean</ID>
     <ID>ReturnCount:WeatherFormat.kt$WeatherFormat$fun parseRetryAfterMs(header: String?): Long?</ID>
     <ID>ReturnCount:WeatherParser.kt$WeatherParser$fun parse(json: String): WeatherData?</ID>
     <ID>SwallowedException:AdversarialDecodingTest.kt$AdversarialDecodingTest$e: IllegalArgumentException</ID>
@@ -208,16 +234,23 @@
     <ID>SwallowedException:MessagesTest.kt$MessagesTest$e: NegativeArraySizeException</ID>
     <ID>SwallowedException:MessagesTest.kt$MessagesTest$e: ProtocolDecodeException</ID>
     <ID>ThrowsCount:AudioPayload.kt$AudioPayload$fun decodeConfig(data: ByteArray): Config</ID>
+    <ID>ThrowsCount:Connection.kt$Connection$fun sendFrame(frame: FrameCodec.Frame): Boolean</ID>
     <ID>ThrowsCount:Connection.kt$Connection$fun start( enableHeartbeat: Boolean = true, heartbeatIntervalMs: Long = HEARTBEAT_INTERVAL_MS, heartbeatTimeoutMs: Long = HEARTBEAT_TIMEOUT_MS, writeTimeoutMs: Long = this.writeTimeoutMs )</ID>
+    <ID>ThrowsCount:Messages.kt$MediaActionMessage.Companion$fun decode(data: ByteArray): MediaActionMessage</ID>
+    <ID>ThrowsCount:VdSessionAuth.kt$VdSessionAuth$suspend fun writeClientHandshakeAndAwaitAck( channel: SocketChannel, token: String, timeoutMs: Long = DEFAULT_HANDSHAKE_TIMEOUT_MS, )</ID>
     <ID>TooGenericExceptionCaught:Connection.kt$Connection$e: Throwable</ID>
+    <ID>TooGenericExceptionCaught:Connection.kt$Connection$t: Throwable</ID>
     <ID>TooGenericExceptionCaught:ConnectionFactory.kt$ConnectionFactory$e: Exception</ID>
     <ID>TooGenericExceptionCaught:ConnectionKeepAlive.kt$ConnectionKeepAlive$e: Throwable</ID>
     <ID>TooManyFunctions:Connection.kt$Connection</ID>
     <ID>TooManyFunctions:FrameCodec.kt$FrameCodec</ID>
     <ID>TooManyFunctions:Messages.kt$HandshakeRequest.Companion$Builder</ID>
     <ID>TooManyFunctions:NioReader.kt$NioReader</ID>
+    <ID>TooManyFunctions:VdDeploy.kt$VdDeploy</ID>
     <ID>UnusedPrivateProperty:ConnectionBackpressureTest.kt$ConnectionBackpressureTest$i</ID>
     <ID>UnusedPrivateProperty:ConnectionTimeoutTest.kt$ConnectionTimeoutTest$i</ID>
+    <ID>UseRequire:Messages.kt$MediaActionMessage$throw IllegalArgumentException("MediaAction.SEEK positionMs must be &gt;= 0, got $pos")</ID>
+    <ID>UseRequire:Messages.kt$MediaActionMessage$throw IllegalArgumentException("positionMs is only valid for MediaAction.SEEK, got $action")</ID>
     <ID>VariableNaming:ClockFormatTest.kt$ClockFormatTest$val e18_05 = epochMillis(ZonedDateTime.of(2024, 3, 10, 18, 5, 0, 0, utc))</ID>
     <ID>WildcardImport:AdversarialDecodingTest.kt$import org.junit.Assert.*</ID>
     <ID>WildcardImport:AdversarialM1ChallengeTest.kt$import kotlinx.coroutines.*</ID>

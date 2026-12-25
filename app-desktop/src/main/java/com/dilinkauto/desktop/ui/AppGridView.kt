@@ -42,6 +42,7 @@ import com.dilinkauto.desktop.apps.AppEntry
  * 这里用 `toComposeImageBitmap()` 转成 Compose 位图。转换按 [AppEntry.icon]
  * 的实例缓存（`remember`）——手机抑制重复图标时图标实例不变，不会反复转换。
  */
+@Suppress("ktlint:standard:function-naming")
 @Composable
 fun AppGridView(
     apps: List<AppEntry>,

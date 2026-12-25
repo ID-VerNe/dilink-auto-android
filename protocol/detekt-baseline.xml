@@ -2,10 +2,13 @@
 <SmellBaseline>
   <ManuallySuppressedIssues></ManuallySuppressedIssues>
   <CurrentIssues>
+    <ID>ComplexCondition:TcpAdbConnection.kt$TcpAdbConnection$(streamClosed[localId] == true || !isConnected || !readerRunning) &amp;&amp; queue.isEmpty()</ID>
+    <ID>CyclomaticComplexMethod:TcpAdbConnection.kt$TcpAdbConnection$@JvmOverloads open fun shell(command: String, outputSink: StringBuilder? = null): Int</ID>
     <ID>EmptyFunctionBlock:Discovery.kt$Discovery.&lt;no name provided&gt;${}</ID>
-    <ID>EmptyFunctionBlock:Discovery.kt$Discovery.&lt;no name provided&gt;.&lt;no name provided&gt;${}</ID>
+    <ID>LongMethod:TcpAdbConnectionTest.kt$TcpAdbConnectionTest$@Test fun `shellBackground output does not contaminate subsequent shell command`()</ID>
     <ID>LongParameterList:ForegroundNotifier.kt$ForegroundNotifier$( context: Context, /** Must already be created via NotificationManager, or notify() is a no-op. */ private val channelId: String, private val notificationId: Int, /** Wake-lock tag; must be unique per process for the logcat warning's sake. */ private val wakeLockTag: String, private val title: String, /** Builds the body for a given status string resource. */ private val text: (Context, Int) -&gt; String, /** * Extra notification action, e.g. a Stop button. Null for none. * The phone passes one; the car does not. */ private val extraAction: ((Context) -&gt; NotificationCompat.Action)? = null, /** * Additional dynamic actions (issue #338 phone screen show/hide toggle). * Evaluated on every [buildNotification] so labels/intents can follow state. */ private val extraActions: List&lt;(Context) -&gt; NotificationCompat.Action&gt; = emptyList(), /** Auto-release after this long, so a leaked lock cannot pin the CPU forever. */ private val wakeLockTimeoutMs: Long = 4 * 60 * 60 * 1000L )</ID>
-    <ID>MagicNumber:Discovery.kt$Discovery.&lt;no name provided&gt;.&lt;no name provided&gt;$65535</ID>
+    <ID>LoopWithTooManyJumpStatements:TcpAdbConnection.kt$TcpAdbConnection$while</ID>
+    <ID>MagicNumber:Discovery.kt$Discovery$65535</ID>
     <ID>MagicNumber:ForegroundNotifier.kt$ForegroundNotifier$1000L</ID>
     <ID>MagicNumber:ForegroundNotifier.kt$ForegroundNotifier$4</ID>
     <ID>MagicNumber:ForegroundNotifier.kt$ForegroundNotifier$60</ID>
@@ -21,9 +24,12 @@
     <ID>MaxLineLength:DeviceInfo.kt$DeviceInfo$sb.appendLine("heapMax=${Runtime.getRuntime().maxMemory()} heapTotal=${Runtime.getRuntime().totalMemory()} heapFree=${Runtime.getRuntime().freeMemory()}")</ID>
     <ID>MaxLineLength:DeviceInfo.kt$DeviceInfo$sb.appendLine("nativeHeap=${Debug.getNativeHeapAllocatedSize()} nativeFree=${Debug.getNativeHeapFreeSize()}")</ID>
     <ID>MaxLineLength:TcpAdbConnection.kt$TcpAdbConnection$private val streamData = java.util.concurrent.ConcurrentHashMap&lt;Int, java.util.concurrent.BlockingQueue&lt;ByteArray&gt;&gt;()</ID>
+    <ID>MaxLineLength:TcpAdbConnectionTest.kt$TcpAdbConnectionTest$else -&gt; throw AssertionError("Unexpected ADB command while awaiting bg A_OKAY and sync A_OPEN: ${msg.command}")</ID>
     <ID>MaxLineLength:TcpAdbConnectionTest.kt$TcpAdbConnectionTest$out.write(AdbProtocol.encode(AdbProtocol.A_WRTE, syncRemoteId, syncLocalId, "sync output\n".toByteArray()))</ID>
+    <ID>NestedBlockDepth:TcpAdbConnection.kt$TcpAdbConnection$@JvmOverloads open fun shell(command: String, outputSink: StringBuilder? = null): Int</ID>
     <ID>NewLineAtEndOfFile:AndroidPlatformHooks.kt$com.dilinkauto.protocol.AndroidPlatformHooks.kt</ID>
     <ID>NewLineAtEndOfFile:ForegroundNotifier.kt$com.dilinkauto.protocol.ForegroundNotifier.kt</ID>
+    <ID>ReturnCount:Discovery.kt$Discovery$internal fun buildDiscoveredService( name: String?, host: String?, port: Int, attributes: Map&lt;String, ByteArray?&gt;? ): DiscoveredService?</ID>
     <ID>ReturnCount:TcpAdbConnection.kt$TcpAdbConnection$@JvmOverloads open fun shell(command: String, outputSink: StringBuilder? = null): Int</ID>
     <ID>ReturnCount:TcpAdbConnection.kt$TcpAdbConnection$open fun connect(): Boolean</ID>
     <ID>SwallowedException:TcpAdbConnection.kt$TcpAdbConnection$e: Exception</ID>

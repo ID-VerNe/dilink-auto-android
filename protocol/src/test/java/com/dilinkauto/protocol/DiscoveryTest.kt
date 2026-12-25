@@ -8,7 +8,6 @@ import org.junit.Test
 import java.net.InetAddress
 
 class DiscoveryTest {
-
     @Test
     fun exactServiceNameMatches() {
         assertTrue(Discovery.isCompatibleServiceName("DiLink-Auto"))
@@ -52,31 +51,33 @@ class DiscoveryTest {
     @Test
     fun buildDiscoveredServiceValidatesPortAndExtractsDeviceName() {
         val attrs = mapOf("device" to "Pixel 8".toByteArray(Charsets.UTF_8))
-        val service = Discovery.buildDiscoveredService(
-            name = "DiLink-Auto",
-            host = "192.168.43.10",
-            port = Ports.DEFAULT_PORT,
-            attributes = attrs
-        )
+        val service =
+            Discovery.buildDiscoveredService(
+                name = "DiLink-Auto",
+                host = "192.168.43.10",
+                port = Ports.DEFAULT_PORT,
+                attributes = attrs,
+            )
         assertEquals(
             Discovery.DiscoveredService(
                 name = "DiLink-Auto",
                 host = "192.168.43.10",
                 port = Ports.DEFAULT_PORT,
-                deviceName = "Pixel 8"
+                deviceName = "Pixel 8",
             ),
-            service
+            service,
         )
     }
 
     @Test
     fun buildDiscoveredServiceDefaultsDeviceNameWhenMissing() {
-        val service = Discovery.buildDiscoveredService(
-            name = "DiLink-Auto",
-            host = "192.168.43.10",
-            port = 9637,
-            attributes = emptyMap()
-        )
+        val service =
+            Discovery.buildDiscoveredService(
+                name = "DiLink-Auto",
+                host = "192.168.43.10",
+                port = 9637,
+                attributes = emptyMap(),
+            )
         assertEquals("Unknown", service?.deviceName)
     }
 
