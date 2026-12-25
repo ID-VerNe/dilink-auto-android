@@ -78,6 +78,11 @@ class PipelineServer(
      * [diagFlagEnabled] 每个周期节拍动态判定（env 优先，回退标记文件）。
      */
     private val diagSampler: PtsDiagSampler? = null,
+    /**
+     * 每会话高熵认证密钥（经环境变量 [VdSessionAuth.ENV_AUTH_TOKEN] 注入，绝不落盘、不打日志）。
+     * 未配置合法密钥时 [bindAndAccept] 与 [acceptCarChannel] 均 fail-closed 拒绝建连。
+     */
+    private val authToken: String = "",
 ) {
     /**
      * S-L2：fps 来自 argv，可能是遗留/被手改的 pref（含 0）。`1_000_000_000L / 0`
@@ -253,8 +258,13 @@ class PipelineServer(
         // issue #15：车机请求"显示自愈"时的最后一级 —— SF 层树脱同步修复，
         // 复用创建期那套旋转往返（见 VirtualDisplayCreator.ensureDtaAttached）。
         repairLayerTree = { vdCreator.ensureDtaAttached() },
-        // issue #21：建屏恢复只允许挑车机 App 列表里的应用（空集合 = 不过滤）。
-        allowedPackages = allowedPackages
+        // issue #21：建屏恢复与车机命令均受车机白名单约束（空集合 = 旧部署端未下传）。
+        allowedPackages = allowedPackages,
+        // 安全加固：卸载请求不再以 shell UID 直接执行 pm uninstall，改为走 loopback
+        // lifecycle 通道转发给手机端 App 弹出系统确认卸载框。
+        onRequestUninstall = { pkg ->
+            lifecycle.enqueue(VdLifecycle.MSG_APP_UNINSTALL_REQUEST, VdLifecycle.encodeAppUninstallRequest(pkg))
+        }
     )
     private lateinit var glPipeline: GlPipeline
 
@@ -360,8 +370,10 @@ class PipelineServer(
             // issue #202 A：第 12 槽位是部署端解析出的 DPI 来源（`auto`/`user-240`/`fallback-480-234`）。
             // 引擎只把最终生效值与来源打进启动行，现场不必再靠猜"这个 dpi 是谁定的"。
             val dpiSource = VdDpiResolver.parseToken(args.getOrNull(11))
+            val authToken = System.getenv(VdSessionAuth.ENV_AUTH_TOKEN).orEmpty()
             log("Starting: VD=${w}x${h} @${d}dpi (dpiSource=$dpiSource), encode=${ew}x${eh}, phoneHost=$ph, fps=$f, bitrate=${br/1_000_000}M, carHost=${carHost ?: "ANY"}")
             log("Allowlist: ${if (allowed.isEmpty()) "not handed down (no recents filtering)" else "${allowed.size} packages"}")
+            log("Session auth: ${if (VdSessionAuth.isValidAuthToken(authToken)) "configured" else "MISSING (fail-closed)"}")
             log(
                 "Stop sentinel: " + if (sessionToken.isEmpty()) {
                     "${VdDeploy.STOP_REQUEST_PATH} (legacy, mtime + pid addressing)"
@@ -372,7 +384,7 @@ class PipelineServer(
             // 采样器常驻；是否记录 / 打日志由 diagFlagEnabled() 每周期动态判定
             // （env 优先，回退标记文件）。关闭态缓冲为空、无诊断日志。
             val diagSampler = PtsDiagSampler()
-            PipelineServer(w, h, d, ph, ew, eh, f, br, carHost, allowed, sessionToken, diagSampler).run()
+            PipelineServer(w, h, d, ph, ew, eh, f, br, carHost, allowed, sessionToken, diagSampler, authToken).run()
         }
         private fun log(msg: String) = PipeLog.log(msg)
         private fun err(msg: String) = PipeLog.err(msg)
@@ -561,6 +573,10 @@ class PipelineServer(
     )
 
     private fun bindAndAccept(): ConnectionSet? {
+        if (!VdSessionAuth.isValidAuthToken(authToken)) {
+            err("Fatal: session auth token (${VdSessionAuth.ENV_AUTH_TOKEN}) missing or invalid — refusing to bind (fail-closed)")
+            return null
+        }
         val bounds = PortAcceptor.bindServers(
             videoPort = Ports.VIDEO_PORT,
             inputPort = Ports.INPUT_PORT,
@@ -660,7 +676,7 @@ class PipelineServer(
         ch.configureBlocking(true); while (buf.hasRemaining()) ch.write(buf); ch.configureBlocking(false)
     }
 
-    private fun acceptCarChannel(server: ServerSocketChannel, timeoutMs: Int): SocketChannel? =
+    internal fun acceptCarChannel(server: ServerSocketChannel, timeoutMs: Int): SocketChannel? =
         PortAcceptor.acceptCarChannel(
             server = server,
             timeoutMs = timeoutMs,
@@ -669,6 +685,10 @@ class PipelineServer(
             isRunning = { running },
             onRefusedPeer = { a ->
                 err("Refused car channel from ${a.remoteAddress} (expected ${carHost ?: "ANY"})")
+            },
+            expectedAuthToken = authToken,
+            onAuthFailed = { a ->
+                err("Refused car channel from ${a.remoteAddress}: session auth handshake failed")
             }
         )
 
@@ -717,7 +737,7 @@ class PipelineServer(
         (ch.remoteAddress as? InetSocketAddress)?.address?.hostAddress
     } catch (_: Exception) { null }
 
-    private fun isAllowedPeer(ch: SocketChannel): Boolean {
+    internal fun isAllowedPeer(ch: SocketChannel): Boolean {
         val expected = carHost ?: return true // no pinning requested
         val actual = remoteHostOf(ch) ?: return false
         return actual == expected

@@ -3,6 +3,7 @@ package com.dilinkauto.client.service
 import com.dilinkauto.protocol.VdDeploy
 import com.dilinkauto.protocol.VdDeployExecutor
 import com.dilinkauto.protocol.VdProbeResult
+import com.dilinkauto.protocol.VdSessionAuth
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -42,6 +43,7 @@ class ShizukuVdDeployerTest {
         var stagedSha: String? = null
         val testDir = tmp.newFolder("shizuku_vd")
         val logPath = "${testDir.absolutePath}/vd-server.log"
+        val authToken = VdSessionAuth.newAuthToken()
 
         val outcome = ShizukuVdDeployer.deploy(
             carWidth = 1920,
@@ -53,6 +55,7 @@ class ShizukuVdDeployerTest {
             targetBitrate = 4000000,
             carHost = "192.168.1.100",
             allowedPackages = listOf("com.example.app"),
+            authToken = authToken,
             jarPath = VdDeploy.JAR_PATH,
             logPath = logPath,
             expectedSha256 = validSha256,
@@ -73,6 +76,7 @@ class ShizukuVdDeployerTest {
         assertNotNull(launchCmd)
         assertTrue("启动命令必须包含 shell 内 SHA-256 守卫: $launchCmd", launchCmd!!.contains("sha256sum '${VdDeploy.JAR_PATH}'"))
         assertTrue("启动命令必须校验期望摘要: $launchCmd", launchCmd.contains("'$validSha256'"))
+        assertTrue("启动命令必须注入会话认证密钥: $launchCmd", launchCmd.contains("${VdSessionAuth.ENV_AUTH_TOKEN}='$authToken'"))
     }
 
     @Test
@@ -86,6 +90,7 @@ class ShizukuVdDeployerTest {
             dpi = 240,
             targetFps = 30,
             targetBitrate = 4000000,
+            authToken = VdSessionAuth.newAuthToken(),
             jarPath = "/sdcard/DiLinkAuto/vd-server.jar",
             expectedSha256 = validSha256,
             executorOverride = fakeExecutor(calls),
@@ -108,6 +113,7 @@ class ShizukuVdDeployerTest {
             dpi = 240,
             targetFps = 30,
             targetBitrate = 4000000,
+            authToken = VdSessionAuth.newAuthToken(),
             jarPath = VdDeploy.JAR_PATH,
             expectedSha256 = validSha256,
             executorOverride = fakeExecutor(calls1),
@@ -126,6 +132,7 @@ class ShizukuVdDeployerTest {
             dpi = 240,
             targetFps = 30,
             targetBitrate = 4000000,
+            authToken = VdSessionAuth.newAuthToken(),
             jarPath = VdDeploy.JAR_PATH,
             expectedSha256 = validSha256,
             executorOverride = fakeExecutor(calls2),
@@ -134,5 +141,39 @@ class ShizukuVdDeployerTest {
         )
         assertNull("SHA-256 校验失败必须 fail-closed 返回 null", verifyFailed)
         assertFalse("校验失败不得调用 launch", calls2.any { it.startsWith("launch:") })
+    }
+
+    @Test
+    fun `deploy fails closed when authToken is missing or invalid`() = runBlocking {
+        val calls = mutableListOf<String>()
+        val missing = ShizukuVdDeployer.deploy(
+            carWidth = 1920,
+            carHeight = 1080,
+            vdWidth = 1920,
+            vdHeight = 1080,
+            dpi = 240,
+            targetFps = 30,
+            targetBitrate = 4000000,
+            authToken = "",
+            jarPath = VdDeploy.JAR_PATH,
+            expectedSha256 = validSha256,
+            executorOverride = fakeExecutor(calls),
+        )
+        assertNull("缺失认证密钥必须 fail-closed 返回 null", missing)
+        val invalid = ShizukuVdDeployer.deploy(
+            carWidth = 1920,
+            carHeight = 1080,
+            vdWidth = 1920,
+            vdHeight = 1080,
+            dpi = 240,
+            targetFps = 30,
+            targetBitrate = 4000000,
+            authToken = "short",
+            jarPath = VdDeploy.JAR_PATH,
+            expectedSha256 = validSha256,
+            executorOverride = fakeExecutor(calls),
+        )
+        assertNull("非法认证密钥必须 fail-closed 返回 null", invalid)
+        assertTrue("认证失败时不得执行任何 shell 或 launch 命令", calls.isEmpty())
     }
 }

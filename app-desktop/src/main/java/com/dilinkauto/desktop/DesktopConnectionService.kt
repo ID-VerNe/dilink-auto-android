@@ -11,6 +11,7 @@ import com.dilinkauto.protocol.DataMsg
 import com.dilinkauto.protocol.FrameCodec
 import com.dilinkauto.protocol.HandshakeResponse
 import com.dilinkauto.protocol.ProtocolDecodeException
+import com.dilinkauto.protocol.VdSessionAuth
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CancellationException
@@ -84,6 +85,14 @@ class DesktopConnectionService(
     private var video: Connection? = null
     private var input: Connection? = null
 
+    /** 本机控制连接的本地 IP，供 ADB 部署钉死 `CAR_HOST`。 */
+    val localHost: String?
+        get() = control?.localAddress
+
+    /** 本次会话的 vd-server 认证密钥（来自 `HandshakeResponse`，绝不打日志）。 */
+    @Volatile
+    private var sessionAuthToken: String = ""
+
     // 握手响应 / 端口就绪 / 会话结束三个一次性信号。任意连接断开都会 endSession()。
     private val handshakeResponse = CompletableDeferred<HandshakeResponse>()
     private val vdPortsBound = CompletableDeferred<Unit>()
@@ -117,6 +126,10 @@ class DesktopConnectionService(
 
             val response = handshakeResponse.await()
             if (!response.accepted) throw IOException("handshake rejected by phone")
+            sessionAuthToken = response.sessionAuthToken
+            if (!VdSessionAuth.isValidAuthToken(sessionAuthToken)) {
+                throw IOException("手机端握手响应未提供合法的会话认证密钥（fail-closed）")
+            }
             log("handshake accepted: ${response.deviceName} vd=${response.displayWidth}x${response.displayHeight} method=${response.connectionMethod} vdDpi=${response.vdDpi}")
             onHandshakeResponse?.invoke(response)
 
@@ -211,7 +224,11 @@ class DesktopConnectionService(
     }
 
     private suspend fun connectVideoAndInput() {
-        val v = connectWithTimeout(config.videoPort, "视频口")
+        val authToken = sessionAuthToken
+        if (!VdSessionAuth.isValidAuthToken(authToken)) {
+            throw IOException("会话认证密钥缺失或非法，拒绝连接视频/输入端口（fail-closed）")
+        }
+        val v = connectAuthenticatedWithTimeout(config.videoPort, "视频口", authToken)
         video = v
         v.onFrames(Channel.VIDEO) { frame -> onVideoFrame?.invoke(frame) }
         v.onDisconnect { endSession("video disconnected") }
@@ -219,7 +236,7 @@ class DesktopConnectionService(
         v.start(enableHeartbeat = false)
         log("video connected to ${config.phoneHost}:${config.videoPort}")
 
-        val i = connectWithTimeout(config.inputPort, "输入口")
+        val i = connectAuthenticatedWithTimeout(config.inputPort, "输入口", authToken)
         input = i
         i.onDisconnect { endSession("input disconnected") }
         i.start(enableHeartbeat = false)
@@ -240,6 +257,19 @@ class DesktopConnectionService(
         return try {
             withTimeout(config.connectTimeoutMs) {
                 Connection.connect(config.phoneHost, port, scope)
+            }
+        } catch (e: TimeoutCancellationException) {
+            throw IOException(
+                "连接$label ${config.phoneHost}:$port 超时（${config.connectTimeoutMs}ms）——" +
+                    "请确认手机端 DiLink 已启动、IP/端口正确、且与 PC 在同一网络"
+            )
+        }
+    }
+
+    private suspend fun connectAuthenticatedWithTimeout(port: Int, label: String, authToken: String): Connection {
+        return try {
+            withTimeout(config.connectTimeoutMs) {
+                Connection.connectAuthenticated(config.phoneHost, port, authToken, scope)
             }
         } catch (e: TimeoutCancellationException) {
             throw IOException(
@@ -301,6 +331,7 @@ class DesktopConnectionService(
         video = null
         input = null
         control = null
+        sessionAuthToken = ""
         setState(SessionState.DISCONNECTED)
     }
 

@@ -3,8 +3,10 @@ package com.dilinkauto.server.service
 import android.content.res.Resources
 import com.dilinkauto.protocol.Ports
 import com.dilinkauto.protocol.VdDeploy
+import com.dilinkauto.protocol.VdDeployArgs
 import com.dilinkauto.protocol.VdDeployExecutor
 import com.dilinkauto.protocol.VdProbeResult
+import com.dilinkauto.protocol.VdSessionAuth
 import com.dilinkauto.protocol.vdRunDeploySequence
 import com.dilinkauto.server.R
 import com.dilinkauto.server.adb.RemoteAdbController
@@ -118,8 +120,7 @@ internal class VdServerDeployer(
      * kill → wait → force-kill-if-needed → launch sequence, and drive the
      * status messages. Failure re-opens [sessionCoordinator.vdServerStarted]
      * so a later state-machine pass may retry.
-     */
-    private suspend fun runSequence(
+     */    private suspend fun runSequence(
         executor: VdDeployExecutor,
         jarPath: String,
         expectedSha256: String,
@@ -147,7 +148,14 @@ internal class VdServerDeployer(
             return
         }
 
-        val plan = buildPlan(target.jarPath, target.sha256)
+        val plan = try {
+            buildPlan(target.jarPath, target.sha256)
+        } catch (e: IllegalStateException) {
+            log("VD server deploy aborted (fail-closed): ${e.message}", "E")
+            setStatus(R.string.status_vd_failed)
+            sessionCoordinator.vdServerStarted = false
+            return
+        }
         setStatus(R.string.status_preparing_vd)
         val outcome = vdRunDeploySequence(plan, executor)
         setStatus(R.string.status_starting_vd)
@@ -166,8 +174,11 @@ internal class VdServerDeployer(
         log("VD server started, waiting for video")
     }
 
-    /** Viewport + DPI resolution, shared by both entry points. */
-    private fun buildPlan(jarPath: String, expectedSha256: String): VdDeploy.DeployPlan {
+    /** Viewport + DPI resolution, shared by both entry points. */    internal fun buildPlan(jarPath: String, expectedSha256: String): VdDeploy.DeployPlan {
+        val authToken = sessionCoordinator.sessionAuthToken
+        check(VdSessionAuth.isValidAuthToken(authToken)) {
+            "Session auth token is missing or invalid — refusing to deploy vd-server (fail-closed)"
+        }
         val displayMetrics = resources.displayMetrics
         val vp = CarViewport.size(
             displayMetrics.widthPixels, displayMetrics.heightPixels, displayMetrics.density
@@ -188,8 +199,9 @@ internal class VdServerDeployer(
         // 启动之后才到，部署时拿不到，所以这里只能用它。空集合 = 手机从未配置
         // 白名单 / 老版本手机未下传 → 引擎不做白名单过滤（行为与引入前一致）。
         val allowedPackages = sessionCoordinator.handshakeAllowedPackages
+        val carHost = sessionCoordinator.localHost?.takeIf { it.isNotBlank() } ?: VdDeployArgs.CAR_HOST_ANY
         log(
-            "VD server: ${vdW}x${vdH}@${phoneDpi}dpi (car-native, no downscale), allowlist=" +
+            "VD server: ${vdW}x${vdH}@${phoneDpi}dpi (car-native, no downscale), carHost=$carHost, allowlist=" +
                 (allowedPackages.size.takeIf { it > 0 }?.toString() ?: "<not handed down>") +
                 ", dpiSource=$dpiSource"
         )
@@ -200,14 +212,15 @@ internal class VdServerDeployer(
             encodeWidth = vdW, encodeHeight = vdH,
             phoneHost = "127.0.0.1", fps = sessionCoordinator.targetFps,
             bitrate = carPrefs.startupBitrate,
+            carHost = carHost,
             allowedPackages = allowedPackages,
             // background=false → exec app_process，shell 流保持附着：
             // 带 & 后台化会让 shell 立即退出、ADB 流立刻关闭，而车机端
             // TcpAdbConnection 没有按流分发的读线程，残留消息会连带
             // 干掉刚启动的引擎（表现为日志 0 字节、进程秒死）。
             background = false,
-            dpiSource = dpiSource,
-            expectedSha256 = expectedSha256,
+            dpiSource = dpiSource,            expectedSha256 = expectedSha256,
+            authToken = authToken,
         )
     }
 

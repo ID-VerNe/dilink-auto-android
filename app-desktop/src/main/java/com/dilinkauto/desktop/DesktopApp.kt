@@ -317,7 +317,7 @@ class DesktopApp(
         }
 
         // Phase 5c：手机没有 Shizuku 时由本端用 adb.exe 部署 VD server。
-        service.onVdDeployRequired = { response -> deployVdServer(response) }
+        service.onVdDeployRequired = { response -> deployVdServer(response, service.localHost) }
 
         val dumper = FrameDumper(log)
         val pipeline = VideoDecodePipeline(
@@ -422,7 +422,7 @@ class DesktopApp(
      * `VD_PORTS_BOUND`，失败没有任何回报 —— 悄悄 return 会让会话与 UI 一起
      * 停在"正在连接 …"，看不出是在重试还是已经死了。
      */
-    private suspend fun deployVdServer(response: HandshakeResponse) {
+    private suspend fun deployVdServer(response: HandshakeResponse, localHost: String?) {
         if (!settings.devMode) {
             log.warn(
                 TAG,
@@ -447,9 +447,12 @@ class DesktopApp(
             adbPort = response.adbPort,
             jarPath = jarPath,
             expectedSha256 = jarSha256,
-            log = { log.info("adb", it) },
             phoneVdWidth = response.vdWidth,
             phoneVdHeight = response.vdHeight,
+            carHost = localHost?.takeIf { it.isNotBlank() } ?: VdDeployArgs.CAR_HOST_ANY,
+            allowedPackages = response.allowedPackages,
+            authToken = response.sessionAuthToken,
+            log = { log.info("adb", it) },
         )
         if (!deployed) {
             throw IOException(

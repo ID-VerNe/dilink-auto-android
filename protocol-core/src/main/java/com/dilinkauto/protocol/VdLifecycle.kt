@@ -57,6 +57,14 @@ object VdLifecycle {
      */
     const val MSG_DISPLAY_POWER: Byte = 0x16
 
+    /**
+     * VD server → phone: 请求卸载白名单内的应用。
+     * 不再由 vd-server 以 shell UID 2000 静默执行 `pm uninstall`，而是转发给手机端 App
+     * 调起 Android 系统卸载确认框。
+     * payload = UTF-8 包名（经 [requirePackageName] 校验），帧格式 type(1) + length(4, 大端) + payload。
+     */
+    const val MSG_APP_UNINSTALL_REQUEST: Byte = 0x17
+
     /** Phone → VD server: graceful shutdown request (triggers running=false → cleanup()). */
     const val CMD_STOP: Int = 0xFF
 
@@ -77,5 +85,19 @@ object VdLifecycle {
         payload[0].toInt() == 1 -> true
         payload[0].toInt() == 0 -> false
         else -> null
+    }
+
+    /** 编码 [MSG_APP_UNINSTALL_REQUEST] 的包名 payload（严格校验包名格式）。 */
+    fun encodeAppUninstallRequest(packageName: String): ByteArray =
+        requirePackageName(packageName).toByteArray(Charsets.UTF_8)
+
+    /** 解码 [MSG_APP_UNINSTALL_REQUEST] 的包名 payload；长度越界或非法包名返回 null。 */
+    fun decodeAppUninstallRequest(payload: ByteArray): String? {
+        if (payload.isEmpty() || payload.size > 255) return null
+        return try {
+            requirePackageName(String(payload, Charsets.UTF_8))
+        } catch (_: Exception) {
+            null
+        }
     }
 }

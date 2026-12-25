@@ -13,6 +13,7 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
+import android.net.Uri
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
@@ -835,6 +836,11 @@ class ConnectionService : Service() {
                         applyServerDisplayPower(visible)
                     }
                 }
+                it.onAppUninstallRequest = { pkg ->
+                    serviceScope.launch(Dispatchers.Main) {
+                        launchUserUninstallPrompt(pkg)
+                    }
+                }
                 it.startListening(VirtualDisplayClient.SERVER_PORT)
                 vdClient = it
                 FileLog.i(TAG, "VD lifecycle channel open on 127.0.0.1:${VirtualDisplayClient.SERVER_PORT}")
@@ -861,6 +867,9 @@ class ConnectionService : Service() {
         // `Allowlist: not handed down`，建屏恢复会把隐私应用拉到车机屏。
         // 与 Shizuku 部署路径同一份来源（AppListBuilder.allowedPackages）。
         val allowedPackages = appListBuilder.allowedPackages().orEmpty()
+        // 安全加固：每次握手生成全新的 256-bit 随机密钥，仅在内存中经控制通道发给对端并注入
+        // vd-server 进程环境变量（绝不落盘、绝不打入任何日志）。
+        val sessionAuthToken = VdSessionAuth.newAuthToken()
         val resp = HandshakeResponse(
             accepted = true,
             deviceName = android.os.Build.MODEL,
@@ -882,7 +891,8 @@ class ConnectionService : Service() {
             // issue #337：同时上报文本输入桥位（FEATURE_TEXT_INPUT）。
             supportedFeatures = phoneFeatures(Build.VERSION.SDK_INT),
             allowedPackages = allowedPackages,
-            vdServerJarSha256 = vdJarSha256
+            vdServerJarSha256 = vdJarSha256,
+            sessionAuthToken = sessionAuthToken
         )
         handshakeJob?.cancel()
         handshakeJob = serviceScope.launch(Dispatchers.IO) {
@@ -911,7 +921,10 @@ class ConnectionService : Service() {
 
             // If Shizuku is available, deploy VD server directly BEFORE waiting for lifecycle connection
             if (useShizuku) {
-                startVdServerViaShizuku(request.screenWidth, request.screenHeight, vdWidth, vdHeight, displayDpi, vdJarSha256, vd.token)
+                startVdServerViaShizuku(
+                    request.screenWidth, request.screenHeight, vdWidth, vdHeight,
+                    displayDpi, vdJarSha256, vd.token, sessionAuthToken
+                )
             }
 
             // Wait for VD to connect on the lifecycle channel already opened.
@@ -1005,15 +1018,15 @@ class ConnectionService : Service() {
      * Shizuku provides shell-level privileges so the phone can run app_process
      * without waiting for the car's USB ADB connection. The VD server will
      * reverse-connect to localhost:19647 as usual.
-     */
-    private suspend fun startVdServerViaShizuku(
+     */    private suspend fun startVdServerViaShizuku(
         carWidth: Int,
         carHeight: Int,
         vdWidth: Int,
         vdHeight: Int,
         dpi: Int = VideoConfig.DEFAULT_FALLBACK_DPI,
         jarSha256: String,
-        dpiSource: String = "-"
+        dpiSource: String = "-",
+        authToken: String = "",
     ) {
         try {
             val allowedPackages = appListBuilder.allowedPackages().orEmpty()
@@ -1028,12 +1041,12 @@ class ConnectionService : Service() {
                 targetBitrate = targetBitrate,
                 carHost = controlConnection?.remoteAddress ?: VdDeployArgs.CAR_HOST_ANY,
                 allowedPackages = allowedPackages,
-                dpiSource = dpiSource,
-                expectedSha256 = jarSha256,
+                dpiSource = dpiSource,                expectedSha256 = jarSha256,
                 localJarFile = localJarFile,
+                authToken = authToken,
             )
             if (outcome == null) {
-                FileLog.e(TAG, "Shizuku VD server staging/verification failed — tearing down (fail-closed)")
+                FileLog.e(TAG, "Shizuku VD server staging/verification/auth failed — tearing down (fail-closed)")
                 cleanupSession()
                 return
             }
@@ -1248,6 +1261,33 @@ class ConnectionService : Service() {
     }
 
     // ─── System ───
+
+    /**
+     * 安全加固：收到 vd-server 转发的卸载请求后，二次校验包名格式与车机白名单，
+     * 再调起 Android 系统卸载确认框（由用户确认，而非 shell UID 静默卸载）。
+     */
+    private fun launchUserUninstallPrompt(packageName: String) {
+        val safePkg = try {
+            requirePackageName(packageName)
+        } catch (e: Exception) {
+            FileLog.w(TAG, "Ignoring invalid uninstall request: ${e.message}")
+            return
+        }
+        val allowed = appListBuilder.allowedPackages().orEmpty()
+        if (allowed.isNotEmpty() && safePkg !in allowed) {
+            FileLog.w(TAG, "Rejected uninstall prompt for non-allowlisted package: $safePkg")
+            return
+        }
+        try {
+            val intent = Intent(Intent.ACTION_DELETE, Uri.fromParts("package", safePkg, null)).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            startActivity(intent)
+            FileLog.i(TAG, "Launched system uninstall confirmation for $safePkg")
+        } catch (e: Exception) {
+            FileLog.w(TAG, "Failed to launch uninstall confirmation for $safePkg: ${e.message}")
+        }
+    }
 
     /**
      * issue #338：vd-server 经 lifecycle 通道下发的手机屏显示/隐藏指令。

@@ -75,6 +75,17 @@ internal class CarSessionCoordinator(
     @Volatile var phoneHost: String? = null
         internal set
 
+    /** 本机控制连接的本地 IP，供 [VdServerDeployer] 钉死 `CAR_HOST`。 */
+    internal val localHost: String?
+        get() = controlConnection?.localAddress
+
+    /**
+     * 安全加固：本次会话的 vd-server 认证密钥（来自手机端 `HandshakeResponse.sessionAuthToken`）。
+     * 绝不落盘、绝不打日志；会话重置/断开时立即清空。
+     */
+    @Volatile var sessionAuthToken: String = ""
+        internal set
+
     private var consecutiveFailures = 0
 
     // ─── Handshake & Viewport parameters ───
@@ -347,6 +358,7 @@ internal class CarSessionCoordinator(
         handshakeDone = false
         // issue #21：上一台手机的白名单不得跨会话残留。
         handshakeAllowedPackages = emptySet()
+        sessionAuthToken = ""
         _videoReady.value = false
         surfaceWait.reset()
         adbTracker.resetAdbReadiness()
@@ -686,12 +698,18 @@ internal class CarSessionCoordinator(
     }
 
     private fun connectVideoAndInput(host: String) {
+        val authToken = sessionAuthToken
+        if (!VdSessionAuth.isValidAuthToken(authToken)) {
+            carLogSend("Session auth token missing or invalid — refusing to connect video/input (fail-closed)", "E")
+            handleDisconnect()
+            return
+        }
         scope.launch(Dispatchers.IO) {
             try {
-                carLogSend("Connecting video (${Ports.VIDEO_PORT}) and input (${Ports.INPUT_PORT})...")
+                carLogSend("Connecting video (${Ports.VIDEO_PORT}) and input (${Ports.INPUT_PORT}) with session auth...")
 
-                val videoDef = async { Connection.connect(host, Ports.VIDEO_PORT, scope) }
-                val inputDef = async { Connection.connect(host, Ports.INPUT_PORT, scope) }
+                val videoDef = async { Connection.connectAuthenticated(host, Ports.VIDEO_PORT, authToken, scope) }
+                val inputDef = async { Connection.connectAuthenticated(host, Ports.INPUT_PORT, authToken, scope) }
 
                 val video = videoDef.await()
                 videoConnection = video
@@ -727,10 +745,15 @@ internal class CarSessionCoordinator(
             )
             return
         }
+        val authToken = sessionAuthToken
+        if (!VdSessionAuth.isValidAuthToken(authToken)) {
+            carLogSend("Audio: session auth token missing or invalid — not connecting (fail-closed)", "W")
+            return
+        }
         scope.launch(Dispatchers.IO) {
             try {
-                carLogSend("Audio: connecting to ${Ports.AUDIO_PORT}...")
-                val audio = Connection.connect(host, Ports.AUDIO_PORT, scope)
+                carLogSend("Audio: connecting to ${Ports.AUDIO_PORT} with session auth...")
+                val audio = Connection.connectAuthenticated(host, Ports.AUDIO_PORT, authToken, scope)
                 audioConnection = audio
                 audio.onLog { msg -> carLogSend("AudioConn: $msg") }
                 audio.onDisconnect {
@@ -862,12 +885,13 @@ internal class CarSessionCoordinator(
                 handshakeVdDpi = response.vdDpi
                 // issue #21：建屏恢复的白名单随握手响应到达，供随后的 ADB 部署拼进 argv。
                 handshakeAllowedPackages = response.allowedPackages
+                sessionAuthToken = response.sessionAuthToken
                 carLogSend(
                     "Handshake allowlist: " + if (response.allowedPackages.isEmpty()) {
                         "not handed down (recents restore unfiltered)"
                     } else {
                         "${response.allowedPackages.size} apps (recents restore bounded)"
-                    }
+                    } + ", sessionAuth=${if (VdSessionAuth.isValidAuthToken(sessionAuthToken)) "configured" else "MISSING"}"
                 )
                 // issue #202 评审第 2 条：设置页要显示"实际生效值 / 视口上限"，
                 // 两者都从这次握手响应里取（不新增协议）。
@@ -1049,6 +1073,7 @@ vdServerJarSha256 = response.vdServerJarSha256
         handshakeDone = false
         // issue #21：新一次建 VD 前先清空，等本次握手响应重新给集合（重握手同样适用）。
         handshakeAllowedPackages = emptySet()
+        sessionAuthToken = ""
         vdWidth = newVpW
         vdHeight = newVpH
         _state.value = CarConnectionService.State.CONNECTING
@@ -1132,6 +1157,7 @@ vdServerJarSha256 = response.vdServerJarSha256
         handshakeDone = false
         // issue #21：白名单属于会话态，断开后清掉，避免下一台手机沿用旧集合。
         handshakeAllowedPackages = emptySet()
+        sessionAuthToken = ""
         // issue #151：电量属于会话态，断开后必须回到 `—`，否则会显示上一台手机的旧值。
         // issue #245-B：DATA 帧由 reader 线程直接回调 handleDataFrame（:470），与这里的
         // Main 收尾存在理论先后竞争 —— 旧会话最后一帧 PHONE_STATUS 可能在本次 null 之后

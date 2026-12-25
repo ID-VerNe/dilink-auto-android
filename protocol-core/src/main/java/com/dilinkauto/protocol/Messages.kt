@@ -358,21 +358,37 @@ data class HandshakeResponse(
      */
     val allowedPackages: Set<String> = emptySet(),
     /**
-     * 手机端打包的 `vd-server.jar` SHA-256 小写十六进制摘要（尾字段，向后兼容）。
+     * 手机端打包的 `vd-server.jar` SHA-256 小写十六进制摘要（可选尾字段，向后兼容）。
      * 接收端（车机/桌面 ADB 部署器）启动 `app_process` 前必须在特权 shell 内核验此摘要，
      * 缺失或不匹配时 fail-closed 拒绝启动。
      */
-    val vdServerJarSha256: String = ""
+    val vdServerJarSha256: String = "",
+    /**
+     * 本次会话用于 vd-server 9638/9639/9640 连接握手认证的高熵随机密钥（128-bit+ 十六进制）。
+     * 仅在非空时作为可选尾字段编码，不破坏旧布局断言；绝不写入日志或 `/sdcard/`。
+     */
+    val sessionAuthToken: String = ""
 ) {
     fun encode(): ByteArray {
         val nameBytes = deviceName.toByteArray(Charsets.UTF_8)
         val jarPathBytes = vdServerJarPath.toByteArray(Charsets.UTF_8)
         val allowedCsv = VdDeployArgs.formatAllowedPackages(allowedPackages)
         val allowedBytes = allowedCsv.toByteArray(Charsets.UTF_8)
-        val jarShaBytes = vdServerJarSha256.toByteArray(Charsets.UTF_8)
+        val jarShaBytes = if (vdServerJarSha256.isNotEmpty()) {
+            vdServerJarSha256.toByteArray(Charsets.UTF_8)
+        } else {
+            ByteArray(0)
+        }
+        val jarShaExtra = if (jarShaBytes.isNotEmpty()) 2 + jarShaBytes.size else 0
+        val authBytes = if (sessionAuthToken.isNotEmpty()) {
+            sessionAuthToken.toByteArray(Charsets.UTF_8)
+        } else {
+            ByteArray(0)
+        }
+        val authExtra = if (authBytes.isNotEmpty()) 2 + authBytes.size else 0
         val buf = ByteBuffer.allocate(
             4 + 1 + 2 + nameBytes.size + 4 + 4 + 4 + 4 + 2 + jarPathBytes.size + 1 + 4 + 4 + 4 + 4 +
-                2 + allowedBytes.size + 2 + jarShaBytes.size
+                2 + allowedBytes.size + jarShaExtra + authExtra
         ).order(ByteOrder.BIG_ENDIAN)
         buf.putInt(protocolVersion)
         buf.put(if (accepted) 1.toByte() else 0.toByte())
@@ -388,7 +404,12 @@ data class HandshakeResponse(
         buf.putInt(vdHeight)
         buf.putInt(supportedFeatures)
         buf.putUtf8(allowedCsv)
-        buf.putUtf8(vdServerJarSha256)
+        if (jarShaBytes.isNotEmpty()) {
+            buf.putUtf8(vdServerJarSha256)
+        }
+        if (authBytes.isNotEmpty()) {
+            buf.putUtf8(sessionAuthToken)
+        }
         return buf.array()
     }
 
@@ -413,6 +434,7 @@ data class HandshakeResponse(
             // issue #21：`-` / 缺省 / 全部非法 → 空集合 = 不做白名单过滤。
             val allowed = VdDeployArgs.parseAllowedPackages(buf.readShortLengthPrefixedOrEmpty())
             val jarSha256 = buf.readShortLengthPrefixedOrEmpty()
+            val authToken = buf.readShortLengthPrefixedOrEmpty()
             return HandshakeResponse(
                 protocolVersion = version,
                 accepted = accepted,
@@ -428,7 +450,8 @@ data class HandshakeResponse(
                 vdHeight = vdH,
                 supportedFeatures = features,
                 allowedPackages = allowed,
-                vdServerJarSha256 = jarSha256
+                vdServerJarSha256 = jarSha256,
+                sessionAuthToken = authToken
             )
         }
     }

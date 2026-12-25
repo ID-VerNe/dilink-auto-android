@@ -452,12 +452,13 @@ object VdDeploy {
      *   process group and could be reaped when the parent sh exited, leaving
      *   vd-server.log at 0 bytes.
      */
-fun commandLine(
+    fun commandLine(
         jarPath: String,
         logPath: String,
         args: String,
         background: Boolean,
         expectedSha256: String? = null,
+        authToken: String? = null,
     ): String {
         // 防御性校验：拒绝空路径、ART classpath 分隔符 `:`、路径穿越 `..` 与控制字符，
         // 避免后续调用方将未校验的对端输入传入 CLASSPATH 导致任意代码加载（CWE-427）。
@@ -477,12 +478,19 @@ fun commandLine(
         // first stdout flush — erases the FIRST failure's diagnostic output,
         // leaving a 0-byte log. Append preserves every run's output in order.
         //
-// 路径一律经 [shellQuote]（audit WIN-09）：`jarPath` 来自**对端**（握手响应的
+        // 路径一律经 [shellQuote]（audit WIN-09）：`jarPath` 来自**对端**（握手响应的
         // `vdServerJarPath`），原样拼进设备侧 shell 就是把"对端可控字符串"喂给
         // `sh -c`（执行身份 shell）。三条部署路径最后都是 shell，所以单引号在这里
         // 是通用且必要的。`logPath` 目前只来自本端常量，同样加上以免日后被人接到参数上。
+        //
+        // 会话认证密钥通过进程环境变量传入，不进 argv（避免出现在 `plan.args` 日志与
+        // `/sdcard/` 共享存储中）。未提供合法密钥时保持既有骨架，由引擎侧 fail-closed。
+        val authEnv = authToken?.trim()
+            ?.takeIf { VdSessionAuth.isValidAuthToken(it) }
+            ?.let { "${VdSessionAuth.ENV_AUTH_TOKEN}=${shellQuote(it)} " }
+            .orEmpty()
         val jarQ = shellQuote(jarPath)
-        val launch = "CLASSPATH=$jarQ ${prefix}app_process / $MAIN_CLASS $args " +
+        val launch = "CLASSPATH=$jarQ ${authEnv}${prefix}app_process / $MAIN_CLASS $args " +
             ">>${shellQuote(logPath)} 2>&1$amp"
         if (expectedSha256 == null) return launch
         val sha = normalizeSha256(expectedSha256)
@@ -517,7 +525,8 @@ fun commandLine(
         val args: String,
         val launchCommand: String,
         val sessionToken: String = "",
-        val stopCommand: String = VdDeploy.gracefulStopCommand()
+        val stopCommand: String = VdDeploy.gracefulStopCommand(),
+        val authToken: String = ""
     )
 
     /**
@@ -538,12 +547,12 @@ fun commandLine(
      *                  legacy accept-any behaviour for deploy sites that cannot
      *                  determine their own outbound address.
      * @param allowedPackages 车机可见应用的包名集合（issue #21）。手机端 Shizuku
-     *                  路径直接读 allowlist prefs；车机端 ADB 路径用握手响应尾字段
-     *                  `HandshakeResponse.allowedPackages` 带来的同一份集合。桌面
-     *                  `adb.exe` 路径拿不到手机 prefs，传空集合（引擎不做过滤）。
+     *                  路径直接读 allowlist prefs；车机端与桌面端 ADB 路径用握手响应尾字段
+     *                  `HandshakeResponse.allowedPackages` 带来的同一份集合。
      *                  空集合 = 不过滤，行为与引入该参数前一致。
      * @param sessionToken 本次会话的 token（issue #180）。缺省生成一个新的；
      *                  非法值（含 `-`）按"未传"处理，引擎回退旧格式固定名。
+     * @param authToken 本次会话的 9638/9639/9640 认证密钥（经环境变量传入引擎，不落盘、不记日志）。
      */
     fun buildDeployPlan(
         jarPath: String,
@@ -564,18 +573,23 @@ fun commandLine(
         dpiSource: String = VdDpiResolver.SOURCE_UNKNOWN,
         /** 期望的 vd-server.jar SHA-256 摘要；非空时在特权 shell 内启动 app_process 前强制核验。 */
         expectedSha256: String? = null,
+        authToken: String? = null
     ): DeployPlan {
         val safeJarPath = requireValidJarPath(jarPath)
         val token = sessionToken?.trim()?.takeIf { isValidSessionToken(it) } ?: newSessionToken()
+        val validAuthToken = authToken?.trim()?.takeIf { VdSessionAuth.isValidAuthToken(it) }
         val args = VdDeployArgs.format(
             vdWidth, vdHeight, dpi, phoneHost, encodeWidth, encodeHeight, fps, bitrate, carHost,
             allowedPackages, token, dpiSource
         )
         return DeployPlan(
             args = args,
-            launchCommand = commandLine(safeJarPath, logPath, args, background, expectedSha256),
+            launchCommand = commandLine(
+                safeJarPath, logPath, args, background, expectedSha256, validAuthToken
+            ),
             sessionToken = token,
-            stopCommand = gracefulStopCommand(token)
+            stopCommand = gracefulStopCommand(token),
+            authToken = validAuthToken.orEmpty()
         )
     }
 }

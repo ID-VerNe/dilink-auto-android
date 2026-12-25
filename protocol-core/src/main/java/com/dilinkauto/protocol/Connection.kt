@@ -146,6 +146,11 @@ class Connection(
         (channel.remoteAddress as? InetSocketAddress)?.address?.hostAddress
     } catch (_: Exception) { null }
 
+    /** Local IP address of this socket (used by car/desktop receivers to pin CAR_HOST). */
+    val localAddress: String? get() = try {
+        (channel.localAddress as? InetSocketAddress)?.address?.hostAddress
+    } catch (_: Exception) { null }
+
     /**
      * Starts reading frames, writing queued frames, heartbeats, and watchdog.
      */
@@ -551,6 +556,19 @@ class Connection(
             timeoutMs: Long = CONNECT_TIMEOUT_MS
         ): Connection =
             ConnectionFactory.connect(host, port, scope, timeoutMs)
+
+        /**
+         * 连接 vd-server 端口（9638/9639/9640）并立即完成每会话密钥握手认证。
+         * 未提供合法密钥或服务端拒绝时直接抛 IOException（fail-closed）。
+         */
+        suspend fun connectAuthenticated(
+            host: String,
+            port: Int,
+            authToken: String,
+            scope: CoroutineScope,
+            timeoutMs: Long = CONNECT_TIMEOUT_MS
+        ): Connection =
+            ConnectionFactory.connectAuthenticated(host, port, authToken, scope, timeoutMs)
 
         suspend fun accept(
             port: Int,

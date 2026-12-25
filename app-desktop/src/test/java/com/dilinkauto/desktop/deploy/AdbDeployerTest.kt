@@ -2,6 +2,7 @@ package com.dilinkauto.desktop.deploy
 
 import com.dilinkauto.desktop.DesktopConfig
 import com.dilinkauto.protocol.VdDeploy
+import com.dilinkauto.protocol.VdSessionAuth
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -79,6 +80,8 @@ class AdbDeployerTest {
         fun launchCall(): Call = calls.last { it.args.last().contains("app_process") }
     }
 
+    private val testAuthToken = VdSessionAuth.newAuthToken()
+
     private fun config() = DesktopConfig(
         phoneHost = "203.0.113.20",
         viewportWidth = 1280,
@@ -93,9 +96,13 @@ class AdbDeployerTest {
         val runner = FakeRunner()
         val logs = mutableListOf<String>()
 
-        val ok = deployer(runner).deploy(config(), adbPort = 5555, jarPath = VdDeploy.JAR_PATH, expectedSha256 = validSha) { logs.add(it) }
+        val ok = deployer(runner).deploy(
+            config(), adbPort = 5555, jarPath = VdDeploy.JAR_PATH,
+            expectedSha256 = validSha, authToken = testAuthToken,
+        ) { logs.add(it) }
 
         assertTrue(ok)
+        assertTrue("日志绝不能泄露原始会话密钥", logs.none { it.contains(testAuthToken) })
         val shells = runner.shellCommands()
         // SHA-256 同步校验 → 启动前置清场（读设备会话文件定 token）→ 探活 ×2 → launch
         assertEquals(
@@ -123,12 +130,13 @@ class AdbDeployerTest {
             5555,
             "/sdcard/DiLinkAuto/vd-server.jar",
             validSha,
+            authToken = testAuthToken,
         ) {}
         assertFalse("必须拒绝 /sdcard/ 路径", badPathOk)
         assertEquals("拒绝路径时不得发起 adb 命令", 0, runnerBadPath.calls.size)
 
         val runnerMismatch = FakeRunner(verifyResult = false)
-        val mismatchOk = deployer(runnerMismatch).deploy(config(), 5555, VdDeploy.JAR_PATH, validSha) {}
+        val mismatchOk = deployer(runnerMismatch).deploy(config(), 5555, VdDeploy.JAR_PATH, validSha, authToken = testAuthToken) {}
         assertFalse("SHA-256 不匹配必须 fail-closed", mismatchOk)
         assertTrue(
             "校验失败不得启动 app_process",
@@ -140,7 +148,7 @@ class AdbDeployerTest {
     fun `connect 失败即中止，不会去 kill 或启动`() = runBlocking {
         val runner = FakeRunner(connectResult = false)
 
-        val ok = deployer(runner).deploy(config(), 5555, VdDeploy.JAR_PATH, validSha) {}
+        val ok = deployer(runner).deploy(config(), 5555, VdDeploy.JAR_PATH, validSha, authToken = testAuthToken) {}
 
         assertFalse(ok)
         assertEquals(1, runner.calls.size)
@@ -153,7 +161,7 @@ class AdbDeployerTest {
         val probes = ArrayDeque(listOf(true, false, false))
         val runner = FakeRunner(probeAlive = { probes.removeFirstOrNull() ?: false })
 
-        deployer(runner).deploy(config(), 5555, VdDeploy.JAR_PATH, validSha) {}
+        deployer(runner).deploy(config(), 5555, VdDeploy.JAR_PATH, validSha, authToken = testAuthToken) {}
 
         assertEquals("应探活 3 次（存活→退出→退出）", 3, runner.probeCalls())
     }
@@ -163,7 +171,7 @@ class AdbDeployerTest {
         // 探活永远报存活 → graceful 等待超时 → 走 -9 兜底
         val runner = FakeRunner(probeAlive = { true })
 
-        val ok = deployer(runner).deploy(config(), 5555, VdDeploy.JAR_PATH, validSha) {}
+        val ok = deployer(runner).deploy(config(), 5555, VdDeploy.JAR_PATH, validSha, authToken = testAuthToken) {}
 
         assertTrue(ok)
         assertTrue("应补发 killCommandForce: ${runner.shellCommands()}", runner.shellCommands().contains(VdDeploy.killCommandForce))
@@ -197,7 +205,7 @@ class AdbDeployerTest {
     fun `gracefulStop 发哨兵并等两次 GONE，不启动新引擎`() = runBlocking {
         val runner = FakeRunner()
         val deployer = deployer(runner)
-        deployer.deploy(config(), 5555, VdDeploy.JAR_PATH, validSha) {} // 先部署一次以记录 serial
+        deployer.deploy(config(), 5555, VdDeploy.JAR_PATH, validSha, authToken = testAuthToken) {} // 先部署一次以记录 serial
 
         val stopped = deployer.gracefulStop {}
 
@@ -217,7 +225,7 @@ class AdbDeployerTest {
     fun `gracefulStop 引擎不退时补 -9 兜底`() = runBlocking {
         val runner = FakeRunner(probeAlive = { true })
         val deployer = deployer(runner)
-        deployer.deploy(config(), 5555, VdDeploy.JAR_PATH, validSha) {}
+        deployer.deploy(config(), 5555, VdDeploy.JAR_PATH, validSha, authToken = testAuthToken) {}
 
         val stopped = deployer.gracefulStop {}
 
@@ -252,8 +260,8 @@ class AdbDeployerTest {
             },
         )
 
-        val a = launch { deployer.deploy(config(), 5555, VdDeploy.JAR_PATH, validSha) {} }
-        val b = launch { deployer.deploy(config(), 5555, VdDeploy.JAR_PATH, validSha) {} }
+        val a = launch { deployer.deploy(config(), 5555, VdDeploy.JAR_PATH, validSha, authToken = testAuthToken) {} }
+        val b = launch { deployer.deploy(config(), 5555, VdDeploy.JAR_PATH, validSha, authToken = testAuthToken) {} }
         a.join(); b.join()
 
         assertEquals("不得有两轮部署同时在跑", 1, maxOverlap.get())
@@ -272,7 +280,7 @@ class AdbDeployerTest {
         // 真 sleep（不推进假时钟）→ 序列一直卡在"等旧引擎退出"
         val deployer = AdbDeployer(runner = runner, sleep = { kotlinx.coroutines.delay(50) })
 
-        val job = launch { deployer.deploy(config(), 5555, VdDeploy.JAR_PATH, validSha) {} }
+        val job = launch { deployer.deploy(config(), 5555, VdDeploy.JAR_PATH, validSha, authToken = testAuthToken) {} }
         kotlinx.coroutines.delay(300) // 让序列跑起来（正卡在等旧引擎退出）
         job.cancel()
         kotlinx.coroutines.withTimeout(2_000) { job.join() }
@@ -282,5 +290,13 @@ class AdbDeployerTest {
             "取消后不应继续启动引擎: ${runner.shellCommands()}",
             runner.shellCommands().none { it.contains("app_process") },
         )
+    }
+
+    @Test
+    fun `缺少合法 authToken 时 fail-closed 且不执行任何 adb 命令`() = runBlocking {
+        val runner = FakeRunner()
+        val ok = deployer(runner).deploy(config(), 5555, VdDeploy.JAR_PATH, validSha, authToken = "") {}
+        assertFalse(ok)
+        assertTrue(runner.calls.isEmpty())
     }
 }
