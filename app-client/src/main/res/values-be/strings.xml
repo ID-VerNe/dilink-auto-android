@@ -82,6 +82,8 @@
     <string name="onboarding_battery_desc">Падтрымлівае злучэнне, калі экран выключаны. Без гэтага трансляцыя спыняецца, калі тэлефон засынае.</string>
     <string name="onboarding_accessibility_title">Спецыяльныя магчымасці</string>
     <string name="onboarding_accessibility_desc">Дазваляе сэнсарнаму экрану аўтамабіля кіраваць тэлефонам. Без гэтага вы будзеце бачыць экран, але не зможаце націскаць.</string>
+    <string name="onboarding_notifications_title">Апавяшчэнні</string>
+    <string name="onboarding_notifications_desc">Паказвае элементы кіравання ў апавяшчэнні («Спыніць» і «Паказаць/схаваць экран») падчас трансляцыі.</string>
     <string name="onboarding_car_setup_title">Перад падключэннем</string>
     <string name="onboarding_car_setup_desc">Пераканайцеся, што ўсё гатова да падключэння:</string>
     <string name="onboarding_car_prereq_wifi_adb">Wi-Fi ADB уключаны на аўто</string>

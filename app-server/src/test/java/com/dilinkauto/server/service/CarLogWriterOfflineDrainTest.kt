@@ -3,9 +3,12 @@ package com.dilinkauto.server.service
 import com.dilinkauto.protocol.Channel
 import com.dilinkauto.protocol.Connection
 import com.dilinkauto.protocol.DataMsg
+import com.dilinkauto.server.CarCrashHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.ByteArrayOutputStream
@@ -149,6 +152,55 @@ class CarLogWriterOfflineDrainTest {
             assertTrue("离线行行尾必须带产生时刻 mono=0：$offline3", offline3.endsWith("[mono=0]"))
             val online = lines.first { it.contains("online-trigger") }
             assertTrue("在线行行尾必须带产生时刻 mono=5000：$online", online.endsWith("[mono=5000]"))
+        } finally {
+            writer.shutdown()
+            conn?.disconnect()
+            collector?.stop()
+        }
+    }
+
+    @Test
+    fun `禁用日志时带 CarCrash 标记的无条件上报经 beginSession 保留并在重连后送达`() {
+        val clock = AtomicLong(100)
+        var conn: Connection? = null
+        val writer = CarLogWriter("test-crash", { clock.get() }, { conn })
+        // 模拟 release 构建默认关闭普通日志开关
+        writer.setEnabled(false)
+        writer.start()
+
+        var collector: FrameCollector? = null
+        try {
+            // 普通 send 应被 enabled=false 丢弃
+            writer.send("disabled-normal-line")
+            // 未带保留标记的无条件行会被 beginSession 清掉
+            writer.sendUnconditional("unmarked-offline-line")
+            // 带 CarCrashHandler.LOG_MARKER 的崩溃行应跨会话保留
+            writer.sendUnconditional("${CarCrashHandler.LOG_MARKER} crash-header", "E")
+            writer.sendUnconditional("${CarCrashHandler.LOG_MARKER} crash-stack-1", "E")
+
+            awaitUntil("3 行无条件日志进入离线缓冲") { (bufferedLines(writer) == 3).takeIf { it } }
+
+            // 模拟新会话启动：仅保留带 CarCrashHandler.LOG_MARKER 的行
+            writer.beginSession(CarCrashHandler.LOG_MARKER)
+            assertEquals("只有带 CarCrash 标记的 2 行应被保留", 2, bufferedLines(writer))
+
+            val pair = createLoopbackConnection()
+            collector = FrameCollector(pair.second)
+            conn = pair.first
+
+            // 仍保持 enabled=false，用一条无条件日志触发控制链路 flush
+            clock.set(200)
+            writer.sendUnconditional("${CarCrashHandler.LOG_MARKER} crash-online-trigger", "E")
+
+            val lines = awaitUntil("收到 2 行离线崩溃日志 + 1 行在线触发日志") {
+                collector!!.carLogLines().takeIf { it.size >= 3 }
+            }
+
+            assertTrue("crash-header 必须送达：$lines", lines.any { it.contains("crash-header") })
+            assertTrue("crash-stack-1 必须送达：$lines", lines.any { it.contains("crash-stack-1") })
+            assertTrue("crash-online-trigger 必须送达：$lines", lines.any { it.contains("crash-online-trigger") })
+            assertFalse("关闭开关时的普通日志不得送达：$lines", lines.any { it.contains("disabled-normal-line") })
+            assertFalse("未带标记的旧会话离线行不得送达：$lines", lines.any { it.contains("unmarked-offline-line") })
         } finally {
             writer.shutdown()
             conn?.disconnect()

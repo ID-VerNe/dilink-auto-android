@@ -124,6 +124,8 @@ $sdk = "C:\Users\VerNe\AppData\Local\Android\Sdk\build-tools\36.0.0"
    应看到 `DiLinkAuto-Phone.apk`、`DiLinkAuto-Car.apk`、`update.json` 三个资产；人工抽检下载后跑第 3 节的 `apksigner`，指纹必须一致；不一致就删除该 Release 资产，修复后用 `workflow_dispatch` 发新版本。
 5. **在 issue 贴证据**：run 链接 + `gh release view` / `update.json` 原始输出。
 
+> Release notes 由 `scripts/release_notes.py` 生成（issue #394 OBS-5）：默认只展开**最近 60 条**提交，整段 UTF-8 超过 **12000 字节**时再从最旧保留行继续裁剪，被省略条数写入结尾提示（完整列表用提示里的 `git log <range>` 查看）。截断只影响 notes 文本与 `update.json.notes` 体积，不删 git 历史、不改 tag；超大区间的历史 Release 不回溯改写，随下一次成功发版自然替换。
+
 手动补发（不重打旧 tag，按触发时刻算新版本）：
 
 ```powershell
@@ -142,7 +144,7 @@ gh workflow run build-release.yml -R ID-VerNe/dilink-auto-android --ref main
 | 5 | 未跟踪文件污染版本串 | `.tmp/`（worktree 目录）未忽略时，`BUILD_REVISION` 恒为 `-dirty` | `/.tmp/` 已进 `.gitignore`；发版前仍要 `git status` 复核 |
 | 6 | 签名变更后覆盖安装 | 老包装机 → 新包 `INSTALL_FAILED_UPDATE_INCOMPATIBLE`/签名不一致 | 首次迁移到正式签名时**先卸载旧包**；用户升级说明里要写明 |
 | 7 | 车机内嵌 APK 的变体 | 旧行为固定嵌入 `app-server-debug.apk`（audit B-05）；正式签名后手机端自更新会推 debug 签名包，与车机上已装的正式签名包冲突 | **已修复（issue #37）**：`embedServerApk` 按客户端变体选 `app-server-release.apk` / `app-server-debug.apk`；`build-release.yml` 的 `Verify embedded car APK signature` 步骤比对两份产物的证书摘要，不一致即失败 |
-| 8 | `environment: release` 没有保护规则 | 首次运行会自动创建，但 `GET /repos/…/environments` 当前返回 `total_count: 0`，即**没有** required reviewers，tag 推上去会直接发版 | 想加审批闸门需要手建 environment 并配置 reviewers；不要以为写了 `environment:` 就有闸门 |
+| 8 | `environment: release` 没有保护规则 | 首次运行会自动创建，但 `GET /repos/…/environments` 当前返回 `total_count: 0`，即**没有** required reviewers；issue #390 起 push 到 `main` 即由 `Build (Release)` 自动发版，不再靠推 tag 触发 | 想加审批闸门需要手建 environment 并配置 reviewers；不要以为写了 `environment:` 就有闸门 |
 | 9 | GitHub 标签过滤器的 `+` 语义 | 分支/标签过滤器里 `+` 表示"前一个字符一次或多次"，`v[0-9]+.[0-9]+.[0-9]+` 才能匹配 `v1.0.2`；它不是正则 | 改 tag 规则时按这个语义写，别用正则直觉 |
 | 10 | 历史 tag 的资产不会自动更新 | 改了构建配置后，旧 tag 的 Release 资产仍是旧包 | 用新 tag 发新版本；**不要**删 tag 重推 |
 | 11 | PowerShell 读 `local.properties` | `sdk.dir` 值带 `C\:\\…` 转义，直接喂给 `Get-ChildItem -Directory` 会报错 | 脚本里直接用 `C:\Users\VerNe\AppData\Local\Android\Sdk` 硬编码或用 `-LiteralPath` |
@@ -152,6 +154,7 @@ gh workflow run build-release.yml -R ID-VerNe/dilink-auto-android --ref main
 | 15 | 日期格式版本号被比较逻辑塌陷 | `compareVersions` 旧实现按 `.` 切段、非数字 coerce 成 0，任意两个 `YYYYMMDD-HHMM` 版本号都判相等 → 车机自更新**永久静默跳过**，UI 还显示「已是最新版本」 | **已修复（issue #224）**：`Versioning.kt` 增加日期格式分支，按 `[YYYYMMDD, HHMM]` 两段比较；`VersioningTest` 有 8 例墓碑 |
 | 16 | 日期 tag 匹配不上发布流水线 | `build-release.yml` 原 tag 过滤是 `v[0-9]+.[0-9]+.[0-9]+`，`v20261117-2247` 不触发，push 后毫无反应 | 已由 issue #390 根治：workflow 改为 `push main` 触发、CI 现算版本，不再依赖 tag 过滤器；历史记录保留 |
 | 17 | 自动发版与手改版本号冲突 | 旧流程要求先手改 `gradle.properties` 再打 tag；自动发版时 CI 用 `-Papp.versionName` 注入，改文件反而会让本地默认值失真 | 发版不再改 `gradle.properties`；本地临时出包仍可用 `-Papp.versionName=20261225-1800` 覆盖 |
+| 18 | 并发排队时被取消的 pending run 不单独成版（issue #394 OBS-2） | `build-release.yml` 的 `concurrency` 为 `cancel-in-progress: false`：同一 group 连续 push 触发多次运行时，GitHub 只保留一个进行中 run 与一个排队 run，更早的 pending run 可能被取消。被取消的 run 不创建 tag/Release、不产生独立版本，但它的提交仍在 `main`，不会丢 | 不需要为被取消的 run 单独补发；下一次成功发版按「上一 tag..HEAD」生成 notes 时会自然包含这些提交。若要让某批提交尽快单独成版，等当前 run 结束后再触发（或用 `workflow_dispatch`），不要重打旧 tag |
 
 ## 6. 应急处置
 
@@ -163,3 +166,4 @@ gh workflow run build-release.yml -R ID-VerNe/dilink-auto-android --ref main
 | secrets 被清空 | `gh secret list -R ID-VerNe/dilink-auto-android` 复核四项，缺什么补什么（见 2.3） |
 | 流水线一直 queued | 先查 `runs-on` 是否又写回 `self-hosted`；再查仓库 Actions 是否被禁用 |
 | 用户升级报签名冲突 | 让用户卸载旧版后重装；不要试图"兼容"另一个签名 |
+| 发版 run 被取消（canceled）/ 某批提交没单独成版 | `cancel-in-progress: false` 下被取消的通常是排队中的 pending run：它不建 tag、不发 Release，提交仍在 `main` 并会进入下一次成功发版的区间 notes（issue #394 OBS-2）。先 `gh run list --workflow build-release.yml` 确认是否有更晚的成功 run；需要立即补发时等当前 run 结束或手动 `workflow_dispatch`，不要重打旧 tag |

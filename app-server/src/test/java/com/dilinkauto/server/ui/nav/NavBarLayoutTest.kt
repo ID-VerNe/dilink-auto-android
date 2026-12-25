@@ -71,11 +71,13 @@ class NavBarLayoutTest {
     }
 
     @Test
-    fun `输入可用时横屏左栏在末尾追加输入键`() {
+    fun `输入可用时横屏左栏把输入键放在断开键之前`() {
+        val rail = NavBarLayout.actions(reverse = false, inputAvailable = true)
         assertEquals(
-            listOf(NavAction.Home, NavAction.Back, NavAction.Recent, NavAction.Eject, NavAction.Input),
-            NavBarLayout.actions(reverse = false, inputAvailable = true)
+            listOf(NavAction.Home, NavAction.Back, NavAction.Recent, NavAction.Input, NavAction.Eject),
+            rail
         )
+        assertEquals(NavAction.Eject, rail.last())
         assertTrue(NavBarLayout.isEnabled(NavAction.Input, connected = true, inputAvailable = true))
     }
 
@@ -88,13 +90,13 @@ class NavBarLayoutTest {
     }
 
     @Test
-    fun `输入可用时竖屏底栏最左槽位是输入键`() {
+    fun `输入可用时竖屏底栏最左槽位仍为断开键且紧邻输入键`() {
         val portrait = NavBarLayout.actions(reverse = true, inputAvailable = true)
         assertEquals(
-            listOf(NavAction.Input, NavAction.Eject, NavAction.Recent, NavAction.Back, NavAction.Home),
+            listOf(NavAction.Eject, NavAction.Input, NavAction.Recent, NavAction.Back, NavAction.Home),
             portrait
         )
-        assertEquals(NavAction.Input, portrait.first())
+        assertEquals(NavAction.Eject, portrait.first())
     }
 
     @Test

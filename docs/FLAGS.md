@@ -7,6 +7,7 @@
 |---|---|---|---|---|---|
 | ALLOW_DEBUG_SIGNED_RELEASE | ID-VerNe | - | 2027-02-02 | off | active |
 | probe.force | ID-VerNe | #188 | 2027-02-02 | off | active |
+| car_auto_update | ID-VerNe | #392 | 2027-02-23 | off | active |
 
 ## 归类口径（2026-12-22 复核）
 
