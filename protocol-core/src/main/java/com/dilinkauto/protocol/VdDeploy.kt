@@ -286,7 +286,13 @@ object VdDeploy {
      *   process group and could be reaped when the parent sh exited, leaving
      *   vd-server.log at 0 bytes.
      */
-    fun commandLine(jarPath: String, logPath: String, args: String, background: Boolean): String {
+    fun commandLine(
+        jarPath: String,
+        logPath: String,
+        args: String,
+        background: Boolean,
+        lifecycleTokenHex: String? = null
+    ): String {
         val prefix = if (background) "setsid " else "exec "
         val amp = if (background) " &" else ""
         // Append (>>), not truncate (>): a reconnect storm runs pkill + restart
@@ -299,7 +305,17 @@ object VdDeploy {
         // `vdServerJarPath`），原样拼进设备侧 shell 就是把"对端可控字符串"喂给
         // `sh -c`（执行身份 shell）。三条部署路径最后都是 shell，所以单引号在这里
         // 是通用且必要的。`logPath` 目前只来自本端常量，同样加上以免日后被人接到参数上。
-        return "CLASSPATH=${shellQuote(jarPath)} ${prefix}app_process / $MAIN_CLASS $args " +
+        //
+        // 生命周期鉴权令牌通过环境变量注入（不进 argv、不落盘），且严格校验为 64 位十六进制
+        // 后再经 shellQuote 引用，防止对端注入任意 shell 字符。
+        val normalizedToken = VdLifecycle.decodeAuthTokenHex(lifecycleTokenHex)
+            ?.let { VdLifecycle.encodeAuthTokenHex(it) }
+        val tokenEnv = if (normalizedToken != null) {
+            "${VdLifecycle.ENV_LIFECYCLE_TOKEN}=${shellQuote(normalizedToken)} "
+        } else {
+            ""
+        }
+        return "CLASSPATH=${shellQuote(jarPath)} $tokenEnv${prefix}app_process / $MAIN_CLASS $args " +
             ">>${shellQuote(logPath)} 2>&1$amp"
     }
 
@@ -370,7 +386,9 @@ object VdDeploy {
         allowedPackages: Collection<String> = emptyList(),
         sessionToken: String? = null,
         /** issue #202 A：DPI 来源令牌，只用于引擎启动行取证（`-` = 不上报）。 */
-        dpiSource: String = VdDpiResolver.SOURCE_UNKNOWN
+        dpiSource: String = VdDpiResolver.SOURCE_UNKNOWN,
+        /** 每次会话 256-bit 生命周期通道鉴权令牌（64 字符十六进制），经环境变量注入引擎进程。 */
+        lifecycleTokenHex: String? = null
     ): DeployPlan {
         val token = sessionToken?.trim()?.takeIf { isValidSessionToken(it) } ?: newSessionToken()
         val args = VdDeployArgs.format(
@@ -379,7 +397,7 @@ object VdDeploy {
         )
         return DeployPlan(
             args = args,
-            launchCommand = commandLine(jarPath, logPath, args, background),
+            launchCommand = commandLine(jarPath, logPath, args, background, lifecycleTokenHex),
             sessionToken = token,
             stopCommand = gracefulStopCommand(token)
         )

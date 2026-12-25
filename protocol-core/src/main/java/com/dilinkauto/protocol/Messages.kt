@@ -356,16 +356,31 @@ data class HandshakeResponse(
      * 校验与哨兵（`-`）。尾字段：老手机不带这 2+N 字节时解码为空集合 =
      * 引擎不做白名单过滤（与引入该字段前一致）。
      */
-    val allowedPackages: Set<String> = emptySet()
+    val allowedPackages: Set<String> = emptySet(),
+    /**
+     * 每次会话 256-bit 生命周期通道鉴权令牌（64 字符小写十六进制，32 字节）。
+     *
+     * 手机端在 `ConnectionService.handleHandshake` 生成并传给 `VirtualDisplayClient`；
+     * ADB 部署路径（车机端 `VdServerDeployer` / 桌面端 `AdbDeployer`）通过本字段拿到
+     * 令牌后经环境变量 [VdLifecycle.ENV_LIFECYCLE_TOKEN] 注入 `vd-server` 进程。
+     * 尾字段：空字符串表示未携带（兼容旧对端与既有截断测试，编码时省略尾字节）。
+     * 严禁将本字段写入日志或 `/sdcard/DiLinkAuto/`。
+     */
+    val lifecycleToken: String = ""
 ) {
     fun encode(): ByteArray {
         val nameBytes = deviceName.toByteArray(Charsets.UTF_8)
         val jarPathBytes = vdServerJarPath.toByteArray(Charsets.UTF_8)
         val allowedCsv = VdDeployArgs.formatAllowedPackages(allowedPackages)
         val allowedBytes = allowedCsv.toByteArray(Charsets.UTF_8)
+        val normalizedToken = VdLifecycle.decodeAuthTokenHex(lifecycleToken)
+            ?.let { VdLifecycle.encodeAuthTokenHex(it) }
+            .orEmpty()
+        val tokenBytes = normalizedToken.toByteArray(Charsets.UTF_8)
+        val tokenExtraSize = if (tokenBytes.isNotEmpty()) 2 + tokenBytes.size else 0
         val buf = ByteBuffer.allocate(
             4 + 1 + 2 + nameBytes.size + 4 + 4 + 4 + 4 + 2 + jarPathBytes.size + 1 + 4 + 4 + 4 + 4 +
-                2 + allowedBytes.size
+                2 + allowedBytes.size + tokenExtraSize
         ).order(ByteOrder.BIG_ENDIAN)
         buf.putInt(protocolVersion)
         buf.put(if (accepted) 1.toByte() else 0.toByte())
@@ -381,7 +396,20 @@ data class HandshakeResponse(
         buf.putInt(vdHeight)
         buf.putInt(supportedFeatures)
         buf.putUtf8(allowedCsv)
+        if (tokenBytes.isNotEmpty()) {
+            buf.putUtf8(normalizedToken)
+        }
         return buf.array()
+    }
+
+    override fun toString(): String {
+        val tokenState = if (lifecycleToken.isNotEmpty()) "<redacted>" else "<empty>"
+        return "HandshakeResponse(protocolVersion=$protocolVersion, accepted=$accepted, " +
+            "deviceName=$deviceName, displayWidth=$displayWidth, displayHeight=$displayHeight, " +
+            "virtualDisplayId=$virtualDisplayId, adbPort=$adbPort, vdServerJarPath=$vdServerJarPath, " +
+            "connectionMethod=$connectionMethod, vdDpi=$vdDpi, vdWidth=$vdWidth, vdHeight=$vdHeight, " +
+            "supportedFeatures=$supportedFeatures, allowedPackages=$allowedPackages, " +
+            "lifecycleToken=$tokenState)"
     }
 
     companion object {
@@ -404,6 +432,10 @@ data class HandshakeResponse(
             val features = if (buf.remaining() >= 4) buf.getInt() else 0
             // issue #21：`-` / 缺省 / 全部非法 → 空集合 = 不做白名单过滤。
             val allowed = VdDeployArgs.parseAllowedPackages(buf.readShortLengthPrefixedOrEmpty())
+            val rawLifecycleToken = buf.readShortLengthPrefixedOrEmpty()
+            val lifecycleToken = VdLifecycle.decodeAuthTokenHex(rawLifecycleToken)
+                ?.let { VdLifecycle.encodeAuthTokenHex(it) }
+                .orEmpty()
             return HandshakeResponse(
                 protocolVersion = version,
                 accepted = accepted,
@@ -418,7 +450,8 @@ data class HandshakeResponse(
                 vdWidth = vdW,
                 vdHeight = vdH,
                 supportedFeatures = features,
-                allowedPackages = allowed
+                allowedPackages = allowed,
+                lifecycleToken = lifecycleToken
             )
         }
     }

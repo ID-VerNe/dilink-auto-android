@@ -797,8 +797,13 @@ class ConnectionService : Service() {
 
         // Open lifecycle channel if not already open (survives re-handshakes).
         // A-03: created under vdLock so a concurrent handshake cannot double-bind.
-        synchronized(vdLock) {
-            vdClient ?: VirtualDisplayClient(serviceScope, this@ConnectionService).also {
+        // 每次会话生成新的 256-bit 生命周期鉴权令牌，绝不写入日志或共享存储。
+        val lifecycleTokenHex = synchronized(vdLock) {
+            val client = vdClient ?: VirtualDisplayClient(
+                scope = serviceScope,
+                appContext = this@ConnectionService,
+                expectedAuthToken = VdLifecycle.generateAuthToken()
+            ).also {
                 it.onStackEmpty = {
                     val c = controlConnection
                     if (c?.isConnected == true) {
@@ -838,6 +843,7 @@ class ConnectionService : Service() {
                 vdClient = it
                 FileLog.i(TAG, "VD lifecycle channel open on 127.0.0.1:${VirtualDisplayClient.SERVER_PORT}")
             }
+            client.expectedAuthTokenHex
         }
 
         // 握手响应里告知车机端 jar 路径前，先确保磁盘上的 jar 就是当前 APK
@@ -880,7 +886,8 @@ class ConnectionService : Service() {
             // REMOTE_SUBMIX 结果（响应构造早于 vd-server 部署），不假装精确。
             // issue #337：同时上报文本输入桥位（FEATURE_TEXT_INPUT）。
             supportedFeatures = phoneFeatures(Build.VERSION.SDK_INT),
-            allowedPackages = allowedPackages
+            allowedPackages = allowedPackages,
+            lifecycleToken = lifecycleTokenHex
         )
         handshakeJob?.cancel()
         handshakeJob = serviceScope.launch(Dispatchers.IO) {
@@ -909,7 +916,16 @@ class ConnectionService : Service() {
 
             // If Shizuku is available, deploy VD server directly BEFORE waiting for lifecycle connection
             if (useShizuku) {
-                startVdServerViaShizuku(request.screenWidth, request.screenHeight, vdWidth, vdHeight, displayDpi, vdJarCrc, vd.token)
+                startVdServerViaShizuku(
+                    request.screenWidth,
+                    request.screenHeight,
+                    vdWidth,
+                    vdHeight,
+                    displayDpi,
+                    vdJarCrc,
+                    vd.token,
+                    lifecycleTokenHex
+                )
             }
 
             // Wait for VD to connect on the lifecycle channel already opened.
@@ -964,7 +980,16 @@ class ConnectionService : Service() {
      * without waiting for the car's USB ADB connection. The VD server will
      * reverse-connect to localhost:19647 as usual.
      */
-    private suspend fun startVdServerViaShizuku(carWidth: Int, carHeight: Int, vdWidth: Int, vdHeight: Int, dpi: Int = VideoConfig.DEFAULT_FALLBACK_DPI, jarCrc: Long = -1L, dpiSource: String = "-") {
+    private suspend fun startVdServerViaShizuku(
+        carWidth: Int,
+        carHeight: Int,
+        vdWidth: Int,
+        vdHeight: Int,
+        dpi: Int = VideoConfig.DEFAULT_FALLBACK_DPI,
+        jarCrc: Long = -1L,
+        dpiSource: String = "-",
+        lifecycleTokenHex: String? = null
+    ) {
         try {
             val allowedPackages = appListBuilder.allowedPackages().orEmpty()
             val outcome = ShizukuVdDeployer.deploy(
@@ -977,7 +1002,8 @@ class ConnectionService : Service() {
                 targetBitrate = targetBitrate,
                 carHost = controlConnection?.remoteAddress ?: VdDeployArgs.CAR_HOST_ANY,
                 allowedPackages = allowedPackages,
-                dpiSource = dpiSource
+                dpiSource = dpiSource,
+                lifecycleTokenHex = lifecycleTokenHex
             ) ?: return
 
             if (outcome.forcedKill) {

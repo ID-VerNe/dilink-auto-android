@@ -89,6 +89,7 @@ class AdbDeployer(
         jarPath: String,
         phoneVdWidth: Int = 0,
         phoneVdHeight: Int = 0,
+        lifecycleTokenHex: String? = null,
         log: (String) -> Unit,
     ): Boolean {
         // 为什么不用惯用的 `deployMutex.withLock { ... }`：本方法要把 [sleep]
@@ -112,7 +113,13 @@ class AdbDeployer(
                 return false
             }
 
-            val plan = AdbDeploy.plan(config, jarPath = jarPath, phoneVdWidth = phoneVdWidth, phoneVdHeight = phoneVdHeight)
+            val plan = AdbDeploy.plan(
+                config,
+                jarPath = jarPath,
+                phoneVdWidth = phoneVdWidth,
+                phoneVdHeight = phoneVdHeight,
+                lifecycleTokenHex = lifecycleTokenHex,
+            )
             log("ADB 部署：优雅停止旧引擎")
 
             // 记录 serial + 会话 token：收尾（closeSession）时的 gracefulStop 需要它们

@@ -134,6 +134,7 @@ object AdbDeploy {
         jarPath: String = VdDeploy.JAR_PATH,
         phoneVdWidth: Int = 0,
         phoneVdHeight: Int = 0,
+        lifecycleTokenHex: String? = null,
     ): VdDeploy.DeployPlan {
         val encodeWidth = HandshakeFactory.evenAlign(config.viewportWidth)
         val encodeHeight = HandshakeFactory.evenAlign(config.viewportHeight)
@@ -154,6 +155,7 @@ object AdbDeploy {
             fps = config.targetFps,
             bitrate = config.bitrate,
             background = false,
+            lifecycleTokenHex = lifecycleTokenHex,
         )
     }
 

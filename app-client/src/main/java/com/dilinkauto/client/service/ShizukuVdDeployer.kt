@@ -38,6 +38,8 @@ object ShizukuVdDeployer {
         allowedPackages: Collection<String> = emptyList(),
         /** issue #202 A：DPI 来源令牌，透传到引擎启动行（`-` = 不上报）。 */
         dpiSource: String = "-",
+        /** 每次会话 256-bit 生命周期通道鉴权令牌（64 字符十六进制），经环境变量注入引擎进程。 */
+        lifecycleTokenHex: String? = null,
         jarPath: String = VdDeploy.JAR_PATH,
         logPath: String = VdDeploy.LOG_PATH,
         dirPath: String = VdDeploy.DIR_PATH,
@@ -69,7 +71,8 @@ object ShizukuVdDeployer {
             background = true,
             carHost = carHost,
             allowedPackages = allowedPackages,
-            dpiSource = dpiSource
+            dpiSource = dpiSource,
+            lifecycleTokenHex = lifecycleTokenHex
         )
 
         val executor = executorOverride ?: object : VdDeployExecutor {

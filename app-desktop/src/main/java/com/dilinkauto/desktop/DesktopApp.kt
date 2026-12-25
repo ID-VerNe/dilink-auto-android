@@ -371,9 +371,10 @@ class DesktopApp(
             config = config,
             adbPort = response.adbPort,
             jarPath = jarPath,
-            log = { log.info("adb", it) },
             phoneVdWidth = response.vdWidth,
             phoneVdHeight = response.vdHeight,
+            lifecycleTokenHex = response.lifecycleToken.ifEmpty { null },
+            log = { log.info("adb", it) },
         )
         if (!deployed) {
             throw IOException(

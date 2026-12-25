@@ -96,9 +96,10 @@ internal class ProbeRunner(
             config = config,
             adbPort = response.adbPort,
             jarPath = jarPath,
-            log = { log.info("adb", it) },
             phoneVdWidth = response.vdWidth,
             phoneVdHeight = response.vdHeight,
+            lifecycleTokenHex = response.lifecycleToken.ifEmpty { null },
+            log = { log.info("adb", it) },
         )
         if (!deployed) {
             throw IOException("ADB 部署 VD server 失败 —— 详见上面的 adb 日志")
