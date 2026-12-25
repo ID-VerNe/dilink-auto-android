@@ -1,0 +1,102 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues></ManuallySuppressedIssues>
+  <CurrentIssues>
+    <ID>ComplexCondition:Letterbox.kt$Letterbox$containerWidth &lt;= 0 || containerHeight &lt;= 0 || contentWidth &lt;= 0 || contentHeight &lt;= 0</ID>
+    <ID>ComplexCondition:SwingVideoView.kt$SwingVideoView$target == null || target.width != source.width || target.height != source.height || target.type != source.type</ID>
+    <ID>CyclomaticComplexMethod:DesktopWindow.kt$@Composable fun DesktopWindow(app: DesktopApp, onClose: () -&gt; Unit)</ID>
+    <ID>CyclomaticComplexMethod:VideoDecodePipeline.kt$VideoDecodePipeline$private fun decodeLoop()</ID>
+    <ID>FunctionNaming:AppGridView.kt$@Composable fun AppGridView( apps: List&lt;AppEntry&gt;, onLaunch: (packageName: String) -&gt; Unit, modifier: Modifier = Modifier, )</ID>
+    <ID>FunctionNaming:AppGridView.kt$@Composable private fun AppIcon(app: AppEntry)</ID>
+    <ID>FunctionNaming:AppGridView.kt$@Composable private fun AppTile(app: AppEntry, onClick: () -&gt; Unit)</ID>
+    <ID>FunctionNaming:DesktopWindow.kt$@Composable fun DesktopWindow(app: DesktopApp, onClose: () -&gt; Unit)</ID>
+    <ID>FunctionNaming:DesktopWindow.kt$@Composable private fun NavRail( view: DesktopView, onSelectView: (DesktopView) -&gt; Unit, onGoHome: () -&gt; Unit, onGoBack: () -&gt; Unit, onGoRecent: () -&gt; Unit, )</ID>
+    <ID>FunctionNaming:DesktopWindow.kt$@Composable private fun RailButton( label: String, onClick: () -&gt; Unit, selected: Boolean = false, )</ID>
+    <ID>FunctionNaming:DesktopWindow.kt$@Composable private fun VideoFailurePanel( error: String?, onRetry: () -&gt; Unit, onReconfigure: () -&gt; Unit, modifier: Modifier = Modifier, )</ID>
+    <ID>FunctionNaming:DisplaySettings.kt$@Composable internal fun DisplaySettingsView( state: DisplayPanelState, onToggleFullscreen: (Boolean) -&gt; Unit, onMoveToScreen: (DesktopScreen) -&gt; Unit, onToggleKeepAwake: (Boolean) -&gt; Unit, onTogglePhoneScreen: (Boolean) -&gt; Unit, onApplyAndReconnect: (dpi: Int, hwaccel: Boolean) -&gt; Unit, modifier: Modifier = Modifier, )</ID>
+    <ID>FunctionNaming:KeepAwake.kt$KeepAwake.WindowsDriver.Kernel32$fun SetThreadExecutionState(esFlags: Int): Int</ID>
+    <ID>FunctionNaming:UiPrimitives.kt$@Composable internal fun ActionButton(label: String, onClick: () -&gt; Unit, primary: Boolean = false)</ID>
+    <ID>FunctionNaming:UiPrimitives.kt$@Composable internal fun Body(text: String)</ID>
+    <ID>FunctionNaming:UiPrimitives.kt$@Composable internal fun CheckRow( label: String, checked: Boolean, onCheckedChange: (Boolean) -&gt; Unit, enabled: Boolean = true, )</ID>
+    <ID>FunctionNaming:UiPrimitives.kt$@Composable internal fun SectionTitle(text: String)</ID>
+    <ID>LongMethod:DesktopApp.kt$DesktopApp$private fun openSession()</ID>
+    <ID>LongMethod:DesktopWindow.kt$@Composable fun DesktopWindow(app: DesktopApp, onClose: () -&gt; Unit)</ID>
+    <ID>LongMethod:DisplaySettings.kt$@Composable internal fun DisplaySettingsView( state: DisplayPanelState, onToggleFullscreen: (Boolean) -&gt; Unit, onMoveToScreen: (DesktopScreen) -&gt; Unit, onToggleKeepAwake: (Boolean) -&gt; Unit, onTogglePhoneScreen: (Boolean) -&gt; Unit, onApplyAndReconnect: (dpi: Int, hwaccel: Boolean) -&gt; Unit, modifier: Modifier = Modifier, )</ID>
+    <ID>LongMethod:VideoDecodePipeline.kt$VideoDecodePipeline$private fun decodeLoop()</ID>
+    <ID>LongParameterList:AdbDeployer.kt$AdbDeployer$( config: DesktopConfig, adbPort: Int, jarPath: String, phoneVdWidth: Int = 0, phoneVdHeight: Int = 0, log: (String) -&gt; Unit, )</ID>
+    <ID>LongParameterList:DesktopApp.kt$DesktopApp.Session$( val generation: Int, val videoView: SwingVideoView, val apps: StateFlow&lt;List&lt;AppEntry&gt;&gt;, val sessionEnded: StateFlow&lt;Boolean&gt;, val state: StateFlow&lt;SessionState&gt;, /** 当前是否真在用硬解；回退软解后变 false（Phase 5b）。 */ val hardwareDecode: StateFlow&lt;Boolean&gt;, /** 会话异常终止的原因（失败面板显示用，2026-10-10）；取消/正常结束保持 null。 */ val lastError: StateFlow&lt;String?&gt;, private val input: InputSender, )</ID>
+    <ID>LongParameterList:DesktopConnectionServiceTest.kt$FakePhone$( private val scope: CoroutineScope, private val controlPort: Int, private val videoPort: Int, private val inputPort: Int, private val acceptHandshake: Boolean = true, /** 握手响应里回告的连接方式；SHIZUKU 由手机自部署，其余由桌面端部署（Phase 5c）。 */ private val connectionMethod: Byte = CONNECTION_METHOD_SHIZUKU, private val adbPort: Int = Ports.ADB_PORT, private val vdServerJarPath: String = "", )</ID>
+    <ID>LongParameterList:DisplaySettings.kt$( state: DisplayPanelState, onToggleFullscreen: (Boolean) -&gt; Unit, onMoveToScreen: (DesktopScreen) -&gt; Unit, onToggleKeepAwake: (Boolean) -&gt; Unit, onTogglePhoneScreen: (Boolean) -&gt; Unit, onApplyAndReconnect: (dpi: Int, hwaccel: Boolean) -&gt; Unit, modifier: Modifier = Modifier, )</ID>
+    <ID>LoopWithTooManyJumpStatements:JsonConfig.kt$JsonConfig.Parser$while</ID>
+    <ID>LoopWithTooManyJumpStatements:VideoDecodePipeline.kt$VideoDecodePipeline$while</ID>
+    <ID>LoopWithTooManyJumpStatements:VideoDecodePipelineSmokeTest.kt$VideoDecodePipelineSmokeTest$while</ID>
+    <ID>MagicNumber:DesktopConnectionService.kt$DesktopConnectionService$1000</ID>
+    <ID>MagicNumber:DisplaySettings.kt$3</ID>
+    <ID>MagicNumber:FrameDumper.kt$FrameDumper$96L</ID>
+    <ID>MagicNumber:JsonConfig.kt$JsonConfig.Parser$16</ID>
+    <ID>MagicNumber:JsonConfig.kt$JsonConfig.Parser$4</ID>
+    <ID>MagicNumber:Palette.kt$Palette$0xFF101014</ID>
+    <ID>MagicNumber:Palette.kt$Palette$0xFF1B1B1F</ID>
+    <ID>MagicNumber:Palette.kt$Palette$0xFF2A2A31</ID>
+    <ID>MagicNumber:Palette.kt$Palette$0xFF33333A</ID>
+    <ID>MagicNumber:Palette.kt$Palette$0xFF3A3A42</ID>
+    <ID>MagicNumber:Palette.kt$Palette$0xFF4C8DFF</ID>
+    <ID>MagicNumber:Palette.kt$Palette$0xFF9A9AA2</ID>
+    <ID>MagicNumber:Palette.kt$Palette$0xFFE6E6E9</ID>
+    <ID>MagicNumber:ProbeRunner.kt$ProbeRunner$1_000</ID>
+    <ID>MagicNumber:SessionStatsLogger.kt$SessionStatsLogger$1_000</ID>
+    <ID>MagicNumber:VideoDecodePipeline.kt$VideoDecodePipeline$1_000_000L</ID>
+    <ID>MagicNumber:VideoStreamPipe.kt$VideoStreamPipe.&lt;no name provided&gt;$0xFF</ID>
+    <ID>MatchingDeclarationName:DesktopWindow.kt$DesktopView</ID>
+    <ID>MatchingDeclarationName:DisplaySettings.kt$DisplayPanelState</ID>
+    <ID>MaxLineLength:AdbDeployTest.kt$AdbDeployTest$val plan = AdbDeploy.plan(config(width = 1280, height = 720), phoneVdWidth = 99999, phoneVdHeight = Int.MAX_VALUE)</ID>
+    <ID>MaxLineLength:AdbDeployer.kt$AdbDeployer$val plan = AdbDeploy.plan(config, jarPath = jarPath, phoneVdWidth = phoneVdWidth, phoneVdHeight = phoneVdHeight)</ID>
+    <ID>MaxLineLength:AdbDeployerTest.kt$AdbDeployerTest$assertEquals(listOf(VdDeploy.gracefulStopAnyCommand, VdDeploy.probeExitCodeCommand, VdDeploy.probeExitCodeCommand), shells.dropLast(1))</ID>
+    <ID>MaxLineLength:AdbDeployerTest.kt$AdbDeployerTest$assertTrue("应补发 killCommandForce: ${runner.shellCommands()}", runner.shellCommands().contains(VdDeploy.killCommandForce))</ID>
+    <ID>MaxLineLength:DesktopConnectionService.kt$DesktopConnectionService$log("handshake accepted: ${response.deviceName} vd=${response.displayWidth}x${response.displayHeight} method=${response.connectionMethod} vdDpi=${response.vdDpi}")</ID>
+    <ID>MaxLineLength:DesktopConnectionService.kt$DesktopConnectionService$log("handshake sent: ${request.deviceName} ${request.screenWidth}x${request.screenHeight} @${request.screenDpi}dpi fps=${request.targetFps} bitrate=${request.bitrate}")</ID>
+    <ID>NestedBlockDepth:DesktopConnectionServiceTest.kt$FakePhone$private suspend fun awaitConnection(server: ServerSocketChannel): SocketChannel?</ID>
+    <ID>NestedBlockDepth:VideoDecodePipeline.kt$VideoDecodePipeline$private fun decodeLoop()</ID>
+    <ID>NewLineAtEndOfFile:AdbRunner.kt$com.dilinkauto.desktop.deploy.AdbRunner.kt</ID>
+    <ID>NewLineAtEndOfFile:DesktopConfig.kt$com.dilinkauto.desktop.DesktopConfig.kt</ID>
+    <ID>NewLineAtEndOfFile:DesktopConnectionService.kt$com.dilinkauto.desktop.DesktopConnectionService.kt</ID>
+    <ID>NewLineAtEndOfFile:DesktopConnectionServiceTest.kt$com.dilinkauto.desktop.DesktopConnectionServiceTest.kt</ID>
+    <ID>NewLineAtEndOfFile:DesktopWindow.kt$com.dilinkauto.desktop.ui.DesktopWindow.kt</ID>
+    <ID>NewLineAtEndOfFile:FeedGate.kt$com.dilinkauto.desktop.video.FeedGate.kt</ID>
+    <ID>NewLineAtEndOfFile:FeedGateTest.kt$com.dilinkauto.desktop.video.FeedGateTest.kt</ID>
+    <ID>NewLineAtEndOfFile:HandshakeFactory.kt$com.dilinkauto.desktop.HandshakeFactory.kt</ID>
+    <ID>NewLineAtEndOfFile:VideoDecodePipeline.kt$com.dilinkauto.desktop.video.VideoDecodePipeline.kt</ID>
+    <ID>NewLineAtEndOfFile:VideoStreamPipe.kt$com.dilinkauto.desktop.video.VideoStreamPipe.kt</ID>
+    <ID>NewLineAtEndOfFile:VideoStreamPipeTest.kt$com.dilinkauto.desktop.video.VideoStreamPipeTest.kt</ID>
+    <ID>ReturnCount:AppIconStore.kt$AppIconStore$fun put(packageName: String, png: ByteArray): BufferedImage?</ID>
+    <ID>ReturnCount:AppIconStore.kt$AppIconStore.Companion$fun decodePng(png: ByteArray): BufferedImage?</ID>
+    <ID>ReturnCount:AppIconStore.kt$AppIconStore.Companion$private fun readHeader(png: ByteArray): Pair&lt;Int, Int&gt;?</ID>
+    <ID>ReturnCount:DesktopApp.kt$DesktopApp$private fun &lt;T&gt; runOnEdt(block: () -&gt; T): T</ID>
+    <ID>ReturnCount:DesktopAppTest.kt$NoShizukuPhone$private suspend fun awaitAccept(): SocketChannel?</ID>
+    <ID>ReturnCount:DesktopConnectionServiceTest.kt$FakePhone$private suspend fun awaitConnection(server: ServerSocketChannel): SocketChannel?</ID>
+    <ID>ReturnCount:DesktopSettingsStore.kt$DesktopSettingsStore$fun load(onError: (String) -&gt; Unit = {}): DesktopSettings</ID>
+    <ID>ReturnCount:FeedGate.kt$FeedGate$@Synchronized fun onFrame(data: ByteArray, isKeyFrame: Boolean): Boolean</ID>
+    <ID>ReturnCount:HardwareDecodeWatchdog.kt$HardwareDecodeWatchdog$fun onFrame(framesDecoded: Long): Boolean</ID>
+    <ID>ReturnCount:InputSender.kt$InputSender$fun move(x: Float, y: Float): Boolean</ID>
+    <ID>ReturnCount:InputSender.kt$InputSender$fun up(x: Float, y: Float): Boolean</ID>
+    <ID>ReturnCount:ProcessAdbRunner.kt$ProcessAdbRunner.Companion$internal fun resolveAdbPath( envAdb: String?, candidates: List&lt;String&gt;, exists: (String) -&gt; Boolean = { File(it).isFile }, ): String</ID>
+    <ID>ReturnCount:VideoStreamPipe.kt$VideoStreamPipe$fun write(data: ByteArray): Boolean</ID>
+    <ID>ReturnCount:VideoStreamPipe.kt$VideoStreamPipe.&lt;no name provided&gt;$override fun read(b: ByteArray, off: Int, len: Int): Int</ID>
+    <ID>ReturnCount:VideoStreamPipe.kt$VideoStreamPipe.&lt;no name provided&gt;$private fun ensureCurrent(): Boolean</ID>
+    <ID>SwallowedException:DesktopConnectionService.kt$DesktopConnectionService$e: TimeoutCancellationException</ID>
+    <ID>ThrowsCount:JsonConfig.kt$JsonConfig.Parser$private fun parseEscape(): Char</ID>
+    <ID>ThrowsCount:JsonConfig.kt$JsonConfig.Parser$private fun parseNumber(): Any</ID>
+    <ID>TooGenericExceptionCaught:DesktopConnectionService.kt$DesktopConnectionService$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:ProbeRunner.kt$ProbeRunner$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:VideoDecodePipeline.kt$VideoDecodePipeline$e: Exception</ID>
+    <ID>TooManyFunctions:DesktopApp.kt$DesktopApp</ID>
+    <ID>TooManyFunctions:DesktopConnectionService.kt$DesktopConnectionService</ID>
+    <ID>TooManyFunctions:InputSender.kt$InputSender</ID>
+    <ID>TooManyFunctions:JsonConfig.kt$JsonConfig$Parser</ID>
+    <ID>UnusedPrivateProperty:VideoDecodePipeline.kt$VideoDecodePipeline.Companion$/** 500ms 翻几次到 8s：500→1000→2000→4000→8000，共 4 次。 */ private const val MAX_BACKOFF_DOUBLINGS = BackoffPolicy.DEFAULT_MAX_DOUBLINGS</ID>
+    <ID>UnusedPrivateProperty:VideoDecodePipeline.kt$VideoDecodePipeline.Companion$/** 从第几次重建开始加倍退避（audit D-M3，对应 [BackoffPolicy.TOLERANT]）。 */ private const val BACKOFF_ESCALATE_AFTER = 3L</ID>
+    <ID>UnusedPrivateProperty:VideoDecodePipeline.kt$VideoDecodePipeline.Companion$/** 退避上限（audit D-M3）：8s —— 足够让编码器/网络缓过来，又不至于让用户等太久。 */ private const val REBUILD_BACKOFF_MAX_MS = BackoffPolicy.DEFAULT_MAX_MS</ID>
+    <ID>UnusedPrivateProperty:VideoDecodePipeline.kt$VideoDecodePipeline.Companion$private const val REBUILD_BACKOFF_MS = BackoffPolicy.DEFAULT_BASE_MS</ID>
+    <ID>UseCheckOrError:KeepAwakeTest.kt$KeepAwakeTest.RecordingDriver$throw IllegalStateException("模拟系统调用失败")</ID>
+  </CurrentIssues>
+</SmellBaseline>

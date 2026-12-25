@@ -22,7 +22,10 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
+      # 完整拉取历史，确保 Spotless ratchetFrom("origin/main") 在 PR 与 push 上都能解析基线引用。
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -54,12 +57,12 @@ jobs:
           fi
 
       # L2 门禁：lint 与 test 必须同时存在（PIPE-CI-001）。
-      # 存量 14 条 lint error 由 app-client/lint-baseline.xml 锁定，新增 error 仍会红；
-      # baseline 不是“已修复”，烧基线另开 issue。
+      # Android Lint 存量由基线锁定，Detekt 存量由各模块 detekt-baseline.xml 锁定，
+      # Spotless ktlint 通过 ratchetFrom("origin/main") 仅强校验变更文件；新增违规一律红。
       - name: Lint
         run: |
           chmod +x gradlew
-          ./gradlew :app-client:lintDebug
+          ./gradlew :app-client:lintDebug detekt spotlessCheck
 
       # 门禁命令与 docs/PR_GUIDE.md「开 PR 前自查」对齐：debug 编译 + 单测。
       # :vd-server:testDebugUnitTest 承载 BuildRevisionNotInlinedTest（issue #178）：

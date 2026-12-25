@@ -57,14 +57,21 @@
 ## 4. 构建与验证（PowerShell）
 
 ```powershell
+# 代码格式自动修复（Spotless + ktlint，仅处理相对 origin/main 变更的 Kotlin 文件）
+.\gradlew.bat spotlessApply
+
+# 静态分析与格式门禁（全 6 个模块：Detekt + Spotless ktlint）
+.\gradlew.bat detekt spotlessCheck
+
 # 本机全模块单测（按需挑模块，避免每次全跑）
 .\gradlew.bat :protocol-core:test :vd-server:test :app-server:test
 
 # 与 CI 对齐的最小门禁
+.\gradlew.bat :app-client:lintDebug detekt spotlessCheck
 .\gradlew.bat :app-client:assembleDebug :app-client:testDebugUnitTest :vd-server:testDebugUnitTest
 ```
 
-`.github/workflows/build.yml` 在 PR 上实际执行的是 `:app-client:assembleDebug :app-client:testDebugUnitTest :vd-server:testDebugUnitTest`（`:vd-server` 承载 BuildRevisionNotInlinedTest，issue #178）；其余模块的单测需要本机跑。PR 的「测试」段必须贴原始输出（不是「已通过」）。
+`.github/workflows/build.yml` 在 PR 上实际执行的是 `:app-client:lintDebug detekt spotlessCheck` 与 `:app-client:assembleDebug :app-client:testDebugUnitTest :vd-server:testDebugUnitTest`（`:vd-server` 承载 BuildRevisionNotInlinedTest，issue #178）；其余模块的单测需要本机跑。PR 的「测试」段必须贴原始输出（不是「已通过」）。
 
 ## 5. 现场取证
 
