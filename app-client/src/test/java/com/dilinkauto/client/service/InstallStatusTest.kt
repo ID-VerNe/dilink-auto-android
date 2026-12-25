@@ -117,4 +117,23 @@ class InstallStatusTest {
         assertTrue(s.isTerminal)
         assertFalse(s.isInProgress)
     }
+
+    @Test
+    fun `enum stageIndex maps all six in-progress stages directly and others to -1`() {
+        assertEquals(-1, InstallStatus.IDLE.stageIndex())
+        assertEquals(0, InstallStatus.SEARCHING.stageIndex())
+        assertEquals(1, InstallStatus.CONNECTING.stageIndex())
+        assertEquals(2, InstallStatus.CHECKING.stageIndex())
+        assertEquals(3, InstallStatus.PUSHING.stageIndex())
+        assertEquals(4, InstallStatus.INSTALLING.stageIndex())
+        assertEquals(5, InstallStatus.LAUNCHING.stageIndex())
+        assertEquals(-1, InstallStatus.AUTH_NEEDED.stageIndex())
+        assertEquals(-1, InstallStatus.DONE.stageIndex())
+        assertEquals(-1, InstallStatus.ERROR.stageIndex())
+
+        // 确保每个枚举值都被覆盖，且进行中枚举数量与六阶段清单一致
+        val mapped = InstallStatus.values().filter { it.stageIndex() >= 0 }
+        assertEquals(InstallStatus.stageKeywords.size, mapped.size)
+        assertEquals(InstallStatus.values().filter { it.isInProgress }, mapped)
+    }
 }

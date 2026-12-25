@@ -7,12 +7,15 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowForward
 import androidx.compose.material.icons.filled.BatterySaver
@@ -70,7 +73,13 @@ private data class OnboardingStep(
  * lives in [CarSetupInstallSection] (audit R3-SRP-05).
  */
 @Composable
-fun OnboardingScreen(onComplete: () -> Unit, onInstallOnCar: () -> Unit, installStatus: String, installStatusKind: com.dilinkauto.client.service.InstallStatus? = null) {
+fun OnboardingScreen(
+    onComplete: () -> Unit,
+    onInstallOnCar: (String?) -> Unit,
+    installStatus: String,
+    installStatusKind: com.dilinkauto.client.service.InstallStatus? = null,
+    onDismissInstallStatus: () -> Unit = {}
+) {
     val context = LocalContext.current
     val pkg = context.packageName
     val scope = rememberCoroutineScope()
@@ -181,8 +190,9 @@ fun OnboardingScreen(onComplete: () -> Unit, onInstallOnCar: () -> Unit, install
 
     Column(
         modifier = Modifier
-            .fillMaxWidth()
+            .fillMaxSize()
             .background(Color(0xFF0D1117))
+            .verticalScroll(rememberScrollState())
             .padding(32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
@@ -292,7 +302,8 @@ fun OnboardingScreen(onComplete: () -> Unit, onInstallOnCar: () -> Unit, install
                 onInstallOnCar = onInstallOnCar,
                 onSkip = { state.next() },
                 carInstallBtn = carInstallBtn,
-                carSkipBtn = carSkipBtn
+                carSkipBtn = carSkipBtn,
+                onDismissError = onDismissInstallStatus
             )
 
             Spacer(Modifier.height(16.dp))

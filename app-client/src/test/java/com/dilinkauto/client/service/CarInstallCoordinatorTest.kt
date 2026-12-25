@@ -1,6 +1,10 @@
 package com.dilinkauto.client.service
 
 import android.content.ContextWrapper
+import com.dilinkauto.client.R
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -65,13 +69,13 @@ class CarInstallCoordinatorTest {
     )
 
     @Test
-    fun `missing apk reports not found and returns early`() = runTest {
+    fun `missing apk reports not found and retains error state`() = runTest {
         val statuses = mutableListOf<Pair<InstallStatus, String>>()
         val installer = FakeInstaller()
         val apk = File(tmp.newFolder(), "does-not-exist.apk")
         coordinator(apk, installer, "0.18.0", statuses).install("10.0.0.9")
-        assertEquals(InstallStatus.ERROR, statuses.first().first)
-        assertEquals("", statuses.last().second)
+        assertEquals(InstallStatus.ERROR, statuses.last().first)
+        assertFalse("终态 ERROR 应保留，不得自动清屏", statuses.last().second.isEmpty())
         assertEquals("不应发起连接", 0, installer.connects)
     }
 
@@ -88,19 +92,19 @@ class CarInstallCoordinatorTest {
     }
 
     @Test
-    fun `equal versions skip the install`() = runTest {
+    fun `equal versions skip the install and retain done state`() = runTest {
         val statuses = mutableListOf<Pair<InstallStatus, String>>()
         val installer = FakeInstaller().apply { connectResult = FakeSession(); installedVersion = "0.17.0" }
         val apk = File(tmp.root, "app-server.apk").also { it.writeBytes(ByteArray(8)) }
         coordinator(apk, installer, "0.17.0", statuses).install("10.0.0.9")
         assertEquals("已最新，不应推送", 0, installer.pushes)
         assertEquals("session 必须被关闭", 1, installer.closes)
-        assertTrue("已最新路径必须上报 DONE", statuses.any { it.first == InstallStatus.DONE })
-        assertEquals("", statuses.last().second)
+        assertEquals("已最新路径终态应保留 DONE", InstallStatus.DONE, statuses.last().first)
+        assertFalse("终态 DONE 不应自动清屏", statuses.last().second.isEmpty())
     }
 
     @Test
-    fun `older installed version pushes and installs`() = runTest {
+    fun `older installed version pushes and installs and retains done state`() = runTest {
         val statuses = mutableListOf<Pair<InstallStatus, String>>()
         var reinstalled = 0
         val installer = FakeInstaller().apply { connectResult = FakeSession(); installedVersion = "0.17.0-dev-01"; pushResult = "Success\n" }
@@ -109,8 +113,8 @@ class CarInstallCoordinatorTest {
         assertEquals(1, installer.pushes)
         assertEquals(1, installer.closes)
         assertEquals(1, reinstalled)
-        assertTrue("安装成功路径必须上报 DONE", statuses.any { it.first == InstallStatus.DONE })
-        assertEquals("", statuses.last().second)
+        assertEquals("安装成功路径终态应保留 DONE", InstallStatus.DONE, statuses.last().first)
+        assertFalse("终态 DONE 不应自动清屏", statuses.last().second.isEmpty())
     }
 
     @Test
@@ -140,7 +144,7 @@ class CarInstallCoordinatorTest {
     }
 
     @Test
-    fun `an exception is reported and clears the status`() = runTest {
+    fun `an exception is reported and retains the error status`() = runTest {
         val statuses = mutableListOf<Pair<InstallStatus, String>>()
         val installer = FakeInstaller().apply {
             connectResult = FakeSession()
@@ -149,8 +153,8 @@ class CarInstallCoordinatorTest {
         val apk = File(tmp.root, "app-server.apk").also { it.writeBytes(ByteArray(8)) }
         coordinator(apk, installer, "0.18.0", statuses).install("10.0.0.9")
         assertTrue(statuses.any { it.second.contains("boom") })
-        assertTrue("异常路径必须上报 ERROR", statuses.any { it.first == InstallStatus.ERROR })
-        assertEquals("异常路径也应清屏", "", statuses.last().second)
+        assertEquals("异常路径终态必须保留 ERROR", InstallStatus.ERROR, statuses.last().first)
+        assertTrue("异常文案必须保留", statuses.last().second.contains("boom"))
         assertEquals("异常路径也应关闭 session", 1, installer.closes)
     }
 
@@ -215,8 +219,9 @@ class CarInstallCoordinatorTest {
         }
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
-    fun `unreachable resolver maps to the error kind`() = runTest {
+    fun `unreachable explicit ip reports not reachable and retains error beyond 10 seconds`() = runTest {
         val statuses = mutableListOf<Pair<InstallStatus, String>>()
         val installer = FakeInstaller()
         val apk = File(tmp.root, "app-server.apk").also { it.writeBytes(ByteArray(8)) }
@@ -224,7 +229,14 @@ class CarInstallCoordinatorTest {
             apk, installer, "0.18.0", statuses,
             resolveCarIp = { null }
         ).install("10.0.0.9")
-        assertTrue("不可达路径必须上报 ERROR", statuses.any { it.first == InstallStatus.ERROR })
-        assertTrue(installer.connects == 0)
+        advanceTimeBy(15_000)
+        advanceUntilIdle()
+        assertEquals("不可达路径终态必须保留 ERROR", InstallStatus.ERROR, statuses.last().first)
+        assertTrue(
+            "显式 IP 不可达应提示 not_reachable 而非 car_not_found",
+            statuses.last().second.contains(R.string.car_install_status_not_reachable.toString()) &&
+                statuses.last().second.contains("10.0.0.9")
+        )
+        assertEquals(0, installer.connects)
     }
 }

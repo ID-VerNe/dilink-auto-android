@@ -39,16 +39,19 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.dilinkauto.client.R
 import com.dilinkauto.client.service.ConnectionService
 import com.dilinkauto.client.service.InstallStatus
+import com.dilinkauto.protocol.Ipv4Validator
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -62,7 +65,8 @@ fun MainScreen(
     onInstallOnCar: (String?) -> Unit,
     onOpenSettings: () -> Unit,
     onShareLogs: () -> Unit,
-    onHidePhoneScreen: () -> Unit = {}
+    onHidePhoneScreen: () -> Unit = {},
+    onDismissInstallStatus: () -> Unit = { ConnectionService.clearInstallStatus() }
 ) {
     val serviceState by ConnectionService.serviceState.collectAsState()
     val installStatus by ConnectionService.installStatusFlow.collectAsState()
@@ -173,7 +177,8 @@ fun MainScreen(
             CarInstallCard(
                 installStatus = installStatus,
                 installStatusKind = installStatusKind,
-                onInstallOnCar = onInstallOnCar
+                onInstallOnCar = onInstallOnCar,
+                onDismissInstallStatus = onDismissInstallStatus
             )
 
             Spacer(Modifier.height(24.dp))
@@ -324,13 +329,40 @@ fun StatusCard(state: com.dilinkauto.client.service.SessionState) {
 }
 
 @Composable
-fun CarInstallCard(installStatus: String, installStatusKind: InstallStatus?, onInstallOnCar: (String?) -> Unit) {
+fun CarInstallCard(
+    installStatus: String,
+    installStatusKind: InstallStatus?,
+    onInstallOnCar: (String?) -> Unit,
+    onDismissInstallStatus: () -> Unit = { ConnectionService.clearInstallStatus() }
+) {
+    val context = LocalContext.current
     // C-6：优先消费协调器产出的结构化枚举；无枚举信号时回落旧串 parse 兜底。
     val status = installStatusKind ?: InstallStatus.parse(installStatus)
     val isDone = status == InstallStatus.DONE
     val isError = status == InstallStatus.ERROR
     val isAuthNeeded = status == InstallStatus.AUTH_NEEDED
     val isInstalling = status.isInProgress
+
+    var manualIp by rememberSaveable { mutableStateOf("") }
+    var showManualIp by rememberSaveable { mutableStateOf(false) }
+    var ipValidationError by remember { mutableStateOf<String?>(null) }
+
+    // 失败时自动展开手动 IP 输入框，空闲态默认折叠。
+    LaunchedEffect(status) {
+        if (status == InstallStatus.ERROR) {
+            showManualIp = true
+        }
+    }
+
+    fun submitInstall() {
+        val trimmed = if (showManualIp) manualIp.trim().takeIf { it.isNotEmpty() } else null
+        if (trimmed != null && !Ipv4Validator.isStrict(trimmed)) {
+            ipValidationError = context.getString(R.string.car_install_status_invalid_ip, trimmed)
+            return
+        }
+        ipValidationError = null
+        onInstallOnCar(trimmed)
+    }
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -342,7 +374,12 @@ fun CarInstallCard(installStatus: String, installStatusKind: InstallStatus?, onI
                 Icon(
                     Icons.Default.DirectionsCar,
                     contentDescription = null,
-                    tint = if (isDone) InstallStatusVisuals.DoneColor else if (isError || isAuthNeeded) InstallStatusVisuals.AttentionColor else MaterialTheme.colorScheme.primary,
+                    tint = when {
+                        isDone -> InstallStatusVisuals.DoneColor
+                        isError -> InstallStatusVisuals.ErrorColor
+                        isAuthNeeded -> InstallStatusVisuals.AttentionColor
+                        else -> MaterialTheme.colorScheme.primary
+                    },
                     modifier = Modifier.size(24.dp)
                 )
                 Spacer(Modifier.width(12.dp))
@@ -364,7 +401,7 @@ fun CarInstallCard(installStatus: String, installStatusKind: InstallStatus?, onI
                     Icon(Icons.Default.CheckCircle, contentDescription = null, tint = InstallStatusVisuals.DoneColor, modifier = Modifier.size(24.dp))
                 } else {
                     Button(
-                        onClick = { onInstallOnCar(null) },
+                        onClick = ::submitInstall,
                         shape = RoundedCornerShape(8.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 8.dp)
@@ -377,6 +414,54 @@ fun CarInstallCard(installStatus: String, installStatusKind: InstallStatus?, onI
                             else stringResource(R.string.install_on_car),
                             style = MaterialTheme.typography.bodySmall
                         )
+                    }
+                }
+            }
+
+            if (!isInstalling) {
+                if (showManualIp) {
+                    Spacer(Modifier.height(12.dp))
+                    ManualCarIpField(
+                        value = manualIp,
+                        onValueChange = {
+                            manualIp = it
+                            ipValidationError = null
+                        },
+                        errorText = ipValidationError
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TextButton(
+                        onClick = {
+                            showManualIp = !showManualIp
+                            if (!showManualIp) ipValidationError = null
+                        },
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 2.dp)
+                    ) {
+                        Text(
+                            stringResource(R.string.manual_ip),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    if (isError || isAuthNeeded) {
+                        TextButton(
+                            onClick = {
+                                ipValidationError = null
+                                onDismissInstallStatus()
+                            },
+                            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                        ) {
+                            Text(
+                                stringResource(R.string.updates_dismiss_btn),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color.Gray
+                            )
+                        }
                     }
                 }
             }
