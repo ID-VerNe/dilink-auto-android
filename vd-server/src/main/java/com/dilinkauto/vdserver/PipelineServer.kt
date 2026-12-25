@@ -1041,8 +1041,10 @@ class PipelineServer(
      */
     private fun buildTeardownPlan(): List<TeardownStepPlan> = listOf(
         TeardownStepPlan(TeardownStep.BEGIN, TEARDOWN_BUDGET_BEGIN_MS) {},
-        // issue #64：先停窗口采样线程，后面的 shell 恢复命令与 close 才不会被 dumpsys 插队。
+        // issue #64：先停控制命令串行执行器与窗口采样线程，后面的搬迁、shell 恢复命令与 close
+        // 才不会被排队中的启动任务或 dumpsys 插队。
         TeardownStepPlan(TeardownStep.WINDOW_MONITOR_STOPPED, TEARDOWN_BUDGET_WINDOW_MONITOR_MS) {
+            carCommands.shutdown()
             windowMonitor.stop()
         },
         // 1. Global state first — these outlive this process if we die.
