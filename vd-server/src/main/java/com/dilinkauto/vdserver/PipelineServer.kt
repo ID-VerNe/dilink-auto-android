@@ -95,15 +95,16 @@ class PipelineServer(
      * 未设则回退标记文件 [DIAG_MARKER_PATH]；任何 IO 异常按关闭处理。删除标记文件后
      * 下一周期即停止采样，无需重启引擎。
      */
-    private fun diagFlagEnabled(): Boolean {
-        return try {
+    private fun diagFlagEnabled(): Boolean = try {
+        val env = System.getenv("DILINK_DIAG_PTS")
+        evaluateDiagFlag(env) {
             val marker = java.io.File(DIAG_MARKER_PATH)
             val exists = marker.exists()
             val content = if (exists) marker.readText().trim() else null
-            PtsDiagFlag.enabled(System.getenv("DILINK_DIAG_PTS"), exists, content)
-        } catch (_: Exception) {
-            false
+            exists to content
         }
+    } catch (_: Exception) {
+        false
     }
 
     /**
@@ -729,39 +730,35 @@ class PipelineServer(
             // Encoder + GL pipeline thread; mark urgent so background threads
             // (LifeWriter, watchdog) don't preempt the encode path on A53.
             android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_URGENT_DISPLAY)
-            var eglReady = false
             try {
                 glPipeline.initEglAndSurfaceTexture()
                 vdInputSurface = glPipeline.vdSurface()
-                eglReady = true
             } finally {
                 // S-M9: countDown moved into the finally. It only used to run on the success
                 // path, so an EGL/GL init exception left the main thread in a forever await()
                 // with running==true — the one combination the watchdog cannot act on.
                 inputSurfaceReady.countDown()
             }
-            if (eglReady) {
-                // Wait for main thread to create VD, accept connections, and set carVideoChannel.
-                //
-                // S-06: this was an unbounded LockSupport.park() with nobody to unpark it on
-                // the failure paths (run() only unparks after a successful bindAndAccept).
-                // running=false does not wake a parked thread, so the thread — and the whole
-                // shell-UID process, since it was not a daemon — stayed alive forever holding
-                // the VirtualDisplay and both binds. Now it parks in bounded slices and
-                // re-checks running; cleanup() additionally unparks explicitly.
-                while (carVideoChannel == null && running) LockSupport.parkNanos(PARK_POLL_NANOS)
-                val ch = carVideoChannel
-                val enc = encoder
-                if (running && ch != null && enc != null) {
-                    glPipeline.pipelineLoop(
-                        encoder = enc,
-                        carVideo = ch,
-                        running = { running },
-                        consumeSyncRequest = { syncFrameRequested.getAndSet(false) },
-                        // issue #254：首帧出编码器的时刻，用来钉住「VD 就绪 → 首帧」。
-                        onFirstFrame = { vdLease.noteFirstFrame() },
-                    )
-                }
+            // Wait for main thread to create VD, accept connections, and set carVideoChannel.
+            //
+            // S-06: this was an unbounded LockSupport.park() with nobody to unpark it on
+            // the failure paths (run() only unparks after a successful bindAndAccept).
+            // running=false does not wake a parked thread, so the thread — and the whole
+            // shell-UID process, since it was not a daemon — stayed alive forever holding
+            // the VirtualDisplay and both binds. Now it parks in bounded slices and
+            // re-checks running; cleanup() additionally unparks explicitly.
+            while (carVideoChannel == null && running) LockSupport.parkNanos(PARK_POLL_NANOS)
+            val ch = carVideoChannel
+            val enc = encoder
+            if (running && ch != null && enc != null) {
+                glPipeline.pipelineLoop(
+                    encoder = enc,
+                    carVideo = ch,
+                    running = { running },
+                    consumeSyncRequest = { syncFrameRequested.getAndSet(false) },
+                    // issue #254：首帧出编码器的时刻，用来钉住「VD 就绪 → 首帧」。
+                    onFirstFrame = { vdLease.noteFirstFrame() },
+                )
             }
         } catch (e: Exception) {
             err("Pipeline: ${e.message}")
@@ -1040,8 +1037,10 @@ class PipelineServer(
      */
     private fun buildTeardownPlan(): List<TeardownStepPlan> = listOf(
         TeardownStepPlan(TeardownStep.BEGIN, TEARDOWN_BUDGET_BEGIN_MS) {},
-        // issue #64：先停窗口采样线程，后面的 shell 恢复命令与 close 才不会被 dumpsys 插队。
+        // issue #64：先停控制命令串行执行器与窗口采样线程，后面的搬迁、shell 恢复命令与 close
+        // 才不会被排队中的启动任务或 dumpsys 插队。
         TeardownStepPlan(TeardownStep.WINDOW_MONITOR_STOPPED, TEARDOWN_BUDGET_WINDOW_MONITOR_MS) {
+            carCommands.shutdown()
             windowMonitor.stop()
         },
         // 1. Global state first — these outlive this process if we die.
@@ -1354,4 +1353,24 @@ internal fun isOtherSessionSentinelName(name: String, ownName: String): Boolean 
     if (!name.startsWith("${VdDeploy.STOP_REQUEST_PREFIX}-")) return false
     if (name.contains(".tmp")) return false
     return true
+}
+
+/**
+ * 诊断开关短路求值（供 [PipelineServer.diagFlagEnabled] 与纯 JVM 单测共用）。
+ *
+ * 非空白环境变量 `DILINK_DIAG_PTS` 直接走 [PtsDiagFlag.enabled]，完全跳过标记文件 I/O；
+ * 仅在环境变量未设置或空白时才调用 [readMarker]。任何异常均按关闭处理。
+ */
+internal fun evaluateDiagFlag(
+    env: String?,
+    readMarker: () -> Pair<Boolean, String?>,
+): Boolean = try {
+    if (!env.isNullOrBlank()) {
+        PtsDiagFlag.enabled(env, false, null)
+    } else {
+        val (exists, content) = readMarker()
+        PtsDiagFlag.enabled(env, exists, content)
+    }
+} catch (_: Exception) {
+    false
 }

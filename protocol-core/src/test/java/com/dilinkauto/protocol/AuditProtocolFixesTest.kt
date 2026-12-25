@@ -180,6 +180,38 @@ class AuditProtocolFixesTest {
             AppUninstalledMessage.decode("x; pm install /sdcard/evil.apk".toByteArray())
             fail("AppUninstalledMessage must reject injection payloads")
         } catch (e: ProtocolDecodeException) { /* expected */ }
+        try {
+            AppUninstalledMessage.decode("../canary_escape".toByteArray(Charsets.UTF_8))
+            fail("AppUninstalledMessage must reject path traversal payloads")
+        } catch (e: ProtocolDecodeException) { /* expected */ }
+    }
+
+    @Test
+    fun appListMessage_decode_rejectsTraversalAndInvalidPackageNames() {
+        val attacks = listOf(
+            "../canary_escape",
+            "../../etc/passwd",
+            "com.a/b",
+            "com.a\\b",
+            "..",
+            "",
+            "com.evil;pkg",
+            "com.a..b",
+        )
+        for (attack in attacks) {
+            val payload = AppListMessage(listOf(AppInfo(attack, "Evil", AppCategory.OTHER))).encode()
+            try {
+                AppListMessage.decode(payload)
+                fail("AppListMessage.decode must reject packageName '$attack'")
+            } catch (e: ProtocolDecodeException) { /* expected */ }
+        }
+
+        val validPayload = AppListMessage(
+            listOf(AppInfo("com.autonavi.minimap", "高德地图", AppCategory.NAVIGATION))
+        ).encode()
+        val decoded = AppListMessage.decode(validPayload)
+        assertEquals(1, decoded.apps.size)
+        assertEquals("com.autonavi.minimap", decoded.apps[0].packageName)
     }
 
     @Test

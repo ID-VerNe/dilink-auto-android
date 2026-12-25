@@ -78,6 +78,17 @@ class Connection(
      */
     private val sendMutex = Mutex()
 
+    /**
+     * 同步快路径与有序回退的协调锁（仅保护非阻塞状态切换与入队决策，不持有锁做挂起或 I/O）。
+     *
+     * 当 [fallbackPendingCount] == 0 时，`sendFrame` 直接在调用线程执行 `writeQueue.trySend`，
+     * 避免稳态下每帧启动协程与跨线程派发；一旦写队列满载或仍有回退协程未完成入队，新帧
+     * 统一经 [sendDispatcher] + [sendMutex] 排队，防止后发帧通过 `trySend` 插队。
+     */
+    private val enqueueLock = Any()
+    private var fallbackPendingCount = 0
+    internal val fallbackDispatchCount = java.util.concurrent.atomic.AtomicLong(0)
+
     private val frameListeners = ConcurrentHashMap<Byte, (FrameCodec.Frame) -> Unit>()
     @Volatile private var disconnectListener: (() -> Unit)? = null
     @Volatile private var logListener: ((String) -> Unit)? = null
@@ -359,24 +370,47 @@ class Connection(
             return false
         }
         pendingSendCount.incrementAndGet()
-        scope.launch(sendDispatcher) {
-            var enqueued = false
-            try {
-                sendMutex.withLock {
-                    enqueueFrame(frame)
-                    enqueued = true
+        synchronized(enqueueLock) {
+            if (fallbackPendingCount == 0) {
+                val result = writeQueue.trySend(frame)
+                if (result.isSuccess) {
+                    return true
                 }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Throwable) {
-                // disconnect() closes the writeQueue between the connected check and
-                // send(); that surfaces as ClosedSendChannelException (an
-                // IllegalStateException, NOT an IOException) — catching only
-                // IOException let it escape into an unhandled coroutine exception.
-            } finally {
-                if (!enqueued) {
+                if (result.isClosed) {
                     pendingSendCount.decrementAndGet()
+                    return false
                 }
+            }
+            fallbackPendingCount++
+            fallbackDispatchCount.incrementAndGet()
+            try {
+                scope.launch(sendDispatcher, start = CoroutineStart.ATOMIC) {
+                    var enqueued = false
+                    try {
+                        sendMutex.withLock {
+                            enqueueFrame(frame)
+                            enqueued = true
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Throwable) {
+                        // disconnect() closes the writeQueue between the connected check and
+                        // send(); that surfaces as ClosedSendChannelException (an
+                        // IllegalStateException, NOT an IOException) — catching only
+                        // IOException let it escape into an unhandled coroutine exception.
+                    } finally {
+                        synchronized(enqueueLock) {
+                            fallbackPendingCount--
+                        }
+                        if (!enqueued) {
+                            pendingSendCount.decrementAndGet()
+                        }
+                    }
+                }
+            } catch (t: Throwable) {
+                fallbackPendingCount--
+                pendingSendCount.decrementAndGet()
+                throw t
             }
         }
         return true
