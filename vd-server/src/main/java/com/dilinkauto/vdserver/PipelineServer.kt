@@ -3,6 +3,7 @@ package com.dilinkauto.vdserver
 import android.hardware.display.VirtualDisplay
 import android.media.MediaCodec
 import com.dilinkauto.protocol.AndroidPlatformHooks
+import com.dilinkauto.protocol.AppTargets
 import com.dilinkauto.protocol.Channel
 import com.dilinkauto.protocol.Connection
 import com.dilinkauto.protocol.FrameCodec
