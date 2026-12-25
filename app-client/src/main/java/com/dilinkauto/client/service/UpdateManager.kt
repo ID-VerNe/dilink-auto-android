@@ -36,6 +36,11 @@ import java.net.URL
 object UpdateManager {
     private const val TAG = "UpdateManager"
     private const val KEY_LAST_CHECK_MS = "update_last_check_ms"
+    // 待安装包元数据（issue #396 OBS-1）：与 filesDir/update.apk 配套落盘，进程重启后据此恢复 ReadyToInstall。
+    // 与插件偏好不同，这三个键只描述「磁盘上那个包」，不登记 docs/FLAGS.md。
+    private const val KEY_PENDING_VERSION = "update_pending_version"
+    private const val KEY_PENDING_SIZE = "update_pending_size"
+    private const val KEY_PENDING_SHA256 = "update_pending_sha256"
     private const val APK_TMP_NAME = "update.apk.tmp"
     private const val APK_NAME = "update.apk"
     private const val SHIZUKU_TMP_PATH = "/data/local/tmp/update.apk"
@@ -69,18 +74,86 @@ object UpdateManager {
         class UserVisible(message: String) : UpdateFailure(message)
     }
 
-    /** 在 Application.onCreate 调用：初始化偏好并清理上次残留的更新包。 */
+    /**
+     * 在 Application.onCreate 调用：初始化偏好并处理上次遗留的更新包。
+     *
+     * issue #396 OBS-1：不再无条件删除 `filesDir/update.apk`。落盘的待安装元数据齐全、
+     * 包仍在且大小与 SHA-256 都对得上、**且当前已装版本仍低于待安装版本**时恢复
+     * [UpdateState.ReadyToInstall]（重启后主界面直接出现「准备安装」横幅，不被 6h 冷却遮住）；
+     * 否则视为无效残留（含系统安装器已装成功后的同版本残留），删包清元数据回 Idle。
+     */
     fun init(context: Context) {
         val app = context.applicationContext
         appContext = app
-        prefs = app.getSharedPreferences(AppPrefs.FILE_NAME, Context.MODE_PRIVATE)
+        val p = app.getSharedPreferences(AppPrefs.FILE_NAME, Context.MODE_PRIVATE)
+        prefs = p
         synchronized(stateLock) {
             try { File(app.filesDir, APK_TMP_NAME).delete() } catch (_: Exception) {}
-            try { File(app.filesDir, APK_NAME).delete() } catch (_: Exception) {}
+            val apk = File(app.filesDir, APK_NAME)
+            val restored = restorePendingPackage(app, p, apk)
             latestManifest = null
-            downloadedFile = null
-            _updateState.value = UpdateState.Idle
+            downloadedFile = if (restored != null) apk else null
+            _updateState.value = restored ?: UpdateState.Idle
+            if (restored == null) {
+                try { apk.delete() } catch (_: Exception) {}
+                clearPendingMeta(p)
+            }
         }
+    }
+
+    /** 读落盘元数据并交给 [UpdatePendingPolicy] 判定；一致才恢复 [UpdateState.ReadyToInstall]。 */
+    private fun restorePendingPackage(
+        app: Context,
+        p: SharedPreferences,
+        apk: File,
+    ): UpdateState.ReadyToInstall? {
+        val version = p.getString(KEY_PENDING_VERSION, null)
+        val sha = p.getString(KEY_PENDING_SHA256, null)
+        val meta = if (version != null && sha != null) {
+            PendingUpdateMeta(version, p.getLong(KEY_PENDING_SIZE, -1L), sha)
+        } else {
+            null
+        }
+        val exists = apk.exists()
+        val actualSha = if (meta != null && exists) {
+            try { sha256Hex(apk) } catch (e: Exception) {
+                FileLog.w(TAG, "Hashing pending update failed: ${e.message}")
+                null
+            }
+        } else {
+            null
+        }
+        val restored = UpdatePendingPolicy.restore(
+            meta, exists, apk.length(), actualSha, BuildConfig.VERSION_NAME
+        ) as? UpdateState.ReadyToInstall
+        if (restored != null) {
+            FileLog.i(TAG, "Restored pending update ${restored.version}: ${apk.absolutePath} (${apk.length()} bytes)")
+        } else if (meta != null) {
+            // 系统安装器成功 → 进程被替换重启后，已装版本 >= 待安装版本会走到这里（按无效残留清理）。
+            FileLog.i(TAG, "Discarding pending update ${meta.version} (installed=${BuildConfig.VERSION_NAME}, exists=$exists)")
+        }
+        return restored
+    }
+
+    private fun persistPendingMeta(p: SharedPreferences, version: String, size: Long, sha256: String) {
+        p.edit()
+            .putString(KEY_PENDING_VERSION, version)
+            .putLong(KEY_PENDING_SIZE, size)
+            .putString(KEY_PENDING_SHA256, sha256)
+            .apply()
+    }
+
+    private fun clearPendingMeta(p: SharedPreferences?) {
+        p?.edit()?.remove(KEY_PENDING_VERSION)?.remove(KEY_PENDING_SIZE)?.remove(KEY_PENDING_SHA256)?.apply()
+    }
+
+    /**
+     * 记录一次检查尝试（成功与失败都刷新，issue #396 OBS-4）：否则检查失败后
+     * [UpdateState.Error] 允许自动重查，离线时每次回前台都会重新发起 15s 超时的清单请求。
+     * 手动「检查更新/重试」走 `force = true`，不受该时间戳约束。
+     */
+    private fun recordCheckAttempt(p: SharedPreferences) {
+        p.edit().putLong(KEY_LAST_CHECK_MS, System.currentTimeMillis()).apply()
     }
 
     // ─── 设置页持久化偏好（产品持久偏好，见 docs/FLAGS.md） ───
@@ -136,6 +209,7 @@ object UpdateManager {
                 val manifest = fetchLatestManifest()
                 val current = BuildConfig.VERSION_NAME
                 if (current.isBlank()) {
+                    recordCheckAttempt(p)
                     failCheck(app.getString(R.string.update_no_version))
                     return@launch
                 }
@@ -146,19 +220,21 @@ object UpdateManager {
                             UpdateStateMachine.checkFoundNewer(it, manifest.version, manifest.phoneApk.size, manifest.notes)
                         }
                         FileLog.i(TAG, "Update available: $current -> ${manifest.version} (${manifest.phoneApk.size} bytes)")
-                        p.edit().putLong(KEY_LAST_CHECK_MS, System.currentTimeMillis()).apply()
+                        recordCheckAttempt(p)
                         if (isAutoDownloadEnabled()) downloadUpdate()
                     }
                     CheckDisposition.UP_TO_DATE -> {
                         latestManifest = null
                         transition { UpdateStateMachine.checkUpToDate(it, current) }
                         FileLog.i(TAG, "Up to date: current=$current latest=${manifest.version}")
-                        p.edit().putLong(KEY_LAST_CHECK_MS, System.currentTimeMillis()).apply()
+                        recordCheckAttempt(p)
                     }
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                // 失败也记冷却（issue #396 OBS-4），避免离线时每次回前台都重新打网络。
+                recordCheckAttempt(p)
                 FileLog.e(TAG, "Update check failed", e)
                 failCheck(checkErrorMessage(e, app))
             }
@@ -226,6 +302,7 @@ object UpdateManager {
             try {
                 tmp.delete()
                 apk.delete()
+                clearPendingMeta(prefs)
                 downloadToFile(manifest.phoneApk, tmp, app)
                 if (tmp.length() != manifest.phoneApk.size) {
                     throw UpdateFailure.UserVisible(app.getString(R.string.update_invalid_apk))
@@ -239,6 +316,8 @@ object UpdateManager {
                     tmp.delete()
                 }
                 downloadedFile = apk
+                // 先落盘元数据再进 ReadyToInstall：进程此后被杀，下次 init() 也能凭它恢复（issue #396 OBS-1）。
+                prefs?.let { persistPendingMeta(it, manifest.version, apk.length(), manifest.phoneApk.sha256) }
                 transition { UpdateStateMachine.downloadReady(it) }
                 FileLog.i(TAG, "Update ${manifest.version} verified: ${apk.absolutePath} (${apk.length()} bytes)")
             } catch (e: CancellationException) {
@@ -334,16 +413,29 @@ object UpdateManager {
     /**
      * 安装已校验的更新包：Shizuku（静默）→ dadb 自连（静默兜底）→ 系统安装器。
      *
+     * 可从 [UpdateState.ReadyToInstall] 发起，也可从「安装失败但本地包还在」的
+     * [UpdateState.Error]（`retry == REINSTALL`）直接重试安装，不重新下载（issue #396 OBS-2）。
      * 系统安装器成功拉起后状态回到 [UpdateState.ReadyToInstall]，用户取消安装可
      * 直接再点一次；Shizuku/dadb 安装成功清理更新包并进入 [UpdateState.UpToDate]。
      */
     fun installUpdate() {
         val app = appContext ?: return
-        val installing = transition { UpdateStateMachine.startInstall(it) } as? UpdateState.Installing ?: return
+        val installing = transition {
+            UpdateStateMachine.startInstall(it) ?: UpdateStateMachine.startRetryInstall(it)
+        } as? UpdateState.Installing ?: return
         val version = installing.version
         val apk = downloadedFile ?: File(app.filesDir, APK_NAME)
         if (!apk.exists()) {
-            transition { UpdateStateMachine.installFailed(it, app.getString(R.string.update_file_not_found)) }
+            // 包已不在本地：重试安装无从谈起，清掉元数据并改回「重新检查」（issue #396 OBS-2）。
+            downloadedFile = null
+            clearPendingMeta(prefs)
+            transition {
+                UpdateStateMachine.installFailed(
+                    it,
+                    app.getString(R.string.update_file_not_found),
+                    UpdateRetry.RECHECK
+                )
+            }
             return
         }
 
@@ -395,15 +487,25 @@ object UpdateManager {
     }
 
     private fun launchSystemOrRestore(app: Context, apk: File) {
-        val error = launchSystemInstaller(app, apk)
-        if (error != null) {
-            FileLog.w(TAG, "System installer launch failed: $error")
-            transition {
-                UpdateStateMachine.installFailed(it, app.getString(R.string.update_installer_error, error))
+        when (val result = launchSystemInstaller(app, apk)) {
+            SystemInstallResult.InstallerLaunched -> {
+                FileLog.i(TAG, "System installer launched")
+                transition { UpdateStateMachine.installReturnedToReady(it) }
             }
-        } else {
-            FileLog.i(TAG, "System installer launched")
-            transition { UpdateStateMachine.installReturnedToReady(it) }
+            // issue #396 OBS-3：未授予「安装未知应用」时已跳到授权页，留在 Error(REINSTALL)，
+            // 用户授权后点「重试」直接重走安装，不用重新下载。
+            SystemInstallResult.UnknownSourcesSettingsOpened -> {
+                FileLog.w(TAG, "Unknown-sources permission missing, opened app settings")
+                transition {
+                    UpdateStateMachine.installFailed(it, app.getString(R.string.update_unknown_sources_required))
+                }
+            }
+            is SystemInstallResult.Failed -> {
+                FileLog.w(TAG, "System installer launch failed: ${result.reason}")
+                transition {
+                    UpdateStateMachine.installFailed(it, app.getString(R.string.update_installer_error, result.reason))
+                }
+            }
         }
     }
 
@@ -412,6 +514,7 @@ object UpdateManager {
         downloadedFile = null
         latestManifest = null
         try { File(app.filesDir, APK_NAME).delete() } catch (_: Exception) {}
+        clearPendingMeta(prefs)
         transition { UpdateStateMachine.installFinished(it) }
     }
 }

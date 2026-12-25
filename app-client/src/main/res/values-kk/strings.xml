@@ -226,4 +226,5 @@
     <string name="update_signature_mismatch">Жаңарту APK қолтаңбасы қолданбаға сәйкес емес</string>
     <string name="update_check_failed">Жаңартуларды тексеру сәтсіз: %1$s</string>
     <string name="update_install_failed">Орнату сәтсіз: %1$s</string>
+    <string name="update_unknown_sources_required">Алдымен белгісіз қолданбаларды орнатуға рұқсат беріңіз — рұқсат беті ашық; дайын болғанда «Қайталау» түймесін басыңыз</string>
 </resources>

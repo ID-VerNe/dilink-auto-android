@@ -224,4 +224,5 @@
     <string name="update_signature_mismatch">A assinatura do APK não corresponde a este app</string>
     <string name="update_check_failed">Falha ao verificar atualizações: %1$s</string>
     <string name="update_install_failed">Falha na instalação: %1$s</string>
+    <string name="update_unknown_sources_required">Permita primeiro a instalação de apps desconhecidos — a página de permissão está aberta; toque em «Repetir» ao concluir</string>
 </resources>
