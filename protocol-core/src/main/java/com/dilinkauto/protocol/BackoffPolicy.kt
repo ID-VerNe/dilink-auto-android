@@ -19,8 +19,6 @@ data class BackoffPolicy(
     val escalateAfter: Long = DEFAULT_ESCALATE_AFTER,
     val maxDoublings: Int = DEFAULT_MAX_DOUBLINGS,
 ) {
-    val initialMs: Long get() = baseMs
-
     init {
         require(baseMs > 0) { "baseMs must be positive: $baseMs" }
         require(maxMs >= baseMs) { "maxMs must be >= baseMs: $maxMs < $baseMs" }
@@ -48,7 +46,6 @@ data class BackoffPolicy(
 
     companion object {
         const val DEFAULT_BASE_MS = 500L
-        const val DEFAULT_INITIAL_MS = DEFAULT_BASE_MS
         const val DEFAULT_MAX_MS = 8_000L
         const val DEFAULT_ESCALATE_AFTER = 1L
         const val DEFAULT_MAX_DOUBLINGS = 4

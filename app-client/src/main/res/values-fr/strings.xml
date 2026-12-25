@@ -82,6 +82,8 @@
     <string name="onboarding_battery_desc">Maintient la connexion quand l\'écran est éteint. Sans cela, la diffusion s\'arrête en veille.</string>
     <string name="onboarding_accessibility_title">Service d\'accessibilité</string>
     <string name="onboarding_accessibility_desc">Permet à l\'écran de la voiture de contrôler le téléphone. Sans cela, vous verrez l\'écran sans pouvoir toucher.</string>
+    <string name="onboarding_notifications_title">Notifications</string>
+    <string name="onboarding_notifications_desc">Affiche les contrôles au premier plan (Arrêter et Afficher/Masquer l\'écran du téléphone) pendant la diffusion.</string>
     <string name="onboarding_car_setup_title">Avant de connecter</string>
     <string name="onboarding_car_setup_desc">Assurez-vous que tout est prêt avant de connecter :</string>
     <string name="onboarding_car_prereq_wifi_adb">Débogage Wi-Fi ADB activé sur la voiture</string>
