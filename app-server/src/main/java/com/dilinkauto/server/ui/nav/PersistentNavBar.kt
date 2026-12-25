@@ -109,6 +109,7 @@ private fun NavActionButtons(
                 } else {
                     MaterialTheme.colorScheme.onSurfaceVariant
                 },
+                checked = inputActive,
                 modifier = modifier
             )
         }

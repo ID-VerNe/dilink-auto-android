@@ -9,12 +9,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -55,7 +58,12 @@ internal fun CheckRow(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(6.dp))
-            .clickable(enabled = enabled) { onCheckedChange(!checked) }
+            .toggleable(
+                value = checked,
+                enabled = enabled,
+                role = Role.Checkbox,
+                onValueChange = onCheckedChange,
+            )
             .padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -66,7 +74,14 @@ internal fun CheckRow(
                 .background(if (checked) Palette.Accent else Palette.Button),
             contentAlignment = Alignment.Center,
         ) {
-            if (checked) BasicText("✓", style = TextStyle(color = Palette.Backdrop, fontSize = 11.sp))
+            // 装饰性对勾符号不进入语义树，避免读屏器把勾选状态与原始字符重复播报。
+            if (checked) {
+                BasicText(
+                    "✓",
+                    modifier = Modifier.clearAndSetSemantics {},
+                    style = TextStyle(color = Palette.Backdrop, fontSize = 11.sp),
+                )
+            }
         }
         Spacer(Modifier.width(8.dp))
         BasicText(label, style = TextStyle(color = color, fontSize = 13.sp))
@@ -80,7 +95,7 @@ internal fun ActionButton(label: String, onClick: () -> Unit, primary: Boolean =
         modifier = Modifier
             .clip(RoundedCornerShape(8.dp))
             .background(if (primary) Palette.Accent else Palette.Button)
-            .clickable(onClick = onClick)
+            .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center,
     ) {

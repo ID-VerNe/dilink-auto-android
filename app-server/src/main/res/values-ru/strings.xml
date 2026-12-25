@@ -97,4 +97,9 @@
     <string name="phone_screen_title">Экран телефона</string>
     <string name="phone_screen_hidden_desc">Скрыт чёрной маской (трансляция продолжается)</string>
     <string name="phone_screen_shown_desc">Виден на телефоне — отключите, чтобы скрыть</string>
+
+    <!-- Accessibility semantics -->
+    <string name="app_state_pinned">Закреплено</string>
+    <string name="mirror_touch_surface_desc">Зеркальный экран телефона</string>
+    <string name="mirror_touch_surface_role">Сенсорный экран</string>
 </resources>

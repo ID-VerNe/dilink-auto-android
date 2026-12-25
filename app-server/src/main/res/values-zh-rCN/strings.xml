@@ -220,4 +220,9 @@
     <string name="phone_screen_title">手机屏幕</string>
     <string name="phone_screen_hidden_desc">已用黑遮罩隐藏（投屏继续）</string>
     <string name="phone_screen_shown_desc">手机屏幕可见 — 关闭开关可隐藏</string>
+
+    <!-- 无障碍语义文案 -->
+    <string name="app_state_pinned">已置顶</string>
+    <string name="mirror_touch_surface_desc">手机投屏画面</string>
+    <string name="mirror_touch_surface_role">触控画面</string>
 </resources>

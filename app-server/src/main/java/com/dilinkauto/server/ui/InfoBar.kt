@@ -20,6 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -102,7 +103,7 @@ private fun ClickableInfoChip(chip: InfoChip) {
         modifier = Modifier
             .clip(RoundedCornerShape(50))
             .border(1.dp, Color.White.copy(alpha = 0.5f), RoundedCornerShape(50))
-            .clickable(onClickLabel = chip.text) { chip.onClick?.invoke() }
+            .clickable(onClickLabel = chip.text, role = Role.Button) { chip.onClick?.invoke() }
             .padding(horizontal = 4.dp, vertical = 2.dp)
     ) {
         Text(

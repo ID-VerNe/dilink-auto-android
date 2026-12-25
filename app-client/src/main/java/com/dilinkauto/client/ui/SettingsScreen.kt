@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -52,6 +54,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.dilinkauto.client.R
@@ -152,24 +158,27 @@ fun SettingsScreen(
 
             SetupItem(
                 icon = if (hasAllFiles) Icons.Default.CheckCircle else Icons.Default.Folder,
-                title = if (hasAllFiles) "${stringResource(R.string.perm_all_files)} ✓" else stringResource(R.string.perm_all_files),
+                title = stringResource(R.string.perm_all_files),
                 description = if (hasAllFiles) stringResource(R.string.perm_granted) else stringResource(R.string.perm_all_files_granted),
+                stateDescription = if (hasAllFiles) stringResource(R.string.perm_granted) else null,
                 onClick = onOpenAllFilesAccess
             )
             Spacer(Modifier.height(8.dp))
 
             SetupItem(
                 icon = if (hasBattery) Icons.Default.CheckCircle else Icons.Default.BatterySaver,
-                title = if (hasBattery) "${stringResource(R.string.perm_battery)} ✓" else stringResource(R.string.perm_battery),
+                title = stringResource(R.string.perm_battery),
                 description = if (hasBattery) stringResource(R.string.perm_granted) else stringResource(R.string.perm_battery_granted),
+                stateDescription = if (hasBattery) stringResource(R.string.perm_granted) else null,
                 onClick = onOpenBatteryExemption
             )
             Spacer(Modifier.height(8.dp))
 
             SetupItem(
                 icon = if (hasAccessibility) Icons.Default.CheckCircle else Icons.Default.TouchApp,
-                title = if (hasAccessibility) "${stringResource(R.string.perm_accessibility)} ✓" else stringResource(R.string.perm_accessibility),
+                title = stringResource(R.string.perm_accessibility),
                 description = if (hasAccessibility) stringResource(R.string.perm_granted) else stringResource(R.string.perm_accessibility_granted),
+                stateDescription = if (hasAccessibility) stringResource(R.string.perm_granted) else null,
                 onClick = onOpenAccessibility
             )
             Spacer(Modifier.height(8.dp))
@@ -243,7 +252,7 @@ fun SettingsScreen(
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth()
-                        .clickable { showIdleTimeoutDialog = true }
+                        .clickable(role = Role.Button) { showIdleTimeoutDialog = true }
                         .padding(16.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -325,23 +334,26 @@ fun SettingsScreen(
             onDismissRequest = { showIdleTimeoutDialog = false },
             title = { Text(stringResource(R.string.idle_timeout_title)) },
             text = {
-                Column {
+                Column(modifier = Modifier.selectableGroup()) {
                     listOf(5, 10, 15).forEach { minutes ->
+                        val isSelected = idleTimeoutMin == minutes
                         Row(
                             modifier = Modifier.fillMaxWidth()
-                                .clickable {
-                                    saveIdleTimeout(minutes)
-                                    showIdleTimeoutDialog = false
-                                }
+                                .selectable(
+                                    selected = isSelected,
+                                    role = Role.RadioButton,
+                                    onClick = {
+                                        saveIdleTimeout(minutes)
+                                        showIdleTimeoutDialog = false
+                                    }
+                                )
                                 .padding(vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
+                            // 整行作为单选目标，RadioButton 本身不再单独响应点击以避免双焦点。
                             RadioButton(
-                                selected = idleTimeoutMin == minutes,
-                                onClick = {
-                                    saveIdleTimeout(minutes)
-                                    showIdleTimeoutDialog = false
-                                }
+                                selected = isSelected,
+                                onClick = null
                             )
                             Spacer(Modifier.width(8.dp))
                             Text(stringResource(R.string.idle_timeout_minutes, minutes))
@@ -364,11 +376,19 @@ fun SetupItem(
     icon: ImageVector,
     title: String,
     description: String,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    stateDescription: String? = null
 ) {
     Card(
         onClick = onClick,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics {
+                role = Role.Button
+                if (stateDescription != null) {
+                    this.stateDescription = stateDescription
+                }
+            },
         shape = RoundedCornerShape(12.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {

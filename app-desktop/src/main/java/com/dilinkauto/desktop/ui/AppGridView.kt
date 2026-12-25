@@ -22,6 +22,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.toComposeImageBitmap
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -71,7 +73,7 @@ private fun AppTile(app: AppEntry, onClick: () -> Unit) {
         modifier = Modifier
             .clip(RoundedCornerShape(10.dp))
             .background(Palette.Button)
-            .clickable(onClick = onClick)
+            .clickable(role = Role.Button, onClick = onClick)
             .padding(10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -96,14 +98,19 @@ private fun AppTile(app: AppEntry, onClick: () -> Unit) {
 private fun AppIcon(app: AppEntry) {
     val bitmap = remember(app.icon) { app.icon?.toComposeImageBitmap() }
     if (bitmap != null) {
+        // 下方已有应用名文本，图标作为装饰元素避免读屏器重复播报应用名。
         Image(
             bitmap = bitmap,
-            contentDescription = app.appName,
+            contentDescription = null,
             modifier = Modifier.size(ICON_SIZE),
         )
     } else {
         Box(
-            modifier = Modifier.size(ICON_SIZE).clip(RoundedCornerShape(12.dp)).background(Palette.Rail),
+            modifier = Modifier
+                .size(ICON_SIZE)
+                .clip(RoundedCornerShape(12.dp))
+                .background(Palette.Rail)
+                .clearAndSetSemantics {},
             contentAlignment = Alignment.Center,
         ) {
             BasicText(

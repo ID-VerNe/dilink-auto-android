@@ -97,4 +97,9 @@
     <string name="phone_screen_title">Экран тэлефона</string>
     <string name="phone_screen_hidden_desc">Схаваны чорнай маскай (трансляцыя працягваецца)</string>
     <string name="phone_screen_shown_desc">Бачны на тэлефоне — выключыце, каб схаваць</string>
+
+    <!-- Accessibility semantics -->
+    <string name="app_state_pinned">Замацавана</string>
+    <string name="mirror_touch_surface_desc">Люстраваны экран тэлефона</string>
+    <string name="mirror_touch_surface_role">Сэнсарны экран</string>
 </resources>

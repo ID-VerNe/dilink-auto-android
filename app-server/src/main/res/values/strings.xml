@@ -223,4 +223,9 @@
     <string name="phone_screen_title">Phone screen</string>
     <string name="phone_screen_hidden_desc">Hidden by black mask (mirroring continues)</string>
     <string name="phone_screen_shown_desc">Visible on phone — switch off to hide</string>
+
+    <!-- Accessibility semantics -->
+    <string name="app_state_pinned">Pinned</string>
+    <string name="mirror_touch_surface_desc">Mirrored phone screen</string>
+    <string name="mirror_touch_surface_role">Touch screen</string>
 </resources>

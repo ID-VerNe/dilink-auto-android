@@ -97,4 +97,9 @@
     <string name="phone_screen_title">Écran du téléphone</string>
     <string name="phone_screen_hidden_desc">Masqué par un voile noir (diffusion en cours)</string>
     <string name="phone_screen_shown_desc">Visible sur le téléphone — désactivez pour masquer</string>
+
+    <!-- Accessibility semantics -->
+    <string name="app_state_pinned">Épinglé</string>
+    <string name="mirror_touch_surface_desc">Écran du téléphone en miroir</string>
+    <string name="mirror_touch_surface_role">Écran tactile</string>
 </resources>

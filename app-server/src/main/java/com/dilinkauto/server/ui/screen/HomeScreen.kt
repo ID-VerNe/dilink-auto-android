@@ -64,6 +64,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -442,21 +447,50 @@ fun AppTile(
     }
 
     var menuExpanded by remember { mutableStateOf(false) }
+    val pinnedStateLabel = stringResource(R.string.app_state_pinned)
+    val pinActionLabel = stringResource(
+        if (data.isPinned) R.string.unpin_from_top else R.string.pin_to_top
+    )
+    val uninstallActionLabel = stringResource(R.string.action_uninstall)
+    val appInfoActionLabel = stringResource(R.string.action_app_info)
 
     Column(
         modifier = Modifier
             .combinedClickable(
+                role = Role.Button,
                 onClick = onClick,
                 onLongClick = { menuExpanded = true }
             )
+            .semantics {
+                // 置顶状态通过 stateDescription 播报；管理操作通过 customActions 暴露，
+                // 让 TalkBack / 开关控制用户无需长按即可触发置顶、卸载与应用信息。
+                if (data.isPinned) {
+                    stateDescription = pinnedStateLabel
+                }
+                customActions = listOf(
+                    CustomAccessibilityAction(label = pinActionLabel) {
+                        onTogglePin()
+                        true
+                    },
+                    CustomAccessibilityAction(label = uninstallActionLabel) {
+                        onUninstall()
+                        true
+                    },
+                    CustomAccessibilityAction(label = appInfoActionLabel) {
+                        onAppInfo()
+                        true
+                    }
+                )
+            }
             .padding(8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
         if (iconBitmap != null) {
+            // 下方已有应用名 Text，图标设 contentDescription = null 避免读屏重复播报。
             Image(
                 bitmap = iconBitmap,
-                contentDescription = data.appName,
+                contentDescription = null,
                 modifier = Modifier
                     .size(64.dp)
             )

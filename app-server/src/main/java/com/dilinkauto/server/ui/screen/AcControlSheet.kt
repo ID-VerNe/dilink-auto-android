@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
@@ -23,8 +24,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -114,6 +118,7 @@ internal fun AcControlSheet(
                         ),
                         enabled = started != null,
                         onClick = onTogglePower,
+                        checked = started,
                         modifier = Modifier.width(96.dp),
                     )
                 }
@@ -205,6 +210,8 @@ internal fun AcControlSheet(
                         label = stringResource(R.string.ac_cycle) + " · " + cycleText(cycleMode),
                         enabled = cycleMode != null,
                         onClick = onToggleCycle,
+                        checked = cycleMode?.let { it == AcControlState.CYCLE_IN },
+                        stateDescription = cycleMode?.let { cycleText(it) },
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -218,12 +225,14 @@ internal fun AcControlSheet(
                         label = stringResource(R.string.ac_ventilation) + " · " + onOffText(state?.ventilation),
                         enabled = state?.ventilation != null,
                         onClick = onToggleVentilation,
+                        checked = state?.ventilation,
                         modifier = Modifier.weight(1f)
                     )
                     AcActionButton(
                         label = stringResource(R.string.ac_compressor) + " · " + onOffText(state?.compressor),
                         enabled = state?.compressor != null,
                         onClick = onToggleCompressor,
+                        checked = state?.compressor,
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -290,11 +299,13 @@ private fun AcStepButton(
                 Color.White.copy(alpha = if (enabled) 0.5f else 0.2f),
                 CircleShape
             )
-            .clickable(enabled = enabled, onClick = onClick)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .semantics { contentDescription = description }
     ) {
         Text(
             label,
+            // 视觉符号“−”/“+”不进入语义树，避免与描述性 contentDescription 重复播报。
+            modifier = Modifier.clearAndSetSemantics {},
             color = if (enabled) Color.White else Color.White.copy(alpha = 0.38f),
             fontSize = 28.sp,
             textAlign = TextAlign.Center
@@ -309,7 +320,25 @@ private fun AcActionButton(
     enabled: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    checked: Boolean? = null,
+    stateDescription: String? = null,
 ) {
+    // 二元开关项（电源、内外循环、通风、A/C）使用 toggleable + Role.Switch，
+    // 多态循环项（出风方向）保持 Role.Button。
+    val interactionModifier = if (checked != null) {
+        Modifier.toggleable(
+            value = checked,
+            enabled = enabled,
+            role = Role.Switch,
+            onValueChange = { onClick() }
+        )
+    } else {
+        Modifier.clickable(
+            enabled = enabled,
+            role = Role.Button,
+            onClick = onClick
+        )
+    }
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
@@ -324,7 +353,14 @@ private fun AcActionButton(
                 Color.White.copy(alpha = if (enabled) 0.5f else 0.2f),
                 RoundedCornerShape(24.dp)
             )
-            .clickable(enabled = enabled, onClick = onClick)
+            .then(interactionModifier)
+            .then(
+                if (stateDescription != null) {
+                    Modifier.semantics { this.stateDescription = stateDescription }
+                } else {
+                    Modifier
+                }
+            )
     ) {
         Text(
             label,

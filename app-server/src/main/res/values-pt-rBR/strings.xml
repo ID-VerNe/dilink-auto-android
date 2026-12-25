@@ -97,4 +97,9 @@
     <string name="phone_screen_title">Tela do celular</string>
     <string name="phone_screen_hidden_desc">Oculto por máscara preta (transmissão continua)</string>
     <string name="phone_screen_shown_desc">Visível no celular — desative para ocultar</string>
+
+    <!-- Accessibility semantics -->
+    <string name="app_state_pinned">Fixado</string>
+    <string name="mirror_touch_surface_desc">Tela espelhada do celular</string>
+    <string name="mirror_touch_surface_role">Tela sensível ao toque</string>
 </resources>
