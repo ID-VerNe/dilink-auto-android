@@ -233,4 +233,3 @@ private fun loadAllowlistIconPainter(pm: PackageManager, pkg: String): BitmapPai
     val bmp = IconRenderer.toBitmap(icon, 28, rescale = false)
     return BitmapPainter(bmp.asImageBitmap())
 }
-
