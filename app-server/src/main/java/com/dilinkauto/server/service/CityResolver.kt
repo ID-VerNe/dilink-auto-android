@@ -181,6 +181,7 @@ internal class CityResolver(
 
     /** 极简 HTTPS GET，5s 连接 / 默认 8s 读；失败返回 null，不抛。 */
     private fun httpGet(url: String, readTimeoutMs: Int = 8_000): String? {
+        val safeUrl = CityFormat.redactUrlForLog(url)
         return try {
             val conn = (URL(url).openConnection() as HttpURLConnection).apply {
                 connectTimeout = 5_000
@@ -192,7 +193,7 @@ internal class CityResolver(
             }
             try {
                 if (conn.responseCode != 200) {
-                    Log.w(TAG, "http ${conn.responseCode} url=$url")
+                    Log.w(TAG, "http ${conn.responseCode} url=$safeUrl")
                     return null
                 }
                 conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
@@ -200,7 +201,8 @@ internal class CityResolver(
                 conn.disconnect()
             }
         } catch (e: Exception) {
-            Log.w(TAG, "http failed: ${e.javaClass.simpleName} url=$url", e)
+            // 不传 e 本身，避免 FileNotFoundException / MalformedURLException 等异常消息回显含 key/坐标的原始 URL。
+            Log.w(TAG, "http failed: ${e.javaClass.simpleName} url=$safeUrl")
             null
         }
     }
