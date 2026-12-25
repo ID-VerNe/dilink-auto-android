@@ -12,8 +12,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.view.AccessibilityDelegateCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 import com.dilinkauto.protocol.InputMsg
 import com.dilinkauto.protocol.TouchEvent
+import com.dilinkauto.server.R
 import com.dilinkauto.server.service.CarConnectionService
 
 /**
@@ -66,6 +70,8 @@ fun MirrorContent(
             factory = { context -> createMirrorContainer(context, service, touchState) },
             update = { container ->
                 touchState.onAppScreen = visible
+                // 仅在镜像页可见时对无障碍服务可见，避免 HOME 页被透明代理抢占 TalkBack 焦点。
+                container.touchProxy.updateAccessibility(visible)
                 // 只切 SurfaceView 的可见性；容器与透明触摸代理始终在场，触摸链路不断。
                 container.surfaceView.visibility = if (visible) View.VISIBLE else View.INVISIBLE
                 // issue #267：visibility 变化是 surface 创建/销毁的直接触发器，去重后打一条，
@@ -108,11 +114,11 @@ private class MirrorTouchState {
     var onAppScreen: Boolean = false
 }
 
-/** 镜像容器：直接持有 SurfaceView 引用，update 里不必按子 View 下标去取。 */
+/** 镜像容器：直接持有 SurfaceView 与触摸代理引用，update 里不必按子 View 下标去取。 */
 private class MirrorContainer(
     context: Context,
     val surfaceView: SurfaceView,
-    touchProxy: View
+    val touchProxy: MirrorTouchProxy
 ) : FrameLayout(context) {
 
     /** issue #267：上一次上报给日志的可见性，避免每帧重复打。 */
@@ -145,15 +151,54 @@ private class MirrorTouchProxy(
 ) : View(context) {
 
     init {
-        setOnTouchListener { view, event ->
-            if (!gate.shouldForward(event.actionMasked, touchState.onAppScreen)) {
-                // 不接管这次手势，返回 false 不消费。HOME 页的磁贴/滚动/搜索框由
-                // Compose 命中测试优先处理，事件不会到达代理；代理只会接到这些控件
-                // 之间空白区域的按下事件，此时同样保持不消费。
-                return@setOnTouchListener false
+        // 初始状态遵循当前页面：非镜像页关闭无障碍可见性，防止 TalkBack 焦点卡在透明层。
+        updateAccessibility(touchState.onAppScreen)
+        ViewCompat.setAccessibilityDelegate(this, object : AccessibilityDelegateCompat() {
+            override fun onInitializeAccessibilityNodeInfo(
+                host: View,
+                info: AccessibilityNodeInfoCompat
+            ) {
+                super.onInitializeAccessibilityNodeInfo(host, info)
+                if (touchState.onAppScreen) {
+                    info.contentDescription = context.getString(R.string.mirror_touch_surface_desc)
+                    info.roleDescription = context.getString(R.string.mirror_touch_surface_role)
+                    info.className = View::class.java.name
+                    info.isClickable = true
+                }
             }
-            forwardTouch(view, event, service)
+        })
+    }
+
+    /** 随镜像页可见性切换无障碍重要度，确保仅在 APP 镜像页暴露给 TalkBack。 */
+    fun updateAccessibility(onAppScreen: Boolean) {
+        importantForAccessibility = if (onAppScreen) {
+            IMPORTANT_FOR_ACCESSIBILITY_YES
+        } else {
+            IMPORTANT_FOR_ACCESSIBILITY_NO
         }
+        contentDescription = if (onAppScreen) {
+            context.getString(R.string.mirror_touch_surface_desc)
+        } else {
+            null
+        }
+    }
+
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (!gate.shouldForward(event.actionMasked, touchState.onAppScreen)) {
+            // 不接管这次手势，返回 false 不消费。HOME 页的磁贴/滚动/搜索框由
+            // Compose 命中测试优先处理，事件不会到达代理；代理只会接到这些控件
+            // 之间空白区域的按下事件，此时同样保持不消费。
+            return false
+        }
+        if (event.actionMasked == MotionEvent.ACTION_UP) {
+            performClick()
+        }
+        return forwardTouch(this, event, service)
+    }
+
+    override fun performClick(): Boolean {
+        super.performClick()
+        return true
     }
 
     override fun onWindowFocusChanged(hasWindowFocus: Boolean) {

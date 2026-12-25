@@ -231,4 +231,9 @@
     <string name="theme_mode_auto">自动</string>
     <string name="theme_mode_light">浅色</string>
     <string name="theme_mode_dark">深色</string>
+
+    <!-- 无障碍语义文案 -->
+    <string name="app_state_pinned">已置顶</string>
+    <string name="mirror_touch_surface_desc">手机投屏画面</string>
+    <string name="mirror_touch_surface_role">触控画面</string>
 </resources>

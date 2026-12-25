@@ -80,4 +80,9 @@
     <string name="phone_screen_title">Telefon ekrani</string>
     <string name="phone_screen_hidden_desc">Qora niqob bilan yashirilgan (translyatsiya davom etmoqda)</string>
     <string name="phone_screen_shown_desc">Telefonda ko‘rinadi — yashirish uchun o‘chiring</string>
+
+    <!-- Accessibility semantics -->
+    <string name="app_state_pinned">Qadalgan</string>
+    <string name="mirror_touch_surface_desc">Aks ettirilgan telefon ekrani</string>
+    <string name="mirror_touch_surface_role">Sensorli ekran</string>
 </resources>

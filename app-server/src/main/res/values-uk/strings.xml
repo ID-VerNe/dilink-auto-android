@@ -80,4 +80,9 @@
     <string name="phone_screen_title">Екран телефона</string>
     <string name="phone_screen_hidden_desc">Приховано чорною маскою (трансляція триває)</string>
     <string name="phone_screen_shown_desc">Видно на телефоні — вимкніть, щоб приховати</string>
+
+    <!-- Accessibility semantics -->
+    <string name="app_state_pinned">Закріплено</string>
+    <string name="mirror_touch_surface_desc">Дзеркальний екран телефона</string>
+    <string name="mirror_touch_surface_role">Сенсорний екран</string>
 </resources>

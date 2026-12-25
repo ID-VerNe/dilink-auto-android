@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -28,8 +29,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -164,12 +168,12 @@ internal fun AcControlSheet(
                     ) {
                         Text(
                             text = stringResource(R.string.ac_title),
-                            color = Color.White,
+                            color = MaterialTheme.colorScheme.onSurface,
                             style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                         )
                         Text(
                             text = temperature?.let { AcControlState.formatChipTemp(it) } ?: "--",
-                            color = Color.White,
+                            color = MaterialTheme.colorScheme.onSurface,
                             style = MaterialTheme.typography.headlineMedium.copy(
                                 fontFeatureSettings = "tnum"
                             ),
@@ -195,6 +199,7 @@ internal fun AcControlSheet(
                         enabled = started != null,
                         active = started == true,
                         onClick = onTogglePower,
+                        checked = started,
                         modifier = Modifier.widthIn(min = 96.dp),
                     )
                 }
@@ -215,10 +220,7 @@ internal fun AcControlSheet(
                             modifier = Modifier.weight(0.46f),
                         )
                         AcModesColumn(
-                            windMode = windMode,
-                            cycleMode = cycleMode,
-                            ventilation = state?.ventilation,
-                            compressor = state?.compressor,
+                            state = state,
                             onCycleWindMode = onCycleWindMode,
                             onToggleCycle = onToggleCycle,
                             onToggleVentilation = onToggleVentilation,
@@ -236,10 +238,7 @@ internal fun AcControlSheet(
                             modifier = Modifier.fillMaxWidth(),
                         )
                         AcModesColumn(
-                            windMode = windMode,
-                            cycleMode = cycleMode,
-                            ventilation = state?.ventilation,
-                            compressor = state?.compressor,
+                            state = state,
                             onCycleWindMode = onCycleWindMode,
                             onToggleCycle = onToggleCycle,
                             onToggleVentilation = onToggleVentilation,
@@ -286,7 +285,7 @@ private fun AcSteppersColumn(
             )
             Text(
                 text = temperature?.let { AcControlState.formatChipTemp(it) } ?: "--",
-                color = Color.White,
+                color = MaterialTheme.colorScheme.onSurface,
                 style = MaterialTheme.typography.headlineLarge.copy(
                     fontFeatureSettings = "tnum"
                 ),
@@ -334,7 +333,7 @@ private fun AcSteppersColumn(
                 ) {
                     Text(
                         text = wind?.toString() ?: "--",
-                        color = Color.White,
+                        color = MaterialTheme.colorScheme.onSurface,
                         style = MaterialTheme.typography.headlineSmall.copy(
                             fontFeatureSettings = "tnum"
                         ),
@@ -355,16 +354,17 @@ private fun AcSteppersColumn(
 /** 出风 / 循环 / 通风 + A/C 胶囊按钮区（横屏右列 / 竖屏下半区）。 */
 @Composable
 private fun AcModesColumn(
-    windMode: AcWindMode?,
-    cycleMode: Int?,
-    ventilation: Boolean?,
-    compressor: Boolean?,
+    state: AcUiState?,
     onCycleWindMode: () -> Unit,
     onToggleCycle: () -> Unit,
     onToggleVentilation: () -> Unit,
     onToggleCompressor: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val windMode = AcWindMode.from(state?.windMode)
+    val cycleMode = state?.cycleMode
+    val ventilation = state?.ventilation
+    val compressor = state?.compressor
     Column(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(AcControlLayout.ACTION_ROW_GAP_DP.dp),
@@ -379,6 +379,8 @@ private fun AcModesColumn(
             label = stringResource(R.string.ac_cycle) + " · " + cycleText(cycleMode),
             enabled = cycleMode != null,
             active = cycleMode == AcControlState.CYCLE_IN,
+            checked = cycleMode?.let { it == AcControlState.CYCLE_IN },
+            stateDescription = cycleMode?.let { cycleText(it) },
             onClick = onToggleCycle,
             modifier = Modifier.fillMaxWidth(),
         )
@@ -387,16 +389,18 @@ private fun AcModesColumn(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             AcActionButton(
-                label = stringResource(R.string.ac_ventilation) + " · " + onOffText(ventilation),
-                enabled = ventilation != null,
+                label = stringResource(R.string.ac_ventilation) + " · " + onOffText(state?.ventilation),
+                enabled = state?.ventilation != null,
                 active = ventilation == true,
+                checked = state?.ventilation,
                 onClick = onToggleVentilation,
                 modifier = Modifier.weight(1f),
             )
             AcActionButton(
-                label = stringResource(R.string.ac_compressor) + " · " + onOffText(compressor),
-                enabled = compressor != null,
+                label = stringResource(R.string.ac_compressor) + " · " + onOffText(state?.compressor),
+                enabled = state?.compressor != null,
                 active = compressor == true,
+                checked = state?.compressor,
                 onClick = onToggleCompressor,
                 modifier = Modifier.weight(1f),
             )
@@ -455,15 +459,17 @@ private fun AcStepButton(
             )
             .border(
                 1.dp,
-                Color.White.copy(alpha = if (enabled) 0.35f else 0.2f),
+                MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 0.35f else 0.2f),
                 CircleShape
             )
-            .clickable(enabled = enabled, onClick = onClick)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .semantics { contentDescription = description }
     ) {
         Text(
             label,
-            color = if (enabled) Color.White else Color.White.copy(alpha = 0.38f),
+            // 视觉符号“−”/“+”不进入语义树，避免与描述性 contentDescription 重复播报。
+            modifier = Modifier.clearAndSetSemantics {},
+            color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
             fontSize = 24.sp,
             textAlign = TextAlign.Center
         )
@@ -482,6 +488,8 @@ private fun AcActionButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     active: Boolean = false,
+    checked: Boolean? = null,
+    stateDescription: String? = null,
 ) {
     val visualState = AcControlLayout.actionVisualState(enabled = enabled, active = active)
     val backgroundColor = when (visualState) {
@@ -492,14 +500,30 @@ private fun AcActionButton(
     val borderColor = when (visualState) {
         AcActionVisualState.ACTIVE -> Color.Transparent
         AcActionVisualState.INACTIVE -> OutlineBorderColor
-        AcActionVisualState.DISABLED -> Color.White.copy(alpha = 0.2f)
+        AcActionVisualState.DISABLED -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.2f)
     }
     val textColor = when (visualState) {
         AcActionVisualState.ACTIVE -> MaterialTheme.colorScheme.onPrimary
-        AcActionVisualState.INACTIVE -> Color.White
-        AcActionVisualState.DISABLED -> Color.White.copy(alpha = 0.38f)
+        AcActionVisualState.INACTIVE -> MaterialTheme.colorScheme.onSurface
+        AcActionVisualState.DISABLED -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
     }
     val shape = RoundedCornerShape(24.dp)
+    // 二元开关项（电源、内外循环、通风、A/C）使用 toggleable + Role.Switch，
+    // 多态循环项（出风方向）保持 Role.Button。
+    val interactionModifier = if (checked != null) {
+        Modifier.toggleable(
+            value = checked,
+            enabled = enabled,
+            role = Role.Switch,
+            onValueChange = { onClick() }
+        )
+    } else {
+        Modifier.clickable(
+            enabled = enabled,
+            role = Role.Button,
+            onClick = onClick
+        )
+    }
 
     Box(
         contentAlignment = Alignment.Center,
@@ -508,7 +532,14 @@ private fun AcActionButton(
             .clip(shape)
             .background(backgroundColor)
             .border(1.dp, borderColor, shape)
-            .clickable(enabled = enabled, onClick = onClick)
+            .then(interactionModifier)
+            .then(
+                if (stateDescription != null) {
+                    Modifier.semantics { this.stateDescription = stateDescription }
+                } else {
+                    Modifier
+                }
+            )
             .padding(horizontal = 12.dp)
     ) {
         Text(

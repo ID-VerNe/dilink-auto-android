@@ -111,6 +111,7 @@ private fun NavActionButtons(
                 label = stringResource(R.string.ime_input_button),
                 onClick = onInput,
                 enabled = enabled,
+                checked = inputActive,
                 active = inputActive,
                 modifier = modifier
             )

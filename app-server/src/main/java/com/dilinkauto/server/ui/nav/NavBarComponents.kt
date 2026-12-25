@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -17,6 +18,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -36,6 +38,7 @@ fun NavActionButton(
     active: Boolean = false,
     tint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     compact: Boolean = false,
+    checked: Boolean? = null,
     modifier: Modifier = Modifier
 ) {
     val containerColor = if (active) MaterialTheme.colorScheme.primary else Color.Transparent
@@ -45,6 +48,23 @@ fun NavActionButton(
         if (enabled) tint else tint.copy(alpha = 0.38f)
     }
     val shape = if (active) RoundedCornerShape(50) else RoundedCornerShape(8.dp)
+    // 禁用态（issue #152-PA 的「最近」键在重握手窗口内）不响应点击，
+    // 避免把 GO_RECENT 发进正在拆除的连接、刷 `dropped` 日志。
+    // 带开关态的动作（如输入键）走 toggleable + Role.Switch，无状态动作走 Role.Button。
+    val interactionModifier = if (checked != null) {
+        Modifier.toggleable(
+            value = checked,
+            enabled = enabled,
+            role = Role.Switch,
+            onValueChange = { onClick() }
+        )
+    } else {
+        Modifier.clickable(
+            enabled = enabled,
+            role = Role.Button,
+            onClick = onClick
+        )
+    }
 
     Box(
         contentAlignment = Alignment.Center,
@@ -58,9 +78,7 @@ fun NavActionButton(
             .clip(shape)
             .background(containerColor)
             .semantics { selected = active }
-            // 禁用态（issue #152-PA 的「最近」键在重握手窗口内）不响应点击，
-            // 避免把 GO_RECENT 发进正在拆除的连接、刷 `dropped` 日志。
-            .clickable(enabled = enabled, onClick = onClick)
+            .then(interactionModifier)
             // issue #341：输入键加入左栏后 1280x800@2.4（约 333dp 高）需要 5 键 + 信息 chip
             // 同栏不越界；默认 40 + 4*2 = 48dp，紧凑态（5 键 + 44dp 空调 chip）36 + 4*2 = 44dp。
             .padding(vertical = 4.dp)

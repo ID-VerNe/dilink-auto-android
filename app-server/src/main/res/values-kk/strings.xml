@@ -80,4 +80,9 @@
     <string name="phone_screen_title">Телефон экраны</string>
     <string name="phone_screen_hidden_desc">Қара маскамен жасырылған (трансляция жалғасуда)</string>
     <string name="phone_screen_shown_desc">Телефонда көрінеді — жасыру үшін өшіріңіз</string>
+
+    <!-- Accessibility semantics -->
+    <string name="app_state_pinned">Бекітілген</string>
+    <string name="mirror_touch_surface_desc">Айналанатын телефон экраны</string>
+    <string name="mirror_touch_surface_role">Сенсорлық экран</string>
 </resources>
