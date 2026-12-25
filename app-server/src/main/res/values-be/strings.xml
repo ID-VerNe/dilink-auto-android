@@ -9,24 +9,16 @@
     <string name="notification_connected">Падключана да тэлефона</string>
 
     <!-- Лаўнчар -->
-    <string name="search_hint">Пошук праграм…</string>
-    <string name="not_connected">Не падключана</string>
     <string name="plug_phone_usb">Падключыце тэлефон да USB аўто</string>
-    <string name="phone_ip_label">IP-адрас тэлефона</string>
-    <string name="connect_button">Падключыць</string>
 
     <!-- Панэль навігацыі -->
-    <string name="nav_launcher">Лаўнчар</string>
     <string name="nav_recent">Нядаўнія</string>
-    <string name="nav_notifications">Апавяшчэнні</string>
     <string name="nav_back">Назад</string>
     <string name="nav_home">Дадому</string>
 
     <!-- Люстраванне -->
-    <string name="status_please_wait">Калі ласка, пачакайце</string>
 
     <!-- Арыентацыя -->
-    <string name="landscape_app_note">Праграмы самі кіруюць арыентацыяй. Праграмы толькі з партрэтным рэжымам могуць адлюстроўвацца з палосамі.</string>
 
     <!-- How to Connect -->
     <string name="how_to_connect_title">Як падключыцца</string>
@@ -61,23 +53,14 @@
 
     <!-- Nav Bar -->
     <string name="nav_eject">Выняць</string>
-    <string name="nav_alerts">Апавяшчэнні</string>
 
     <!-- Network -->
-    <string name="network_connected">Падключана</string>
-    <string name="network_offline">Афлайн</string>
 
     <!-- Recent Apps -->
-    <string name="recent_app_fallback">Праграма</string>
 
     <!-- Notifications -->
-    <string name="no_notifications">Няма апавяшчэнняў</string>
-    <string name="notifications_count">Апавяшчэнні (%d)</string>
-    <string name="clear_all">Ачысціць усё</string>
-    <string name="clear_notification">Ачысціць апавяшчэнне</string>
 
     <!-- Connection Status Messages -->
-    <string name="status_deploying_vd">Разгортванне віртуальнага дысплея…</string>
     <string name="status_waiting_usb">Чаканне USB…</string>
     <string name="status_waiting_wifi">Чаканне WiFi…</string>
     <string name="status_tcp_adb_failed">Памылка TCP ADB падключэння</string>

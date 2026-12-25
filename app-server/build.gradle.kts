@@ -120,6 +120,11 @@ android {
     testOptions {
         unitTests.isReturnDefaultValues = true
     }
+
+    lint {
+        error += "UnusedResources"
+        baseline = file("lint-baseline.xml")
+    }
 }
 
 dependencies {

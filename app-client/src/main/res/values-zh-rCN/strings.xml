@@ -13,26 +13,14 @@
     <string name="notification_title">DiLink Auto</string>
     <string name="notification_connected">已连接至车机</string>
     <string name="notification_waiting">正在等待车机连接…</string>
-    <string name="notification_streaming">正在投屏至车机屏幕</string>
     <string name="accessibility_description">DiLink Auto 使用无障碍服务将车机屏幕的触摸操作转发至您的手机。</string>
 
     <!-- Main Screen -->
     <string name="main_title">DiLink Auto</string>
     <string name="main_subtitle">手机客户端</string>
-    <string name="how_to_connect_title">连接步骤</string>
-    <string name="how_to_step_1">1.  开启手机 Wi-Fi 个人热点</string>
-    <string name="how_to_step_2">2.  将车机连接到手机的热点 Wi-Fi</string>
-    <string name="how_to_step_3">3.  将手机插入车机的 USB 数据接口</string>
-    <string name="how_to_step_4">4.  点击下方的“启动服务”</string>
-    <string name="how_to_footer">首次使用时车机将自动安装，并在后续通过 Wi-Fi 自动连接。</string>
     <string name="start_service">启动服务</string>
     <string name="stop_service">停止服务</string>
-    <string name="manual_ip">手动 IP</string>
-    <string name="install_btn">安装</string>
-    <string name="auto_detect_install">自动检测并安装</string>
     <string name="install_on_car">安装到车机</string>
-    <string name="car_ip_hint">例如 192.168.43.100</string>
-    <string name="car_ip_label">车机 IP 地址</string>
 
     <!-- Status -->
     <string name="status_stopped">服务已停止</string>
@@ -93,12 +81,9 @@
     <string name="onboarding_car_prereq_connected">车机已连接至手机热点</string>
     <string name="onboarding_car_prereq_installed">车机端应用必须已安装</string>
     <string name="onboarding_car_install_btn">安装到车机</string>
-    <string name="onboarding_car_installing">正在安装车机端应用…</string>
-    <string name="onboarding_car_installed">车机端应用安装成功！</string>
     <string name="onboarding_done_title">一切就绪</string>
     <string name="onboarding_done_desc">所有准备工作已完成。点击下方按钮开始使用。</string>
     <string name="onboarding_grant">去授权</string>
-    <string name="onboarding_skip">跳过</string>
     <string name="onboarding_continue">继续</string>
     <string name="onboarding_start">开始使用 DiLink-Auto</string>
     <string name="onboarding_skip_btn">暂时跳过</string>
@@ -108,22 +93,14 @@
     <string name="share_logs_title">导出日志</string>
     <string name="share_logs_desc">打包压缩日志文件并反馈至 GitHub Issue 报告问题</string>
     <string name="share_logs_button">导出</string>
-    <string name="share_logs_zipped">日志已打包保存至：%s</string>
     <string name="share_logs_no_logs">未找到日志文件</string>
 
     <!-- Install on Car (Settings) -->
-    <string name="car_install_title">安装到车机</string>
-    <string name="car_install_desc">车机必须已开启网络 ADB（端口 5555）</string>
-    <string name="car_install_ip_label">车机 IP 地址</string>
-    <string name="car_install_ip_hint">留空以自动检测</string>
-    <string name="car_install_button">安装到车机</string>
 
     <!-- Car App -->
     <string name="car_app_title">车机端应用</string>
     <string name="car_app_desc">通过 Wi-Fi ADB 安装或更新车机端应用</string>
-    <string name="car_app_install">安装</string>
     <string name="car_app_retry">重试</string>
-    <string name="car_app_installed">车机端已安装</string>
 
     <!-- Samsung-Specific Warnings -->
     <string name="samsung_warning_title">检测到三星设备</string>
@@ -151,9 +128,6 @@
     <string name="car_install_status_pushing">正在推送 APK</string>
     <string name="car_install_status_installing_stage">正在安装</string>
     <string name="car_install_status_launching">正在启动</string>
-    <string name="car_install_title_installed">车机端安装成功</string>
-    <string name="car_install_title_failed">安装失败</string>
-    <string name="car_install_title_installing">正在安装到车机</string>
     <string name="car_install_status_connecting_to">正在连接至 %s…</string>
     <string name="car_install_status_not_reachable">%s 的 5555 端口不可达</string>
     <string name="car_install_status_car_not_found">未找到车机。请插入 USB 数据线或检查车机网络 ADB。</string>
@@ -173,7 +147,6 @@
     <string name="notification_action_stop">停止</string>
 
     <!-- Update Manager Errors -->
-    <string name="update_no_release">未找到发布版本</string>
     <string name="update_no_version">无法确定当前版本</string>
     <string name="update_download_http_error">下载失败：HTTP %d</string>
     <string name="update_invalid_apk">下载的 APK 文件无效</string>

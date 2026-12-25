@@ -122,6 +122,10 @@ android {
     testOptions {
         unitTests.isReturnDefaultValues = true
     }
+
+    lint {
+        error += "UnusedResources"
+    }
 }
 
 dependencies {

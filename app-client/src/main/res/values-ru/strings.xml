@@ -8,26 +8,14 @@
     <string name="notification_title">DiLink Auto</string>
     <string name="notification_connected">Подключено к автомобилю</string>
     <string name="notification_waiting">Ожидание подключения автомобиля…</string>
-    <string name="notification_streaming">Трансляция на дисплей автомобиля</string>
     <string name="accessibility_description">DiLink Auto использует специальные возможности для передачи касаний с дисплея автомобиля на телефон.</string>
 
     <!-- Главный экран -->
     <string name="main_title">DiLink Auto</string>
     <string name="main_subtitle">Клиент телефона</string>
-    <string name="how_to_connect_title">Как подключить</string>
-    <string name="how_to_step_1">1.  Включите точку доступа WiFi на телефоне</string>
-    <string name="how_to_step_2">2.  Подключите автомобиль к WiFi точке доступа телефона</string>
-    <string name="how_to_step_3">3.  Подключите телефон к USB-порту автомобиля</string>
-    <string name="how_to_step_4">4.  Нажмите «Запустить службу» ниже</string>
-    <string name="how_to_footer">Автомобиль автоматически установит приложение при первом использовании и подключится по WiFi.</string>
     <string name="start_service">Запустить службу</string>
     <string name="stop_service">Остановить службу</string>
-    <string name="manual_ip">IP вручную</string>
-    <string name="install_btn">Установить</string>
-    <string name="auto_detect_install">Автоопределение и установка</string>
     <string name="install_on_car">Установить в авто</string>
-    <string name="car_ip_hint">н-р 192.168.43.100</string>
-    <string name="car_ip_label">IP автомобиля</string>
 
     <!-- Статус -->
     <string name="status_stopped">Служба остановлена</string>
@@ -89,12 +77,9 @@
     <string name="onboarding_car_prereq_connected">Авто подключено к точке доступа</string>
     <string name="onboarding_car_prereq_installed">Приложение авто установлено</string>
     <string name="onboarding_car_install_btn">Установить в авто</string>
-    <string name="onboarding_car_installing">Установка приложения авто…</string>
-    <string name="onboarding_car_installed">Приложение авто установлено!</string>
     <string name="onboarding_done_title">Всё готово</string>
     <string name="onboarding_done_desc">Всё настроено. Нажмите ниже, чтобы начать.</string>
     <string name="onboarding_grant">Предоставить</string>
-    <string name="onboarding_skip">Пропустить</string>
     <string name="onboarding_continue">Продолжить</string>
     <string name="onboarding_start">Начать использовать DiLink-Auto</string>
     <string name="onboarding_skip_btn">Пропустить пока</string>
@@ -104,22 +89,14 @@
     <string name="share_logs_title">Поделиться логами</string>
     <string name="share_logs_desc">Упаковать логи в ZIP и открыть задачу на GitHub для отчета о проблемах</string>
     <string name="share_logs_button">Поделиться</string>
-    <string name="share_logs_zipped">Логи упакованы в %s</string>
     <string name="share_logs_no_logs">Файлы логов не найдены</string>
 
     <!-- Установка в авто (Настройки) -->
-    <string name="car_install_title">Установка в автомобиль</string>
-    <string name="car_install_desc">Отладка ADB автомобиля должна быть включена (порт 5555)</string>
-    <string name="car_install_ip_label">IP-адрес автомобиля</string>
-    <string name="car_install_ip_hint">Оставьте пустым для автоопределения</string>
-    <string name="car_install_button">Установить в автомобиль</string>
 
     <!-- Car App -->
     <string name="car_app_title">Приложение авто</string>
     <string name="car_app_desc">Установить или обновить приложение авто по WiFi ADB</string>
-    <string name="car_app_install">Установить</string>
     <string name="car_app_retry">Повторить</string>
-    <string name="car_app_installed">Приложение авто установлено</string>
 
     <!-- Samsung-Specific Warnings -->
     <string name="samsung_warning_title">Обнаружено устройство Samsung</string>
@@ -142,9 +119,6 @@
     <string name="car_install_status_pushing">Отправка APK</string>
     <string name="car_install_status_installing_stage">Установка</string>
     <string name="car_install_status_launching">Запуск</string>
-    <string name="car_install_title_installed">Приложение авто установлено</string>
-    <string name="car_install_title_failed">Установка не удалась</string>
-    <string name="car_install_title_installing">Установка в автомобиль</string>
     <string name="car_install_status_connecting_to">Подключение к %s…</string>
     <string name="car_install_status_not_reachable">%s недоступен на порту 5555</string>
     <string name="car_install_status_car_not_found">Автомобиль не найден. Подключите через USB или проверьте WiFi ADB.</string>
@@ -164,7 +138,6 @@
     <string name="notification_action_stop">Стоп</string>
 
     <!-- Update Manager Errors -->
-    <string name="update_no_release">Релиз не найден</string>
     <string name="update_no_version">Не удалось определить текущую версию</string>
     <string name="update_download_http_error">Ошибка загрузки: HTTP %d</string>
     <string name="update_invalid_apk">Загруженный APK недействителен</string>
