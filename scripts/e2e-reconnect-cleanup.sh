@@ -30,7 +30,7 @@
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-cd "$ROOT"
+cd "$ROOT" || exit 1
 
 SKIP_BUILD=0
 DO_INSTALL=1
@@ -200,7 +200,7 @@ step "3/9 安装 APK + 重启手机端，等 9637 LISTEN"
 if [ "$DO_INSTALL" -eq 1 ]; then
   if [ -f "$APK" ]; then
     IOUT=$(adb -s "$SERIAL" install -r "$APK" 2>&1)
-    if echo "$IOUT" | grep -q "Success"; then
+    if grep -q "Success" <<< "$IOUT"; then
       ok "install -r Success"
     else
       bad "安装失败：$(echo "$IOUT" | tail -2 | tr '\n' ' ')"
@@ -232,7 +232,7 @@ fi
 step "4/9 设备基线 + 启动桌面端"
 LEFTOVER=$(engine_pid)
 if [ -n "$LEFTOVER" ]; then
-  dev 'for p in $(pgrep -f "[P]ipelineServer"); do kill -9 $p; done; exit 0'
+  dev "for p in \$(pgrep -f '[P]ipelineServer'); do kill -9 \$p; done; exit 0"
   sleep 1
   info "已清理残留引擎（原 pid=$LEFTOVER）"
 fi
@@ -366,7 +366,7 @@ if [ -z "$RL" ]; then
   bad "找不到窗口（标题含 \"$WINTITLE\"）"
   UI_OK=0
 else
-  read -r RHWND RX RY RW RH _REST <<< "$(echo "$RL" | tr '\t' ' ')"
+  read -r _ RX RY RW RH _ <<< "$(echo "$RL" | tr '\t' ' ')"
   info "窗口矩形：x=$RX y=$RY w=$RW h=$RH"
   if [ "$RW" -gt 2000 ]; then
     info "窗口疑似全屏（w=$RW），发 F11 还原"
@@ -374,13 +374,13 @@ else
     python "$WIN_AUTO" key 0x7A
     sleep 1.2
     RL=$(python "$WIN_AUTO" rect "$WINTITLE" 2>/dev/null | head -1)
-    read -r RHWND RX RY RW RH _REST <<< "$(echo "$RL" | tr '\t' ' ')"
+    read -r _ RX RY RW RH _ <<< "$(echo "$RL" | tr '\t' ' ')"
     info "F11 后：x=$RX y=$RY w=$RW h=$RH"
   fi
   if [ "$RW" -ge 1704 ] && [ "$RW" -le 1736 ] && [ "$RH" -ge 884 ] && [ "$RH" -le 916 ]; then
     ok "窗口尺寸符合校准基准（1720x900 ±16）"
   else
-    bad "窗口尺寸 $RWx$RH 偏离校准基准 1720x900，拒绝盲点击"
+    bad "窗口尺寸 ${RW}x${RH} 偏离校准基准 1720x900，拒绝盲点击"
     UI_OK=0
     shot "rect-mismatch"
   fi
@@ -388,7 +388,7 @@ fi
 
 if [ "$UI_OK" -eq 1 ]; then
   activate
-  if python "$WIN_AUTO" focus "$WINTITLE" 2>/dev/null | grep -q "ok=True"; then
+  if grep -q "ok=True" < <(python "$WIN_AUTO" focus "$WINTITLE" 2>/dev/null); then
     ok "窗口已置前（focus ok=True）"
   else
     info "focus 被前台锁定拒绝（已用点标题栏兜底，点击仍有效）"
@@ -439,7 +439,11 @@ if [ "$UI_OK" -eq 1 ]; then
   F1=$(countF "$LOG" '强制 kill')
   HS1=$(countF "$LOG" 'handshake accepted:')
   if [ "$RC_RETRIED" -eq 1 ]; then
-    [ "$S1" -ge $((S0 + 1 + AR_DELTA)) ] && ok "重连触发优雅停止（$S0→$S1；走过重试，只查下界）" || bad "重连未触发优雅停止（$S0→$S1）"
+    if [ "$S1" -ge $((S0 + 1 + AR_DELTA)) ]; then
+      ok "重连触发优雅停止（$S0→$S1；走过重试，只查下界）"
+    else
+      bad "重连未触发优雅停止（$S0→$S1）"
+    fi
   elif [ "$S1" -eq $((S0 + 1 + AR_DELTA)) ]; then
     if [ "$AR_DELTA" -gt 0 ]; then
       ok "重连触发 1 次优雅停止（$S0→$S1；其中黑屏自愈 ×$AR_DELTA）"
@@ -449,10 +453,10 @@ if [ "$UI_OK" -eq 1 ]; then
   else
     bad "优雅停止次数 $S0→$S1（期望 +1$( [ "$AR_DELTA" -gt 0 ] && echo " + 黑屏自愈 ×$AR_DELTA" )）"
   fi
-  [ "$GR1" -ge $((GR0 + 1)) ] && ok "新增「引擎已优雅退出」（$GR0→$GR1）" || bad "未见新的「引擎已优雅退出」（$GR0→$GR1）"
-  [ "$GO1" -ge $((GO0 + 1)) ] && ok "新增探针 GONE（$GO0→$GO1）" || bad "未见新探针 GONE（$GO0→$GO1）"
-  [ "$F1" -eq 0 ] && ok "全程无强制 kill" || bad "出现 $F1 次强制 kill"
-  [ "$HS1" -ge $((HS0 + 1)) ] && ok "二次握手完成（$HS0→$HS1）" || bad "重连未建立新握手（$HS0→$HS1）"
+  if [ "$GR1" -ge $((GR0 + 1)) ]; then ok "新增「引擎已优雅退出」（$GR0→$GR1）"; else bad "未见新的「引擎已优雅退出」（$GR0→$GR1）"; fi
+  if [ "$GO1" -ge $((GO0 + 1)) ]; then ok "新增探针 GONE（$GO0→$GO1）"; else bad "未见新探针 GONE（$GO0→$GO1）"; fi
+  if [ "$F1" -eq 0 ]; then ok "全程无强制 kill"; else bad "出现 $F1 次强制 kill"; fi
+  if [ "$HS1" -ge $((HS0 + 1)) ]; then ok "二次握手完成（$HS0→$HS1）"; else bad "重连未建立新握手（$HS0→$HS1）"; fi
   P2=""
   TP2=$SECONDS
   while [ $((SECONDS - TP2)) -lt 60 ]; do
@@ -511,16 +515,16 @@ if [ "$UI_OK" -eq 1 ]; then
   else
     bad "优雅停止次数 $GS0→$GS1（期望 +1$( [ "$ARC_DELTA" -gt 0 ] && echo " + 黑屏自愈 ×$ARC_DELTA" )）"
   fi
-  [ "$GR1" -ge $((GR0 + 1)) ] && ok "关窗路径「引擎已优雅退出」（$GR0→$GR1）" || bad "关窗路径未见「引擎已优雅退出」（$GR0→$GR1）"
-  [ "$GO1" -ge $((GO0 + 1)) ] && ok "关窗路径探针 GONE（$GO0→$GO1）" || bad "关窗路径未见探针 GONE（$GO0→$GO1）"
-  [ "$F1" -eq 0 ] && ok "全程无强制 kill" || bad "出现 $F1 次强制 kill"
+  if [ "$GR1" -ge $((GR0 + 1)) ]; then ok "关窗路径「引擎已优雅退出」（$GR0→$GR1）"; else bad "关窗路径未见「引擎已优雅退出」（$GR0→$GR1）"; fi
+  if [ "$GO1" -ge $((GO0 + 1)) ]; then ok "关窗路径探针 GONE（$GO0→$GO1）"; else bad "关窗路径未见探针 GONE（$GO0→$GO1）"; fi
+  if [ "$F1" -eq 0 ]; then ok "全程无强制 kill"; else bad "出现 $F1 次强制 kill"; fi
   WGW=0
   TW=$SECONDS
   while [ $((SECONDS - TW)) -lt 30 ]; do
     python "$WIN_AUTO" rect "$WINTITLE" > /dev/null 2>&1 || { WGW=1; break; }
     sleep 0.5
   done
-  [ "$WGW" -eq 1 ] && ok "窗口已消失" || bad "窗口仍在"
+  if [ "$WGW" -eq 1 ]; then ok "窗口已消失"; else bad "窗口仍在"; fi
   GG=0
   TG=$SECONDS
   while [ $((SECONDS - TG)) -lt 60 ]; do
@@ -533,7 +537,7 @@ if [ "$UI_OK" -eq 1 ]; then
     sleep 2
     kill -0 "$GRADLE_PID" 2> /dev/null || GG=1
   fi
-  [ "$GG" -eq 1 ] && ok "桌面端进程（gradlew run）已退出" || bad "gradlew run 60s 后仍在运行（兜底 kill 亦失败）"
+  if [ "$GG" -eq 1 ]; then ok "桌面端进程（gradlew run）已退出"; else bad "gradlew run 60s 后仍在运行（兜底 kill 亦失败）"; fi
 else
   bad "窗口状态异常，关窗步骤未执行"
   python "$WIN_AUTO" close "$WINTITLE" > /dev/null 2>&1 || true
@@ -566,8 +570,7 @@ else
   bad "vd-server.log 拉取失败"
 fi
 cp "$DLOG" "$RUN/desktop.log" 2>/dev/null
-bash "$ROOT/scripts/verify-reconnect-cleanup.sh" "$RUN"
-if [ $? -eq 0 ]; then
+if bash "$ROOT/scripts/verify-reconnect-cleanup.sh" "$RUN"; then
   ok "离线断言（verify-reconnect-cleanup.sh）全部通过"
 else
   bad "离线断言有失败项（见上）"
@@ -599,7 +602,7 @@ if python "$WIN_AUTO" rect "$WINTITLE" > /dev/null 2>&1; then
   echo "   窗口：已尝试关闭"
 fi
 if [ -n "$(engine_pid)" ]; then
-  dev 'for p in $(pgrep -f "[P]ipelineServer"); do kill -9 $p; done; exit 0'
+  dev "for p in \$(pgrep -f '[P]ipelineServer'); do kill -9 \$p; done; exit 0"
   echo "   引擎：已强制清理"
 fi
 dev "settings put system screen_off_timeout ${ORIG_TIMEOUT:-300000}"

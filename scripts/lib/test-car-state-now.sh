@@ -17,6 +17,7 @@ pass=0; fail=0
 ck() { if [ "$1" = "$2" ]; then echo "  ok: $3"; pass=$((pass+1)); else echo "  FAIL: $3 — got '$1' want '$2'"; fail=$((fail+1)); fi; }
 
 # 用例①：注入「B 进程缺失」假 sampler → car_state_now 应返 UNKNOWN（不早退为 IDLE）
+# shellcheck disable=SC2329 # 通过 CAR_STATE_SAMPLER 环境变量由 asserts.sh::car_state_now 间接调用
 _sampler_missing() { echo UNKNOWN; }
 CAR_STATE_SAMPLER=_sampler_missing
 ck "$(car_state_now)" "UNKNOWN" "B 进程缺失 → UNKNOWN（issue #31：不再早退为 IDLE）"
@@ -25,11 +26,15 @@ unset CAR_STATE_SAMPLER
 # 用例②：注入「拉起中瞬间」假 sampler（进程还没在 = 语义上 UNKNOWN）→ 不应是 IDLE
 # 接缝契约：car_state_now 不会单独把拉起中瞬间误判成 IDLE。早退逻辑在 s21 ops 循环
 # （稳定采样）而非 asserts，这里钉的是「car_state_now 不把不可观测态谎报成 IDLE」。
+# shellcheck disable=SC2329 # 通过 CAR_STATE_SAMPLER 环境变量由 asserts.sh::car_state_now 间接调用
 _sampler_launching() { echo UNKNOWN; }
 CAR_STATE_SAMPLER=_sampler_launching
 got="$(car_state_now)"
-[ "$got" = "IDLE" ] && ck "IDLE" "non-IDLE" "拉起中瞬间不应早退为 IDLE" \
-                  || ck "non-IDLE" "non-IDLE" "拉起中瞬间不早退为 IDLE（实际=$got）"
+if [ "$got" = "IDLE" ]; then
+  ck "IDLE" "non-IDLE" "拉起中瞬间不应早退为 IDLE"
+else
+  ck "non-IDLE" "non-IDLE" "拉起中瞬间不早退为 IDLE（实际=$got）"
+fi
 unset CAR_STATE_SAMPLER
 
 # 用例③（契约层）：接缝未设时 car_state_now 不应短路——生产路径走 dcar/dphone 采样。

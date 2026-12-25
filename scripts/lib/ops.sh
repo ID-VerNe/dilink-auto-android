@@ -38,10 +38,10 @@ _a_dump() { # [soft] → stdout 打印 UI XML；失败返回 1（timeout 包裹 
   #   · P3-1 的真实问题：调用点 `ui=$(_a_dump …)` 把 stdout 全部捕获后丢弃，诊断
   #     在控制台根本看不到。故诊断统一写 stderr（>&2）：被捕获的 stdout 只留 UI XML，
   #     诊断照常上控制台；降级语境传 soft 用 ▶ 区分「原语失败但不构成最终失败」。
-  local ui i soft="${1:-}"
-  for i in 1 2; do
+  local ui _ soft="${1:-}"
+  for _ in 1 2; do
     ui=$(timeout 10 adb -s "$CAR_SERIAL" shell "uiautomator dump /sdcard/ui_op.xml && cat /sdcard/ui_op.xml" 2>/dev/null | tr -d '\r')
-    if echo "$ui" | grep -q '<hierarchy'; then echo "$ui"; return 0; fi
+    if grep -q '<hierarchy' <<< "$ui"; then echo "$ui"; return 0; fi
     sleep 1
   done
   if [ "$soft" = "soft" ]; then
@@ -648,7 +648,7 @@ run_op() { # <id> [k=v...]
       index=*)   OP_INDEX=${1#*=} ;;
       pkg=*)     OP_PKG=${1#*=} ;;
       label=*)   OP_LABEL=${1#*=} ;;
-      display=*) OP_DISPLAY=${1#*=} ;;
+      display=*) export OP_DISPLAY=${1#*=} ;;
       *) log_step "run_op $id 忽略未知参数：$1" ;;
     esac
     shift

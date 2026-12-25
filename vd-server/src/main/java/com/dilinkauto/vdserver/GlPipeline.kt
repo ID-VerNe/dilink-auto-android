@@ -551,4 +551,3 @@ internal class GlPipeline(
         internal const val FPS_MISS_WARN_WINDOWS = 3L
     }
 }
-

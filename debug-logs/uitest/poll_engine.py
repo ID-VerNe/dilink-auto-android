@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """设备侧轮询器：哨兵写入后，引擎多久才真的消失？
 
 用途（2026-10-10）：桌面端 closeSession 的 gracefulStop 每次都在 6s 预算上超时、
@@ -32,7 +31,11 @@ def main() -> None:
     print(f"--- 轮询开始 t0={time.strftime('%H:%M:%S')} span={seconds}s ---", flush=True)
     while time.time() - t0 < seconds:
         r = subprocess.run(
-            ["adb", "-s", S, "shell", CMD], capture_output=True, text=True, timeout=15
+            ["adb", "-s", S, "shell", CMD],
+            capture_output=True,
+            text=True,
+            timeout=15,
+            check=False,
         )
         line = r.stdout.strip().replace("\r", "").replace("\n", " ")
         if line != prev:  # 只在状态变化时打印，避免刷屏

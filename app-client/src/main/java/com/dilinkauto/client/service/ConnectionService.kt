@@ -1305,4 +1305,3 @@ class ConnectionService : Service() {
             private set
     }
 }
-

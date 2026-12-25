@@ -117,8 +117,8 @@ scenario_asserts() {
     log_step "竞态后 120s 未收敛 STREAMING（car=$cur）——按判据 B 检验干净回落"
     if [ "$maxn" -gt 1 ]; then bad "竞态窗口引擎数峰值=$maxn（>1=双开——竞态缺陷）"; rc=1; fi
     wait_state_eq car IDLE 30 || { bad "car 未回 IDLE（$(car_state_now)）——卡死中间态，非干净回落"; rc=1; }
-    wait_engine_gone 30 && ok "引擎已归零（干净回落）" || { bad "引擎残留（pid=$(engine_pid)）"; rc=1; }
-    wait_port_free phone 9637 30 && ok "9637 已释放（无冲突残留）" || { bad "9637 未释放"; rc=1; }
+    if wait_engine_gone 30; then ok "引擎已归零（干净回落）"; else bad "引擎残留（pid=$(engine_pid)）"; rc=1; fi
+    if wait_port_free phone 9637 30; then ok "9637 已释放（无冲突残留）"; else bad "9637 未释放"; rc=1; fi
   fi
   # —— 健康不变量（两种判向都不翻转）——
   logcat_dump phone "$d/logcat-phone.txt" > /dev/null 2>&1 || true

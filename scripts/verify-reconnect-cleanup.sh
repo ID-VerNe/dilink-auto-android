@@ -30,10 +30,10 @@ PASS=0
 BADN=0
 
 if [ ! -f "$DESK" ]; then
-  DESK=$(ls -S "$DIR"/desktop*.log 2>/dev/null | head -1)
+  DESK=$(find "$DIR" -maxdepth 1 -name 'desktop*.log' -printf '%s\t%p\n' 2>/dev/null | sort -rn | head -1 | cut -f2-)
 fi
 if [ ! -f "$VDSRV" ]; then
-  VDSRV=$(ls -S "$DIR"/*vd-server*.log 2>/dev/null | head -1)
+  VDSRV=$(find "$DIR" -maxdepth 1 -name '*vd-server*.log' -printf '%s\t%p\n' 2>/dev/null | sort -rn | head -1 | cut -f2-)
 fi
 if [ -z "${DESK:-}" ] || [ ! -f "$DESK" ]; then
   echo "✗ 找不到 desktop*.log（目录：$DIR）"

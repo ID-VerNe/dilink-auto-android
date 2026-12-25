@@ -233,7 +233,9 @@ _png_complete() { # <file> → 0=PNG 有完整 IEND 尾部（issue #47：截断 
   # 网络 adb 的 exec-out 偶发丢尾部，文件仍带魔数却能骗过只查魔数的判据；PNG 以
   # IEND 块结尾（末 8 字节 49 45 4E 44 AE 42 60 82），缺失即视为传输截断。
   [ -s "$1" ] || return 1
-  tail -c 8 "$1" 2>/dev/null | od -An -tx1 | tr -d ' \n' | grep -qi '^49454e44ae426082$'
+  local tail_hex
+  tail_hex=$(tail -c 8 "$1" 2>/dev/null | od -An -tx1 | tr -d ' \n')
+  grep -qi '^49454e44ae426082$' <<< "$tail_hex"
 }
 _png_ok() { # <file> → 0=PNG 魔数有效且尾部完整（issue #47：截断 PNG 不能当纯黑）
   _png_magic "$1" && _png_complete "$1"
@@ -265,16 +267,17 @@ screencap_variance() { # <side> <prefix> [min_sd=1.0] [sf_display_id] → 0=非�
   local serial; case $side in phone) serial=$PHONE_SERIAL ;; car) serial=$CAR_SERIAL ;; *) return 2 ;; esac
   local png="$prefix.png"
   local TO=""; command -v timeout > /dev/null 2>&1 && TO="timeout 15"
-  local dflag=""; [ -n "$disp" ] && dflag="-d $disp"
+  local -a dflag=()
+  [ -n "$disp" ] && dflag=(-d "$disp")
   local attempt
   for attempt in 1 2; do  # 传输截断重试一次（issue #47）
-    $TO adb -s "$serial" exec-out screencap $dflag -p > "$png" 2>/dev/null
+    $TO adb -s "$serial" exec-out screencap "${dflag[@]}" -p > "$png" 2>/dev/null
     _png_ok "$png" && break
     rm -f "$png"
   done
   if [ ! -f "$png" ] || ! _png_ok "$png"; then
     local sz=""; [ -f "$png" ] && sz=$(wc -c < "$png" 2>/dev/null | tr -d ' ')
-    echo "screencap 未产出完整 PNG（side=$side${dflag:+ $dflag}，${sz:-0}B，已尝试 $attempt 次）" >&2
+    echo "screencap 未产出完整 PNG（side=$side${disp:+ -d $disp}，${sz:-0}B，已尝试 $attempt 次）" >&2
     rm -f "$png"; return 2
   fi
   png_variance "$png" "$min_sd"
@@ -282,7 +285,7 @@ screencap_variance() { # <side> <prefix> [min_sd=1.0] [sf_display_id] → 0=非�
   if [ "$rc" = "0" ]; then
     rm -f "$png"
   else
-    echo "画面非黑判据未过：rc=$rc side=$side${dflag:+ $dflag} min_sd=$min_sd；PNG 留证：$png" >&2
+    echo "画面非黑判据未过：rc=$rc side=$side${disp:+ -d $disp} min_sd=$min_sd；PNG 留证：$png" >&2
   fi
   return "$rc"
 }
@@ -327,7 +330,8 @@ logcat_scan() { # <side> <pat> [--expect-zero|--min N]（固定串；扫描永�
     --expect-zero) mode=expect-zero ;;
     --min) mode=min; want=${2:?}; shift ;;
     *) return 2 ;; esac; shift; done
-  local f="${E2E_RUN_DIR:-.}/scan-$side-$(date +%H%M%S).log"
+  local f
+  f="${E2E_RUN_DIR:-.}/scan-$side-$(date +%H%M%S).log"
   logcat_dump "$side" "$f" || return 2
   local c; c=$(countF "$f" "$pat")
   case $mode in
@@ -380,7 +384,8 @@ vdlog_scan() { # <pat> [--expect-zero|--min N] [--file F]（默认对 $E2E_VDLOG
   return 1
 }
 vdlog_wait() { # <pat> <target> <timeout_s>
-  local pat=$1 target=$2 t=${3:-60} deadline=$((SECONDS + t)) n
+  local pat=$1 target=$2 t=${3:-60}
+  local deadline=$((SECONDS + t)) n
   while [ "$SECONDS" -lt "$deadline" ]; do
     vdlog_snapshot > /dev/null 2>&1 || true
     n=$(countF "$E2E_VDLOG" "$pat")

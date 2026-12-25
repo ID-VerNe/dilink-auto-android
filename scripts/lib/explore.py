@@ -31,6 +31,7 @@ python 不直连 adb、不实现断言串、不重写等待逻辑（P3 单一实
 from __future__ import annotations
 
 import argparse
+import contextlib
 import itertools
 import json
 import os
@@ -42,10 +43,11 @@ import signal
 import subprocess
 import sys
 import time
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Sequence
+from typing import Any
 
 # ── 模块级常量 ────────────────────────────────────────────────────────────
 
@@ -282,8 +284,15 @@ def bash(args: Sequence[str], env_extra: dict[str, str] | None = None,
     """
     pre = "".join(f"{k}={shlex.quote(bs(v))} " for k, v in (env_extra or {}).items())
     cmd = pre + " ".join(shlex.quote(bs(a)) for a in args)
-    return subprocess.run([bash_exe(), "-c", cmd], capture_output=True, text=True,
-                          errors="replace", timeout=timeout, cwd=str(cwd or REPO))
+    return subprocess.run(
+        [bash_exe(), "-c", cmd],
+        capture_output=True,
+        text=True,
+        errors="replace",
+        timeout=timeout,
+        cwd=str(cwd or REPO),
+        check=False,
+    )
 
 
 def bash_script(script: str, env_extra: dict[str, str] | None = None,
@@ -297,8 +306,15 @@ def bash_script(script: str, env_extra: dict[str, str] | None = None,
     """
     exports = "".join(f"export {k}={shlex.quote(bs(v))}\n"
                       for k, v in (env_extra or {}).items())
-    return subprocess.run([bash_exe(), "-c", exports + script], capture_output=True,
-                          text=True, errors="replace", timeout=timeout, cwd=str(REPO))
+    return subprocess.run(
+        [bash_exe(), "-c", exports + script],
+        capture_output=True,
+        text=True,
+        errors="replace",
+        timeout=timeout,
+        cwd=str(REPO),
+        check=False,
+    )
 
 
 def _expired_text(exc: subprocess.TimeoutExpired) -> str:
@@ -348,7 +364,7 @@ class Logger:
 
     def info(self, msg: str) -> None: self._emit("INFO", msg)
     def ok(self, msg: str) -> None: self._emit("OK", msg)
-    def warn(self, msg: str) -> None: self._emit("WARN", msg)
+    def warning(self, msg: str) -> None: self._emit("WARN", msg)
     def err(self, msg: str) -> None: self._emit("ERR", msg)
 
 
@@ -383,7 +399,7 @@ class Registry:
                         for s in sm.get("start_states") or []]
 
     @classmethod
-    def load(cls, path: Path = REGISTRY_PATH) -> "Registry":
+    def load(cls, path: Path = REGISTRY_PATH) -> Registry:
         with open(path, encoding="utf-8") as fh:
             data = json.load(fh)
         return cls(data, path)
@@ -447,7 +463,7 @@ class Registry:
             if len(st) != len(VECTOR):
                 problems.append(f"start_state 分量数错：{st}")
                 continue
-            for name, val in zip(VECTOR, st):
+            for name, val in zip(VECTOR, st, strict=True):
                 if val not in COMPONENT_VOCAB[name]:
                     problems.append(f"start_state 分量 {name} 非法：{st}")
             if st[0] not in self.allowed_map:
@@ -474,7 +490,7 @@ def ops_sh_list() -> set[str]:
 
 def fmt_state(state: Sequence[str]) -> str:
     """复合态 → 日志用单行（car=.. phone=.. engine=.. vd=.. sentinel=..）。"""
-    return " ".join(f"{k}={v}" for k, v in zip(PROBE_KEYS, state))
+    return " ".join(f"{k}={v}" for k, v in zip(PROBE_KEYS, state, strict=True))
 
 
 def state_str(state: Sequence[str]) -> str:
@@ -490,7 +506,7 @@ def parse_start(text: str) -> tuple[str, ...]:
     parts = [p.strip() for p in t[1:-1].split(",")]
     if len(parts) != len(VECTOR):
         raise ValueError(f"--start 分量数应为 {len(VECTOR)}：{text}")
-    for name, val in zip(VECTOR, parts):
+    for name, val in zip(VECTOR, parts, strict=True):
         if val not in COMPONENT_VOCAB[name]:
             raise ValueError(f"--start 分量 {name} 非法：{val}"
                              f"（合法值 {sorted(COMPONENT_VOCAB[name])}）")
@@ -509,17 +525,16 @@ def detect_state(serials: dict[str, str], log: Logger | None = None) -> tuple[st
                       env_extra=serials_env(serials), timeout=PROBE_TIMEOUT_S)
     except subprocess.TimeoutExpired:
         if log:
-            log.warn(f"probe state 超时（{PROBE_TIMEOUT_S}s）——复合态记全 UNKNOWN")
+            log.warning(f"probe state 超时（{PROBE_TIMEOUT_S}s）——复合态记全 UNKNOWN")
         return tuple("UNKNOWN" for _ in VECTOR)
     parsed: dict[str, str] = {}
     for kv in (result.stdout or "").strip().split():
         if "=" in kv:
             key, val = kv.split("=", 1)
             parsed[key] = val.strip()
-    if result.returncode != 0 or len(parsed) < len(VECTOR):
-        if log:
-            log.warn(f"probe state 异常（rc={result.returncode}, out={result.stdout!r}）"
-                     "——缺失分量记 UNKNOWN")
+    if (result.returncode != 0 or len(parsed) < len(VECTOR)) and log:
+        log.warning(f"probe state 异常（rc={result.returncode}, out={result.stdout!r}）"
+                    "——缺失分量记 UNKNOWN")
     return tuple(parsed.get(k, "UNKNOWN") for k in PROBE_KEYS)
 
 
@@ -543,9 +558,7 @@ def applicable(op: dict[str, Any], state: Sequence[str], reg: Registry) -> bool:
     if not requires_ok(op, state):
         return False
     car = state[0]
-    if car in reg.allowed_map and op["id"] not in reg.allowed_map[car]:
-        return False
-    return True
+    return not (car in reg.allowed_map and op["id"] not in reg.allowed_map[car])
 
 
 def check_expect(op: dict[str, Any], rc: int | None,
@@ -622,7 +635,7 @@ def run_op(reg: Registry, op_id: str, ctx: str, serials: dict[str, str],
     if timed_out:
         log.err(f"✗ {op_id} 硬超时（>{hard}s = settle {settle_s}+{OP_TIMEOUT_SLACK}）")
     elif rc == 2:
-        log.warn(f"↷ {op_id} rc=2（用法/环境错 → SKIPPED(env)，不计产品违反）")
+        log.warning(f"↷ {op_id} rc=2（用法/环境错 → SKIPPED(env)，不计产品违反）")
     elif rc != 0:
         log.err(f"✗ {op_id} rc={rc}（{elapsed:.0f}s）")
     else:
@@ -640,7 +653,7 @@ def restore_neutral(reg: Registry, ctx: str, serials: dict[str, str], run_dir: P
     return (not result.timed_out) and result.rc == 0
 
 
-def settle(seconds: int, flag: "StopFlag | None" = None) -> None:
+def settle(seconds: int, flag: StopFlag | None = None) -> None:
     """op 后静默窗口（真实时间睡眠；信号置位则提前结束，§1.5.4/P1）。"""
     deadline = time.monotonic() + seconds
     while True:
@@ -746,7 +759,7 @@ def recover_devices(serials: dict[str, str], run_dir: Path, log: Logger,
     （调用方冻结 + abort）。TCP 旁路（B 的 IP:5555）在 kill-server 后需重连。
     """
     do_freeze("device-offline", serials, run_dir, log)
-    log.warn("设备离线——adb kill-server 后重连一次（区分产品搞掉设备 vs adb 抖动）")
+    log.warning("设备离线——adb kill-server 后重连一次（区分产品搞掉设备 vs adb 抖动）")
     bash(["adb", "kill-server"], timeout=30)
     time.sleep(2)
     if phone_ip:
@@ -782,10 +795,8 @@ def _install_signals(flag: StopFlag) -> None:
         flag.set(signum)
 
     for sig in (signal.SIGINT, signal.SIGTERM):
-        try:
-            signal.signal(sig, handler)
-        except (ValueError, OSError):
-            pass   # 非主线程等场景：无 trap 则由 python 默认行为处理
+        with contextlib.suppress(ValueError, OSError):
+            signal.signal(sig, handler)   # 非主线程等场景：无 trap 则由 python 默认行为处理
 
 
 # ── 不变量检查（docs §5；档位 §3.4）───────────────────────────────────────
@@ -891,11 +902,11 @@ class InvariantChecker:
         rc_e, out_e = self._fn("established_on_phone", ("9637",), timeout=60,
                                tag=f"{ctx}-port-9637-estab")
         if rc_l is None or rc_e is None:
-            self.log.warn("port-9637 探测委派超时——不判定")
+            self.log.warning("port-9637 探测委派超时——不判定")
             return []
         listen, estab = out_l.strip(), out_e.strip()
         if listen not in ("Y", "N") or estab not in ("Y", "N"):
-            self.log.warn(
+            self.log.warning(
                 f"port-9637 探测输出异常（listen={listen!r} estab={estab!r}）——不判定")
             return []
         up = listen == "Y" or estab == "Y"
@@ -939,7 +950,7 @@ class InvariantChecker:
             return []
         parts = out.strip().split()
         if len(parts) != 2 or not all(p.isdigit() for p in parts):
-            self.log.warn("取不到握手下发尺寸（Starting: VD=WxH）——vd-size 不判定")
+            self.log.warning("取不到握手下发尺寸（Starting: VD=WxH）——vd-size 不判定")
             return []
         rc2, _ = self._fn("assert_vd_size_eq", (parts[0], parts[1], "15"),
                           timeout=60, tag=f"{ctx}-vd-size")
@@ -957,7 +968,7 @@ class InvariantChecker:
             if rc == 0 and path.exists() and path.stat().st_size > 0:
                 files.append(path)
             else:
-                self.log.warn(f"{side} logcat 落盘失败/为空——no-anr 该面跳过")
+                self.log.warning(f"{side} logcat 落盘失败/为空——no-anr 该面跳过")
         if not files:
             return []
         rc, _ = self._fn("assert_no_anr", tuple(bs(p) for p in files), timeout=60,
@@ -977,7 +988,7 @@ class InvariantChecker:
             if path.exists() and path.stat().st_size > 0:
                 files.append(path)
         if not files:
-            self.log.warn("vdlog/clientlog 均为空（无会话轮次）——no-force-kill 不判定")
+            self.log.warning("vdlog/clientlog 均为空（无会话轮次）——no-force-kill 不判定")
             return []
         rc, _ = self._fn("assert_no_force_kill", tuple(bs(p) for p in files),
                          timeout=60, tag=f"{ctx}-no-force-kill")
@@ -1125,7 +1136,7 @@ def run_l2(reg: Registry, rounds: list[Round], serials: dict[str, str],
             if not recover_devices(serials, run_dir, log, phone_ip):
                 log.err("设备仍离线——abort（exit 2）")
                 return "abort", stats
-            log.warn("设备离线后恢复（env-suspect）——本轮作废")
+            log.warning("设备离线后恢复（env-suspect）——本轮作废")
             stats["void"] += 1
             continue
         # ② 建立起点态 + 起点核验
@@ -1138,7 +1149,7 @@ def run_l2(reg: Registry, rounds: list[Round], serials: dict[str, str],
             return "abort", stats
         cur = detect_state(serials, log)
         if status == "void" or cur != rnd.start:
-            log.warn(f"起点核验不符：期望 {fmt_state(rnd.start)} 实测 "
+            log.warning(f"起点核验不符：期望 {fmt_state(rnd.start)} 实测 "
                      f"{fmt_state(cur)} → VOID（不计失败）")
             stats["void"] += 1
             if not flag.is_set():
@@ -1175,7 +1186,7 @@ def run_l2(reg: Registry, rounds: list[Round], serials: dict[str, str],
                         f"（态 {fmt_state(cur)}）")
             violations += vs
             if cur[0] == "ERROR":
-                log.warn("car=ERROR 且无恢复迹象——提前收敛本轮")
+                log.warning("car=ERROR 且无恢复迹象——提前收敛本轮")
                 break
         # ④ 全套不变量 + 轮预算
         if not flag.is_set():
@@ -1543,7 +1554,7 @@ def cmd_run(args: argparse.Namespace) -> int:
     log.info(f"运行目录：{run_dir}")
     log.info(f"模式 {args.mode}｜phone={phone} car={car}｜seed={args.seed}")
     if not ip_env.get("PHONE_IP"):
-        log.warn("未提供 PHONE_IP（环境）——connect/reach_streaming 类 op 会失败"
+        log.warning("未提供 PHONE_IP（环境）——connect/reach_streaming 类 op 会失败"
                  "（编排层 preflight 会填充 PHONE_IP/CAR_IP）")
     flag = StopFlag()
     _install_signals(flag)
@@ -1577,13 +1588,13 @@ def cmd_run(args: argparse.Namespace) -> int:
             verdict, stats = run_l3(reg, serials, run_dir, log, max_ops=args.max_ops,
                                     watchdog_s=args.watchdog_s, seed=args.seed,
                                     flag=flag, ip_env=ip_env)
-    except Exception as exc:   # 最后防线：单轮失败的语义由循环内部保证
+    except Exception as exc:  # noqa: BLE001 - 最后防线：单轮失败的语义由循环内部保证
         log.err(f"未预期异常：{exc!r}")
         do_freeze("exception", serials, run_dir, log)
         verdict = "abort"
     finally:
         if flag.is_set():
-            log.warn(f"收到信号 {flag.sig}——先冻结后中立化再退出")
+            log.warning(f"收到信号 {flag.sig}——先冻结后中立化再退出")
             do_freeze("interrupt", serials, run_dir, log)
             restore_neutral(reg, "interrupt", serials, run_dir, log, ip_env)
     if args.mode == "l2":
@@ -1749,7 +1760,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         return args.func(args)
     except SystemExit:
         raise
-    except Exception as exc:   # 顶层兜底：分类不明异常按用法/环境错退出
+    except Exception as exc:  # noqa: BLE001 - 顶层兜底：分类不明异常按用法/环境错退出
         print(f"✗ 未处理异常：{exc!r}", file=sys.stderr)
         return 2
 

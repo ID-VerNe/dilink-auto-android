@@ -125,7 +125,6 @@ exec_shell() {
       exit 0 ;;
     ss\ -ltn*|ss\ -tn*) mock_port_answer "" ;;
     grep\ -E*|grep\ :\*) mock_port_answer "" ;;   # /proc/net/tcp 兜底探测（grep -E ":NNNN ..."）
-    grep\ :\*) mock_port_answer "" ;;
     tail\ -c*\ /sdcard/DiLinkAuto/client.log|cat\ /sdcard/DiLinkAuto/client.log*)
       mock_clientlog ;;
     cat\ /sdcard/DiLinkAuto/vd-server.log*|tail\ -c*\ /sdcard/DiLinkAuto/vd-server.log*)
@@ -138,7 +137,11 @@ exec_shell() {
          && { [ "$SERIAL" != "$PHONE" ] && ! is_phone_tcp "$SERIAL"; }; then
         cat "$FIX/logcat-car-s21-fail.log"
       else
-        { [ "$SERIAL" = "$PHONE" ] || is_phone_tcp "$SERIAL"; } && cat "$FIX/logcat-phone.log" || cat "$FIX/logcat-car.log"
+        if [ "$SERIAL" = "$PHONE" ] || is_phone_tcp "$SERIAL"; then
+          cat "$FIX/logcat-phone.log"
+        else
+          cat "$FIX/logcat-car.log"
+        fi
       fi ;;
     logcat\ -c) exit 0 ;;
     rm\ -f\ /sdcard/*)
@@ -236,7 +239,6 @@ exec_shell() {
     echo\ *\>\ /sdcard/DiLinkAuto/*) exit 0 ;;
     cat\ /sdcard/DiLinkAuto/e2e-occupy.pid*) exit 0 ;;
     kill\ -9*) exit 0 ;;
-    "cat /sdcard/DiLinkAuto/client.log") mock_clientlog ;;
     # issue #180 第三版：停止命令改成「同目录 temp + mv」的原子写
     # （`p=...; tmp=...; cat pid > tmp; mv -f tmp p` / `t=$(head -c 64 vd-server.session); case ...`），
     # 整串不再以 `rm -f /sdcard/` 开头，上面的 rm 分支匹配不到。这里按同一语义收口：

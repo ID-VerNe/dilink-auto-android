@@ -53,8 +53,8 @@ scenario_ops() {
 scenario_asserts() {
   local rc=0
   # 点亮后会话收敛（按设计恢复；90s 包住亮屏后的重握手/恢复窗口）
-  wait_state_eq car   STREAMING 90 && ok "点亮后 car 回 STREAMING"   || { bad "点亮后 car=$(car_state_now)"; rc=1; }
-  wait_state_eq phone STREAMING 90 && ok "点亮后 phone 回 STREAMING" || { bad "点亮后 phone=$(phone_state_now)"; rc=1; }
+  if wait_state_eq car STREAMING 90; then ok "点亮后 car 回 STREAMING"; else bad "点亮后 car=$(car_state_now)"; rc=1; fi
+  if wait_state_eq phone STREAMING 90; then ok "点亮后 phone 回 STREAMING"; else bad "点亮后 phone=$(phone_state_now)"; rc=1; fi
   # 帧计数重新增长（tex=0 静止 = 黑屏回归信号；D7 点亮后恢复判据）
   wait_stream_alive 20 || rc=1
   # A 屏（解码渲染面）非纯黑——主判据（S01 校准）。B 物理屏在会话中被引擎持续熄掉
@@ -62,9 +62,11 @@ scenario_asserts() {
   # 对 B 物理屏截图恒黑、不能作判据（2026-10-17 P1a 实证：原 phone 判据恒败）。
   # 记账必须走 ok/bad（原 `|| rc=1` 无记账 → 场景 FAIL 但 ledger ✗=0，破坏
   # 「FAIL == bad() 调用数」不变量，2026-10-17 P1a 实证）。
-  screencap_variance car "$E2E_RUN_DIR/$E2E_SCENARIO_ID/screencap-car" 1.0 \
-    && ok "A 屏非纯黑（点亮后主判据）" \
-    || { bad "A 屏纯黑（点亮后解码面未恢复？）"; rc=1; }
+  if screencap_variance car "$E2E_RUN_DIR/$E2E_SCENARIO_ID/screencap-car" 1.0; then
+    ok "A 屏非纯黑（点亮后主判据）"
+  else
+    bad "A 屏纯黑（点亮后解码面未恢复？）"; rc=1
+  fi
   # 哨兵仍在 = 会话未结束（收尾后才会恢复基线）
   assert_sentinel phone 2147483647 30 || rc=1
   # 无 ANR/崩溃 + 无强制 kill

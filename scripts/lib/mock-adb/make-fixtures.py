@@ -25,8 +25,8 @@
   vd-server   log("VD via DisplayManagerGlobal: id=3")
   vd-server   PipeLog.log("Pipeline: N frames 4Mbps keys=5 tex=M cb=... swapFails=0 ...")
 """
-from pathlib import Path
 import random
+from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 FIX = HERE / "fixtures"

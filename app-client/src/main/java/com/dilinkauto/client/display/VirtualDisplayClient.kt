@@ -502,4 +502,3 @@ private val fileRelayLog = object : RelayLog {
     override fun warn(msg: String) = FileLog.w(VirtualDisplayClient.TAG, msg)
     override fun error(msg: String, err: Throwable) = FileLog.e(VirtualDisplayClient.TAG, msg, err)
 }
-

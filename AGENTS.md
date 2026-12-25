@@ -64,7 +64,26 @@
 .\gradlew.bat :app-client:assembleDebug :app-client:testDebugUnitTest :vd-server:testDebugUnitTest
 ```
 
-`.github/workflows/build.yml` 在 PR 上实际执行的是 `:app-client:assembleDebug :app-client:testDebugUnitTest :vd-server:testDebugUnitTest`（`:vd-server` 承载 BuildRevisionNotInlinedTest，issue #178）；其余模块的单测需要本机跑。PR 的「测试」段必须贴原始输出（不是「已通过」）。
+`.github/workflows/build.yml` 在 PR 上实际执行的是 `:app-client:assembleDebug :app-client:testDebugUnitTest :vd-server:testDebugUnitTest`（`:vd-server` 承载 BuildRevisionNotInlinedTest，issue #178），同时并行运行 `script-lint`（`ruff` 与 `shellcheck`）；其余模块的单测需要本机跑。PR 的「测试」段必须贴原始输出（不是「已通过」）。
+
+### 4.1 本地脚本门禁与 pre-commit（PowerShell）
+
+仓库根目录已提供固定版本的 `.pre-commit-config.yaml` 与 `ruff.toml`，与 CI 的 `script-lint` 口径一致。首次协作或新环境初始化时，在 PowerShell 中激活 `.vnev` 后安装钩子并运行本地检查：
+
+```powershell
+# 1. 激活虚拟环境并安装工具
+.\.vnev\Scripts\Activate.ps1
+python -m pip install pre-commit ruff==0.17.8 shellcheck-py==0.12.0.1
+
+# 2. 安装 Git pre-commit 钩子并全仓校验一次
+pre-commit install
+pre-commit run --all-files
+
+# 3. 与 CI script-lint 对齐的本地单跑命令
+ruff check scripts/ debug-logs/
+$shFiles = @(Get-ChildItem -Path scripts -Recurse -Filter *.sh | ForEach-Object { $_.FullName }) + (Resolve-Path scripts\lib\mock-adb\adb).Path
+shellcheck -x -P SCRIPTDIR @shFiles
+```
 
 ## 5. 现场取证
 
@@ -125,7 +144,7 @@ gh workflow run build-release.yml -R ID-VerNe/dilink-auto-android --ref main
 
 <!-- pipeline:begin -->
 规范等级: L2
-PIPELINE_HOME: C:\Users\VerNe\Downloads\Documents\编程推进管线
+PIPELINE_HOME: 需先在 PowerShell 设置 `$env:PIPELINE_HOME`（指向本机《编程推进管线》目录）
 检查命令: pwsh "$env:PIPELINE_HOME\scripts\pipeline-check.ps1" -Repo . -Level L2
 三条红线: 先开 issue 再动手（PIPE-ISSUE-001）；一个 PR 必须有一个不同会话的 Reviewer 书面 approve（PIPE-ROLE-003）；回签通过才能关单（PIPE-MERGE-005）。
 <!-- pipeline:end -->

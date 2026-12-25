@@ -1,0 +1,21 @@
+# DiLink-Auto pre-commit 门禁配置（固定版本号，本地与 CI 口径一致）
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: check-yaml
+      - id: check-json
+      - id: end-of-file-fixer
+      - id: detect-private-key
+
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.8
+    hooks:
+      - id: ruff-check
+
+  - repo: https://github.com/shellcheck-py/shellcheck-py
+    rev: v0.12.0.1
+    hooks:
+      - id: shellcheck
+        args: ["-x", "-P", "SCRIPTDIR"]
+        files: '(^scripts/.*\.sh$|^scripts/lib/mock-adb/adb$)'

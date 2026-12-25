@@ -12,7 +12,7 @@
 
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
-cd "$ROOT"
+cd "$ROOT" || exit 1
 
 # 环境陷阱（2026-10-16）：WorkBuddy 会话通过 BASH_ENV 给每个 bash 子进程注入
 # safe-bin shim（rm/rmdir/unlink 函数 → broker IPC，本会话实测单次 rm 慢至 15s；
@@ -39,8 +39,11 @@ step() { echo; echo "==== $* ===="; }
 
 step "0/4 环境"
 command -v python > /dev/null 2>&1 || { echo "✗ 找不到 python"; exit 2; }
-python -c "import PIL" 2>/dev/null && ok "PIL 在位（screencap 方差判据依赖）" \
-  || bad "PIL 缺失——pip install pillow（mock 与非纯黑断言都要它）"
+if python -c "import PIL" 2>/dev/null; then
+  ok "PIL 在位（screencap 方差判据依赖）"
+else
+  bad "PIL 缺失——pip install pillow（mock 与非纯黑断言都要它）"
+fi
 
 step "1/4 层①语法：bash -n 全部 + py_compile"
 # 覆盖清单显式列全（issue #242 第 2 项）：`scripts/lib/*.sh` 这类 glob 不递归，
@@ -60,7 +63,8 @@ for f in scripts/* scripts/lib/* scripts/lib/mock-adb/* scripts/scenarios/*; do
   [ -f "$f" ] || continue
   case " ${SH_FILES[*]} " in *" $f "*) continue ;; esac
   # 只认 bash 脚本（explore.py / make-fixtures.py 这类 python 脚本不归层①管）
-  head -1 "$f" 2>/dev/null | grep -q 'bash' || continue
+  first_line=$(head -1 "$f" 2>/dev/null || true)
+  grep -q 'bash' <<< "$first_line" || continue
   UNCOVERED+="$f "
 done
 if [ -n "$UNCOVERED" ]; then
@@ -76,23 +80,35 @@ done
 if [ "$PY_FAIL" = "0" ]; then ok "py_compile 通过"; fi
 
 # 接缝单测（issue #31 回归钉子）：CAR_STATE_SAMPLER 注入验证 car_state_now 边界
-bash scripts/lib/test-car-state-now.sh > /dev/null 2>&1 \
-  && ok "car_state_now 接缝单测通过" || bad "car_state_now 接缝单测失败"
+if bash scripts/lib/test-car-state-now.sh > /dev/null 2>&1; then
+  ok "car_state_now 接缝单测通过"
+else
+  bad "car_state_now 接缝单测失败"
+fi
 
 # 判据单测（issue #46/#47 回归钉子）：vdlog 会话分段 + PNG 完整性/解码失败三态
-bash scripts/lib/test-asserts.sh > /dev/null 2>&1 \
-  && ok "E2E 判据单测通过" || bad "E2E 判据单测失败"
+if bash scripts/lib/test-asserts.sh > /dev/null 2>&1; then
+  ok "E2E 判据单测通过"
+else
+  bad "E2E 判据单测失败"
+fi
 
 # 连接原语单测（issue #173 PA 回归钉子）：ManualConnectBox 不可达 → 重启兜底；
 # 可达时仍走 UI 主路径（mock 回放的 S01 靠它建流）；收敛超时 rc/记账语义不变。
-bash scripts/lib/test-op-connect.sh > /dev/null 2>&1 \
-  && ok "op_connect 接缝单测通过" || bad "op_connect 接缝单测失败"
+if bash scripts/lib/test-op-connect.sh > /dev/null 2>&1; then
+  ok "op_connect 接缝单测通过"
+else
+  bad "op_connect 接缝单测失败"
+fi
 
 # WiFi 网卡契约单测（issue #242 第 8 项，源于 #104）：mock 的 `ip -4 route` /
 # `ip -4 addr` 两条分支 ↔ devices.sh 的 active_wifi_iface 解析对齐（含 Meizu 的
 # wlan1 与「无默认路由回落 addr 枚举」两态），防 3/9 preflight 取不到 IP 再阻塞回放。
-bash scripts/lib/test-active-wifi-iface.sh > /dev/null 2>&1 \
-  && ok "active_wifi_iface 契约单测通过" || bad "active_wifi_iface 契约单测失败"
+if bash scripts/lib/test-active-wifi-iface.sh > /dev/null 2>&1; then
+  ok "active_wifi_iface 契约单测通过"
+else
+  bad "active_wifi_iface 契约单测失败"
+fi
 
 # 层①有失败即收口（issue #242 评审 P1-1）：层②/③ 依赖同一批脚本，语法坏了继续跑
 # 只会产出同一缺陷的次生失败、把真正的红签名淹掉。
@@ -104,9 +120,16 @@ if [ "$FAIL" != "0" ]; then
 fi
 
 step "2/4 层②构造：--list / --dry-run"
-bash scripts/e2e-dual-device.sh --list > /dev/null 2>&1 && ok "--list 通过" || bad "--list 失败"
-bash scripts/e2e-dual-device.sh --phone mockA --car mockB --scenario S01 --dry-run > /dev/null 2>&1 \
-  && ok "--dry-run 通过" || bad "--dry-run 失败"
+if bash scripts/e2e-dual-device.sh --list > /dev/null 2>&1; then
+  ok "--list 通过"
+else
+  bad "--list 失败"
+fi
+if bash scripts/e2e-dual-device.sh --phone mockA --car mockB --scenario S01 --dry-run > /dev/null 2>&1; then
+  ok "--dry-run 通过"
+else
+  bad "--dry-run 失败"
+fi
 
 step "3/4 层③回放：mock adb 跑 S01+S02+S03+S21 全编排"
 rm -rf "$STATE"; mkdir -p "$STATE"
@@ -125,30 +148,48 @@ echo "  tap 轨迹（mock 按 fixture 节点边界判定的点击语义）："
 sed 's/^/     /' "$STATE/tap-trace.log" 2>/dev/null | head -12
 
 step "4/4 产物断言"
-RUNDIR=$(ls -dt debug-logs/e2e/2026* 2>/dev/null | head -1)
+RUNDIR=$(find debug-logs/e2e -maxdepth 1 -type d -name '2026*' -printf '%T@\t%p\n' 2>/dev/null | sort -rn | head -1 | cut -f2-)
 if [ -n "$RUNDIR" ] && [ -f "$RUNDIR/summary.txt" ]; then
   ok "summary.txt 在位（$RUNDIR/summary.txt）"
   grep -E 'S01|S21|场景|断言' "$RUNDIR/summary.txt" | sed 's/^/     /'
-  grep -q 'S01.*PASS' "$RUNDIR/summary.txt" && ok "S01 判定 PASS" || bad "S01 未判 PASS"
+  if grep -q 'S01.*PASS' "$RUNDIR/summary.txt"; then
+    ok "S01 判定 PASS"
+  else
+    bad "S01 未判 PASS"
+  fi
   # issue #111：S01 归档的 vdlog 必须带「空 VD 降级启动白名单 App」的日志契约行
   # （fixture 由 make-fixtures.py 提供）。只断言 fixture 自身是自证（评审 P2）——
   # 产品日志串漂移时不会红，所以再从产品源码取同一前缀做交叉校验。
   SRC_111="$ROOT/vd-server/src/main/java/com/dilinkauto/vdserver/CarCommandRouter.kt"
-  if grep -qF 'ensureContent: display=$id fallback: launching recent allowlisted app ' "$SRC_111"; then
+  if grep -qF "ensureContent: display=\$id fallback: launching recent allowlisted app " "$SRC_111"; then
     ok "产品源码 #111 降级日志前缀在位（fixture 与源码同源）"
   else
     bad "#111 降级日志前缀在产品源码里漂移，需同步 mock fixture 与断言（$SRC_111）"
   fi
-  grep -qF 'ensureContent: display=3 fallback: launching recent allowlisted app com.autonavi.minimap' \
-    "$RUNDIR/S01/vd-server.log" && ok "S01 vdlog 有 #111 降级启动契约行" \
-    || bad "S01 vdlog 缺 #111 降级启动契约行（见 $RUNDIR/S01/vd-server.log）"
+  if grep -qF 'ensureContent: display=3 fallback: launching recent allowlisted app com.autonavi.minimap' "$RUNDIR/S01/vd-server.log"; then
+    ok "S01 vdlog 有 #111 降级启动契约行"
+  else
+    bad "S01 vdlog 缺 #111 降级启动契约行（见 $RUNDIR/S01/vd-server.log）"
+  fi
   # S21（issue #31）：fixture 有连接尝试证据（WiFi track: trying / Failed to connect
   # ADB to / WiFi connect failed:），应判 PASS(expected)，不判 INCONCLUSIVE 也不 FAIL。
-  grep -q 'S21.*PASS(expected)' "$RUNDIR/summary.txt" && ok "S21 判 PASS(expected)" \
-    || { grep -q 'S21.*INCONCLUSIVE' "$RUNDIR/summary.txt" && bad "S21 误判 INCONCLUSIVE（fixture 有连接尝试证据）" \
-         || bad "S21 未判 PASS(expected)（见 summary.txt S21 行）"; }
-  grep -q '失败证据命中' "$STATE/run.log" && ok "S21 失败证据命中（源码逐字串）" || bad "S21 未命中失败证据"
-  grep -q 'INCONCLUSIVE' "$STATE/run.log" && bad "S21 不应判 INCONCLUSIVE（fixture 有连接尝试）" || ok "S21 未误判 INCONCLUSIVE"
+  if grep -q 'S21.*PASS(expected)' "$RUNDIR/summary.txt"; then
+    ok "S21 判 PASS(expected)"
+  elif grep -q 'S21.*INCONCLUSIVE' "$RUNDIR/summary.txt"; then
+    bad "S21 误判 INCONCLUSIVE（fixture 有连接尝试证据）"
+  else
+    bad "S21 未判 PASS(expected)（见 summary.txt S21 行）"
+  fi
+  if grep -q '失败证据命中' "$STATE/run.log"; then
+    ok "S21 失败证据命中（源码逐字串）"
+  else
+    bad "S21 未命中失败证据"
+  fi
+  if grep -q 'INCONCLUSIVE' "$STATE/run.log"; then
+    bad "S21 不应判 INCONCLUSIVE（fixture 有连接尝试）"
+  else
+    ok "S21 未误判 INCONCLUSIVE"
+  fi
 else
   bad "找不到回放产物 summary.txt（RUNDIR=${RUNDIR:-无}）"
 fi

@@ -37,8 +37,8 @@
 S15_SD_BEFORE=""
 
 _s15_a_ui() { # → A 侧 UI XML（只读；timeout 包裹 + 重试一次）
-  local ui i f="/sdcard/DiLinkAuto/ui-e2e-${E2E_SCENARIO_ID:-s15}.xml"
-  for i in 1 2; do
+  local ui _ f="/sdcard/DiLinkAuto/ui-e2e-${E2E_SCENARIO_ID:-s15}.xml"
+  for _ in 1 2; do
     ui=$(timeout 10 adb -s "$CAR_SERIAL" shell "uiautomator dump $f && cat $f" 2>/dev/null | tr -d '\r')
     echo "$ui" | grep -q '<hierarchy' && { echo "$ui"; return 0; }
     sleep 1
@@ -48,7 +48,7 @@ _s15_a_ui() { # → A 侧 UI XML（只读；timeout 包裹 + 重试一次）
 }
 
 _s15_tap_app_tile() { # → 0=点过（第 N 个磁贴；_grid_tile_bounds，devices.sh）
-  local ui target uixml="/sdcard/DiLinkAuto/ui-e2e-${E2E_SCENARIO_ID:-s15}.xml" i
+  local ui target uixml="/sdcard/DiLinkAuto/ui-e2e-${E2E_SCENARIO_ID:-s15}.xml"
   ui=$(_s15_a_ui) || { log_err "A 侧 uiautomator dump 失败"; return 1; }
   dcar "rm -f $uixml" > /dev/null 2>&1 || true
   # 磁贴解析（2026-10-17 真机校准）：真机 dump 是**单行** XML，旧「按行 grep +

@@ -42,13 +42,16 @@ unset BASH_ENV
 # 命令的解析顺序（副作用面更大）。函数在同进程与 $( ) 子 shell 均生效；harness 无
 # bash -c 'rm' 类跨进程调用（已 grep 核对全部 rm 调用点）。
 if [ -x /usr/bin/rm ]; then
+  # shellcheck disable=SC2329 # 覆盖 MSYS/WorkBuddy 会话中的 rm 包装命令，供脚本及已 source 的库间接调用
   rm()     { /usr/bin/rm "$@"; }
+  # shellcheck disable=SC2329 # 覆盖 rmdir 包装命令，供脚本及已 source 的库间接调用
   rmdir()  { /usr/bin/rmdir "$@"; }
+  # shellcheck disable=SC2329 # 覆盖 unlink 包装命令，供脚本及已 source 的库间接调用
   unlink() { /usr/bin/unlink "$@"; }
 fi
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-cd "$ROOT"
+cd "$ROOT" || exit 1
 
 LIB="$ROOT/scripts/lib"
 SCEN_DIR="$ROOT/scripts/scenarios"
@@ -79,10 +82,15 @@ while [ $# -gt 0 ]; do
 done
 
 # ── 层依赖（顺序即契约：logging → devices → asserts → ops → _common → 场景）──
+# shellcheck source=scripts/lib/logging.sh
 . "$LIB/logging.sh"
+# shellcheck source=scripts/lib/devices.sh
 . "$LIB/devices.sh"
+# shellcheck source=scripts/lib/asserts.sh
 . "$LIB/asserts.sh"
+# shellcheck source=scripts/lib/ops.sh
 . "$LIB/ops.sh"
+# shellcheck source=scripts/scenarios/_common.sh
 . "$SCEN_DIR/_common.sh"   # reach_streaming / neutral_verified / assert_* 组合
 
 # op id 全集（ops.sh 已 source 进本进程，直接 compgen；op_log 是内部 helper 不算 op）。
@@ -438,9 +446,9 @@ esac
 # ═════════════════════════════════════════════════════════════════════════
 step "2/9 安装 APK + monkey 拉起 + B 建无线 adb 旁路"
 IOUT=$(adb -s "$PHONE_SERIAL" install -r "$CLIENT_APK" 2>&1)
-if echo "$IOUT" | grep -q "Success"; then ok "client install -r Success"; else bad "client 安装失败：$(echo "$IOUT" | tail -2 | tr '\n' ' ')"; fi
+if grep -q "Success" <<< "$IOUT"; then ok "client install -r Success"; else bad "client 安装失败：$(echo "$IOUT" | tail -2 | tr '\n' ' ')"; fi
 IOUT=$(adb -s "$CAR_SERIAL" install -r "$SERVER_APK" 2>&1)
-if echo "$IOUT" | grep -q "Success"; then ok "server install -r Success"; else bad "server 安装失败：$(echo "$IOUT" | tail -2 | tr '\n' ' ')"; fi
+if grep -q "Success" <<< "$IOUT"; then ok "server install -r Success"; else bad "server 安装失败：$(echo "$IOUT" | tail -2 | tr '\n' ' ')"; fi
 dphone "monkey -p com.dilinkauto.client -c android.intent.category.LAUNCHER 1" > /dev/null 2>&1
 dcar   "monkey -p com.dilinkauto.server -c android.intent.category.LAUNCHER 1" > /dev/null 2>&1
 ok "两端已 monkey 拉起"
@@ -453,9 +461,11 @@ case "$PHONE_SERIAL" in
   *:5555)
     ok "B 已在 TCP 5555 模式（$PHONE_SERIAL，幂等跳过 tcpip）" ;;
   *)
-    adb -s "$PHONE_SERIAL" tcpip 5555 > /dev/null 2>&1 \
-      && ok "B 已进 TCP 模式（5555；授权框若弹，preflight F2 会经原通道代点）" \
-      || bad "B tcpip 5555 下发失败"
+    if adb -s "$PHONE_SERIAL" tcpip 5555 > /dev/null 2>&1; then
+      ok "B 已进 TCP 模式（5555；授权框若弹，preflight F2 会经原通道代点）"
+    else
+      bad "B tcpip 5555 下发失败"
+    fi
     # tcpip 会重启手机 adbd：USB 侧会短暂消失。等它回来再进 preflight，
     # 否则 preflight 里的 getprop / active_wifi_ip 会落在空窗里被空读（issue #173）。
     wait_until 15 "B 的 USB adb 恢复" adb -s "$PHONE_SERIAL" shell true \
@@ -667,7 +677,11 @@ step "7/9 汇总"
 # ═════════════════════════════════════════════════════════════════════════
 step "8/9 收尾：确保设备回中立态"
 run_op neutral || bad "收尾中立化失败（手动检查：引擎/哨兵/9637）"
-neutral_verified && ok "收尾中立态核验通过" || bad "收尾中立态核验未过（见上）"
+if neutral_verified; then
+  ok "收尾中立态核验通过"
+else
+  bad "收尾中立态核验未过（见上）"
+fi
 
 echo
 hr
