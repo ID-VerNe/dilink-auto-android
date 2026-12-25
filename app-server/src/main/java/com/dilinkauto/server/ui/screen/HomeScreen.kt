@@ -140,6 +140,7 @@ fun HomeContent(
     onAppClick: (String) -> Unit,
     pinnedApps: Set<String> = emptySet(),
     onTogglePin: (String) -> Unit = {},
+    pinnedRepo: PinnedAppsRepository? = null,
     modifier: Modifier = Modifier
 ) {
     val state by service.state.collectAsState()
@@ -147,6 +148,19 @@ fun HomeContent(
 
     var searchQuery by remember { mutableStateOf("") }
     var searchExpanded by remember { mutableStateOf(false) }
+
+    val onUninstall = remember(service) { { pkg: String -> service.requestUninstall(pkg) } }
+    val onAppInfo = remember(service) { { pkg: String -> service.requestAppInfo(pkg) } }
+    val onManualConnect = remember(service) { { ip: String -> service.connectManual(ip) } }
+    val togglePin = remember(pinnedRepo) { { pkg: String -> onTogglePin(pkg) } }
+    val onExpandSearch = remember { { searchExpanded = true } }
+    val onSearchQueryChange = remember { { query: String -> searchQuery = query } }
+    val onCloseSearch = remember {
+        {
+            searchQuery = ""
+            searchExpanded = false
+        }
+    }
 
     // issue #198：应用磁贴不再以 `state == STREAMING` 为门禁。
     // STREAMING 的新前置条件是「解码器已绑定当前 Surface 且渲染过帧」，而第一帧必须
@@ -173,12 +187,9 @@ fun HomeContent(
                 showSearch = appList.isNotEmpty(),
                 searchExpanded = searchExpanded,
                 searchQuery = searchQuery,
-                onExpandSearch = { searchExpanded = true },
-                onSearchQueryChange = { searchQuery = it },
-                onCloseSearch = {
-                    searchQuery = ""
-                    searchExpanded = false
-                }
+                onExpandSearch = onExpandSearch,
+                onSearchQueryChange = onSearchQueryChange,
+                onCloseSearch = onCloseSearch
             )
         }
 
@@ -208,22 +219,19 @@ fun HomeContent(
                 AppGrid(
                     apps = appList,
                     pinnedApps = pinnedApps,
-                    onTogglePin = onTogglePin,
+                    onTogglePin = togglePin,
                     searchQuery = searchQuery,
-                    onClearSearch = {
-                        searchQuery = ""
-                        searchExpanded = false
-                    },
+                    onClearSearch = onCloseSearch,
                     onAppClick = onAppClick,
-                    onUninstall = { pkg -> service.requestUninstall(pkg) },
-                    onAppInfo = { pkg -> service.requestAppInfo(pkg) },
+                    onUninstall = onUninstall,
+                    onAppInfo = onAppInfo,
                     modifier = Modifier.fillMaxSize()
                 )
             } else {
                 ConnectionStatus(
                     state = state,
                     modifier = Modifier.fillMaxSize(),
-                    onManualConnect = { ip -> service.connectManual(ip) }
+                    onManualConnect = onManualConnect
                 )
             }
 
@@ -249,6 +257,12 @@ private fun HomeUtilityHeader(
     onCloseSearch: () -> Unit
 ) {
     val hidden by service.phoneScreenHidden.collectAsState()
+    val onCheckedChange = remember(service) {
+        { visible: Boolean -> service.setPhoneScreenHidden(!visible) }
+    }
+    val onTogglePhoneScreen = remember(service) {
+        { service.setPhoneScreenHidden(!service.phoneScreenHidden.value) }
+    }
 
     Row(
         modifier = Modifier
@@ -384,6 +398,11 @@ fun AppGrid(
     var pendingUninstall by remember { mutableStateOf<AppTileData?>(null) }
     val gridState = rememberLazyGridState()
 
+    val handleClick = remember(onAppClick) { { pkg: String -> onAppClick(pkg) } }
+    val handleUninstall = remember { { tile: AppTileData -> pendingUninstall = tile } }
+    val handleAppInfo = remember(onAppInfo) { { pkg: String -> onAppInfo(pkg) } }
+    val handleTogglePin = remember(onTogglePin) { { pkg: String -> onTogglePin(pkg) } }
+
     val filteredApps = remember(apps, searchQuery, pinnedApps) {
         val distinct = apps.distinctBy { it.packageName }
         // Pre-compute the lowercase sort key once per app rather than on every
@@ -462,10 +481,10 @@ fun AppGrid(
                     )
                     AppTile(
                         data = tile,
-                        onClick = { onAppClick(app.packageName) },
-                        onUninstall = { pendingUninstall = tile },
-                        onAppInfo = { onAppInfo(app.packageName) },
-                        onTogglePin = { onTogglePin(app.packageName) }
+                        onClick = handleClick,
+                        onUninstall = handleUninstall,
+                        onAppInfo = handleAppInfo,
+                        onTogglePin = handleTogglePin
                     )
                 }
             }
@@ -519,10 +538,10 @@ fun AppGrid(
 @Composable
 fun AppTile(
     data: AppTileData,
-    onClick: () -> Unit,
-    onUninstall: () -> Unit,
-    onAppInfo: () -> Unit,
-    onTogglePin: () -> Unit = {}
+    onClick: (String) -> Unit,
+    onUninstall: (AppTileData) -> Unit,
+    onAppInfo: (String) -> Unit,
+    onTogglePin: (String) -> Unit = {}
 ) {
     val categoryIcon = when (data.category) {
         AppCategory.NAVIGATION -> Icons.Default.Navigation
@@ -553,13 +572,15 @@ fun AppTile(
     )
     val uninstallActionLabel = stringResource(R.string.action_uninstall)
     val appInfoActionLabel = stringResource(R.string.action_app_info)
+    val handleClick = remember(onClick, data.packageName) { { onClick(data.packageName) } }
+    val handleLongClick = remember { { menuExpanded = true } }
 
     Column(
         modifier = Modifier
             .combinedClickable(
                 role = Role.Button,
-                onClick = onClick,
-                onLongClick = { menuExpanded = true }
+                onClick = handleClick,
+                onLongClick = handleLongClick
             )
             .semantics {
                 // 置顶状态通过 stateDescription 播报；管理操作通过 customActions 暴露，
@@ -569,15 +590,15 @@ fun AppTile(
                 }
                 customActions = listOf(
                     CustomAccessibilityAction(label = pinActionLabel) {
-                        onTogglePin()
+                        onTogglePin(data.packageName)
                         true
                     },
                     CustomAccessibilityAction(label = uninstallActionLabel) {
-                        onUninstall()
+                        onUninstall(data)
                         true
                     },
                     CustomAccessibilityAction(label = appInfoActionLabel) {
-                        onAppInfo()
+                        onAppInfo(data.packageName)
                         true
                     }
                 )
@@ -650,7 +671,7 @@ fun AppTile(
                 },
                 onClick = {
                     menuExpanded = false
-                    onTogglePin()
+                    onTogglePin(data.packageName)
                 },
                 leadingIcon = {
                     Icon(
@@ -668,7 +689,7 @@ fun AppTile(
                 },
                 onClick = {
                     menuExpanded = false
-                    onUninstall()
+                    onUninstall(data)
                 },
                 leadingIcon = {
                     Icon(Icons.Default.Delete, null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(28.dp))
@@ -681,7 +702,7 @@ fun AppTile(
                 },
                 onClick = {
                     menuExpanded = false
-                    onAppInfo()
+                    onAppInfo(data.packageName)
                 },
                 leadingIcon = {
                     Icon(Icons.Default.Info, null, tint = MaterialTheme.carColors.info, modifier = Modifier.size(28.dp))

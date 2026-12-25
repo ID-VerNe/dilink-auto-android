@@ -21,6 +21,7 @@ import com.dilinkauto.server.ui.AdaptiveScrollColumn
 import com.dilinkauto.server.ui.InfoChip
 import com.dilinkauto.server.ui.InfoChipColumn
 import com.dilinkauto.server.ui.theme.carColors
+import com.dilinkauto.server.ui.InfoChipList
 
 /**
  * 常驻导航栏 —— 串流期间始终可见。
@@ -154,18 +155,19 @@ fun PersistentNavBar(
     onDisconnect: () -> Unit,
     connected: Boolean,
     modifier: Modifier = Modifier,
-    chips: List<InfoChip> = emptyList(),
+    chips: InfoChipList = InfoChipList.Empty,
     inputAvailable: Boolean = false,
     inputActive: Boolean = false,
     onInput: () -> Unit = {},
     appShortcuts: List<DockAppShortcut> = emptyList(),
     onAppShortcutClick: (String) -> Unit = {}
+    infoContent: (@Composable () -> Unit)? = null
 ) {
     val navBarDp = rememberNavBarSize()
     val compact = NavBarLayout.useCompactRailButtons(
         screenHeightDp = LocalConfiguration.current.screenHeightDp,
         inputAvailable = inputAvailable,
-        hasClickableChip = chips.any { it.onClick != null },
+        hasClickableChip = chips.items.any { it.onClick != null },
     )
 
     BoxWithConstraints(
@@ -177,8 +179,9 @@ fun PersistentNavBar(
     ) {
         val maxSlots = NavBarLayout.maxRailShortcutSlots(
             availableHeightDp = maxHeight.value.toInt(),
-            chipCount = chips.size,
+            chipCount = chips.items.size,
             inputAvailable = inputAvailable
+        )
         )
         val visibleShortcuts = appShortcuts.take(maxSlots)
 
@@ -195,10 +198,14 @@ fun PersistentNavBar(
                 .verticalScroll(rememberScrollState())
                 .padding(vertical = 2.dp, horizontal = 4.dp)
         ) {
-            InfoChipColumn(
-                chips = chips,
-                modifier = if (compact) Modifier else Modifier.padding(bottom = 2.dp),
-            )
+            if (infoContent != null) {
+                infoContent()
+            } else {
+                InfoChipColumn(
+                    chips = chips,
+                    modifier = if (compact) Modifier else Modifier.padding(bottom = 2.dp),
+                )
+            }
             NavActionButtons(
                 onBack = onBack, onHome = onHome, onRecent = onRecent,
                 onDisconnect = onDisconnect, connected = connected,

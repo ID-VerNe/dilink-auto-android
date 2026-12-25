@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -42,6 +43,7 @@ import androidx.compose.material3.TextButton
 import com.dilinkauto.protocol.MediaAction
 import com.dilinkauto.protocol.MediaMetadata
 import com.dilinkauto.protocol.PlaybackState
+import com.dilinkauto.protocol.TextInput
 import com.dilinkauto.server.R
 import com.dilinkauto.server.data.PinnedAppsRepository
 import com.dilinkauto.server.service.AcControlState
@@ -49,9 +51,13 @@ import com.dilinkauto.server.service.AcChipLabel
 import com.dilinkauto.server.service.CarConnectionService
 import com.dilinkauto.server.ui.InfoBar
 import com.dilinkauto.server.ui.InfoChip
+import com.dilinkauto.server.ui.InfoChipColumn
+import com.dilinkauto.server.ui.InfoChipList
 import com.dilinkauto.server.ui.nav.NavBarLayout
 import com.dilinkauto.server.ui.nav.PersistentBottomNavBar
 import com.dilinkauto.server.ui.nav.PersistentNavBar
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 
 /**
  * Top-level car shell: streaming layout (mirror + nav bar) or launch screen.
@@ -65,6 +71,38 @@ enum class Screen { HOME, APP }
 
 /** UI 层日志 TAG：点击应用等交互记入 logcat（dev 模式下由 CarLogWriter 转发到手机） */
 private const val TAG = "CarShell"
+
+/**
+ * 文本输入入口与展开态的稳定状态容器，由 [TextInputStateSync] 单点收集
+ * `phoneTextInputSupported` 与 `textInputState` 并写入，避免 [CarShell] 根部与
+ * [CarTextInputOverlay] 重复收集或在状态变化时触发壳层/镜像子树重组。
+ */
+@Stable
+internal class TextInputUiHolder(
+    initialPhoneSupported: Boolean = false,
+    initialTextInputState: Int = TextInput.STATE_UNSUPPORTED,
+) {
+    var phoneSupported by mutableStateOf(initialPhoneSupported)
+    var textInputState by mutableStateOf(initialTextInputState)
+    var requested by mutableStateOf(false)
+
+    fun entryVisible(onAppScreen: Boolean): Boolean =
+        textInputEntryVisible(
+            visible = onAppScreen,
+            phoneSupported = phoneSupported,
+            textInputState = textInputState,
+        )
+
+    fun toggleRequested() {
+        requested = !requested
+    }
+}
+
+/** 空调弹出设置块显隐状态容器，避免开关弹窗触发 [CarShell] 根部及镜像子树重组。 */
+@Stable
+private class AcSheetState {
+    var visible by mutableStateOf(false)
+}
 
 @Composable
 fun CarShell(service: CarConnectionService) {
@@ -80,55 +118,28 @@ fun CarShell(service: CarConnectionService) {
         }
     }
 
+    // 根部只收集壳层路由所需的连接态与应用列表（应用列表非空决定是否进入串流布局；列表变化很低频）。
+    // 时间/天气/电量/空调/视频就绪/状态文案/应用详情与文本输入等流全部下沉到叶子宿主。
     val state by service.state.collectAsState()
     val appList by service.appList.collectAsState()
-    val statusMessage by service.statusMessage.collectAsState()
-    val videoReady by service.videoReady.collectAsState()
-    val timeState by service.timeState.collectAsState()
-    val weatherState by service.weatherState.collectAsState()
-    val phoneStatusState by service.phoneStatusState.collectAsState()
-    val acState by service.acState.collectAsState()
-    val phoneTextInputSupported by service.phoneTextInputSupported.collectAsState()
-    val textInputState by service.textInputState.collectAsState()
-    val mediaMetadata by service.mediaMetadata.collectAsState()
-    val playbackState by service.playbackState.collectAsState()
+    val hasApps = appList.isNotEmpty()
     val isConnected = state == CarConnectionService.State.STREAMING ||
             state == CarConnectionService.State.CONNECTED
 
-    // issue #341：输入入口状态上提到壳层，供持久导航栏（横屏左侧 rail / 竖屏底栏最左槽位）
-    // 渲染；只在镜像页且手机文本输入 READY 时出现，离开镜像页或掉回未就绪自动收起输入条。
-    val inputEntryVisible = textInputEntryVisible(
-        visible = currentScreen == Screen.APP,
-        phoneSupported = phoneTextInputSupported,
-        textInputState = textInputState,
-    )
-    var inputRequested by remember { mutableStateOf(false) }
-    LaunchedEffect(inputEntryVisible) {
-        if (!inputEntryVisible) inputRequested = false
+    // issue #278-PA：空调弹出设置块的开合状态，由叶子组件 AcControlSheetHost 消费。
+    val acSheetState = remember { AcSheetState() }
+    val onOpenAcSheet = remember(service, acSheetState) {
+        {
+            Log.i(TAG, "ac chip clicked -> open AcControlSheet")
+            service.refreshAcState()
+            acSheetState.visible = true
+        }
     }
-    val inputActive = inputEntryVisible && inputRequested
-
-    // issue #278-PA：空调弹出设置块的开合。开合由用户点击驱动（本地状态即可，
-    // 数据源是 service.acState），数据灌入在打开前先全量读一次（见 acChip 的 onClick）。
-    var showAcSheet by remember { mutableStateOf(false) }
-
-    // issue #278-PB 实车反馈：弹窗打开才全量轮询；关闭后只刷 chip 温度，不空转不可见项。
-    DisposableEffect(showAcSheet) {
-        service.setAcPollMode(showAcSheet)
-        onDispose { service.setAcPollMode(false) }
-    }
-
-    // issue #278-PA：空调 chip 文本本地化（「关」/Off；温度文本与语言无关）。
-    val acOffText = stringResource(R.string.ac_chip_off)
-    val acChipOnClick: () -> Unit = {
-        Log.i(TAG, "ac chip clicked -> open AcControlSheet")
-        service.refreshAcState()
-        showAcSheet = true
-    }
+    val onDismissAcSheet = remember(acSheetState) { { acSheetState.visible = false } }
 
     // issue #278-PA：写失败绝不静默（UX 表 S4）——provider 已回滚显示，这里补用户可见反馈。
     val localContext = LocalContext.current
-    LaunchedEffect(Unit) {
+    LaunchedEffect(service) {
         service.acWriteFailed.collect {
             Toast.makeText(
                 localContext,
@@ -139,71 +150,13 @@ fun CarShell(service: CarConnectionService) {
     }
 
     // issue #349：手机屏开关未送达（已回滚显示）——同一失败提示文案补用户可见反馈。
-    LaunchedEffect(Unit) {
+    LaunchedEffect(service) {
         service.phoneScreenToggleFailed.collect {
             Toast.makeText(
                 localContext,
                 localContext.getString(R.string.ac_write_failed),
                 Toast.LENGTH_SHORT
             ).show()
-        }
-    }
-
-    // issue #39 / #40 / #41 / #151：常驻信息 chip：时间 + 天气 + 手机电量。
-    // 天气：state 为 null（从未成功）时也加 chip 渲染 `—`，让用户知道此栏存在；
-    // issue #50：海拔 chip 已移除 —— 车机 GPS 不给垂直精度（`vAcc=none`），稳态读数
-    // 与真实海拔差 22.6m，BYD 厂商接口也没有海拔来源，没有可信数据就不上屏。
-    // `AltitudeProvider` 仍保留采集与 `[Altitude]` 诊断日志，将来有可信来源可直接恢复渲染。
-    // issue #54：其余三项常驻 —— 横屏进左侧导航栏，竖屏进顶部信息条，不再随 Screen 切换隐藏。
-    // issue #151：电量同样常驻，未收到/已断开渲染 `—`；文本由 protocol-core 的
-    // BatteryFormat 生成（`86%` / `86%+`），受左栏 76dp 定宽约束，不加图标。
-    val infoChips = remember(timeState, weatherState, phoneStatusState, acState, acOffText) {
-        buildList {
-            timeState?.let { add(InfoChip(it.text)) }
-            // 天气：把 WeatherUiState 转成 chip 文本；null（从未成功）渲染 `—`。
-            val weatherText = weatherState?.let {
-                com.dilinkauto.protocol.WeatherFormat.formatWeather(
-                    com.dilinkauto.protocol.WeatherData(
-                        city = it.city,
-                        condition = it.condition,
-                        temperature = it.temperature,
-                        updatedAtMs = it.updatedAtMs
-                    ),
-                    isStale = it.isStale
-                )
-            } ?: com.dilinkauto.protocol.WeatherFormat.formatWeather(null, isStale = false)
-            add(InfoChip(weatherText))
-            add(
-                InfoChip(
-                    com.dilinkauto.protocol.BatteryFormat.formatBattery(
-                        level = phoneStatusState?.level,
-                        charging = phoneStatusState?.charging
-                    )
-                )
-            )
-            // issue #278-PA：空调 chip（可点）：常显当前设定温度（`24°`），空调关显「关」；
-            // 无有效数据（读链路失败/未初始化）整个不渲染——不留死入口（UX 表 S2）。
-            // 点击：先全量读一次灌 state（车况助手 initAutoData 模式），再开弹出块。
-            when (val acLabel = AcControlState.chipLabel(acState)) {
-                is AcChipLabel.Temp -> {
-                    val tempText = AcControlState.formatChipTemp(acLabel.value)
-                    add(
-                        InfoChip(
-                            text = tempText,
-                            onClick = acChipOnClick,
-                            contentDescription = localContext.getString(R.string.ac_chip_a11y, tempText)
-                        )
-                    )
-                }
-                AcChipLabel.Off -> add(
-                    InfoChip(
-                        text = acOffText,
-                        onClick = acChipOnClick,
-                        contentDescription = localContext.getString(R.string.ac_chip_a11y, acOffText)
-                    )
-                )
-                AcChipLabel.Hidden -> {}
-            }
         }
     }
 
@@ -219,12 +172,11 @@ fun CarShell(service: CarConnectionService) {
     // keeps the app list (a real disconnect clears it in handleDisconnect). Keep the
     // streaming layout visible so CarContentArea's video-wait overlay covers the ~2s
     // VD redeploy gap instead of flashing the full CarLaunchScreen.
-    val showStreamingMode = appList.isNotEmpty() &&
+    val showStreamingMode = hasApps &&
             (isConnected || state == CarConnectionService.State.CONNECTING)
 
-    // 导航栏断开键二次确认弹窗：若弹窗打开期间手机端自行断开，自动收起弹窗。
+    // 导航栏断开键二次确认弹窗：若弹窗打开期间手机端自行断开，自动收起弹窗；真实断连时清空最近启动记录。
     var showDisconnectConfirm by remember { mutableStateOf(false) }
-    // 真实断连退出串流布局时清空会话内最近启动记录；横竖屏旋转重握手期间 showStreamingMode 保持为 true，记录不丢。
     LaunchedEffect(showStreamingMode) {
         if (!showStreamingMode) {
             showDisconnectConfirm = false
@@ -233,7 +185,7 @@ fun CarShell(service: CarConnectionService) {
     }
 
     // When VD stack empties (after back presses), go to home screen
-    LaunchedEffect(Unit) {
+    LaunchedEffect(service) {
         service.vdStackEmpty.collect {
             currentScreen = Screen.HOME
         }
@@ -245,6 +197,25 @@ fun CarShell(service: CarConnectionService) {
         service.launchApp(pkg)
         currentScreen = Screen.APP
     }
+    val onBack = remember(service) { { service.goBack() } }
+    val onHome = remember(service) {
+        {
+            service.goHome()
+            currentScreen = Screen.HOME
+        }
+    }
+    // 安全门禁：未就绪（videoReady=false）或当前会话尚无先前应用时，停留在主页而不切入等待视频转圈遮罩。
+    // 直接读 StateFlow.value（不在此处 collectAsState），避免视频就绪流触发壳层重组。
+    val onRecent: () -> Unit = {
+        val videoReady = service.videoReady.value
+        if (NavBarLayout.canNavigateToRecent(videoReady = videoReady, hasPriorApp = recentApps.isNotEmpty())) {
+            service.goRecent()
+            currentScreen = Screen.APP
+        } else {
+            Log.i(TAG, "onRecent ignored: videoReady=$videoReady, hasPriorApp=${recentApps.isNotEmpty()}")
+        }
+    }
+    val onDisconnect = remember { { showDisconnectConfirm = true } }
 
     val dockShortcuts = remember(appList, pinnedApps, recentApps) {
         NavBarLayout.selectShortcuts(
@@ -255,36 +226,13 @@ fun CarShell(service: CarConnectionService) {
         )
     }
 
-    // 安全门禁：未就绪（videoReady=false）或当前会话尚无先前应用时，停留在主页而不切入等待视频转圈遮罩。
-    val onRecent: () -> Unit = {
-        if (NavBarLayout.canNavigateToRecent(videoReady = videoReady, hasPriorApp = recentApps.isNotEmpty())) {
-            service.goRecent()
-            currentScreen = Screen.APP
-        } else {
-            Log.i(TAG, "onRecent ignored: videoReady=$videoReady, hasPriorApp=${recentApps.isNotEmpty()}")
-        }
-    }
-
-    // App info dialog (layout in AppInfoDialog, audit R3-SRP-19)
-    val appInfoData by service.appInfoData.collectAsState()
-    appInfoData?.let { info ->
-        AppInfoDialog(info = info, onDismiss = { service.clearAppInfoData() })
-    }
-
-    // issue #278-PA：空调就地设置块（盖在镜像画面上层，点块外关闭）。
-    if (showAcSheet) {
-        AcControlSheet(
-            state = acState,
-            onStepTemp = { service.adjustAcTemperature(it) },
-            onStepWind = { service.adjustAcWindLevel(it) },
-            onCycleWindMode = { service.cycleAcWindMode() },
-            onToggleCycle = { service.toggleAcCycleMode() },
-            onToggleVentilation = { service.toggleAcVentilation() },
-            onToggleCompressor = { service.toggleAcCompressor() },
-            onTogglePower = { service.toggleAcPower() },
-            onDismiss = { showAcSheet = false },
-        )
-    }
+    // 叶子宿主：应用详情弹窗与空调弹出设置块，各自独立收集所需状态流。
+    AppInfoDialogHost(service = service)
+    AcControlSheetHost(
+        service = service,
+        sheetState = acSheetState,
+        onDismiss = onDismissAcSheet,
+    )
 
     if (showDisconnectConfirm) {
         AlertDialog(
@@ -341,6 +289,18 @@ fun CarShell(service: CarConnectionService) {
     }
 
     if (showStreamingMode) {
+        val textInputHolder = remember(service) {
+            TextInputUiHolder(
+                initialPhoneSupported = service.phoneTextInputSupported.value,
+                initialTextInputState = service.textInputState.value,
+            )
+        }
+        TextInputStateSync(
+            service = service,
+            onAppScreen = currentScreen == Screen.APP,
+            holder = textInputHolder,
+        )
+
         val configuration = LocalConfiguration.current
         val isLandscape = configuration.screenWidthDp > configuration.screenHeightDp
 
@@ -348,44 +308,42 @@ fun CarShell(service: CarConnectionService) {
         val placement = ShellChrome.infoPlacement(isLandscape)
 
         if (placement == InfoPlacement.LEFT_RAIL) {
+            val leftRailInfoContent: @Composable () -> Unit = remember(service, onOpenAcSheet) {
+                {
+                    InfoChipHost(
+                        service = service,
+                        placement = InfoPlacement.LEFT_RAIL,
+                        onOpenAcSheet = onOpenAcSheet,
+                    )
+                }
+            }
             Row(modifier = Modifier
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.background)
             ) {
-                PersistentNavBar(
-                    onBack = { service.goBack() },
-                    onHome = {
-                        service.goHome()
-                        currentScreen = Screen.HOME
-                    },
+                StreamingLeftNavBar(
+                    isConnected = isConnected,
+                    onAppScreen = currentScreen == Screen.APP,
+                    textInputHolder = textInputHolder,
+                    onBack = onBack,
+                    onHome = onHome,
                     onRecent = onRecent,
-                    onDisconnect = { showDisconnectConfirm = true },
-                    connected = isConnected,
-                    modifier = Modifier.zIndex(1f),
-                    // issue #54：chip 常驻左栏，不占内容区高度 —— 顺带消除了切页时
-                    // 内容区高度变化引起的视口重部署。
-                    chips = infoChips,
-                    // issue #341：输入入口落左侧导航栏；点击切换输入条展开/收起。
-                    inputAvailable = inputEntryVisible,
-                    inputActive = inputActive,
-                    onInput = { inputRequested = !inputRequested },
+                    onDisconnect = onDisconnect,
+                    infoContent = leftRailInfoContent,
                     appShortcuts = dockShortcuts,
-                    onAppShortcutClick = launchApp
+                    onAppShortcutClick = launchApp,
+                    modifier = Modifier.zIndex(1f),
                 )
                 Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
                     CarContentArea(
                         service = service,
                         currentScreen = currentScreen,
                         isConnected = isConnected,
-                        mediaMetadata = mediaMetadata,
-                        playbackState = playbackState,
-                        videoReady = videoReady,
-                        statusMessage = statusMessage,
                         launchApp = launchApp,
                         pinnedApps = pinnedApps,
                         onTogglePin = togglePin,
-                        textInputRequested = inputRequested,
-                        onTextInputRequestedChange = { inputRequested = it },
+                        pinnedRepo = pinnedRepo,
+                        textInputHolder = textInputHolder,
                         modifier = Modifier.weight(1f).fillMaxHeight()
                     )
                 }
@@ -397,46 +355,321 @@ fun CarShell(service: CarConnectionService) {
                     .background(MaterialTheme.colorScheme.background)
             ) {
                 // issue #54：竖屏没有左栏，顶部信息条改为常驻（仅空 chip 时不渲染）。
-                if (ShellChrome.showTopInfoBar(isLandscape, chipsEmpty = infoChips.isEmpty())) {
-                    InfoBar(infoChips)
-                }
+                InfoChipHost(
+                    service = service,
+                    placement = InfoPlacement.TOP_BAR,
+                    onOpenAcSheet = onOpenAcSheet,
+                )
                 CarContentArea(
                     service = service,
                     currentScreen = currentScreen,
                     isConnected = isConnected,
-                    mediaMetadata = mediaMetadata,
-                    playbackState = playbackState,
-                    videoReady = videoReady,
-                    statusMessage = statusMessage,
                     launchApp = launchApp,
                     pinnedApps = pinnedApps,
                     onTogglePin = togglePin,
-                    textInputRequested = inputRequested,
-                    onTextInputRequestedChange = { inputRequested = it },
+                    pinnedRepo = pinnedRepo,
+                    textInputHolder = textInputHolder,
                     modifier = Modifier.weight(1f).fillMaxWidth()
                 )
-                PersistentBottomNavBar(
-                    onBack = { service.goBack() },
-                    onHome = {
-                        service.goHome()
-                        currentScreen = Screen.HOME
-                    },
+                StreamingBottomNavBar(
+                    isConnected = isConnected,
+                    onAppScreen = currentScreen == Screen.APP,
+                    textInputHolder = textInputHolder,
+                    onBack = onBack,
+                    onHome = onHome,
                     onRecent = onRecent,
-                    onDisconnect = { showDisconnectConfirm = true },
-                    connected = isConnected,
-                    // issue #341：竖屏底栏逆序后输入键位于最左槽位（物理左侧）。
-                    inputAvailable = inputEntryVisible,
-                    inputActive = inputActive,
-                    onInput = { inputRequested = !inputRequested },
+                    onDisconnect = onDisconnect,
                     appShortcuts = dockShortcuts,
-                    onAppShortcutClick = launchApp
+                    onAppShortcutClick = launchApp,
                 )
             }
         }
     } else {
         // Full-screen launch / connection screen — no nav bar, connection-focused
-        CarLaunchScreen(service = service, infoChips = infoChips)
+        val launchInfoContent: @Composable () -> Unit = remember(service, onOpenAcSheet) {
+            {
+                InfoChipHost(
+                    service = service,
+                    placement = InfoPlacement.TOP_BAR,
+                    onOpenAcSheet = onOpenAcSheet,
+                )
+            }
+        }
+        CarLaunchScreen(service = service, infoContent = launchInfoContent)
     }
+}
+
+/**
+ * 单点收集文本输入能力与状态流（issue #341），同步到 [TextInputUiHolder]，
+ * 并在离开镜像页或能力掉出 READY 时自动复位 `requested`。
+ */
+@Composable
+private fun TextInputStateSync(
+    service: CarConnectionService,
+    onAppScreen: Boolean,
+    holder: TextInputUiHolder,
+) {
+    val context = LocalContext.current
+    LaunchedEffect(service) {
+        service.phoneTextInputSupported.collect { holder.phoneSupported = it }
+    }
+    LaunchedEffect(service) {
+        service.textInputState.collect { state ->
+            holder.textInputState = state
+            // 手机端无 UI IME 激活失败 → 明确提示用户，不静默
+            if (state == TextInput.STATE_FAILED) {
+                Toast.makeText(context, R.string.ime_input_not_ready, Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+    val entryVisible = holder.entryVisible(onAppScreen)
+    LaunchedEffect(entryVisible) {
+        if (!entryVisible) holder.requested = false
+    }
+}
+
+/** 横屏左侧导航栏宿主：隔离文本输入状态读取，并把信息 chip 下沉到独立叶子槽位。 */
+@Composable
+private fun StreamingLeftNavBar(
+    isConnected: Boolean,
+    onAppScreen: Boolean,
+    textInputHolder: TextInputUiHolder,
+    onBack: () -> Unit,
+    onHome: () -> Unit,
+    onRecent: () -> Unit,
+    onDisconnect: () -> Unit,
+    infoContent: @Composable () -> Unit,
+    appShortcuts: List<DockAppShortcut>,
+    onAppShortcutClick: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val inputAvailable = textInputHolder.entryVisible(onAppScreen)
+    val inputActive = inputAvailable && textInputHolder.requested
+    val onInput = remember(textInputHolder) { { textInputHolder.toggleRequested() } }
+    PersistentNavBar(
+        onBack = onBack,
+        onHome = onHome,
+        onRecent = onRecent,
+        onDisconnect = onDisconnect,
+        connected = isConnected,
+        modifier = modifier,
+        infoContent = infoContent,
+        // issue #341：输入入口落左侧导航栏；点击切换输入条展开/收起。
+        inputAvailable = inputAvailable,
+        inputActive = inputActive,
+        onInput = onInput,
+        appShortcuts = appShortcuts,
+        onAppShortcutClick = onAppShortcutClick,
+    )
+}
+
+/** 竖屏底栏宿主：隔离文本输入状态读取，不让 [CarShell] 订阅输入状态变化。 */
+@Composable
+private fun StreamingBottomNavBar(
+    isConnected: Boolean,
+    onAppScreen: Boolean,
+    textInputHolder: TextInputUiHolder,
+    onBack: () -> Unit,
+    onHome: () -> Unit,
+    onRecent: () -> Unit,
+    onDisconnect: () -> Unit,
+    appShortcuts: List<DockAppShortcut>,
+    onAppShortcutClick: (String) -> Unit,
+) {
+    val inputAvailable = textInputHolder.entryVisible(onAppScreen)
+    val inputActive = inputAvailable && textInputHolder.requested
+    val onInput = remember(textInputHolder) { { textInputHolder.toggleRequested() } }
+    PersistentBottomNavBar(
+        onBack = onBack,
+        onHome = onHome,
+        onRecent = onRecent,
+        onDisconnect = onDisconnect,
+        connected = isConnected,
+        // issue #341：竖屏底栏逆序后输入键位于最左槽位（物理左侧）。
+        inputAvailable = inputAvailable,
+        inputActive = inputActive,
+        onInput = onInput,
+        appShortcuts = appShortcuts,
+        onAppShortcutClick = onAppShortcutClick,
+    )
+}
+
+/**
+ * 常驻信息 chip 叶子宿主：独立收集时间、天气、手机电量、空调状态流并渲染
+ * [InfoChipColumn]（横屏左栏）或 [InfoBar]（竖屏顶部 / 连接页顶部），
+ * 周期性刷新只重组本叶子组件，不波及镜像画面、导航按键或主页磁贴。
+ */
+@Composable
+private fun InfoChipHost(
+    service: CarConnectionService,
+    placement: InfoPlacement,
+    onOpenAcSheet: () -> Unit,
+) {
+    val timeState by service.timeState.collectAsState()
+    val weatherState by service.weatherState.collectAsState()
+    val phoneStatusState by service.phoneStatusState.collectAsState()
+    val acState by service.acState.collectAsState()
+    // issue #278-PA：空调 chip 文本本地化（「关」/Off；温度文本与语言无关）。
+    val localContext = LocalContext.current
+    val acOffText = stringResource(R.string.ac_chip_off)
+
+    // issue #39 / #40 / #41 / #151：常驻信息 chip：时间 + 天气 + 手机电量。
+    // 天气：state 为 null（从未成功）时也加 chip 渲染 `—`，让用户知道此栏存在；
+    // issue #50：海拔 chip 已移除 —— 车机 GPS 不给垂直精度（`vAcc=none`），稳态读数
+    // 与真实海拔差 22.6m，BYD 厂商接口也没有海拔来源，没有可信数据就不上屏。
+    // `AltitudeProvider` 仍保留采集与 `[Altitude]` 诊断日志，将来有可信来源可直接恢复渲染。
+    // issue #54：其余三项常驻 —— 横屏进左侧导航栏，竖屏进顶部信息条，不再随 Screen 切换隐藏。
+    // issue #151：电量同样常驻，未收到/已断开渲染 `—`；文本由 protocol-core 的
+    // BatteryFormat 生成（`86%` / `86%+`），受左栏 76dp 定宽约束，不加图标。
+    val infoChips = remember(timeState, weatherState, phoneStatusState, acState, acOffText, onOpenAcSheet, localContext) {
+        InfoChipList(
+            buildList {
+                timeState?.let { add(InfoChip(it.text)) }
+                // 天气：把 WeatherUiState 转成 chip 文本；null（从未成功）渲染 `—`。
+                val weatherText = weatherState?.let {
+                    com.dilinkauto.protocol.WeatherFormat.formatWeather(
+                        com.dilinkauto.protocol.WeatherData(
+                            city = it.city,
+                            condition = it.condition,
+                            temperature = it.temperature,
+                            updatedAtMs = it.updatedAtMs
+                        ),
+                        isStale = it.isStale
+                    )
+                } ?: com.dilinkauto.protocol.WeatherFormat.formatWeather(null, isStale = false)
+                add(InfoChip(weatherText))
+                add(
+                    InfoChip(
+                        com.dilinkauto.protocol.BatteryFormat.formatBattery(
+                            level = phoneStatusState?.level,
+                            charging = phoneStatusState?.charging
+                        )
+                    )
+                )
+                // issue #278-PA：空调 chip（可点）：常显当前设定温度（`24°`），空调关显「关」；
+                // 无有效数据（读链路失败/未初始化）整个不渲染——不留死入口（UX 表 S2）。
+                // 点击：先全量读一次灌 state（车况助手 initAutoData 模式），再开弹出块。
+                when (val acLabel = AcControlState.chipLabel(acState)) {
+                    is AcChipLabel.Temp -> {
+                        val tempText = AcControlState.formatChipTemp(acLabel.value)
+                        add(
+                            InfoChip(
+                                text = tempText,
+                                onClick = onOpenAcSheet,
+                                contentDescription = localContext.getString(R.string.ac_chip_a11y, tempText)
+                            )
+                        )
+                    }
+                    AcChipLabel.Off -> add(
+                        InfoChip(
+                            text = acOffText,
+                            onClick = onOpenAcSheet,
+                            contentDescription = localContext.getString(R.string.ac_chip_a11y, acOffText)
+                        )
+                    )
+                    AcChipLabel.Hidden -> {}
+                }
+            }
+        )
+    }
+
+    when (placement) {
+        InfoPlacement.LEFT_RAIL -> InfoChipColumn(
+            chips = infoChips,
+            modifier = Modifier.padding(bottom = 2.dp),
+        )
+        InfoPlacement.TOP_BAR -> {
+            if (ShellChrome.showTopInfoBar(isLandscape = false, chipsEmpty = infoChips.isEmpty)) {
+                InfoBar(infoChips)
+            }
+        }
+    }
+}
+
+/** 应用详情弹窗叶子宿主（audit R3-SRP-19）：隔离 `appInfoData` 状态流收集。 */
+@Composable
+private fun AppInfoDialogHost(service: CarConnectionService) {
+    val appInfoData by service.appInfoData.collectAsState()
+    val onDismiss = remember(service) { { service.clearAppInfoData() } }
+    appInfoData?.let { info ->
+        AppInfoDialog(info = info, onDismiss = onDismiss)
+    }
+}
+
+/**
+ * 空调就地设置块叶子宿主（issue #278-PA/PB）：
+ * 维持 `setAcPollMode` 生命周期副作用；弹窗关闭时不收集 `acState`，
+ * 避免后台 5s 轮询触发额外重组。
+ */
+@Composable
+private fun AcControlSheetHost(
+    service: CarConnectionService,
+    sheetState: AcSheetState,
+    onDismiss: () -> Unit,
+) {
+    val visible = sheetState.visible
+    // issue #278-PB 实车反馈：弹窗打开才全量轮询；关闭后只刷 chip 温度，不空转不可见项。
+    DisposableEffect(service, visible) {
+        service.setAcPollMode(visible)
+        onDispose { service.setAcPollMode(false) }
+    }
+    if (!visible) return
+
+    val acState by service.acState.collectAsState()
+    val onStepTemp: (Int) -> Unit = remember(service) {
+        { delta ->
+            service.adjustAcTemperature(delta)
+            Unit
+        }
+    }
+    val onStepWind: (Int) -> Unit = remember(service) {
+        { delta ->
+            service.adjustAcWindLevel(delta)
+            Unit
+        }
+    }
+    val onCycleWindMode: () -> Unit = remember(service) {
+        {
+            service.cycleAcWindMode()
+            Unit
+        }
+    }
+    val onToggleCycle: () -> Unit = remember(service) {
+        {
+            service.toggleAcCycleMode()
+            Unit
+        }
+    }
+    val onToggleVentilation: () -> Unit = remember(service) {
+        {
+            service.toggleAcVentilation()
+            Unit
+        }
+    }
+    val onToggleCompressor: () -> Unit = remember(service) {
+        {
+            service.toggleAcCompressor()
+            Unit
+        }
+    }
+    val onTogglePower: () -> Unit = remember(service) {
+        {
+            service.toggleAcPower()
+            Unit
+        }
+    }
+
+    AcControlSheet(
+        state = acState,
+        onStepTemp = onStepTemp,
+        onStepWind = onStepWind,
+        onCycleWindMode = onCycleWindMode,
+        onToggleCycle = onToggleCycle,
+        onToggleVentilation = onToggleVentilation,
+        onToggleCompressor = onToggleCompressor,
+        onTogglePower = onTogglePower,
+        onDismiss = onDismiss,
+    )
 }
 
 /**
@@ -452,94 +685,73 @@ private fun CarContentArea(
     service: CarConnectionService,
     currentScreen: Screen,
     isConnected: Boolean,
-    mediaMetadata: MediaMetadata?,
-    playbackState: PlaybackState?,
-    videoReady: Boolean,
-    statusMessage: String,
     launchApp: (String) -> Unit,
     pinnedApps: Set<String>,
     onTogglePin: (String) -> Unit,
-    textInputRequested: Boolean,
-    onTextInputRequestedChange: (Boolean) -> Unit,
+    pinnedRepo: PinnedAppsRepository,
+    textInputHolder: TextInputUiHolder,
     modifier: Modifier = Modifier
 ) {
+    // 媒体元数据/播放态只在内容区读取，避免整壳层随歌曲进度重组。
+    val mediaMetadata by service.mediaMetadata.collectAsState()
+    val playbackState by service.playbackState.collectAsState()
     var miniPlayerMode by remember { mutableStateOf(MiniPlayerMode.COMPACT) }
     var homeBarCollapsed by remember { mutableStateOf(false) }
     val showMedia = shouldShowNowPlaying(isConnected, mediaMetadata)
 
-    val onPlayPause = {
-        val action = if (playbackState?.state == PlaybackState.PLAYING) {
-            MediaAction.PAUSE
-        } else {
-            MediaAction.PLAY
+    val onPlayPause = remember(service) {
+        {
+            val action = if (service.playbackState.value?.state == PlaybackState.PLAYING) {
+                MediaAction.PAUSE
+            } else {
+                MediaAction.PLAY
+            }
+            service.sendMediaAction(action)
         }
-        service.sendMediaAction(action)
     }
-    val onNext = { service.sendMediaAction(MediaAction.NEXT) }
-    val onPrevious = { service.sendMediaAction(MediaAction.PREVIOUS) }
-    val onSeek: (Long) -> Unit = { positionMs -> service.seekMedia(positionMs) }
+    val onNext = remember(service) { { service.sendMediaAction(MediaAction.NEXT) } }
+    val onPrevious = remember(service) { { service.sendMediaAction(MediaAction.PREVIOUS) } }
+    val onSeek: (Long) -> Unit = remember(service) { { positionMs -> service.seekMedia(positionMs) } }
 
     Box(modifier = modifier) {
         MirrorContent(
             service = service,
-            visible = currentScreen == Screen.APP,
-            textInputRequested = textInputRequested,
-            onTextInputRequestedChange = onTextInputRequestedChange
+            textInputHolder = textInputHolder,
+            visible = currentScreen == Screen.APP
         )
-        val showVideoWaitOverlay = !videoReady && currentScreen == Screen.APP
-        when {
-            showVideoWaitOverlay -> {
-                Box(
-                    modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.semantics(mergeDescendants = true) {
-                            liveRegion = LiveRegionMode.Polite
-                        }
-                    ) {
-                        CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
-                        Spacer(Modifier.height(16.dp))
-                        Text(
-                            statusMessage.ifEmpty { stringResource(R.string.status_starting_vd) },
-                            color = MaterialTheme.colorScheme.onBackground,
-                            style = MaterialTheme.typography.titleMedium
+        if (currentScreen == Screen.APP) {
+            VideoWaitOverlay(service = service)
+        } else {
+            Column(Modifier.fillMaxSize()) {
+                HomeContent(
+                    service = service,
+                    onAppClick = launchApp,
+                    pinnedApps = pinnedApps,
+                    onTogglePin = onTogglePin,
+                    pinnedRepo = pinnedRepo,
+                    modifier = Modifier.weight(1f)
+                )
+                if (showMedia && mediaMetadata != null) {
+                    if (!homeBarCollapsed) {
+                        NowPlayingBar(
+                            metadata = mediaMetadata,
+                            playbackState = playbackState,
+                            onPlayPause = onPlayPause,
+                            onNext = onNext,
+                            onPrevious = onPrevious,
+                            onSeek = onSeek,
+                            onCollapse = { homeBarCollapsed = true },
+                            showProgress = false,
                         )
-                    }
-                }
-            }
-            currentScreen == Screen.HOME -> {
-                Column(Modifier.fillMaxSize()) {
-                    HomeContent(
-                        service = service,
-                        onAppClick = launchApp,
-                        pinnedApps = pinnedApps,
-                        onTogglePin = onTogglePin,
-                        modifier = Modifier.weight(1f)
-                    )
-                    if (showMedia && mediaMetadata != null) {
-                        if (!homeBarCollapsed) {
-                            NowPlayingBar(
+                    } else {
+                        Box(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                            contentAlignment = Alignment.CenterEnd
+                        ) {
+                            NowPlayingCollapsedChip(
                                 metadata = mediaMetadata,
-                                playbackState = playbackState,
-                                onPlayPause = onPlayPause,
-                                onNext = onNext,
-                                onPrevious = onPrevious,
-                                onSeek = onSeek,
-                                onCollapse = { homeBarCollapsed = true },
-                                showProgress = false,
+                                onExpand = { homeBarCollapsed = false }
                             )
-                        } else {
-                            Box(
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                                contentAlignment = Alignment.CenterEnd
-                            ) {
-                                NowPlayingCollapsedChip(
-                                    metadata = mediaMetadata,
-                                    onExpand = { homeBarCollapsed = false }
-                                )
-                            }
                         }
                     }
                 }
@@ -557,5 +769,34 @@ private fun CarContentArea(
                 onSeek = onSeek,
             )
         }
+    }
 }
+
+/** 视频首帧等待遮罩叶子组件：独立收集 `videoReady` 与 `statusMessage`，不重组镜像与主页。 */
+@Composable
+private fun VideoWaitOverlay(service: CarConnectionService) {
+    val videoReady by service.videoReady.collectAsState()
+    if (videoReady) return
+    val statusMessage by service.statusMessage.collectAsState()
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.semantics(mergeDescendants = true) {
+                liveRegion = LiveRegionMode.Polite
+            }
+        ) {
+            CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+            Spacer(Modifier.height(16.dp))
+            Text(
+                statusMessage.ifEmpty { stringResource(R.string.status_starting_vd) },
+                color = MaterialTheme.colorScheme.onBackground,
+                style = MaterialTheme.typography.titleMedium
+            )
+        }
+    }
 }

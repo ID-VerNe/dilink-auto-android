@@ -78,6 +78,7 @@ import com.dilinkauto.server.ui.InfoChip
 import com.dilinkauto.server.ui.LabeledSwitchRow
 import com.dilinkauto.server.ui.ScreenTitle
 import com.dilinkauto.server.ui.SectionHeading
+import com.dilinkauto.server.ui.InfoChipList
 import com.dilinkauto.server.ui.theme.CardElevatedColor
 import com.dilinkauto.server.ui.theme.CarThemeMode
 import com.dilinkauto.server.ui.theme.OutlineBorderColor
@@ -93,7 +94,11 @@ import com.dilinkauto.server.ui.theme.carColors
  * transitions to the streaming mode with nav bar, home, and apps.
  */
 @Composable
-fun CarLaunchScreen(service: CarConnectionService, infoChips: List<InfoChip> = emptyList()) {
+fun CarLaunchScreen(
+    service: CarConnectionService,
+    infoChips: InfoChipList = InfoChipList.Empty,
+    infoContent: (@Composable () -> Unit)? = null,
+) {
     val state by service.state.collectAsState()
     val phoneName by service.phoneName.collectAsState()
     val statusMessage by service.statusMessage.collectAsState()
@@ -253,7 +258,7 @@ fun CarLaunchScreen(service: CarConnectionService, infoChips: List<InfoChip> = e
             LaunchSettingsDrawer(
                 visible = showSettingsDrawer && canShowSettings,
                 isWide = isWide,
-                topInsetForInfoBar = infoChips.isNotEmpty(),
+                topInsetForInfoBar = infoContent != null || infoChips.isNotEmpty(),
                 themeMode = themeMode,
                 onThemeModeChange = { service.carPrefs.themeMode = it },
                 devMode = devMode,
@@ -276,7 +281,13 @@ fun CarLaunchScreen(service: CarConnectionService, infoChips: List<InfoChip> = e
         }
 
         // issue #39：连接页顶部信息条（时间）。固定在最顶层 overlay，不随内容滚动。
-        InfoBar(infoChips, modifier = Modifier.align(Alignment.TopCenter))
+        if (infoContent != null) {
+            Box(modifier = Modifier.align(Alignment.TopCenter)) {
+                infoContent()
+            }
+        } else {
+            InfoBar(infoChips, modifier = Modifier.align(Alignment.TopCenter))
+        }
     }
 }
 

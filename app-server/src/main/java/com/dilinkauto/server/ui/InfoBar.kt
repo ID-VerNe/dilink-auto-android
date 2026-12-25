@@ -67,6 +67,19 @@ data class InfoChip(
 )
 
 /**
+ * [InfoChip] 列表的不可变包装容器，用于在 Compose Compiler 1.5.8（未开启 Strong Skipping）
+ * 下为 [InfoChipColumn]、[InfoBar]、[com.dilinkauto.server.ui.nav.PersistentNavBar] 提供稳定参数。
+ */
+@Immutable
+data class InfoChipList(val items: List<InfoChip> = emptyList()) {
+    val isEmpty: Boolean get() = items.isEmpty()
+
+    companion object {
+        val Empty = InfoChipList()
+    }
+}
+
+/**
  * 左栏竖排信息 chip（issue #54）。
  *
  * 用户要求时间 / 海拔 / 天气固定在左侧那一栏、与三个导航键同栏，进入镜像页也不能消失。
@@ -77,8 +90,8 @@ data class InfoChip(
  * `onClick == null` 的 chip 走原有纯 `Text` 渲染分支，形态不变。
  */
 @Composable
-fun InfoChipColumn(chips: List<InfoChip>, modifier: Modifier = Modifier) {
-    if (chips.isEmpty()) return
+fun InfoChipColumn(chips: InfoChipList, modifier: Modifier = Modifier) {
+    if (chips.isEmpty) return
     val railTextStyle = MaterialTheme.typography.labelMedium.copy(
         fontSize = 12.sp,
         fontFeatureSettings = "tnum"
@@ -88,7 +101,7 @@ fun InfoChipColumn(chips: List<InfoChip>, modifier: Modifier = Modifier) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
-        chips.forEach { chip ->
+        chips.items.forEach { chip ->
             if (chip.onClick == null) {
                 Text(
                     text = chip.text,
@@ -151,8 +164,8 @@ private fun ClickableInfoChip(
 }
 
 @Composable
-fun InfoBar(chips: List<InfoChip>, modifier: Modifier = Modifier) {
-    if (chips.isEmpty()) return
+fun InfoBar(chips: InfoChipList, modifier: Modifier = Modifier) {
+    if (chips.isEmpty) return
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -161,7 +174,7 @@ fun InfoBar(chips: List<InfoChip>, modifier: Modifier = Modifier) {
         horizontalArrangement = Arrangement.End,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        chips.forEachIndexed { index, chip ->
+        chips.items.forEachIndexed { index, chip ->
             if (index > 0) Spacer(Modifier.width(16.dp))
             if (chip.onClick == null) {
                 Text(

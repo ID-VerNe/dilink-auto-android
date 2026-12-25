@@ -56,11 +56,10 @@ import com.dilinkauto.server.service.CarConnectionService
  * above the video correctly.
  */
 @Composable
-fun MirrorContent(
+internal fun MirrorContent(
     service: CarConnectionService,
-    visible: Boolean = true,
-    textInputRequested: Boolean = false,
-    onTextInputRequestedChange: (Boolean) -> Unit = {}
+    textInputHolder: TextInputUiHolder,
+    visible: Boolean = true
 ) {
     // update 与触摸回调之间共享的页面状态；两者都在主线程，不需要额外同步。
     val touchState = remember { MirrorTouchState() }
@@ -101,8 +100,7 @@ fun MirrorContent(
         CarTextInputOverlay(
             service = service,
             visible = visible,
-            requested = textInputRequested,
-            onRequestedChange = onTextInputRequestedChange
+            textInputHolder = textInputHolder
         )
     }
 }
