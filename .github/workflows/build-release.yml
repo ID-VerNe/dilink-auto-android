@@ -134,30 +134,39 @@ jobs:
           cp app-client/build/outputs/apk/release/app-client-release.apk dist/DiLinkAuto-Phone.apk
           cp app-server/build/outputs/apk/release/app-server-release.apk dist/DiLinkAuto-Car.apk
 
+      # issue #394 OBS-1：-Papp.versionName 注入是否真的落到产物上，必须用 aapt2
+      # 读 APK 实际元数据断言；包名或 versionName 与本次 CI 计算值不一致即失败，
+      # 阻止错误产物进入 Release 与 update.json。aapt2 与 apksigner 同在 build-tools。
+      - name: Verify staged APK package and versionName
+        run: |
+          AAPT2=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | head -1)
+          python3 scripts/verify_apk_version.py \
+            --aapt2 "$AAPT2" \
+            --apk dist/DiLinkAuto-Phone.apk \
+            --expected-package com.dilinkauto.client \
+            --expected-version "${{ steps.version.outputs.version }}"
+          python3 scripts/verify_apk_version.py \
+            --aapt2 "$AAPT2" \
+            --apk dist/DiLinkAuto-Car.apk \
+            --expected-package com.dilinkauto.server \
+            --expected-version "${{ steps.version.outputs.version }}"
+
       - name: Generate release notes
         run: |
           PREV_TAG=$(git describe --tags --abbrev=0 2>/dev/null || true)
-          commits=$(git log "${PREV_TAG:-HEAD~30}..HEAD" --no-merges --pretty=format:'- %s (%h)' 2>/dev/null || true)
-          if [ -z "$commits" ]; then
-            commits=$(git log -30 --no-merges --pretty=format:'- %s (%h)')
-          fi
+          # 提交采集/回退/截断（最近 60 条 + 12000 字节兜底）在 release_notes.py，
+          # 避免超大区间（如 v1.0.3..HEAD 数百条）把 Release body 与 update.json.notes 撑爆。
+          python3 scripts/release_notes.py \
+            --output dist/release-notes.md \
+            --prev-tag "$PREV_TAG"
           {
-            echo "## 变更"
-            echo
-            if [ -n "$PREV_TAG" ]; then
-              echo "自 \`$PREV_TAG\` 以来的提交："
-            else
-              echo "近期提交："
-            fi
-            echo
-            echo "$commits"
             echo
             echo
             echo "## 版本"
             echo
             echo "- 版本号：\`${{ steps.version.outputs.version }}\`（UTC+8，由 CI 按构建时间自动生成）"
             echo "- 正式签名证书 SHA-256：\`84417b25a0ef960efcaa7e787c4779aa38ff1ffb265c345d95135a540e34f36a\`"
-          } > dist/release-notes.md
+          } >> dist/release-notes.md
           echo "--- release notes ---"
           cat dist/release-notes.md
 

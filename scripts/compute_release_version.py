@@ -7,6 +7,10 @@ gradle.properties，而是取构建时刻的 UTC+8 时间（YYYYMMDD-HHMM）。�
 release 版本计算同思路。
 
 输出为两行 shell 赋值（version=... / tag=v...），可直接追加到 $GITHUB_OUTPUT。
+
+注意：``--now`` 仅用于测试隔离。指定 ``--now`` 且不带 ``--fetch`` 时，脚本既不
+读本地 git tag 也不 fetch 远端，已存在 tag 只来自 ``--existing-tag``；真实发版
+必须带 ``--fetch``（见 .github/workflows/build-release.yml，issue #394 OBS-4）。
 """
 from __future__ import annotations
 
@@ -39,16 +43,20 @@ def git_tags(fetch: bool) -> set[str]:
     return {line.strip() for line in out.splitlines() if line.strip()}
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--fetch", action="store_true", help="先从 origin 拉取 tag")
     parser.add_argument(
-        "--now", help="测试用：覆盖当前时间（ISO 8601，如 2026-12-25T18:00:00+08:00）"
+        "--now",
+        help=(
+            "测试隔离用：覆盖当前时间（ISO 8601，如 2026-12-25T18:00:00+08:00）；"
+            "不带 --fetch 时不读取真实 tag，tag 仅来自 --existing-tag"
+        ),
     )
     parser.add_argument(
         "--existing-tag", action="append", default=[], help="测试用：额外视为已存在的 tag"
     )
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     now = dt.datetime.fromisoformat(args.now) if args.now else dt.datetime.now(TZ)
     tags = set(args.existing_tag)

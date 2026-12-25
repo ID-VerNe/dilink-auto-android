@@ -19,6 +19,7 @@ import android.os.SystemClock
 import android.util.DisplayMetrics
 import android.view.WindowManager
 import androidx.core.app.NotificationCompat
+import com.dilinkauto.client.BuildConfig
 import com.dilinkauto.client.ClientApp
 import com.dilinkauto.client.FileLog
 import com.dilinkauto.client.MainActivity
@@ -41,6 +42,12 @@ class ConnectionService : Service() {
     @Volatile private var vdClient: VirtualDisplayClient? = null
     private var pendingAppLaunch: String? = null
     private var handshakeJob: Job? = null
+
+    /**
+     * issue #392：最近一次自动推送车机包的尝试时刻（墙钟毫秒；0 = 本进程尚未尝试）。
+     * 冷却窗口见 [CarAutoUpdatePolicy.FAILURE_COOLDOWN_MS]，成功/失败都计入，避免重试死循环。
+     */
+    @Volatile private var carAutoUpdateLastAttemptAtMs = 0L
 
     /**
      * issue #76：本会话是否收到过 `HANDSHAKE_REQUEST`。
@@ -748,6 +755,9 @@ class ConnectionService : Service() {
         // trailing fields read at the wrong offsets. Reject at the boundary.
         requireSupportedProtocolVersion(request.protocolVersion)
         val conn = controlConnection ?: return
+        // issue #392：初始握手阶段若发现车机 App 版本落后，触发自动推送并断开当前会话让车机重连。
+        // 返回 true 表示本次握手已被接管（不发握手响应、不建 VD、不部署），必须直接结束。
+        if (handleCarAutoUpdate(request, conn)) return
         peerTextInputRequested = (request.supportedFeatures and FEATURE_TEXT_INPUT) != 0
         FileLog.i(TAG, "Text input bridge requested by car=$peerTextInputRequested")
         FileLog.i(TAG, "Car display: ${request.screenWidth}x${request.screenHeight} @${request.screenDpi}dpi fps=${request.targetFps} bitrate=${request.bitrate}")
@@ -934,6 +944,46 @@ class ConnectionService : Service() {
                 }
             }
         }
+    }
+
+    /**
+     * issue #392：握手阶段比对车机版本，发现车机 App 落后时自动推送内嵌车机包。
+     *
+     * 判定全部在纯函数 [CarAutoUpdatePolicy.decide]；这里只负责读开关/prefs 与接线：
+     * 开关 `car_auto_update`（[AppPrefs.CAR_AUTO_UPDATE]，默认关，登记 `docs/FLAGS.md`）。
+     * 仅在初始握手（非 STREAMING）触发；触发后立刻记冷却时间戳、以控制连接对端 IP
+     * 调 [CarAppInstallHost.installCarApp]（复用 `CarInstallCoordinator` 的 ADB 推装与版本复查，
+     * 受 `installInFlight` 单飞护栏约束），再在 Main 上 `cleanupSession()` 断开当前会话让车机重连。
+     *
+     * @return true 表示已触发自动推送并安排断开会话，调用方必须直接结束本次握手。
+     */
+    private fun handleCarAutoUpdate(request: HandshakeRequest, conn: Connection): Boolean {
+        val now = System.currentTimeMillis()
+        val decision = CarAutoUpdatePolicy.decide(
+            enabled = getSharedPreferences(AppPrefs.FILE_NAME, MODE_PRIVATE)
+                .getBoolean(AppPrefs.CAR_AUTO_UPDATE, false),
+            streaming = _serviceState.value == State.STREAMING,
+            phoneVersionName = BuildConfig.VERSION_NAME,
+            carVersionName = request.appVersionName,
+            embeddedApkExists = java.io.File(filesDir, "app-server.apk").exists(),
+            installInFlight = carAppInstallHost.installInFlight.get(),
+            nowMs = now,
+            lastAttemptAtMs = carAutoUpdateLastAttemptAtMs,
+        )
+        if (decision != CarAutoUpdateDecision.TRIGGER) {
+            if (decision != CarAutoUpdateDecision.DISABLED) {
+                FileLog.d(TAG, "Car auto update skipped: $decision (car=${request.appVersionName}, phone=${BuildConfig.VERSION_NAME})")
+            }
+            return false
+        }
+        // 先记冷却时间戳再触发：成功/失败都计入，车机重连或安装未生效时不会紧循环重试。
+        carAutoUpdateLastAttemptAtMs = now
+        val carIp = conn.remoteAddress
+        FileLog.i(TAG, "Car app outdated (car=${request.appVersionName}, phone=${BuildConfig.VERSION_NAME}) — auto push to $carIp via ADB")
+        carAppInstallHost.installCarApp(carIp)
+        // 断开当前控制连接让车机重连（不改协议、不恢复旧车机更新控制帧；安装成功后 CarAppInstaller 会 am start 重启车机 App）。
+        serviceScope.launch(Dispatchers.Main) { cleanupSession() }
+        return true
     }
 
     /**

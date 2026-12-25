@@ -37,8 +37,9 @@ jobs:
 
   build:
     # 纯门禁 workflow：push 与 pull_request 跑同一条 debug+test。
-    # 不再在 push 事件上跑 assembleRelease —— 发布 APK 是 tag 触发的
-    # build-release.yml / build-pre-release.yml 的职责，且 fork 上无
+    # 不再在 push 事件上跑 assembleRelease —— 正式发布由 build-release.yml
+    # 在 push main 时自动触发（issue #390），build-pre-release.yml 仅保留历史 tag 形态；
+    # 且 fork 上无
     # RELEASE_* 签名 secret（actions/secrets total_count=0），assembleRelease
     # 在 app-client/build.gradle.kts:54 会抛 GradleException，push 门禁必然红。
     # 统一 ubuntu-latest：fork 没有 self-hosted runner（actions/runners
@@ -48,6 +49,10 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+
+      # 发版辅助脚本（版本计算 / notes 截断 / 产物断言）的 stdlib 单测（issue #394）。
+      - name: Run release helper unit tests
+        run: python3 -m unittest discover -s scripts/tests -v
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
