@@ -43,6 +43,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -190,6 +191,7 @@ fun CarLaunchScreen(service: CarConnectionService, infoChips: List<InfoChip> = e
                             settingsSummary = settingsSummary,
                             compact = isCompactHeight,
                             onReconnect = { service.reconnect() },
+                            onCancelConnect = { service.cancelConnect() },
                             onOpenSettings = { showSettingsDrawer = true }
                         )
 
@@ -224,6 +226,7 @@ fun CarLaunchScreen(service: CarConnectionService, infoChips: List<InfoChip> = e
                         settingsSummary = settingsSummary,
                         compact = false,
                         onReconnect = { service.reconnect() },
+                            onCancelConnect = { service.cancelConnect() },
                         onOpenSettings = { showSettingsDrawer = true }
                     )
 
@@ -322,6 +325,7 @@ private fun ConnectionStatusCard(
     settingsSummary: String,
     compact: Boolean,
     onReconnect: () -> Unit,
+    onCancelConnect: () -> Unit,
     onOpenSettings: () -> Unit
 ) {
     Card(
@@ -370,17 +374,29 @@ private fun ConnectionStatusCard(
                     )
                     // issue #201：主动断开的 IDLE 态下，statusMessage 还是上一个会话的值
                     // （「正在连接…」「等待视频流…」），与上方文案冲突，直接不显示。
-                    if (statusMessage.isNotEmpty() &&
-                        !(state == CarConnectionService.State.IDLE && disconnectedByUser)
-                    ) {
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            if (phoneName.isNotEmpty()) phoneName else statusMessage,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                    // 握手后 phoneName 与 statusMessage 同时展示，避免阶段状态被设备名遮住。
+                    if (!(state == CarConnectionService.State.IDLE && disconnectedByUser)) {
+                        if (phoneName.isNotEmpty()) {
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                phoneName,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color.White,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        if (statusMessage.isNotEmpty()) {
+                            Spacer(Modifier.height(if (phoneName.isNotEmpty()) 2.dp else 4.dp))
+                            Text(
+                                statusMessage,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
                 if (devMode) {
@@ -418,6 +434,19 @@ private fun ConnectionStatusCard(
                             else R.string.reconnect_button
                         )
                     )
+                }
+            }
+
+            if (state == CarConnectionService.State.CONNECTING) {
+                Spacer(Modifier.height(if (compact) 6.dp else 14.dp))
+                OutlinedButton(
+                    onClick = onCancelConnect,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp),
+                    shape = RoundedCornerShape(10.dp)
+                ) {
+                    Text(stringResource(R.string.cancel_connect_button))
                 }
             }
 

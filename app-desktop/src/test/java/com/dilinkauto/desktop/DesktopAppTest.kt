@@ -12,6 +12,7 @@ import com.dilinkauto.protocol.HandshakeResponse
 import com.dilinkauto.protocol.Ports
 import com.dilinkauto.protocol.VdLifecycle
 import com.dilinkauto.protocol.VdSessionAuth
+import com.dilinkauto.protocol.VdDeploy
 import com.dilinkauto.protocol.VdDeployArgs
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -666,7 +667,7 @@ private class StreamingPhone(
 private class NoShizukuPhone(
     scope: CoroutineScope,
     private val adbPort: Int = Ports.ADB_PORT,
-    private val vdServerJarPath: String = "",
+    private val vdServerJarPath: String = VdDeploy.JAR_PATH,
     private val vdServerJarSha256: String = "0123456789abcdef".repeat(4),
     private val vdWidth: Int = 0,
     private val vdHeight: Int = 0,

@@ -456,7 +456,13 @@ internal class CarSessionCoordinator(
         }
     }
 
-    fun beginConnect(host: String, port: Int, trigger: ConnectTrigger) {
+    fun beginConnect(
+        host: String,
+        port: Int,
+        trigger: ConnectTrigger,
+        manualAttempt: Boolean = trigger == ConnectTrigger.USER_MANUAL_IP ||
+            trigger == ConnectTrigger.USER_EXPLICIT_CONNECT
+    ) {
         if (!allowReconnect(trigger)) return
         val parent = Job()
         withWifiTrackLock {
@@ -472,7 +478,7 @@ internal class CarSessionCoordinator(
         }
         armBydVehicleProbe(parent)
         logWriter.sendUnconditional("${AutoReconnectPolicy.LOG_MARKER} start (trigger=${trigger.label}, host=$host)")
-        connectToPhone(host, port, force = !trigger.auto)
+        connectToPhone(host, port, force = !trigger.auto, manualAttempt = manualAttempt)
     }
 
     fun connectManual(host: String, port: Int = Ports.DEFAULT_PORT) {
@@ -480,7 +486,36 @@ internal class CarSessionCoordinator(
         // 却没有连接 Job」的中间态（用户触发一定放行，这里只是不让时序倒置）。
         if (!allowReconnect(ConnectTrigger.USER_MANUAL_IP)) return
         _state.value = CarConnectionService.State.CONNECTING
-        beginConnect(host, port, ConnectTrigger.USER_MANUAL_IP)
+        beginConnect(host, port, ConnectTrigger.USER_MANUAL_IP, manualAttempt = true)
+    }
+
+    /**
+     * 用户在 CONNECTING 阶段主动取消本次连接：停止所有探测与建连任务并回到 IDLE，
+     * 但不写入 `userDisconnected`，不影响后续自动发现或重新连接。
+     */
+    fun cancelConnect() {
+        if (_state.value != CarConnectionService.State.CONNECTING) return
+        carLogSend("User cancelled connect")
+        withWifiTrackLock {
+            cancelTrackedJobsLocked()
+        }
+        reHandshakeInFlight = false
+        viewportGate.reset()
+        disconnectAllConnections(clearListeners = true)
+
+        wifiReady = false
+        vdServerStarted = false
+        shizukuMode = false
+        handshakeDone = false
+        handshakeAllowedPackages = emptySet()
+        sessionAuthToken = ""
+        handshakeLifecycleToken = ""
+        _phoneName.value = ""
+        _videoReady.value = false
+        surfaceWait.reset()
+        setStatusMessage(R.string.status_connect_cancelled)
+        _state.value = CarConnectionService.State.IDLE
+        scope.launch { updateNotification(R.string.notification_searching) }
     }
 
     fun trackScope(): CoroutineScope =
@@ -587,7 +622,7 @@ internal class CarSessionCoordinator(
         return WifiGatewayProbe.gatewayIp(context)
     }
 
-    fun connectToPhone(host: String, port: Int, force: Boolean = false) {
+    fun connectToPhone(host: String, port: Int, force: Boolean = false, manualAttempt: Boolean = false) {
         val target = ConnectTarget(host, port)
         withWifiTrackLock {
             if (handshakeDone && controlConnection?.isConnected == true) {
@@ -650,6 +685,18 @@ internal class CarSessionCoordinator(
                             if (connectJob === newJob) {
                                 disconnectAllConnections(clearListeners = true)
                             }
+                            if (manualAttempt) {
+                                // 手动 IP 连接不启 Wi-Fi 轮询，握手前失败必须取消父作用域并回到 IDLE
+                                // 给出失败提示；自动发现（manualAttempt=false）保持 CONNECTING，让
+                                // 3s 探测循环继续重试。
+                                connectionScope?.cancel()
+                                connectionScope = null
+                            }
+                        }
+                        if (manualAttempt) {
+                            setStatusMessage(R.string.status_manual_connect_failed, host)
+                            _state.value = CarConnectionService.State.IDLE
+                            scope.launch { updateNotification(R.string.notification_searching) }
                         }
                     }
                 }
