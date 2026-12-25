@@ -11,7 +11,9 @@ permissions:
 
 jobs:
   build:
-    # 纯门禁 workflow：push 与 pull_request 复用 verify-reusable.yml 跑同一条 lint + debug + test。
+    # 纯门禁 workflow：push 与 pull_request 复用 verify-reusable.yml 跑同一条脚本单测 + lint + debug + test。
+    # 不再在 push 事件上跑 assembleRelease —— 正式发布由 build-release.yml
+    # 在 push main 时自动触发（issue #390），build-pre-release.yml 仅保留历史 tag 形态。
     # 不注入任何 RELEASE_* 签名 secret；Audit B-03 的 cache 投毒防护仍保留：PR 只读缓存，push 可写。
     uses: ./.github/workflows/verify-reusable.yml
     with:

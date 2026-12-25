@@ -65,7 +65,7 @@
 .\gradlew.bat :app-client:assembleDebug :app-client:testDebugUnitTest :vd-server:testDebugUnitTest
 ```
 
-`.github/workflows/build.yml`（PR / `push main`）与 `.github/workflows/build-release.yml`（发版前置阻塞 `verify` job）共享 `.github/workflows/verify-reusable.yml`，实际执行 `:app-client:lintDebug` 以及 `:app-client:assembleDebug :app-client:testDebugUnitTest :vd-server:testDebugUnitTest`（`:vd-server` 承载 BuildRevisionNotInlinedTest，issue #178）；其余模块的单测需要本机跑。PR 的「测试」段必须贴原始输出（不是「已通过」）。
+`.github/workflows/build.yml`（PR / `push main`）与 `.github/workflows/build-release.yml`（发版前置阻塞 `verify` job）共享 `.github/workflows/verify-reusable.yml`，实际执行 `python3 -m unittest discover -s scripts/tests -v`、`:app-client:lintDebug` 以及 `:app-client:assembleDebug :app-client:testDebugUnitTest :vd-server:testDebugUnitTest`（`:vd-server` 承载 BuildRevisionNotInlinedTest，issue #178）；其余模块的单测需要本机跑。PR 的「测试」段必须贴原始输出（不是「已通过」）。
 
 ## 5. 现场取证
 
