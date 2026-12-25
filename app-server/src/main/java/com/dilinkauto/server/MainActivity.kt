@@ -14,6 +14,7 @@ import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
 import android.view.Choreographer
+import android.view.KeyEvent
 import android.view.View
 import android.view.ViewTreeObserver
 import androidx.activity.ComponentActivity
@@ -24,6 +25,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.dilinkauto.server.service.CarConnectionService
+import com.dilinkauto.server.service.isHandledMediaKeyCode
 import com.dilinkauto.server.ui.screen.CarShell
 import com.dilinkauto.server.ui.theme.CarTheme
 
@@ -240,6 +242,30 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+        if (isHandledMediaKeyCode(keyCode)) {
+            val svc = carService
+            if (svc != null && svc.state.value == CarConnectionService.State.STREAMING) {
+                if ((event?.repeatCount ?: 0) == 0) {
+                    if (svc.handleMediaKeyEvent(keyCode)) return true
+                } else {
+                    return true
+                }
+            }
+        }
+        return super.onKeyDown(keyCode, event)
+    }
+
+    override fun onKeyUp(keyCode: Int, event: KeyEvent?): Boolean {
+        if (isHandledMediaKeyCode(keyCode)) {
+            val svc = carService
+            if (svc != null && svc.state.value == CarConnectionService.State.STREAMING) {
+                return true
+            }
+        }
+        return super.onKeyUp(keyCode, event)
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
