@@ -22,6 +22,11 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -33,7 +38,11 @@ import com.dilinkauto.client.ui.LabeledSwitchRow
 
 import com.dilinkauto.client.ui.ScreenTitle
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+
+/** 搜索无匹配播报防抖间隔，避免每敲一个字符都触发屏幕阅读器播报。 */
+private const val SEARCH_EMPTY_DEBOUNCE_MS = 400L
 
 internal data class AllowRow(val pkg: String, val label: String)
 
@@ -91,6 +100,16 @@ fun AllowlistScreen(onBack: () -> Unit) {
 
     val filtered = remember(apps, query) {
         filterAllowlistRows(apps, query)
+    }
+    val isNoMatch = filtered.isEmpty() && query.isNotBlank()
+    var debouncedNoMatchQuery by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(query, isNoMatch) {
+        if (!isNoMatch) {
+            debouncedNoMatchQuery = null
+        } else {
+            delay(SEARCH_EMPTY_DEBOUNCE_MS)
+            debouncedNoMatchQuery = query
+        }
     }
 
     Column(
@@ -156,10 +175,20 @@ fun AllowlistScreen(onBack: () -> Unit) {
 
             if (!isLoading) {
                 Spacer(Modifier.height(8.dp))
-                Text("${allowed.size} / ${apps.size}", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+                Text(
+                    "${allowed.size} / ${apps.size}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color.Gray,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+                )
                 if (allowed.isEmpty()) {
                     Spacer(Modifier.height(4.dp))
-                    Text(stringResource(R.string.allowlist_empty), style = MaterialTheme.typography.bodySmall, color = Color(0xFFFFA726))
+                    Text(
+                        stringResource(R.string.allowlist_empty),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color(0xFFFFA726),
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+                    )
                 }
             }
         }
@@ -186,6 +215,9 @@ fun AllowlistScreen(onBack: () -> Unit) {
                     // Say why the list is empty and offer the way out (audit UX-09):
                     // a blank list reads as "still loading".
                     item(key = "no_match") {
+                        val announcedNoMatch = debouncedNoMatchQuery?.let {
+                            stringResource(R.string.allowlist_no_match, it)
+                        }
                         Column(
                             modifier = Modifier.fillMaxWidth().padding(top = 32.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
@@ -194,7 +226,11 @@ fun AllowlistScreen(onBack: () -> Unit) {
                                 stringResource(R.string.allowlist_no_match, query),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = Color.Gray,
-                                textAlign = TextAlign.Center
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.clearAndSetSemantics {
+                                    liveRegion = LiveRegionMode.Polite
+                                    contentDescription = announcedNoMatch ?: ""
+                                }
                             )
                             Spacer(Modifier.height(8.dp))
                             TextButton(onClick = { query = "" }) {

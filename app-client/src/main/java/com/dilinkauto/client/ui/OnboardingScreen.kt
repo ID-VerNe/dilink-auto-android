@@ -1,11 +1,13 @@
 package com.dilinkauto.client.ui
 
 import android.Manifest
+import android.accessibilityservice.AccessibilityServiceInfo
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.os.Build
 import android.os.SystemClock
+import android.view.accessibility.AccessibilityManager
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -78,6 +80,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -89,6 +94,27 @@ import com.dilinkauto.client.ui.ScreenTitle
 import com.dilinkauto.client.service.InstallStatus
 import com.dilinkauto.protocol.Ipv4Validator
 import kotlinx.coroutines.delay
+
+/** 常规自动推进延迟（毫秒）。 */
+internal const val ONBOARDING_AUTO_ADVANCE_DELAY_MS = 300L
+
+/** 开启 TalkBack 等语音无障碍服务时的自动推进延迟（毫秒），确保「已授权」播报完毕（WCAG G199）。 */
+internal const val ONBOARDING_SCREEN_READER_AUTO_ADVANCE_DELAY_MS = 1500L
+
+internal fun onboardingAutoAdvanceDelayMs(isScreenReaderActive: Boolean): Long =
+    if (isScreenReaderActive) ONBOARDING_SCREEN_READER_AUTO_ADVANCE_DELAY_MS
+    else ONBOARDING_AUTO_ADVANCE_DELAY_MS
+
+/**
+ * 仅在触摸浏览或语音反馈类无障碍服务启用时返回 true，避免被本应用自身的非语音无障碍服务误触发。
+ */
+private fun isScreenReaderActive(context: Context): Boolean {
+    val am = context.getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager
+        ?: return false
+    if (!am.isEnabled) return false
+    return am.isTouchExplorationEnabled ||
+        am.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_SPOKEN).isNotEmpty()
+}
 
 private val OnboardingDividerColor = Color(0xFF30363D)
 
@@ -360,7 +386,7 @@ fun OnboardingScreen(
     // 仅对权限步骤自动前进；用户主动回退到该步时抑制自动跳步
     LaunchedEffect(refreshKey, safeStepIndex, stepGranted, state.suppressAutoAdvance) {
         if (state.shouldAutoAdvance(step.id, stepGranted)) {
-            delay(300)
+            delay(onboardingAutoAdvanceDelayMs(isScreenReaderActive(context)))
             state.next(lastStepIndex)
         }
     }
@@ -456,7 +482,8 @@ fun OnboardingScreen(
                 Text(
                     stringResource(R.string.onboarding_granted_label),
                     style = MaterialTheme.typography.labelLarge,
-                    color = InstallStatusVisuals.DoneColor
+                    color = InstallStatusVisuals.DoneColor,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
                 )
             }
 

@@ -92,8 +92,8 @@ internal fun ScrollableNavColumn(
 
 /** 正文说明。 */
 @Composable
-internal fun Body(text: String) {
-    BasicText(text, style = TextStyle(color = Palette.TextDim, fontSize = 12.sp, lineHeight = 18.sp))
+internal fun Body(text: String, modifier: Modifier = Modifier) {
+    BasicText(text, style = TextStyle(color = Palette.TextDim, fontSize = 12.sp, lineHeight = 18.sp), modifier = modifier)
 }
 
 /** 无 material 依赖的勾选行：左侧一个方块 + 标签。 */

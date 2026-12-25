@@ -78,6 +78,10 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpOffset
@@ -99,7 +103,11 @@ import com.dilinkauto.server.ui.LabeledSwitchRow
 import com.dilinkauto.server.ui.theme.OutlineBorderColor
 import com.dilinkauto.server.ui.theme.PinnedColor
 import com.dilinkauto.server.ui.theme.carColors
+import kotlinx.coroutines.delay
 import kotlin.math.max
+
+/** 搜索无匹配播报防抖间隔，避免连续输入时重复触发屏幕阅读器播报。 */
+private const val HOME_SEARCH_EMPTY_DEBOUNCE_MS = 400L
 
 /**
  * 车机主页纵向空间预算常量（面向 1280x800@2.4dpi ≈ 533x333dp 比亚迪 DiLink 横屏车机）。
@@ -388,15 +396,28 @@ fun AppGrid(
         if (searchQuery.isBlank()) sorted
         else sorted.filter { it.appName.contains(searchQuery, ignoreCase = true) }
     }
+    val isNoMatch = filteredApps.isEmpty() && searchQuery.isNotBlank()
+    var debouncedNoMatchQuery by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(searchQuery, isNoMatch) {
+        if (!isNoMatch) {
+            debouncedNoMatchQuery = null
+        } else {
+            delay(HOME_SEARCH_EMPTY_DEBOUNCE_MS)
+            debouncedNoMatchQuery = searchQuery
+        }
+    }
 
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
         // Fixed columns calculated from available width — same density as
         // Adaptive(100.dp) but without the runtime measurement crash risk
         val gridColumns = max(3, (maxWidth / 100.dp).toInt().coerceAtMost(12))
 
-        if (filteredApps.isEmpty() && searchQuery.isNotBlank()) {
+        if (isNoMatch) {
             // Nothing matched: say so and offer the way out. A blank grid
             // reads as "loading failed" (audit UX-09).
+            val announcedNoMatch = debouncedNoMatchQuery?.let {
+                stringResource(R.string.no_apps_match, it)
+            }
             Box(
                 modifier = Modifier.fillMaxSize().padding(32.dp),
                 contentAlignment = Alignment.Center
@@ -406,7 +427,11 @@ fun AppGrid(
                         stringResource(R.string.no_apps_match, searchQuery),
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.clearAndSetSemantics {
+                            liveRegion = LiveRegionMode.Polite
+                            contentDescription = announcedNoMatch ?: ""
+                        }
                     )
                     Spacer(Modifier.height(8.dp))
                     TextButton(onClick = onClearSearch) {

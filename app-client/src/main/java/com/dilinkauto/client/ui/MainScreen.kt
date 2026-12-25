@@ -47,6 +47,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -238,26 +241,33 @@ private fun PhoneScreenVisibleCard(onHidePhoneScreen: () -> Unit) {
         colors = CardDefaults.cardColors(containerColor = Color(0xFF2A1F12))
     ) {
         Column(modifier = Modifier.padding(20.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    Icons.Default.Info,
-                    contentDescription = null,
-                    tint = Color(0xFFFFA726),
-                    modifier = Modifier.size(24.dp)
-                )
-                Spacer(Modifier.width(12.dp))
+            // 仅将状态标题与说明纳入礼貌实时区域，避免把下方操作按钮卷入播报（WCAG 4.1.3）。
+            Column(
+                modifier = Modifier.semantics(mergeDescendants = true) {
+                    liveRegion = LiveRegionMode.Polite
+                }
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        Icons.Default.Info,
+                        contentDescription = null,
+                        tint = Color(0xFFFFA726),
+                        modifier = Modifier.size(24.dp)
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Text(
+                        stringResource(R.string.phone_screen_visible_title),
+                        fontWeight = FontWeight.Medium,
+                        color = Color.White
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
                 Text(
-                    stringResource(R.string.phone_screen_visible_title),
-                    fontWeight = FontWeight.Medium,
-                    color = Color.White
+                    stringResource(R.string.phone_screen_visible_desc),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color(0xFFB0BEC5)
                 )
             }
-            Spacer(Modifier.height(8.dp))
-            Text(
-                stringResource(R.string.phone_screen_visible_desc),
-                style = MaterialTheme.typography.bodySmall,
-                color = Color(0xFFB0BEC5)
-            )
             Spacer(Modifier.height(16.dp))
             AdaptiveActionButton(
                 onClick = onHidePhoneScreen,
@@ -343,7 +353,11 @@ fun StatusCard(state: com.dilinkauto.client.service.SessionState) {
                     .background(color, RoundedCornerShape(6.dp))
             )
             Spacer(Modifier.width(12.dp))
-            Column {
+            Column(
+                modifier = Modifier.semantics(mergeDescendants = true) {
+                    liveRegion = LiveRegionMode.Polite
+                }
+            ) {
                 Text(title, fontWeight = FontWeight.Medium, color = Color.White)
                 Text(subtitle, style = MaterialTheme.typography.bodySmall, color = Color.Gray)
             }
@@ -406,7 +420,18 @@ fun CarInstallCard(
                     modifier = Modifier.size(24.dp)
                 )
                 Spacer(Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
+                // 错误与授权阻塞态使用 Assertive 及时打断播报，其余常规进度使用 Polite；按钮留在实时区域外。
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .semantics(mergeDescendants = true) {
+                            liveRegion = if (isError || isAuthNeeded) {
+                                LiveRegionMode.Assertive
+                            } else {
+                                LiveRegionMode.Polite
+                            }
+                        }
+                ) {
                     Text(stringResource(R.string.car_app_title), fontWeight = FontWeight.Medium, color = Color.White)
                     Text(
                         if (installStatus.isEmpty()) stringResource(R.string.car_app_desc) else installStatus,

@@ -25,6 +25,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -50,6 +53,7 @@ fun AppGridView(
             BasicText(
                 "手机上还没有可启动的应用",
                 style = TextStyle(color = Palette.TextDim, fontSize = 14.sp),
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             )
         }
         return

@@ -130,6 +130,7 @@ fun DesktopWindow(app: DesktopApp, onClose: () -> Unit) {
 
     // 命令没进入输入通道时的提示（audit WIN-12）：此时开关不翻转，但要让用户知道原因。
     var phoneScreenHint by remember(session?.generation) { mutableStateOf<String?>(null) }
+    var phoneScreenHintIsError by remember(session?.generation) { mutableStateOf(false) }
 
     LaunchedEffect(ended) {
         if (ended) onClose()
@@ -328,6 +329,7 @@ fun DesktopWindow(app: DesktopApp, onClose: () -> Unit) {
                             keepAwakeSupported = app.keepAwakeSupported,
                             phoneScreenOn = phoneScreenOn,
                             phoneScreenHint = phoneScreenHint,
+                            phoneScreenHintIsError = phoneScreenHintIsError,
                             phoneScreenEnabled = current != null,
                         ),
                         onToggleFullscreen = ::setFullscreen,
@@ -356,9 +358,11 @@ fun DesktopWindow(app: DesktopApp, onClose: () -> Unit) {
                             // 显示的"意图"就会与手机的真实状态长期不一致。
                             if (session?.setDisplayPower(on) == true) {
                                 phoneScreenOn = on
+                                phoneScreenHintIsError = false
                                 phoneScreenHint = if (on) "已显示手机屏幕（投屏继续）"
                                 else "已隐藏手机屏幕（全屏黑遮罩，投屏继续）"
                             } else {
+                                phoneScreenHintIsError = true
                                 phoneScreenHint = "开关未变：输入口尚未连上，请稍后重试"
                             }
                         },
