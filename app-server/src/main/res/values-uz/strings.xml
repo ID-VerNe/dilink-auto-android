@@ -9,24 +9,16 @@
     <string name="notification_connected">Telefonga ulandi</string>
 
     <!-- Launcher -->
-    <string name="search_hint">Ilovalarni qidirish…</string>
-    <string name="not_connected">Ulanmagan</string>
     <string name="plug_phone_usb">Telefonni avtomobil USB portiga ulang</string>
-    <string name="phone_ip_label">Telefon IP manzili</string>
-    <string name="connect_button">Ulanish</string>
 
     <!-- Navigatsiya paneli -->
-    <string name="nav_launcher">Launcher</string>
     <string name="nav_recent">So\'nggi</string>
-    <string name="nav_notifications">Bildirishnomalar</string>
     <string name="nav_back">Orqaga</string>
     <string name="nav_home">Bosh sahifa</string>
 
     <!-- Aks ettirish -->
-    <string name="status_please_wait">Iltimos, kuting</string>
 
     <!-- Yo\'nalish -->
-    <string name="landscape_app_note">Ilovalar o\'z yo\'nalishini o\'zi boshqaradi. Faqat portret ilovalar chiziqlar bilan ko\'rsatilishi mumkin.</string>
 
     <!-- How to Connect -->
     <string name="how_to_connect_title">Qanday ulanish kerak</string>
@@ -61,23 +53,14 @@
 
     <!-- Nav Bar -->
     <string name="nav_eject">Chiqarish</string>
-    <string name="nav_alerts">Ogohlantirishlar</string>
 
     <!-- Network -->
-    <string name="network_connected">Ulandi</string>
-    <string name="network_offline">Oflayn</string>
 
     <!-- Recent Apps -->
-    <string name="recent_app_fallback">Ilova</string>
 
     <!-- Notifications -->
-    <string name="no_notifications">Bildirishnomalar yo\'q</string>
-    <string name="notifications_count">Bildirishnomalar (%d)</string>
-    <string name="clear_all">Hammasini tozalash</string>
-    <string name="clear_notification">Bildirishnomani tozalash</string>
 
     <!-- Connection Status Messages -->
-    <string name="status_deploying_vd">Virtual displey joylashtirilmoqda…</string>
     <string name="status_waiting_usb">USB kutilmoqda…</string>
     <string name="status_waiting_wifi">WiFi kutilmoqda…</string>
     <string name="status_tcp_adb_failed">TCP ADB ulanishi muvaffaqiyatsiz tugadi</string>

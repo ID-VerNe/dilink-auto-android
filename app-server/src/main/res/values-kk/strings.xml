@@ -9,24 +9,16 @@
     <string name="notification_connected">Телефонға қосылды</string>
 
     <!-- Іске қосқыш -->
-    <string name="search_hint">Қолданбаларды іздеу…</string>
-    <string name="not_connected">Қосылмаған</string>
     <string name="plug_phone_usb">Телефонды автокөліктің USB портына жалғаңыз</string>
-    <string name="phone_ip_label">Телефон IP мекенжайы</string>
-    <string name="connect_button">Қосу</string>
 
     <!-- Навигация панелі -->
-    <string name="nav_launcher">Іске қосқыш</string>
     <string name="nav_recent">Соңғылар</string>
-    <string name="nav_notifications">Хабарландырулар</string>
     <string name="nav_back">Артқа</string>
     <string name="nav_home">Басты бет</string>
 
     <!-- Айна -->
-    <string name="status_please_wait">Күте тұрыңыз</string>
 
     <!-- Бағдар -->
-    <string name="landscape_app_note">Қолданбалар өз бағдарын өздері басқарады. Тек портреттік қолданбалар жолақтармен көрсетілуі мүмкін.</string>
 
     <!-- How to Connect -->
     <string name="how_to_connect_title">Қалай қосылуға болады</string>
@@ -61,23 +53,14 @@
 
     <!-- Nav Bar -->
     <string name="nav_eject">Шығару</string>
-    <string name="nav_alerts">Ескертулер</string>
 
     <!-- Network -->
-    <string name="network_connected">Қосылды</string>
-    <string name="network_offline">Офлайн</string>
 
     <!-- Recent Apps -->
-    <string name="recent_app_fallback">Қолданба</string>
 
     <!-- Notifications -->
-    <string name="no_notifications">Хабарландырулар жоқ</string>
-    <string name="notifications_count">Хабарландырулар (%d)</string>
-    <string name="clear_all">Барлығын тазалау</string>
-    <string name="clear_notification">Хабарландыруды тазалау</string>
 
     <!-- Connection Status Messages -->
-    <string name="status_deploying_vd">Виртуалды дисплейді орналастыру…</string>
     <string name="status_waiting_usb">USB күту…</string>
     <string name="status_waiting_wifi">WiFi күту…</string>
     <string name="status_tcp_adb_failed">TCP ADB қосылымы сәтсіз аяқталды</string>

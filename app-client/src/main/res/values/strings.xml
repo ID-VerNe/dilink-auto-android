@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="app_name">DiLink Auto</string>
 
     <!-- Shared actions / accessible names -->
@@ -13,7 +13,6 @@
     <string name="notification_title">DiLink Auto</string>
     <string name="notification_connected">Connected to car</string>
     <string name="notification_waiting">Waiting for car connection…</string>
-    <string name="notification_streaming">Streaming to car display</string>
     <string name="notification_streaming_hidden">Streaming · Phone screen hidden (double-tap to show)</string>
     <string name="notification_streaming_shown">Streaming · Phone screen visible</string>
     <string name="accessibility_description">DiLink Auto uses accessibility to forward touch events from the car display to your phone.</string>
@@ -21,20 +20,9 @@
     <!-- Main Screen -->
     <string name="main_title">DiLink Auto</string>
     <string name="main_subtitle">Phone Client</string>
-    <string name="how_to_connect_title">How to Connect</string>
-    <string name="how_to_step_1">1.  Enable your phone\'s WiFi hotspot</string>
-    <string name="how_to_step_2">2.  Connect the car to your phone\'s hotspot WiFi</string>
-    <string name="how_to_step_3">3.  Plug the phone into the car\'s USB port</string>
-    <string name="how_to_step_4">4.  Tap Start Service below</string>
-    <string name="how_to_footer">The car will auto-install on first use and connect automatically over WiFi.</string>
     <string name="start_service">Start Service</string>
     <string name="stop_service">Stop Service</string>
-    <string name="manual_ip">Manual IP</string>
-    <string name="install_btn">Install</string>
-    <string name="auto_detect_install">Auto-detect &amp; Install</string>
     <string name="install_on_car">Install on Car</string>
-    <string name="car_ip_hint">e.g. 192.168.43.100</string>
-    <string name="car_ip_label">Car IP</string>
 
     <!-- Status -->
     <string name="status_stopped">Service Stopped</string>
@@ -97,12 +85,9 @@
     <string name="onboarding_car_prereq_connected">Car connected to your hotspot</string>
     <string name="onboarding_car_prereq_installed">Car app must be installed</string>
     <string name="onboarding_car_install_btn">Install on Car</string>
-    <string name="onboarding_car_installing">Installing car app…</string>
-    <string name="onboarding_car_installed">Car app installed!</string>
     <string name="onboarding_done_title">You\'re All Set</string>
     <string name="onboarding_done_desc">Everything\'s ready. Tap below to get started.</string>
     <string name="onboarding_grant">Grant</string>
-    <string name="onboarding_skip">Skip</string>
     <string name="onboarding_continue">Continue</string>
     <string name="onboarding_start">Start Using DiLink-Auto</string>
     <string name="onboarding_skip_btn">Skip for now</string>
@@ -112,22 +97,14 @@
     <string name="share_logs_title">Share Logs</string>
     <string name="share_logs_desc">Zip log files and open a GitHub issue to report problems</string>
     <string name="share_logs_button">Share</string>
-    <string name="share_logs_zipped">Logs zipped to %s</string>
     <string name="share_logs_no_logs">No log files found</string>
 
     <!-- Install on Car (Settings) -->
-    <string name="car_install_title">Install on Car</string>
-    <string name="car_install_desc">Car ADB must be enabled (port 5555)</string>
-    <string name="car_install_ip_label">Car IP address</string>
-    <string name="car_install_ip_hint">Leave empty to auto-detect</string>
-    <string name="car_install_button">Install on Car</string>
 
     <!-- Car App -->
     <string name="car_app_title">Car App</string>
     <string name="car_app_desc">Install or update the car app over WiFi ADB</string>
-    <string name="car_app_install">Install</string>
     <string name="car_app_retry">Retry</string>
-    <string name="car_app_installed">Car App Installed</string>
 
     <!-- Samsung-Specific Warnings -->
     <string name="samsung_warning_title">Samsung Device Detected</string>
@@ -162,9 +139,6 @@
     <string name="car_install_status_pushing">Pushing APK</string>
     <string name="car_install_status_installing_stage">Installing</string>
     <string name="car_install_status_launching">Launching</string>
-    <string name="car_install_title_installed">Car App Installed</string>
-    <string name="car_install_title_failed">Installation Failed</string>
-    <string name="car_install_title_installing">Installing on Car</string>
     <string name="car_install_status_connecting_to">Connecting to %s…</string>
     <string name="car_install_status_not_reachable">%s not reachable on port 5555</string>
     <string name="car_install_status_car_not_found">Car not found. Plug into USB or check WiFi ADB.</string>
@@ -182,8 +156,8 @@
 
     <!-- Notification Actions -->
     <string name="notification_action_stop">Stop</string>
-    <string name="notification_action_show_screen">Show phone screen</string>
-    <string name="notification_action_hide_screen">Hide phone screen</string>
+    <string name="notification_action_show_screen" tools:ignore="UnusedResources">Show phone screen</string>
+    <string name="notification_action_hide_screen" tools:ignore="UnusedResources">Hide phone screen</string>
 
     <!-- Phone screen black mask (issue #338) -->
     <string name="phone_screen_visible_title">Phone screen is visible</string>
@@ -194,7 +168,6 @@
     <string name="phone_screen_mask_reveal_a11y">Phone screen hidden. Double-tap to show the phone screen.</string>
 
     <!-- Update Manager Errors -->
-    <string name="update_no_release">No release found</string>
     <string name="update_no_version">Could not determine current version</string>
     <string name="update_download_http_error">Download failed: HTTP %d</string>
     <string name="update_invalid_apk">Downloaded APK is invalid</string>
