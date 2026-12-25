@@ -1,36 +1,52 @@
 name: Build (Release)
 
-# 正式发版：日期-时间 tag（issue #224）。
+# 正式发版（issue #390）：main 每次推送自动发一版，不再手改 gradle.properties，
+# 也不再人工打 tag。
 #
-# `v20261117-2247` → 当天那一轮迭代。tag 规则与 gradle.properties 的
-# app.versionName 必须逐字一致，否则包里的版本号与 Release 标题对不上。
+# 版本号由 CI 按 UTC+8 当前时间现算（YYYYMMDD-HHMM），同名 tag 已存在时分钟 +1；
+# 通过 -Papp.versionName 注入构建，仓库里的 gradle.properties 只做本地默认值。
+# 思路对齐 abdm-rs 的 push-main 自动发版。
 #
-# GitHub 的 tag 过滤器不是正则：`+` 表示「前一个字符一次或多次」，
-# `{8}` 这类量词不生效，必须把每一位写出来（见 docs/release.md §5 坑 9）。
-# 历史三段式 tag（v1.0.2 / v1.0.3）保留在过滤里，那些 tag 已经发过，
-# 这里只是让它们在新规则下也不会误触发（`!*dev*` 同样保留）。
+# 发布资产：DiLinkAuto-Phone.apk、DiLinkAuto-Car.apk、update.json（App 自更新用）。
+# 纯文档提交（docs/、*.md 等）不触发；需要手动补发用 workflow_dispatch。
 on:
   push:
-    tags:
-      - 'v[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]-[0-9][0-9][0-9][0-9]'
-      - 'v[0-9]+.[0-9]+.[0-9]+'
-      - '!*dev*'
+    branches: [main]
+    paths-ignore:
+      - 'docs/**'
+      - '**/*.md'
+      - '*.md'
+      - 'evidence/**'
+      - '.plan/**'
+      - '.handoffs/**'
+      - '.agents/**'
+      - '.worktrees/**'
+  workflow_dispatch:
 
 permissions:
   contents: write
 
+concurrency:
+  group: release-main
+  cancel-in-progress: false
+
 jobs:
   release:
-    # 本仓库已脱离 fork 网络，没有 self-hosted runner：走 self-hosted 会让
-    # tag 发布永远 queued（audit B-03 之后的第二次修正）。
+    # 本仓库没有 self-hosted runner，必须走 ubuntu-latest。
     runs-on: ubuntu-latest
-    # 发布仍然挂在 protected `release` environment 后面，tag 不能直接静默发版。
+    # 沿用 release environment（当前没有保护规则，push main 会直接发版）。
     environment: release
 
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          fetch-tags: true
+
+      - name: Compute release version
+        id: version
+        run: |
+          python3 scripts/compute_release_version.py --fetch >> "$GITHUB_OUTPUT"
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -75,7 +91,8 @@ jobs:
       - name: Build Release APKs
         run: |
           chmod +x gradlew
-          ./gradlew :app-server:assembleRelease :app-client:assembleRelease
+          ./gradlew :app-server:assembleRelease :app-client:assembleRelease \
+            -Papp.versionName="${{ steps.version.outputs.version }}"
         env:
           RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
           RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
@@ -96,45 +113,87 @@ jobs:
             exit 1
           fi
 
-      # issue #224：tag 与包内版本号必须逐字一致，否则 Release 标题写的版本
-      # 和用户装上的版本对不上，现场取证会被误导。
-      # 日期-时间 tag 走这里；历史三段式 tag 不做该校验（那些 tag 已发布）。
-      - name: Verify tag matches versionName
-        env:
-          TAG: ${{ github.ref_name }}
+      # issue #390：自动发版没有人工验收环节，证书指纹必须与正式发布证书逐字一致，
+      # 任何一把别的 keystore（比如误配成 debug 或旧证书）都直接拦在发布之前。
+      - name: Verify release APK certificate fingerprint
         run: |
-          VERSION_NAME="${TAG#v}"
-          if printf '%s' "$VERSION_NAME" | grep -Eq '^[0-9]{8}-[0-9]{4}$'; then
-            FILE_VERSION=$(grep '^app.versionName' gradle.properties | sed 's/.*=//' | tr -d '\r')
-            echo "tag=$VERSION_NAME gradle.properties=$FILE_VERSION"
-            if [ "$VERSION_NAME" != "$FILE_VERSION" ]; then
-              echo "ERROR: tag($VERSION_NAME) 与 gradle.properties 的 app.versionName($FILE_VERSION) 不一致（issue #224）" >&2
+          APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | head -1)
+          EXPECTED="84417b25a0ef960efcaa7e787c4779aa38ff1ffb265c345d95135a540e34f36a"
+          for apk in app-client/build/outputs/apk/release/app-client-release.apk app-server/build/outputs/apk/release/app-server-release.apk; do
+            digest=$("$APKSIGNER" verify --print-certs "$apk" | grep 'Signer #1 certificate SHA-256 digest' | awk '{print $NF}')
+            echo "$apk: $digest"
+            if [ "$digest" != "$EXPECTED" ]; then
+              echo "ERROR: $apk 的证书指纹不是正式发布证书（期望 $EXPECTED）" >&2
               exit 1
             fi
-          else
-            echo "非日期-时间 tag（$VERSION_NAME），跳过版本串一致性校验"
-          fi
+          done
 
-      - name: Rename APKs
+      - name: Stage release files
         run: |
-          cp app-client/build/outputs/apk/release/app-client-release.apk DiLinkAuto-Phone.apk
-          cp app-server/build/outputs/apk/release/app-server-release.apk DiLinkAuto-Car.apk
+          mkdir -p dist
+          cp app-client/build/outputs/apk/release/app-client-release.apk dist/DiLinkAuto-Phone.apk
+          cp app-server/build/outputs/apk/release/app-server-release.apk dist/DiLinkAuto-Car.apk
 
-      - name: Upload APK Artifacts
+      - name: Generate release notes
+        run: |
+          PREV_TAG=$(git describe --tags --abbrev=0 2>/dev/null || true)
+          commits=$(git log "${PREV_TAG:-HEAD~30}..HEAD" --no-merges --pretty=format:'- %s (%h)' 2>/dev/null || true)
+          if [ -z "$commits" ]; then
+            commits=$(git log -30 --no-merges --pretty=format:'- %s (%h)')
+          fi
+          {
+            echo "## 变更"
+            echo
+            if [ -n "$PREV_TAG" ]; then
+              echo "自 \`$PREV_TAG\` 以来的提交："
+            else
+              echo "近期提交："
+            fi
+            echo
+            echo "$commits"
+            echo
+            echo
+            echo "## 版本"
+            echo
+            echo "- 版本号：\`${{ steps.version.outputs.version }}\`（UTC+8，由 CI 按构建时间自动生成）"
+            echo "- 正式签名证书 SHA-256：\`84417b25a0ef960efcaa7e787c4779aa38ff1ffb265c345d95135a540e34f36a\`"
+          } > dist/release-notes.md
+          echo "--- release notes ---"
+          cat dist/release-notes.md
+
+      - name: Generate update manifest
+        run: |
+          python3 scripts/generate_update_manifest.py \
+            --dist-dir dist \
+            --version "${{ steps.version.outputs.version }}" \
+            --tag "${{ steps.version.outputs.tag }}" \
+            --repo "${{ github.repository }}" \
+            --notes-file dist/release-notes.md
+          cat dist/update.json
+
+      - name: Upload release artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: dilink-auto-release-apks
+          name: dilink-auto-release-${{ steps.version.outputs.version }}
           path: |
-            DiLinkAuto-Phone.apk
-            DiLinkAuto-Car.apk
+            dist/DiLinkAuto-Phone.apk
+            dist/DiLinkAuto-Car.apk
+            dist/update.json
+            dist/release-notes.md
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ steps.version.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          name: ${{ steps.version.outputs.tag }}
+          body_path: dist/release-notes.md
           files: |
-            DiLinkAuto-Phone.apk
-            DiLinkAuto-Car.apk
+            dist/DiLinkAuto-Phone.apk
+            dist/DiLinkAuto-Car.apk
+            dist/update.json
+          fail_on_unmatched_files: true
           prerelease: false
-          generate_release_notes: true
+          generate_release_notes: false
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

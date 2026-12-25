@@ -6,7 +6,7 @@
 ## 0. 一句话现状
 
 - 发布包由一把**独立的正式 keystore** 签名（证书 `CN=DiLink Auto`），keystore 本体**不入库**，只存在于发布者本机与 GitHub Actions secrets。
-- 发版 = 在 `main` 上把 `app.versionName` 改成当前时间并合并 → 打日期-时间 tag `vYYYYMMDD-HHMM` 推到 origin → `Build (Release)` 在 `ubuntu-latest` 上构建并创建 GitHub Release。
+- 发版 = 合并到 `main` 后由 `Build (Release)` 自动按 UTC+8 当前时间算出 `YYYYMMDD-HHMM` 版本 → 构建并创建 GitHub Release（资产含 `DiLinkAuto-Phone.apk`、`DiLinkAuto-Car.apk`、`update.json`）；**不再手改版本号、不再人工打 tag**（issue #390）。
 - 签名证书变更后，**新旧包不能互相覆盖安装**，必须卸载重装（手机端和车机端都一样）。
 
 ## 1. 版本号与 tag 规则
@@ -15,9 +15,9 @@
 
 | 项 | 位置 / 规则 |
 |---|---|
-| 版本号唯一来源 | `gradle.properties` 的 `app.versionName`，格式 `YYYYMMDD-HHMM`（如 `20261117-2247`） |
+| 版本号来源 | 发版时由 `Build (Release)` 按 UTC+8 现算 `YYYYMMDD-HHMM`（`scripts/compute_release_version.py`，撞已有 tag 自动分钟 +1），通过 `-Papp.versionName` 注入构建；`gradle.properties` 的 `app.versionName` 只作本地默认值 |
 | `versionCode` | **由 `app.versionName` 派生**：`20261117-2247` → `26111722`（`YYMMDDHH`）。不要再手填 |
-| 正式发版 tag | `vYYYYMMDD-HHMM`（如 `v20261117-2247`），触发 `Build (Release)` |
+| 正式发版 tag | `vYYYYMMDD-HHMM`（如 `v20261225-1800`），由 `Build (Release)` 在发布时用 `action-gh-release` 创建，不再手推 |
 | 预发布 tag | 历史形态 `vX.Y.Z-dev-N`，触发 `Build (Pre-Release)`；日期版本不走这条 |
 | 构建版本串 | `BUILD_REVISION` 由 `build.gradle.kts` 用 `git rev-parse --short HEAD` + `git status --porcelain` 计算；工作区**有未跟踪文件**就会带 `-dirty` |
 
@@ -25,7 +25,7 @@
 
 **同一小时内多次构建得到同一个 `versionCode`** —— `pm install -r` 与 Android 都允许同 code 覆盖安装，日常迭代不需要为此等待或手工 bump。
 
-当前代码版本以仓库根 [README.md](../README.md) 顶部为准，历史 tag 保持只读 —— **永远不要为了修一个发布包去强推已存在的 tag**，下一个时间戳自然会带新改动。
+当前已发布版本以 GitHub Releases 最新 tag 为准（`gh release view -R ID-VerNe/dilink-auto-android --json tagName`）；`gradle.properties` 的 `app.versionName` 只作本地默认值，不再随每次发版改动。历史 tag 保持只读 —— **永远不要为了修一个发布包去强推已存在的 tag**，下一次自动发版的时间戳自然会带新改动。
 
 已知例外：`v1.0.1` 的 Release 资产是在正式签名改造**之前**构建的（debug 签名）。它的 tag 不重打，正式签名资产从 `v1.0.2` 起。
 
@@ -111,22 +111,25 @@ $sdk = "C:\Users\VerNe\AppData\Local\Android\Sdk\build-tools\36.0.0"
 
 期望两行都是 `CN=DiLink Auto, …` 与 `84417b25…36a`。
 
-## 4. 发布流程（照抄即可）
+## 4. 发布流程（照抄即可，issue #390 起自动发版）
 
-1. **改版本号**：只改 `gradle.properties` 的 `app.versionName` 为当前时间（`YYYYMMDD-HHMM`）；`versionCode` 自动派生，不要再写。**不要再去同步文档里的版本号** —— 文档一律以 `gradle.properties` 的 `app.versionName` 为准，硬编码的快照值只会在下次构建后失真。临时出包可以直接命令行覆盖：`.\gradlew.bat :app-client:assembleRelease -Papp.versionName=20261118-0429`（不写回仓库文件，产物版本号随之改变）。
-2. **走 PR 合并到 `main`**（AGENTS.md §3 那五步），CI `Build (Main)` 全绿。
-3. **确认 `main` 干净**：`git status --porcelain` 为空，否则包版本串会带 `-dirty`。
-4. **打 tag 并推**（tag 必须与 `app.versionName` 逐字一致，流水线会校验）：
+1. **走 PR 合并到 `main`**（AGENTS.md §3 那五步），CI `Build (Main)` 全绿。不需要改 `gradle.properties` 的 `app.versionName`，也不需要打 tag。
+2. **等待 `Build (Release)` 自动跑完**：`push main` 触发（`paths-ignore` 跳过 `docs/**`、`*.md` 等纯文档提交）。流水线开头用 `scripts/compute_release_version.py --fetch` 按 UTC+8 现算 `YYYYMMDD-HHMM`（撞已有 tag 自动分钟 +1），构建时以 `-Papp.versionName=...` 注入；`gradle.properties` 只作本地默认值。
+3. **盯流水线**：`gh run list -R ID-VerNe/dilink-auto-android --workflow build-release.yml --limit 3`，`gh run watch <id>` 到 success。
+4. **验收资产**：流水线内已强制跑两道签名门禁（`Verify embedded car APK signature`、`Verify release APK certificate fingerprint`，期望指纹 `84417b25…36a`），并生成 `update.json`。可再核对：
    ```powershell
-   # 从单一来源读出，不要手抄版本号
-   $v = (Select-String -Path gradle.properties -Pattern '^app\.versionName=(.+)').Matches.Groups[1].Value.Trim()
-   git fetch origin main
-   git tag "v$v" <merge-commit>
-   git push origin "v$v"
+   $env:NO_PROXY=""
+   gh release view -R ID-VerNe/dilink-auto-android --json tagName,assets
    ```
-5. **盯流水线**：`gh run list -R ID-VerNe/dilink-auto-android --limit 3`，`gh run watch <id>` 到 success。
-6. **验收资产**：下载 Release 里的 `DiLinkAuto-Phone.apk` / `DiLinkAuto-Car.apk` 跑第 3 节的 `apksigner`，指纹必须一致；不一致就摘 release 并回滚。
-7. **在 issue 贴证据**：run 链接 + `apksigner` 原始输出。
+   应看到 `DiLinkAuto-Phone.apk`、`DiLinkAuto-Car.apk`、`update.json` 三个资产；人工抽检下载后跑第 3 节的 `apksigner`，指纹必须一致；不一致就删除该 Release 资产，修复后用 `workflow_dispatch` 发新版本。
+5. **在 issue 贴证据**：run 链接 + `gh release view` / `update.json` 原始输出。
+
+手动补发（不重打旧 tag，按触发时刻算新版本）：
+
+```powershell
+$env:NO_PROXY=""
+gh workflow run build-release.yml -R ID-VerNe/dilink-auto-android --ref main
+```
 
 ## 5. 坑清单（都是实际踩过的）
 
@@ -147,14 +150,16 @@ $sdk = "C:\Users\VerNe\AppData\Local\Android\Sdk\build-tools\36.0.0"
 | 13 | `Leave fork network` 不可逆（**2026-11-01 历史记录**） | 只能在网页操作，没有 REST API。本仓库 2026-11-01 实测：脱离后 issues / PR / Release / secrets **全部保留**，只是 `parent` 与 fork 标记消失（`gh repo view --json isFork` 变 `false`、`parent` 变 `null`）。本仓库现已脱离，本条仅作历史与他仓参考 | 操作不可逆，脱离前仍建议先导出备份（`gh issue list --json …` + 逐条评论）；备份不要提交进仓库 |
 | 14 | 退出 fork 前删本地 remote 不等于脱离（**历史 / 他仓参考**） | `git remote remove upstream` 只影响本地；GitHub 侧 `isFork` 仍为 `true`。本仓库已脱离，此条只对仍在 fork 网络内的仓库成立 | 以 `gh repo view <repo> --json isFork,parent` 为唯一判据 |
 | 15 | 日期格式版本号被比较逻辑塌陷 | `compareVersions` 旧实现按 `.` 切段、非数字 coerce 成 0，任意两个 `YYYYMMDD-HHMM` 版本号都判相等 → 车机自更新**永久静默跳过**，UI 还显示「已是最新版本」 | **已修复（issue #224）**：`Versioning.kt` 增加日期格式分支，按 `[YYYYMMDD, HHMM]` 两段比较；`VersioningTest` 有 8 例墓碑 |
-| 16 | 日期 tag 匹配不上发布流水线 | `build-release.yml` 原 tag 过滤是 `v[0-9]+.[0-9]+.[0-9]+`，`v20261117-2247` 不触发，push 后毫无反应 | tag 过滤已加 8+4 位数字形态（GitHub 的 tag 过滤器不能用 `{8}`，必须逐位写）；另有 `Verify tag matches versionName` 步骤拦住 tag 与 `app.versionName` 不一致 |
+| 16 | 日期 tag 匹配不上发布流水线 | `build-release.yml` 原 tag 过滤是 `v[0-9]+.[0-9]+.[0-9]+`，`v20261117-2247` 不触发，push 后毫无反应 | 已由 issue #390 根治：workflow 改为 `push main` 触发、CI 现算版本，不再依赖 tag 过滤器；历史记录保留 |
+| 17 | 自动发版与手改版本号冲突 | 旧流程要求先手改 `gradle.properties` 再打 tag；自动发版时 CI 用 `-Papp.versionName` 注入，改文件反而会让本地默认值失真 | 发版不再改 `gradle.properties`；本地临时出包仍可用 `-Papp.versionName=20261225-1800` 覆盖 |
 
 ## 6. 应急处置
 
 | 情况 | 做法 |
 |---|---|
-| tag 推错（版本号不匹配） | 删掉远端 tag 与对应 Release，把 `app.versionName` 换成新的时间戳后发新 tag；**已发布过的 tag 不重打** |
-| Release 资产签名不对 | 立即把该 Release 设为 draft / 删除资产，查 `Decode release keystore` 是否用了正确的 base64，然后重跑一次发版 |
+| 自动发版失败 / 需要补发 | 看 `gh run view <id> --log-failed` 定位；修复后 `gh workflow run build-release.yml -R ID-VerNe/dilink-auto-android --ref main` 按触发时刻生成新时间戳版本；**已发布过的 tag 不重打** |
+| 同一分钟撞 tag | `compute_release_version.py` 自动把分钟 +1 循环到空闲；不需要手工处理 |
+| Release 资产签名不对 | 立即把该 Release 设为 draft / 删除该 Release，查 `Decode release keystore` 与证书指纹门禁，修复后用 `workflow_dispatch` 发新版本 |
 | secrets 被清空 | `gh secret list -R ID-VerNe/dilink-auto-android` 复核四项，缺什么补什么（见 2.3） |
 | 流水线一直 queued | 先查 `runs-on` 是否又写回 `self-hosted`；再查仓库 Actions 是否被禁用 |
 | 用户升级报签名冲突 | 让用户卸载旧版后重装；不要试图"兼容"另一个签名 |

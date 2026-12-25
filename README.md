@@ -6,7 +6,7 @@
 
 实测车型：**比亚迪 秦PLUS DM-i 2023 款 冠军版 55KM 领先型** —— DiLink 4.0 低配（骁龙 439 / Adreno 505 / 4GB RAM / 16GB eMMC / 1280x800 / 仅 2.4GHz WiFi / Android 9，H.264 硬解上限 1080p）。所有性能取舍围绕这套硬件，高配车机同样可跑。
 
-> 版本号以 `gradle.properties` 的 `app.versionName` 为准（`YYYYMMDD-HHMM`，`versionCode` 由它派生）。上游 2026-11 起回到语义化版本，两边的版本串不可互比。
+> 版本号由 CI 在发版时按 UTC+8 现算（`YYYYMMDD-HHMM`，`versionCode` 由它派生），以最新 [Release](https://github.com/ID-VerNe/dilink-auto-android/releases/latest) 为准；`gradle.properties` 的 `app.versionName` 只作本地默认值。上游 2026-11 起回到语义化版本，两边的版本串不可互比。
 
 原本要解决的矛盾仍然没变：国行手机装不了 Android Auto，而不少车机只认 Android Auto —— 中间没有桥。DiLink-Auto 用手机热点 + ADB 把这个桥搭起来，Android 10+ 手机通用，有没有 Google 服务都行。
 

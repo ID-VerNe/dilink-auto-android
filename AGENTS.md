@@ -22,7 +22,7 @@
 - 不提交真实域名、车牌、群号等隐私信息；提交前自查。
 - **正式签名 keystore 与口令绝不入库**：keystore 只在发布者本机与 GitHub Actions secrets，仓库里只允许出现变量名与路径模板。
 - **对外发布的包必须是正式签名**：`ALLOW_DEBUG_SIGNED_RELEASE=1` 只用于本地应急，任何 Release 资产都要用 `apksigner verify --print-certs` 校验证书指纹。
-- **发版前必须把 `gradle.properties` 的 `app.versionName` 改成当前时间**（`YYYYMMDD-HHMM`，`versionCode` 自动派生），且工作区 `git status --porcelain` 为空（否则包版本串带 `-dirty`）。
+- **发版由 `main` 推送自动触发**（`Build (Release)`，issue #390）：版本号由 CI 按 UTC+8 现算并通过 `-Papp.versionName` 注入，**不要再手改 `gradle.properties` 的 `app.versionName`，也不要手工打 tag**；本地临时出包可用 `-Papp.versionName=...` 覆盖（不写回文件）。
 - **已发布的 tag 不重打、不强推**；修问题用新版本号发新 tag。
 
 ## 1. 仓库结构（改代码前先定位）
@@ -92,28 +92,23 @@
 
 | 项 | 值 / 规则 |
 |---|---|
-| 版本号唯一来源 | `gradle.properties` 的 `app.versionName`，格式 `YYYYMMDD-HHMM`；`versionCode` 由它派生（`YYMMDDHH`），不再手填（issue #224） |
+| 版本号来源 | 发版时 CI 按 UTC+8 现算 `YYYYMMDD-HHMM`（`scripts/compute_release_version.py`，撞已有 tag 自动分钟 +1），通过 `-Papp.versionName` 注入构建；`gradle.properties` 的 `app.versionName` 只作本地默认值；`versionCode` 由它派生（`YYMMDDHH`），不再手填（issue #224 / #390） |
 | 正式签名证书 | `CN=DiLink Auto`，SHA-256 `84417b25a0ef960efcaa7e787c4779aa38ff1ffb265c345d95135a540e34f36a` |
 | keystore 位置 | 发布者本机 `%USERPROFILE%\.dilink-auto\dilink-auto-release.jks`；CI 走 `RELEASE_KEYSTORE_BASE64` secret 解码到 `$RUNNER_TEMP` |
 | 环境变量 | `RELEASE_KEYSTORE_PASSWORD` / `RELEASE_KEY_PASSWORD` 必需，`RELEASE_KEYSTORE_FILE` / `RELEASE_KEY_ALIAS` 可选 |
-| 触发条件 | 日期-时间 tag `vYYYYMMDD-HHMM` → `Build (Release)`；历史 `vX.Y.Z-dev-N` → `Build (Pre-Release)` |
+| 触发条件 | `push main`（忽略纯文档路径）→ `Build (Release)` 自动构建并创建 `vYYYYMMDD-HHMM` tag + GitHub Release（含 `update.json`）；`workflow_dispatch` 手动补发；历史 `vX.Y.Z-dev-N` → `Build (Pre-Release)` |
 | runner | 两条发布流水线都是 `ubuntu-latest`；本仓库**没有** self-hosted runner |
 
 ### 7.2 发布步骤（PowerShell）
 
 ```powershell
-# 1. 版本号（app.versionName）已在 main 上改成时间戳并合并，工作区干净
-git status --porcelain
-# 2. 从单一来源读出 tag（不要手抄版本号；tag 必须与 app.versionName 逐字一致，
-#    打错会被 build-release.yml 的 Verify tag matches versionName 拦下）
-$v = (Select-String -Path gradle.properties -Pattern '^app\.versionName=(.+)').Matches.Groups[1].Value.Trim()
-# 3. 打 tag（用 merge commit，不要用分支名）
-git fetch origin main
-git tag "v$v" origin/main
-git push origin "v$v"
-# 4. 盯流水线
-gh run list -R ID-VerNe/dilink-auto-android --limit 3
-# 5. 下载资产后校验签名（命令见 docs/release.md §3）
+# 1. PR 合并到 main 后自动触发 Build (Release)，无需改 gradle.properties、无需打 tag
+# 2. 盯流水线
+gh run list -R ID-VerNe/dilink-auto-android --workflow build-release.yml --limit 3
+# 3. 看新 Release 的三个资产：两个 APK + update.json
+gh release view -R ID-VerNe/dilink-auto-android --json tagName,assets
+# 4. 需要手动补发时（按触发时刻算新版本，不重打旧 tag）
+gh workflow run build-release.yml -R ID-VerNe/dilink-auto-android --ref main
 ```
 
 ### 7.3 不能忘的坑（完整版见 `docs/release.md` §5）
@@ -124,8 +119,8 @@ gh run list -R ID-VerNe/dilink-auto-android --limit 3
 - 正式签名上线后**旧包不能覆盖安装**，手机与车机都要先卸载。
 - `app-client` 的 `embedServerApk` 现在按客户端变体内嵌车机包（issue #37）：release 客户端内嵌正式签名车机包，debug 客户端内嵌 debug 包；`build-release.yml` 有证书摘要比对门禁，别把这条门禁删了。
 - `buildVdServer` 必须同时依赖 `:protocol:bundleLibRuntimeToJarDebug` —— release-only 构建里否则会因找不到 protocol 的 debug `classes.jar` 而 D8 失败。
-- `environment: release` 当前**没有**保护规则（`/environments` 返回 `total_count: 0`），tag 推上去会直接发版，别以为有审批闸门。
-- GitHub 的 tag 过滤器里 `+` 表示"前一个字符一次或多次"，不是正则的 `+`。
+- `environment: release` 当前**没有**保护规则（`/environments` 返回 `total_count: 0`），合并到 main 就会直接发版，别以为有审批闸门。
+- workflow 已改为 `push main` 触发、CI 现算版本（issue #390），不再用 tag 过滤器；`workflow_dispatch` 可手动补发。
 - `Leave fork network` 不可逆且无 API；本仓库 2026-11-01 实测脱离后 issues / PR / Release / secrets 均保留（只是 `parent` 变 `null`），但操作前仍建议导出备份。
 
 <!-- pipeline:begin -->
