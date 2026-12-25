@@ -89,7 +89,11 @@ internal class VdServerDeployer(
         }
         sessionCoordinator.vdServerStarted = true  // Set early to prevent duplicate deploys
         scope.launch(Dispatchers.IO) {
-            runSequence(adbExecutor())
+            runSequence(
+                adbExecutor(),
+                sessionCoordinator.vdServerJarPath,
+                sessionCoordinator.vdServerJarSha256,
+            )
         }
     }
 
@@ -101,17 +105,49 @@ internal class VdServerDeployer(
     suspend fun deployDirect(controller: RemoteAdbController) {
         if (sessionCoordinator.vdServerStarted) return
         sessionCoordinator.vdServerStarted = true  // Set early to prevent duplicate deploys
-        runSequence(controllerExecutor(controller))
+        runSequence(
+            controllerExecutor(controller),
+            VdDeploy.JAR_PATH,
+            sessionCoordinator.vdServerJarSha256,
+        )
     }
 
     /**
-     * Shared body of both entry points: build the plan, run the standardized
+     * Shared body of both entry points: validate shell-private JAR path & SHA-256,
+     * verify SHA-256 inside the privileged ADB shell, run the standardized
      * kill → wait → force-kill-if-needed → launch sequence, and drive the
      * status messages. Failure re-opens [sessionCoordinator.vdServerStarted]
      * so a later state-machine pass may retry.
      */
-    private suspend fun runSequence(executor: VdDeployExecutor) {
-        val plan = buildPlan()
+    private suspend fun runSequence(
+        executor: VdDeployExecutor,
+        jarPath: String,
+        expectedSha256: String,
+    ) {
+        val target = try {
+            resolveDeployTarget(jarPath, expectedSha256)
+        } catch (e: IllegalArgumentException) {
+            log("VD server deploy aborted (fail-closed): ${e.message}", "E")
+            setStatus(R.string.status_vd_failed)
+            sessionCoordinator.vdServerStarted = false
+            return
+        }
+
+        // 在特权 ADB shell 内同步核验 JAR 存在且 SHA-256 匹配（fail-closed）；
+        // 启动命令行内部也会在 exec app_process 前再次校验以消除 TOCTOU。
+        val verifyCmd = VdDeploy.verifyJarSha256Command(target.sha256, target.jarPath)
+        val verified = adbTracker.executeAdb(verifyCmd, noWait = false)
+        if (!verified) {
+            log(
+                "VD server JAR SHA-256 verification failed at ${target.jarPath} — aborting deploy (fail-closed)",
+                "E"
+            )
+            setStatus(R.string.status_vd_failed)
+            sessionCoordinator.vdServerStarted = false
+            return
+        }
+
+        val plan = buildPlan(target.jarPath, target.sha256)
         setStatus(R.string.status_preparing_vd)
         val outcome = vdRunDeploySequence(plan, executor)
         setStatus(R.string.status_starting_vd)
@@ -131,7 +167,7 @@ internal class VdServerDeployer(
     }
 
     /** Viewport + DPI resolution, shared by both entry points. */
-    private fun buildPlan(): VdDeploy.DeployPlan {
+    private fun buildPlan(jarPath: String, expectedSha256: String): VdDeploy.DeployPlan {
         val displayMetrics = resources.displayMetrics
         val vp = CarViewport.size(
             displayMetrics.widthPixels, displayMetrics.heightPixels, displayMetrics.density
@@ -157,14 +193,21 @@ internal class VdServerDeployer(
                 (allowedPackages.size.takeIf { it > 0 }?.toString() ?: "<not handed down>") +
                 ", dpiSource=$dpiSource"
         )
-        return buildCarDeployPlan(
-            vdWidth = vdW,
-            vdHeight = vdH,
-            dpi = phoneDpi,
-            fps = sessionCoordinator.targetFps,
+        return VdDeploy.buildDeployPlan(
+            jarPath = jarPath,
+            logPath = VdDeploy.LOG_PATH,
+            vdWidth = vdW, vdHeight = vdH, dpi = phoneDpi,
+            encodeWidth = vdW, encodeHeight = vdH,
+            phoneHost = "127.0.0.1", fps = sessionCoordinator.targetFps,
             bitrate = carPrefs.startupBitrate,
             allowedPackages = allowedPackages,
+            // background=false → exec app_process，shell 流保持附着：
+            // 带 & 后台化会让 shell 立即退出、ADB 流立刻关闭，而车机端
+            // TcpAdbConnection 没有按流分发的读线程，残留消息会连带
+            // 干掉刚启动的引擎（表现为日志 0 字节、进程秒死）。
+            background = false,
             dpiSource = dpiSource,
+            expectedSha256 = expectedSha256,
         )
     }
 
@@ -220,38 +263,22 @@ internal class VdServerDeployer(
     fun reset() {
         deployRetries = 0
     }
-}
 
-/**
- * 车机 ADB 部署路径的纯计划拼装函数。
- *
- * `jarPath` 固定为 [VdDeploy.JAR_PATH]，不接受对端下发路径，防止未认证 LAN 对端通过
- * `HandshakeResponse.vdServerJarPath` 控制设备侧 `CLASSPATH`（CWE-427）。
- */
-internal fun buildCarDeployPlan(
-    vdWidth: Int,
-    vdHeight: Int,
-    dpi: Int,
-    fps: Int,
-    bitrate: Int,
-    allowedPackages: Collection<String> = emptyList(),
-    dpiSource: String = "-",
-): VdDeploy.DeployPlan = VdDeploy.buildDeployPlan(
-    jarPath = VdDeploy.JAR_PATH,
-    logPath = VdDeploy.LOG_PATH,
-    vdWidth = vdWidth,
-    vdHeight = vdHeight,
-    dpi = dpi,
-    encodeWidth = vdWidth,
-    encodeHeight = vdHeight,
-    phoneHost = "127.0.0.1",
-    fps = fps,
-    bitrate = bitrate,
-    allowedPackages = allowedPackages,
-    // background=false → exec app_process，shell 流保持附着：
-    // 带 & 后台化会让 shell 立即退出、ADB 流立刻关闭，而车机端
-    // TcpAdbConnection 没有按流分发的读线程，残留消息会连带
-    // 干掉刚启动的引擎（表现为日志 0 字节、进程秒死）。
-    background = false,
-    dpiSource = dpiSource,
-)
+    internal data class VerifiedDeployTarget(
+        val jarPath: String,
+        val sha256: String,
+    )
+
+    companion object {
+        /**
+         * 校验并归一化车机 ADB 部署目标（纯逻辑，供单元测试直接覆盖）：
+         * 仅允许 [VdDeploy.JAR_DIR_PATH] 下的 `.jar` 文件及合法的 64 位十六进制 SHA-256，
+         * 明确拒绝 `/sdcard/` 路径及空/非法摘要（fail-closed）。
+         */
+        internal fun resolveDeployTarget(rawJarPath: String, rawSha256: String): VerifiedDeployTarget {
+            val safeJarPath = VdDeploy.sanitizeJarPath(rawJarPath)
+            val normalizedSha256 = VdDeploy.normalizeSha256(rawSha256)
+            return VerifiedDeployTarget(jarPath = safeJarPath, sha256 = normalizedSha256)
+        }
+    }
+}

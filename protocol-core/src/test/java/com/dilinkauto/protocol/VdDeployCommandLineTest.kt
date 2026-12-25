@@ -17,7 +17,7 @@ import org.junit.Test
  */
 class VdDeployCommandLineTest {
 
-    private val jar = "/sdcard/DiLinkAuto/vd-server.jar"
+    private val jar = VdDeploy.JAR_PATH
     private val log = "/sdcard/DiLinkAuto/vd-server.log"
     private val args = "2990 1640 400 127.0.0.1 1204 660 20 2000000"
 
@@ -126,5 +126,39 @@ class VdDeployCommandLineTest {
                 // 预期拒绝
             }
         }
+    }
+
+    @Test
+    fun commandLine_withExpectedSha256_verifiesBeforeLaunch() {
+        val sha = "0123456789abcdef".repeat(4)
+        val cmd = VdDeploy.commandLine(jar, log, args, background = false, expectedSha256 = sha)
+        val guardIdx = cmd.indexOf("sha256sum '$jar'")
+        val launchIdx = cmd.indexOf("CLASSPATH='$jar' exec app_process")
+        assertTrue("必须在启动前校验 sha256sum: $cmd", guardIdx >= 0)
+        assertTrue("必须包含期望摘要: $cmd", cmd.contains("'$sha'"))
+        assertTrue("校验不通过必须 fail-closed exit 1: $cmd", cmd.contains("|| exit 1; "))
+        assertTrue("sha256sum 校验必须先于 app_process: $cmd", guardIdx < launchIdx)
+    }
+
+    @Test
+    fun buildDeployPlan_rejectsSdcardJarPath() {
+        var threw = false
+        try {
+            VdDeploy.buildDeployPlan(
+                jarPath = "/sdcard/DiLinkAuto/vd-server.jar",
+                logPath = log,
+                vdWidth = 1920,
+                vdHeight = 1080,
+                dpi = 240,
+                encodeWidth = 1280,
+                encodeHeight = 720,
+                phoneHost = "127.0.0.1",
+                fps = 30,
+                background = false,
+            )
+        } catch (_: IllegalArgumentException) {
+            threw = true
+        }
+        assertTrue("buildDeployPlan 必须拒绝 /sdcard/DiLinkAuto/vd-server.jar", threw)
     }
 }

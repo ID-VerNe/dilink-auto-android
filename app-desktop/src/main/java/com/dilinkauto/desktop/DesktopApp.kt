@@ -14,7 +14,6 @@ import com.dilinkauto.desktop.ui.SwingVideoView
 import com.dilinkauto.desktop.video.FrameDumper
 import com.dilinkauto.desktop.video.VideoDecodePipeline
 import com.dilinkauto.protocol.HandshakeResponse
-import com.dilinkauto.protocol.VdDeploy
 import com.dilinkauto.protocol.VdDeployArgs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -438,14 +437,16 @@ class DesktopApp(
         // 主机拿到 shell 身份的任意代码执行。两者都不做"夹紧后继续"的静默兜底 ——
         // 抛出去终止会话，让用户在日志里看到真实原因。
         AdbDeploy.checkAdbPort(response.adbPort)
-        AdbDeploy.sanitizeJarPath(response.vdServerJarPath)
+        val jarPath = AdbDeploy.sanitizeJarPath(response.vdServerJarPath)
+        val jarSha256 = AdbDeploy.checkJarSha256(response.vdServerJarSha256)
         // vdWidth/vdHeight 的钳制不在本方法里：AdbDeploy.plan 对 phoneVd*>0 的
         // 输入统一走 clampVdDimension（evenMin2 + coerceIn(2,4096)），与 D-M4
         // 共用一条实现；0/负值在那里退回视口尺寸。
         val deployed = adbDeployer.deploy(
             config = config,
             adbPort = response.adbPort,
-            jarPath = VdDeploy.JAR_PATH,
+            jarPath = jarPath,
+            expectedSha256 = jarSha256,
             log = { log.info("adb", it) },
             phoneVdWidth = response.vdWidth,
             phoneVdHeight = response.vdHeight,

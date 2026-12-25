@@ -89,6 +89,10 @@ internal class CarSessionCoordinator(
      */
     @Volatile var handshakeAllowedPackages: Set<String> = emptySet()
         internal set
+    var vdServerJarPath: String = VdDeploy.JAR_PATH
+        internal set
+    var vdServerJarSha256: String = ""
+        internal set
     var vdWidth: Int = 1408
         internal set
     var vdHeight: Int = 792
@@ -869,14 +873,14 @@ internal class CarSessionCoordinator(
                 // 两者都从这次握手响应里取（不新增协议）。
                 _effectiveVdDpi.value = response.vdDpi
                 _effectiveVdSafeMaxDpi.value = VideoConfig.maxSafeDpi(vdWidth, vdHeight)
-                // 车机部署路径固定使用 VdDeploy.JAR_PATH，不再保存或转发对端下发的 vdServerJarPath，
-                // 防止未认证 LAN 对端通过 CLASSPATH 注入在设备侧以 shell UID 2000 执行任意代码。
-                if (response.vdServerJarPath.isNotBlank() && response.vdServerJarPath.trim() != VdDeploy.JAR_PATH) {
-                    carLogSend(
-                        "Ignoring non-default peer vdServerJarPath=${response.vdServerJarPath}; " +
-                            "using fixed ${VdDeploy.JAR_PATH}",
-                        "W"
-                    )
+vdServerJarSha256 = response.vdServerJarSha256
+                if (response.vdServerJarPath.isNotEmpty()) {
+                    try {
+                        vdServerJarPath = VdDeploy.sanitizeJarPath(response.vdServerJarPath)
+                    } catch (e: IllegalArgumentException) {
+                        carLogSend("ERROR: Rejected untrusted vdServerJarPath from peer: ${e.message}", "E")
+                        vdServerJarPath = response.vdServerJarPath // 保留非法值让 VdServerDeployer fail-closed 拒绝启动
+                    }
                 }
 
                 handshakeDone = true

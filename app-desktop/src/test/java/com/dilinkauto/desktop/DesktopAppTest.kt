@@ -659,6 +659,7 @@ private class NoShizukuPhone(
     scope: CoroutineScope,
     private val adbPort: Int = Ports.ADB_PORT,
     private val vdServerJarPath: String = "",
+    private val vdServerJarSha256: String = "0123456789abcdef".repeat(4),
     private val vdWidth: Int = 0,
     private val vdHeight: Int = 0,
 ) : Closeable {
@@ -689,6 +690,7 @@ private class NoShizukuPhone(
                     virtualDisplayId = 7,
                     adbPort = adbPort,
                     vdServerJarPath = vdServerJarPath,
+                    vdServerJarSha256 = vdServerJarSha256,
                     connectionMethod = CONNECTION_METHOD_USB_ADB,
                     vdDpi = 240,
                     vdWidth = vdWidth,

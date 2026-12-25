@@ -30,8 +30,59 @@ class VdDeployConstantsTest {
 
     @Test
     fun `paths are the documented constants`() {
-        assertEquals("/sdcard/DiLinkAuto/vd-server.jar", VdDeploy.JAR_PATH)
+        assertEquals("/data/local/tmp/dilink-auto", VdDeploy.JAR_DIR_PATH)
+        assertEquals("/data/local/tmp/dilink-auto/vd-server.jar", VdDeploy.JAR_PATH)
+        assertFalse("可执行 JAR 不得位于 /sdcard/ 共享存储", VdDeploy.JAR_PATH.startsWith("/sdcard/"))
         assertEquals("/sdcard/DiLinkAuto/vd-server.log", VdDeploy.LOG_PATH)
+    }
+
+    @Test
+    fun `jar path validation accepts only shell-private directory and rejects sdcard`() {
+        assertTrue(VdDeploy.isValidJarPath(VdDeploy.JAR_PATH))
+        assertTrue(VdDeploy.isValidJarPath("/data/local/tmp/dilink-auto/vd-server-v2.jar"))
+        assertEquals(VdDeploy.JAR_PATH, VdDeploy.sanitizeJarPath(""))
+        assertEquals(VdDeploy.JAR_PATH, VdDeploy.sanitizeJarPath("   "))
+        assertEquals(VdDeploy.JAR_PATH, VdDeploy.sanitizeJarPath("  ${VdDeploy.JAR_PATH}\n"))
+
+        val rejected = listOf(
+            "/sdcard/DiLinkAuto/vd-server.jar",
+            "/sdcard/evil.jar",
+            "/storage/emulated/0/DiLinkAuto/vd-server.jar",
+            "/data/local/tmp/evil.jar",
+            "/data/local/tmp/dilink-auto/../evil.jar",
+            "/data/local/tmp/dilink-auto/sub/vd-server.jar",
+            "/data/local/tmp/dilink-autoX/vd-server.jar",
+            "/data/local/tmp/dilink-auto/not-a-jar.txt",
+            "vd-server.jar",
+        )
+        for (bad in rejected) {
+            assertFalse("应拒绝非法 JAR 路径: $bad", VdDeploy.isValidJarPath(bad))
+            var threw = false
+            try {
+                VdDeploy.sanitizeJarPath(bad)
+            } catch (_: IllegalArgumentException) {
+                threw = true
+            }
+            assertTrue("sanitizeJarPath 应抛异常拒绝: $bad", threw)
+        }
+    }
+
+    @Test
+    fun `staging and verification commands enforce 0700 0600 sha256sum and atomic mv`() {
+        val sha = "a".repeat(64)
+        val stageCmd = VdDeploy.stageJarFromStdinCommand(sha)
+        assertTrue("应设置 umask 077: $stageCmd", stageCmd.contains("umask 077"))
+        assertTrue("目录必须 0700: $stageCmd", stageCmd.contains("chmod 0700 '${VdDeploy.JAR_DIR_PATH}'"))
+        assertTrue("文件必须 0600: $stageCmd", stageCmd.contains("chmod 0600"))
+        assertTrue("必须在 shell 内核验 sha256sum: $stageCmd", stageCmd.contains("sha256sum"))
+        assertTrue("必须比对期望摘要: $stageCmd", stageCmd.contains("'$sha'"))
+        assertTrue("必须原子 mv 替换: $stageCmd", stageCmd.contains("mv -f"))
+        assertTrue("失败必须 fail-closed exit 1: $stageCmd", stageCmd.contains("exit 1"))
+
+        val verifyCmd = VdDeploy.verifyJarSha256Command(sha)
+        assertTrue(verifyCmd.contains("sha256sum '${VdDeploy.JAR_PATH}'"))
+        assertTrue(verifyCmd.contains("'$sha'"))
+        assertTrue(verifyCmd.contains("|| exit 1"))
     }
 
     @Test
