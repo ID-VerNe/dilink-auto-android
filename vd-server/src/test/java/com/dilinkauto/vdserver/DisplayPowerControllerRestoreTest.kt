@@ -2,9 +2,12 @@ package com.dilinkauto.vdserver
 
 import java.io.File
 import java.io.OutputStream
+import java.nio.file.FileSystems
 import java.nio.file.Files
+import java.nio.file.attribute.PosixFilePermissions
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -298,5 +301,103 @@ class DisplayPowerControllerRestoreTest {
             "proximity 的合法 0 写回不受负值拒写影响",
             lines.any { it == "settings put system proximity_wakeup_enabled 0" }
         )
+    }
+
+    // ── 篡改快照与非数字设置值的命令注入防护（CWE-78 / CWE-732）──
+
+    @Test
+    fun `tampered snapshot file emits no settings put command`() {
+        val payloads = listOf(
+            "not-a-number",
+            "300000 60000",
+            "300000\nid",
+            "300000\r\nid",
+            "300000; touch /data/local/tmp/pwn",
+            "300000 && id",
+            "300000 | id",
+            "\$(id)",
+            "`id`",
+            "0",
+            "-100",
+            "99999999999999999999999999",
+        )
+        val dir = Files.createTempDirectory("timeout-snapshot-tampered").toFile()
+        try {
+            val file = File(dir, "screen-timeout.snapshot")
+            val snap = TimeoutSnapshotFile(file.absolutePath)
+            for (payload in payloads) {
+                file.writeText(payload)
+                assertNull("被篡改快照 '$payload' 在 read() 时必须返回 null", snap.read())
+
+                val shell = CapturingShell()
+                val dpc = dpcWithFile(shell, snap) { null }
+                // 不调用 saveCurrentIme，直接触发 restoreIme（纯走篡改后的文件快照）
+                dpc.restoreIme()
+                val lines = shell.lines()
+                assertFalse(
+                    "被篡改快照 '$payload' 不得触发任何 settings put 命令，实际: $lines",
+                    lines.any { it.contains("settings put") }
+                )
+            }
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `non-numeric and shell-injection setting snapshots are rejected by restoreSetting`() {
+        val shell = CapturingShell()
+        val dpc = dpc(shell) { cmd ->
+            when {
+                cmd.contains("default_input_method") -> "com.baidu.input/.ImeService"
+                cmd.contains("screen_off_timeout") -> "300000; id"
+                cmd.contains("lift_wakeup_enabled") -> "1 && touch /data/local/tmp/pwn"
+                cmd.contains("proximity_wakeup_enabled") -> "1\nid"
+                else -> null
+            }
+        }
+        dpc.saveCurrentIme()
+        dpc.restoreIme()
+        val lines = shell.lines()
+        assertFalse(
+            "含注入载荷的 system 设置不得发出任何 settings put system 命令，实际: $lines",
+            lines.any { it.contains("settings put system") }
+        )
+    }
+
+    @Test
+    fun `timeout snapshot default path uses private data local tmp directory`() {
+        assertEquals(
+            "/data/local/tmp/dilink-auto/screen-timeout.snapshot",
+            TimeoutSnapshotFile.DEFAULT_PATH
+        )
+        assertFalse(
+            "默认路径不得落在共享外部存储 /sdcard",
+            TimeoutSnapshotFile.DEFAULT_PATH.startsWith("/sdcard")
+        )
+    }
+
+    @Test
+    fun `timeout snapshot write sets restrictive permissions on posix filesystems`() {
+        val baseDir = Files.createTempDirectory("timeout-snapshot-perms").toFile()
+        try {
+            val privateDir = File(baseDir, "dilink-auto")
+            val snapshotFile = File(privateDir, "screen-timeout.snapshot")
+            val snap = TimeoutSnapshotFile(snapshotFile.absolutePath)
+            snap.write("300000")
+            assertEquals("300000", snap.read())
+            if (FileSystems.getDefault().supportedFileAttributeViews().contains("posix")) {
+                assertEquals(
+                    "rwx------",
+                    PosixFilePermissions.toString(Files.getPosixFilePermissions(privateDir.toPath()))
+                )
+                assertEquals(
+                    "rw-------",
+                    PosixFilePermissions.toString(Files.getPosixFilePermissions(snapshotFile.toPath()))
+                )
+            }
+        } finally {
+            baseDir.deleteRecursively()
+        }
     }
 }
