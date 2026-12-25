@@ -169,6 +169,8 @@
     <string name="now_playing_play">Play</string>
     <string name="now_playing_pause">Pause</string>
     <string name="now_playing_next">Next</string>
+    <string name="now_playing_collapse">Minimize media bar</string>
+    <string name="now_playing_expand">Expand media bar</string>
 
     <!-- Home screen copy -->
     <string name="search_apps">Search apps</string>
@@ -223,4 +225,7 @@
     <string name="phone_screen_title">Phone screen</string>
     <string name="phone_screen_hidden_desc">Hidden by black mask (mirroring continues)</string>
     <string name="phone_screen_shown_desc">Visible on phone — switch off to hide</string>
+    <string name="phone_screen_status_hidden">Phone screen · Hidden</string>
+    <string name="phone_screen_status_shown">Phone screen · On</string>
+    <string name="pinned_badge_desc">Pinned</string>
 </resources>

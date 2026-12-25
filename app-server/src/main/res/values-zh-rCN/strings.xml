@@ -167,6 +167,8 @@
     <string name="now_playing_play">播放</string>
     <string name="now_playing_pause">暂停</string>
     <string name="now_playing_next">下一首</string>
+    <string name="now_playing_collapse">收起播放栏</string>
+    <string name="now_playing_expand">展开播放栏</string>
 
     <!-- Home screen copy -->
     <string name="search_apps">搜索应用</string>
@@ -220,4 +222,7 @@
     <string name="phone_screen_title">手机屏幕</string>
     <string name="phone_screen_hidden_desc">已用黑遮罩隐藏（投屏继续）</string>
     <string name="phone_screen_shown_desc">手机屏幕可见 — 关闭开关可隐藏</string>
+    <string name="phone_screen_status_hidden">手机屏幕 · 已隐藏</string>
+    <string name="phone_screen_status_shown">手机屏幕 · 可见</string>
+    <string name="pinned_badge_desc">已置顶</string>
 </resources>
