@@ -258,7 +258,7 @@ fun CarLaunchScreen(
             LaunchSettingsDrawer(
                 visible = showSettingsDrawer && canShowSettings,
                 isWide = isWide,
-                topInsetForInfoBar = infoContent != null || infoChips.isNotEmpty(),
+                topInsetForInfoBar = infoContent != null || !infoChips.isEmpty,
                 themeMode = themeMode,
                 onThemeModeChange = { service.carPrefs.themeMode = it },
                 devMode = devMode,

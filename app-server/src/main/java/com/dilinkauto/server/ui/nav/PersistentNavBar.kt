@@ -160,7 +160,7 @@ fun PersistentNavBar(
     inputActive: Boolean = false,
     onInput: () -> Unit = {},
     appShortcuts: List<DockAppShortcut> = emptyList(),
-    onAppShortcutClick: (String) -> Unit = {}
+    onAppShortcutClick: (String) -> Unit = {},
     infoContent: (@Composable () -> Unit)? = null
 ) {
     val navBarDp = rememberNavBarSize()
@@ -181,7 +181,6 @@ fun PersistentNavBar(
             availableHeightDp = maxHeight.value.toInt(),
             chipCount = chips.items.size,
             inputAvailable = inputAvailable
-        )
         )
         val visibleShortcuts = appShortcuts.take(maxSlots)
 

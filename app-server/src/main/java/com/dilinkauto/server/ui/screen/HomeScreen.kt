@@ -91,6 +91,7 @@ import com.dilinkauto.protocol.AppInfo
 import com.dilinkauto.protocol.MediaAction
 import com.dilinkauto.protocol.PlaybackState
 import com.dilinkauto.server.R
+import com.dilinkauto.server.data.PinnedAppsRepository
 import com.dilinkauto.server.ServerApp
 import com.dilinkauto.server.service.CarConnectionService
 import com.dilinkauto.server.ui.ScreenTitle

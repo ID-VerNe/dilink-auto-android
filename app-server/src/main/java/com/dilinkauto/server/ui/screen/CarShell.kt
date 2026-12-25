@@ -53,6 +53,7 @@ import com.dilinkauto.server.ui.InfoBar
 import com.dilinkauto.server.ui.InfoChip
 import com.dilinkauto.server.ui.InfoChipColumn
 import com.dilinkauto.server.ui.InfoChipList
+import com.dilinkauto.server.ui.nav.DockAppShortcut
 import com.dilinkauto.server.ui.nav.NavBarLayout
 import com.dilinkauto.server.ui.nav.PersistentBottomNavBar
 import com.dilinkauto.server.ui.nav.PersistentNavBar
@@ -731,10 +732,11 @@ private fun CarContentArea(
                     pinnedRepo = pinnedRepo,
                     modifier = Modifier.weight(1f)
                 )
-                if (showMedia && mediaMetadata != null) {
+                val homeMetadata = mediaMetadata
+                if (showMedia && homeMetadata != null) {
                     if (!homeBarCollapsed) {
                         NowPlayingBar(
-                            metadata = mediaMetadata,
+                            metadata = homeMetadata,
                             playbackState = playbackState,
                             onPlayPause = onPlayPause,
                             onNext = onNext,
@@ -749,7 +751,7 @@ private fun CarContentArea(
                             contentAlignment = Alignment.CenterEnd
                         ) {
                             NowPlayingCollapsedChip(
-                                metadata = mediaMetadata,
+                                metadata = homeMetadata,
                                 onExpand = { homeBarCollapsed = false }
                             )
                         }
@@ -757,9 +759,10 @@ private fun CarContentArea(
                 }
             }
         }
-        if (currentScreen == Screen.APP && showMedia && mediaMetadata != null) {
+        val overlayMetadata = mediaMetadata
+        if (currentScreen == Screen.APP && showMedia && overlayMetadata != null) {
             NowPlayingOverlay(
-                metadata = mediaMetadata,
+                metadata = overlayMetadata,
                 playbackState = playbackState,
                 mode = miniPlayerMode,
                 onModeChange = { miniPlayerMode = it },
