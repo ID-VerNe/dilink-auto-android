@@ -95,15 +95,16 @@ class PipelineServer(
      * 未设则回退标记文件 [DIAG_MARKER_PATH]；任何 IO 异常按关闭处理。删除标记文件后
      * 下一周期即停止采样，无需重启引擎。
      */
-    private fun diagFlagEnabled(): Boolean {
-        return try {
+    private fun diagFlagEnabled(): Boolean = try {
+        val env = System.getenv("DILINK_DIAG_PTS")
+        evaluateDiagFlag(env) {
             val marker = java.io.File(DIAG_MARKER_PATH)
             val exists = marker.exists()
             val content = if (exists) marker.readText().trim() else null
-            PtsDiagFlag.enabled(System.getenv("DILINK_DIAG_PTS"), exists, content)
-        } catch (_: Exception) {
-            false
+            exists to content
         }
+    } catch (_: Exception) {
+        false
     }
 
     /**
@@ -1354,4 +1355,24 @@ internal fun isOtherSessionSentinelName(name: String, ownName: String): Boolean 
     if (!name.startsWith("${VdDeploy.STOP_REQUEST_PREFIX}-")) return false
     if (name.contains(".tmp")) return false
     return true
+}
+
+/**
+ * 诊断开关短路求值（供 [PipelineServer.diagFlagEnabled] 与纯 JVM 单测共用）。
+ *
+ * 非空白环境变量 `DILINK_DIAG_PTS` 直接走 [PtsDiagFlag.enabled]，完全跳过标记文件 I/O；
+ * 仅在环境变量未设置或空白时才调用 [readMarker]。任何异常均按关闭处理。
+ */
+internal fun evaluateDiagFlag(
+    env: String?,
+    readMarker: () -> Pair<Boolean, String?>,
+): Boolean = try {
+    if (!env.isNullOrBlank()) {
+        PtsDiagFlag.enabled(env, false, null)
+    } else {
+        val (exists, content) = readMarker()
+        PtsDiagFlag.enabled(env, exists, content)
+    }
+} catch (_: Exception) {
+    false
 }
