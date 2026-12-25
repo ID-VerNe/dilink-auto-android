@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.dilinkauto.server.R
 import com.dilinkauto.server.service.CarViewport
+import com.dilinkauto.server.ui.AdaptiveScrollColumn
 import com.dilinkauto.server.ui.InfoChip
 import com.dilinkauto.server.ui.InfoChipColumn
 import com.dilinkauto.server.ui.theme.carColors

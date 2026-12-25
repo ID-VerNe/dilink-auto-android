@@ -18,7 +18,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.ArrowBack
@@ -139,21 +138,21 @@ fun SettingsScreen(
             IconButton(onClick = onBack) {
                 Icon(Icons.Default.ArrowBack, contentDescription = stringResource(R.string.action_back), tint = Color.White)
             }
-            Text(stringResource(R.string.settings_title), style = MaterialTheme.typography.headlineSmall, color = Color.White)
+            ScreenTitle(stringResource(R.string.settings_title), style = MaterialTheme.typography.headlineSmall, color = Color.White)
         }
 
         // Scrollable content
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp)
+        AdaptiveScrollColumn(
+            modifier = Modifier.fillMaxWidth(),
+            contentPadding = PaddingValues(horizontal = 24.dp)
         ) {
             Spacer(Modifier.height(16.dp))
 
             // Permissions
-            Text(stringResource(R.string.settings_permissions), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = Color.Gray,
-                modifier = Modifier.padding(bottom = 12.dp))
+            SectionHeading(
+                stringResource(R.string.settings_permissions),
+                modifier = Modifier.padding(bottom = 12.dp)
+            )
 
             SetupItem(
                 icon = if (hasAllFiles) Icons.Default.CheckCircle else Icons.Default.Folder,
@@ -241,8 +240,10 @@ fun SettingsScreen(
             Spacer(Modifier.height(32.dp))
 
             // Service behavior (issue #306)
-            Text(stringResource(R.string.settings_service), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = Color.Gray,
-                modifier = Modifier.padding(bottom = 12.dp))
+            SectionHeading(
+                stringResource(R.string.settings_service),
+                modifier = Modifier.padding(bottom = 12.dp)
+            )
 
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -270,8 +271,10 @@ fun SettingsScreen(
             Spacer(Modifier.height(32.dp))
 
             // Debug
-            Text(stringResource(R.string.settings_debug), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = Color.Gray,
-                modifier = Modifier.padding(bottom = 12.dp))
+            SectionHeading(
+                stringResource(R.string.settings_debug),
+                modifier = Modifier.padding(bottom = 12.dp)
+            )
 
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -295,8 +298,10 @@ fun SettingsScreen(
             Spacer(Modifier.height(32.dp))
 
             // About
-            Text(stringResource(R.string.about_title), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = Color.Gray,
-                modifier = Modifier.padding(bottom = 12.dp))
+            SectionHeading(
+                stringResource(R.string.about_title),
+                modifier = Modifier.padding(bottom = 12.dp)
+            )
 
             Card(
                 modifier = Modifier.fillMaxWidth(),

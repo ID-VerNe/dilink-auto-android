@@ -69,9 +69,12 @@ import com.dilinkauto.server.R
 import com.dilinkauto.server.service.AudioSwitchBlockReason
 import com.dilinkauto.server.service.CarConnectionService
 import com.dilinkauto.server.service.audioSwitchState
+import com.dilinkauto.server.ui.AdaptiveScrollColumn
 import com.dilinkauto.server.ui.InfoBar
 import com.dilinkauto.server.ui.InfoChip
 import com.dilinkauto.server.ui.LabeledSwitchRow
+import com.dilinkauto.server.ui.ScreenTitle
+import com.dilinkauto.server.ui.SectionHeading
 import com.dilinkauto.server.ui.theme.CardElevatedColor
 import com.dilinkauto.server.ui.theme.CarThemeMode
 import com.dilinkauto.server.ui.theme.OutlineBorderColor
@@ -162,8 +165,8 @@ fun CarLaunchScreen(service: CarConnectionService, infoChips: List<InfoChip> = e
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(if (maxWidth < 640.dp) 16.dp else 32.dp)
                 ) {
-                    // Left: branding + instructions
-                    Column(
+                    // Left: branding + instructions（200% 字体或矮横屏下允许独立纵向滚动）
+                    AdaptiveScrollColumn(
                         modifier = Modifier.weight(1f),
                         horizontalAlignment = Alignment.Start
                     ) {
@@ -275,7 +278,7 @@ fun CarLaunchScreen(service: CarConnectionService, infoChips: List<InfoChip> = e
 }
 
 @Composable
-private fun BrandingSection(compact: Boolean = false) {
+internal fun BrandingSection(compact: Boolean = false) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(if (compact) 12.dp else 16.dp)
@@ -296,7 +299,7 @@ private fun BrandingSection(compact: Boolean = false) {
             )
         }
         Column {
-            Text(
+            ScreenTitle(
                 stringResource(R.string.branding_title),
                 style = if (compact) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.headlineLarge,
                 color = MaterialTheme.colorScheme.onSurface,
@@ -893,17 +896,17 @@ private fun LaunchSettingsDrawerBody(
 }
 
 @Composable
-private fun HowToConnect(compact: Boolean = false) {
+internal fun HowToConnect(compact: Boolean = false) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
         Column(modifier = Modifier.padding(if (compact) 14.dp else 20.dp)) {
-            Text(
+            SectionHeading(
                 stringResource(R.string.how_to_connect_title),
                 style = MaterialTheme.typography.titleMedium,
-                color = Color.White
+                color = MaterialTheme.colorScheme.onSurface
             )
             Spacer(Modifier.height(if (compact) 8.dp else 16.dp))
             ConnectStep("1", stringResource(R.string.how_to_step_1), compact)

@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -11,9 +12,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.CheckCircle
@@ -95,7 +94,7 @@ fun MainScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                Text(stringResource(R.string.main_title), style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)
+                ScreenTitle(stringResource(R.string.main_title), style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)
                 Text(stringResource(R.string.main_subtitle), style = MaterialTheme.typography.bodyMedium, color = Color.Gray)
             }
             IconButton(onClick = onOpenSettings) {
@@ -104,11 +103,9 @@ fun MainScreen(
         }
 
         // Scrollable content
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp),
+        AdaptiveScrollColumn(
+            modifier = Modifier.fillMaxWidth(),
+            contentPadding = PaddingValues(horizontal = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Spacer(Modifier.height(16.dp))
@@ -160,9 +157,10 @@ fun MainScreen(
             Spacer(Modifier.height(24.dp))
 
             // Start/Stop
-            Button(
+            AdaptiveActionButton(
                 onClick = { if (isRunning) onStopService() else onStartService() },
-                modifier = Modifier.fillMaxWidth().height(56.dp),
+                modifier = Modifier.fillMaxWidth(),
+                minHeight = 56.dp,
                 shape = RoundedCornerShape(16.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = if (isRunning) Color(0xFFD32F2F) else MaterialTheme.colorScheme.primary,
@@ -261,9 +259,10 @@ private fun PhoneScreenVisibleCard(onHidePhoneScreen: () -> Unit) {
                 color = Color(0xFFB0BEC5)
             )
             Spacer(Modifier.height(16.dp))
-            Button(
+            AdaptiveActionButton(
                 onClick = onHidePhoneScreen,
-                modifier = Modifier.fillMaxWidth().height(56.dp),
+                modifier = Modifier.fillMaxWidth(),
+                minHeight = 56.dp,
                 shape = RoundedCornerShape(16.dp)
             ) {
                 Text(

@@ -14,7 +14,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -53,7 +55,11 @@ internal fun CarSetupInstallSection(
     showManualIp: Boolean = false,
     onToggleManualIp: () -> Unit = {},
     ipValidationError: String? = null,
-    onDismissError: () -> Unit = {}
+    onDismissError: () -> Unit = {},
+    onInstallOnCar: () -> Unit = {},
+    onSkip: () -> Unit = {},
+    carInstallBtn: String = "",
+    carSkipBtn: String = ""
 ) {
     // C-6：优先结构化枚举；无枚举信号时回落旧串 parse 兜底（兼容旧 producer / 历史串）。
     val status = installStatusKind ?: InstallStatus.parse(installStatus)
@@ -122,6 +128,18 @@ internal fun CarSetupInstallSection(
                 TextButton(onClick = onDismissError) {
                     Text(stringResource(R.string.updates_dismiss_btn))
                 }
+            }
+            Spacer(Modifier.height(8.dp))
+            AdaptiveActionButton(
+                onClick = onInstallOnCar,
+                modifier = Modifier.fillMaxWidth(),
+                minHeight = 48.dp,
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1A73E8))
+            ) {
+                Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(R.string.car_app_retry), style = MaterialTheme.typography.labelLarge)
             }
         }
         else -> {

@@ -22,11 +22,14 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.dilinkauto.client.service.AllowlistRepository
 import com.dilinkauto.client.service.ConnectionService
 import com.dilinkauto.client.service.LauncherApps
 import com.dilinkauto.client.ui.LabeledSwitchRow
+
+import com.dilinkauto.client.ui.ScreenTitle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -86,7 +89,7 @@ fun AllowlistScreen(onBack: () -> Unit) {
             IconButton(onClick = onBack) {
                 Icon(Icons.Default.ArrowBack, contentDescription = stringResource(R.string.action_back), tint = Color.White)
             }
-            Text(stringResource(R.string.allowlist_title), style = MaterialTheme.typography.titleLarge, color = Color.White)
+            ScreenTitle(stringResource(R.string.allowlist_title), style = MaterialTheme.typography.titleLarge, color = Color.White)
         }
 
         Column(modifier = Modifier.padding(horizontal = 16.dp)) {

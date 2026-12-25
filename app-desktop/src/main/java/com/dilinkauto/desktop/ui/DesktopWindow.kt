@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -375,26 +376,61 @@ fun DesktopWindow(app: DesktopApp, onClose: () -> Unit) {
                     DesktopView.MIRROR -> Unit
                 }
             }
-            }
+        }
+    }
+}
+
+/**
+ * 连接失败面板（2026-10-10）。
+ *
+ * 启动失败（连接被拒 / 握手被拒 / VD 部署失败 / 等待 VD 超时）不关窗
+ * （WIN-06）—— 此前用户看到的是一片空白视频区，既不知道发生了什么，也没
+ * 有就地重试的入口（只能去「显示」页点「应用并重连」）。这里显示
+ * [error]（来自 `DesktopApp.Session.lastError`，由 `runSession` 的 catch
+ * 汇聚）并提供「重试连接」，等价于「应用并重连」但不改任何参数。
+ */
+@Composable
+internal fun VideoFailurePanel(
+    error: String?,
+    onRetry: () -> Unit,
+    onReconfigure: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier.padding(24.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        ScreenTitle("连接未建立")
+        Spacer(Modifier.height(8.dp))
+        BasicText(
+            error ?: "会话已断开",
+            style = TextStyle(color = Palette.TextDim, fontSize = 13.sp, textAlign = TextAlign.Center),
+            modifier = Modifier.widthIn(max = 560.dp),
+        )
+        Spacer(Modifier.height(16.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ActionButton("重试连接", onClick = onRetry, primary = true)
+            ActionButton("打开显示设置", onClick = onReconfigure)
         }
     }
 }
 
 /** 左侧竖向导航栏：上方是视图切换，下方是发给手机的导航键。 */
 @Composable
-private fun NavRail(
+internal fun NavRail(
     view: DesktopView,
     onSelectView: (DesktopView) -> Unit,
     onGoHome: () -> Unit,
     onGoBack: () -> Unit,
     onGoRecent: () -> Unit,
 ) {
-    Column(
+    ScrollableNavColumn(
         modifier = Modifier
             .width(RAIL_WIDTH)
             .fillMaxHeight()
-            .background(Palette.Rail)
-            .padding(8.dp),
+            .background(Palette.Rail),
+        contentPadding = PaddingValues(8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         // 主视图切换按钮构成单选标签组，供读屏器识别为 tab 组及当前选中项。

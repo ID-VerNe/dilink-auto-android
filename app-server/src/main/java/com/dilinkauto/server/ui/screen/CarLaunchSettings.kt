@@ -49,7 +49,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dilinkauto.server.R
+import com.dilinkauto.server.ui.SectionHeading
+import com.dilinkauto.server.ui.adaptiveMinHeight
+import com.dilinkauto.server.ui.adaptiveMinWidth
 import com.dilinkauto.server.ui.theme.CarThemeMode
+import com.dilinkauto.server.ui.theme.CardElevatedColor
+import com.dilinkauto.server.ui.theme.ChipUnselectedColor
+import com.dilinkauto.server.ui.theme.WarningColor
 import com.dilinkauto.server.ui.theme.carColors
 
 /**
@@ -117,7 +123,7 @@ internal fun SettingSection(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
+                    SectionHeading(
                         title,
                         color = MaterialTheme.colorScheme.onSurface,
                         style = MaterialTheme.typography.titleSmall
@@ -171,7 +177,7 @@ internal fun SettingSection(
                     focusManager.clearFocus()
                 }),
                 modifier = Modifier
-                    .width(96.dp)
+                    .adaptiveMinWidth(96.dp, maxWidth = 148.dp)
                     .semantics { contentDescription = inputA11yDescription }
                     .onFocusChanged { focusState ->
                         if (focusState.isFocused) hadFocus = true
@@ -327,7 +333,7 @@ internal fun WifiAdbSetupCard() {
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.carColors.cardElevated)
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
-            Text(
+            SectionHeading(
                 stringResource(R.string.wifi_adb_setup_title),
                 color = MaterialTheme.carColors.warning,
                 style = MaterialTheme.typography.titleSmall
