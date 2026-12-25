@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectableGroup
@@ -217,8 +218,9 @@ internal fun SettingSection(
                         // 选中态严格使用 onPrimary，避免浅色主色按钮上出现低对比度文字（audit UX-03）。
                         contentColor = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
                     ),
-                    // 车机触控下限 48dp，使用 widthIn/heightIn 允许大字号缩放时自适应增高不裁字。
+                    // 车机触控下限 48dp，使用 sizeIn/widthIn/heightIn 允许大字号缩放时自适应增高不裁字。
                     modifier = Modifier
+                        .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
                         .widthIn(min = 48.dp)
                         .heightIn(min = 48.dp)
                         .semantics {

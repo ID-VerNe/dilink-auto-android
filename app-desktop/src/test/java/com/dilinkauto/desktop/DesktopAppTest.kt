@@ -476,8 +476,15 @@ class DesktopAppTest {
             awaitSession(app)
             awaitCondition("假手机收到握手请求") { phone.handshakeReceived.isCompleted }
 
-            awaitCondition("部署进入 app_process 启动阶段") {
-                synchronized(logLines) { logLines.any { it.contains("app_process 参数") } }
+            try {
+                awaitCondition("部署进入 app_process 启动阶段") {
+                    synchronized(logLines) { logLines.any { it.contains("app_process 参数") } }
+                }
+            } catch (e: AssertionError) {
+                throw AssertionError(
+                    "部署进入 app_process 启动阶段超时，日志=${synchronized(logLines) { logLines.toList() }}",
+                    e,
+                )
             }
             val argsLine = synchronized(logLines) { logLines.first { it.contains("app_process 参数") } }
             // 前两个 argv = VD 宽高，走 AdbDeploy.plan 的钳制规则：
