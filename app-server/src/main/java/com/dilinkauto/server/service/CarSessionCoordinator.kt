@@ -97,9 +97,43 @@ internal class CarSessionCoordinator(
     @Volatile var reHandshakeInFlight: Boolean = false
         internal set
 
-    private var connectionScope: Job? = null
-    private var discoveryJob: Job? = null
-    private var connectJob: Job? = null
+    internal data class ConnectTarget(val host: String, val port: Int)
+
+    @Volatile private var connectionScope: Job? = null
+    @Volatile private var gatewayPollJob: Job? = null
+    @Volatile private var discoveryJob: Job? = null
+    @Volatile private var connectJob: Job? = null
+    @Volatile private var activeConnectTarget: ConnectTarget? = null
+
+    /**
+     * 串行化 WiFi 探测与建连 Job 状态转换的专用锁；单测通过 Unsafe.allocateInstance 构造时
+     * 字段初始化器不会执行，此时回落到 `this` 以避免 NPE。
+     */
+    private val wifiTrackLock: Any? = Any()
+
+    private inline fun <T> withWifiTrackLock(block: () -> T): T =
+        synchronized(wifiTrackLock ?: this) { block() }
+
+    /** 单测注入钩子：生产环境均为 null，直接走默认实现，且兼容 Unsafe.allocateInstance。 */
+    internal var gatewayIpProvider: (() -> String?)? = null
+    internal var discoveryFlowProvider: (() -> Flow<Discovery.DiscoveredService>)? = null
+    internal var connectionOpener: (suspend (host: String, port: Int, scope: CoroutineScope) -> Connection)? = null
+    internal var gatewayPollInitialDelayMsOverride: Long? = null
+    internal var gatewayPollIntervalMsOverride: Long? = null
+
+    private fun cancelTrackedJobsLocked(cancelConnectionScope: Boolean = true) {
+        if (cancelConnectionScope) {
+            connectionScope?.cancel()
+            connectionScope = null
+        }
+        gatewayPollJob?.cancel()
+        gatewayPollJob = null
+        discoveryJob?.cancel()
+        discoveryJob = null
+        connectJob?.cancel()
+        connectJob = null
+        activeConnectTarget = null
+    }
 
     private val teardownGuard = AtomicBoolean(false)
     private var blackScreenRebuilds = 0
@@ -278,12 +312,10 @@ internal class CarSessionCoordinator(
         // issue #201：用户断开后，任何自动入口都必须在这里早退（标志不清除、状态不动）。
         if (!allowReconnect(trigger)) return
 
-        connectionScope?.cancel()
-        connectJob?.cancel()
-        connectJob = null
-        discoveryJob?.cancel()
-        discoveryJob = null
-        disconnectAllConnections()
+        withWifiTrackLock {
+            cancelTrackedJobsLocked()
+            disconnectAllConnections()
+        }
 
         teardownGuard.set(false)
         blackScreenRebuilds = 0
@@ -316,7 +348,9 @@ internal class CarSessionCoordinator(
         updateNotification(R.string.notification_searching)
 
         val parent = Job()
-        connectionScope = parent
+        withWifiTrackLock {
+            connectionScope = parent
+        }
         scope.launch(parent) {
             startWifiTrack()
             adbTracker.startUsbTrack(trackScope())
@@ -370,15 +404,21 @@ internal class CarSessionCoordinator(
 
     fun beginConnect(host: String, port: Int, trigger: ConnectTrigger) {
         if (!allowReconnect(trigger)) return
-        connectionScope?.cancel()
         val parent = Job()
-        connectionScope = parent
+        withWifiTrackLock {
+            connectionScope?.cancel()
+            gatewayPollJob?.cancel()
+            gatewayPollJob = null
+            discoveryJob?.cancel()
+            discoveryJob = null
+            connectionScope = parent
+        }
         scope.launch(parent) {
             adbTracker.startUsbTrack(trackScope())
         }
         armBydVehicleProbe(parent)
         logWriter.sendUnconditional("${AutoReconnectPolicy.LOG_MARKER} start (trigger=${trigger.label}, host=$host)")
-        connectToPhone(host, port)
+        connectToPhone(host, port, force = !trigger.auto)
     }
 
     fun connectManual(host: String, port: Int = Ports.DEFAULT_PORT) {
@@ -431,28 +471,59 @@ internal class CarSessionCoordinator(
         // issue #201：网络恢复回调也走自动闸门，用户断开后不再重开探测循环。
         // TODO(#204)：available 不恢复是另一条独立缺陷，这里只加抑制，不改恢复语义。
         if (!allowReconnect(ConnectTrigger.AUTO_DISCOVERY)) return
-        trackScope().launch(Dispatchers.IO) {
-            delay(500)
-            while (isActive && !wifiReady && !handshakeDone && _state.value == CarConnectionService.State.CONNECTING) {
-                val gatewayIp = getWifiGatewayIp()
-                if (gatewayIp != null) {
-                    carLogSend("WiFi track: trying gateway $gatewayIp")
-                    connectToPhone(gatewayIp, Ports.DEFAULT_PORT)
+        withWifiTrackLock {
+            val trackCoroutineScope = trackScope()
+            gatewayPollJob?.cancel()
+            val newPollJob = trackCoroutineScope.launch(Dispatchers.IO, start = CoroutineStart.LAZY) {
+                delay(gatewayPollInitialDelayMsOverride ?: GATEWAY_POLL_INITIAL_DELAY_MS)
+                while (isActive && !wifiReady && !handshakeDone && _state.value == CarConnectionService.State.CONNECTING) {
+                    val gatewayIp = resolveWifiGatewayIp()
+                    if (gatewayIp != null) {
+                        carLogSend("WiFi track: trying gateway $gatewayIp")
+                        connectToPhone(gatewayIp, Ports.DEFAULT_PORT, force = false)
+                    }
+                    delay(gatewayPollIntervalMsOverride ?: GATEWAY_POLL_INTERVAL_MS)
                 }
-                delay(3000)
             }
-        }
+            newPollJob.invokeOnCompletion {
+                withWifiTrackLock {
+                    if (gatewayPollJob === newPollJob) {
+                        gatewayPollJob = null
+                    }
+                }
+            }
+            gatewayPollJob = newPollJob
+            newPollJob.start()
 
-        discoveryJob?.cancel()
-        discoveryJob = trackScope().launch {
-            Discovery.discoverServices(context).collect { service ->
-                if (!wifiReady && !handshakeDone && _state.value == CarConnectionService.State.CONNECTING) {
-                    carLogSend("WiFi track: mDNS found ${service.host}")
-                    connectToPhone(service.host, service.port)
+            discoveryJob?.cancel()
+            val newDiscoveryJob = trackCoroutineScope.launch(start = CoroutineStart.LAZY) {
+                discoverServicesFlow().collect { service ->
+                    if (!wifiReady && !handshakeDone && _state.value == CarConnectionService.State.CONNECTING) {
+                        carLogSend("WiFi track: mDNS found ${service.host}")
+                        connectToPhone(service.host, service.port, force = false)
+                    }
                 }
             }
+            newDiscoveryJob.invokeOnCompletion {
+                withWifiTrackLock {
+                    if (discoveryJob === newDiscoveryJob) {
+                        discoveryJob = null
+                    }
+                }
+            }
+            discoveryJob = newDiscoveryJob
+            newDiscoveryJob.start()
         }
     }
+
+    private fun resolveWifiGatewayIp(): String? =
+        gatewayIpProvider?.invoke() ?: getWifiGatewayIp()
+
+    private fun discoverServicesFlow(): Flow<Discovery.DiscoveredService> =
+        discoveryFlowProvider?.invoke() ?: Discovery.discoverServices(context)
+
+    private suspend fun openConnection(host: String, port: Int, connectionScope: CoroutineScope): Connection =
+        connectionOpener?.invoke(host, port, connectionScope) ?: Connection.connect(host, port, connectionScope)
 
     private fun getWifiGatewayIp(): String? {
         if (carPrefs.devMode) {
@@ -462,52 +533,84 @@ internal class CarSessionCoordinator(
         return WifiGatewayProbe.gatewayIp(context)
     }
 
-    fun connectToPhone(host: String, port: Int) {
-        if (handshakeDone && controlConnection?.isConnected == true) {
-            carLogSend("connectToPhone: session active, skipping ($host:$port)")
-            return
-        }
-        if (reHandshakeInFlight) {
-            carLogSend("connectToPhone: re-handshake in flight, skipping ($host:$port)")
-            return
-        }
+    fun connectToPhone(host: String, port: Int, force: Boolean = false) {
+        val target = ConnectTarget(host, port)
+        withWifiTrackLock {
+            if (handshakeDone && controlConnection?.isConnected == true) {
+                carLogSend("connectToPhone: session active, skipping ($host:$port)")
+                return
+            }
+            if (reHandshakeInFlight) {
+                carLogSend("connectToPhone: re-handshake in flight, skipping ($host:$port)")
+                return
+            }
 
-        connectJob?.cancel()
-        disconnectAllConnections()
+            // 自动探测（网关轮询 / mDNS）命中当前正在建连的同一目标时直接跳过，避免 3s 轮询
+            // 提前打断 10s TCP 握手；显式用户触发（force=true）或切换到新目标则立即抢占。
+            val currentJob = connectJob
+            if (!force && currentJob?.isActive == true && activeConnectTarget == target) {
+                carLogSend("connectToPhone: already connecting to $host:$port, skipping duplicate attempt")
+                return
+            }
 
-        connectJob = scope.launch(Dispatchers.IO) {
-            try {
-                val ctrl = Connection.connect(host, port, scope)
-                controlConnection = ctrl
-                phoneHost = host
+            currentJob?.cancel()
+            connectJob = null
+            activeConnectTarget = null
+            disconnectAllConnections()
 
-                ctrl.onLog { msg -> carLogSend("ControlConn: $msg") }
-                ctrl.onDisconnect { scope.launch { handleDisconnect() } }
-                ctrl.onFrames(Channel.CONTROL) { handleControlFrame(it) }
-                ctrl.onFrames(Channel.DATA) { handleDataFrame(it) }
+            lateinit var newJob: Job
+            newJob = scope.launch(Dispatchers.IO, start = CoroutineStart.LAZY) {
+                try {
+                    val ctrl = openConnection(host, port, scope)
+                    if (!isActive) {
+                        ctrl.disconnect()
+                        throw CancellationException("connectJob cancelled after TCP connect")
+                    }
+                    controlConnection = ctrl
+                    phoneHost = host
 
-                ctrl.start()
-                carLogSend("Control connected to $host:$port — sending handshake")
+                    ctrl.onLog { msg -> carLogSend("ControlConn: $msg") }
+                    ctrl.onDisconnect { scope.launch { handleDisconnect() } }
+                    ctrl.onFrames(Channel.CONTROL) { handleControlFrame(it) }
+                    ctrl.onFrames(Channel.DATA) { handleDataFrame(it) }
 
-                val displayMetrics = context.resources.displayMetrics
-                val vp = CarViewport.size(displayMetrics.widthPixels, displayMetrics.heightPixels, displayMetrics.density)
-                val viewportWidth = vp.first
-                val viewportHeight = vp.second
-                sendHandshake(ctrl, viewportWidth, viewportHeight, displayMetrics.densityDpi)
-                handshakeDone = true
+                    ctrl.start()
+                    carLogSend("Control connected to $host:$port — sending handshake")
 
-                withContext(Dispatchers.Main) { updateNotification(R.string.notification_connected) }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                carLogSend("WiFi connect failed ($host:$port): ${e.message}")
-                if (handshakeDone) {
-                    handleDisconnect()
-                } else {
-                    disconnectAllConnections(clearListeners = true)
-                    connectJob = null
+                    val displayMetrics = context.resources.displayMetrics
+                    val vp = CarViewport.size(displayMetrics.widthPixels, displayMetrics.heightPixels, displayMetrics.density)
+                    val viewportWidth = vp.first
+                    val viewportHeight = vp.second
+                    sendHandshake(ctrl, viewportWidth, viewportHeight, displayMetrics.densityDpi)
+                    handshakeDone = true
+
+                    withContext(Dispatchers.Main) { updateNotification(R.string.notification_connected) }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    carLogSend("WiFi connect failed ($host:$port): ${e.message}")
+                    if (handshakeDone) {
+                        handleDisconnect()
+                    } else {
+                        withWifiTrackLock {
+                            if (connectJob === newJob) {
+                                disconnectAllConnections(clearListeners = true)
+                            }
+                        }
+                    }
                 }
             }
+            newJob.invokeOnCompletion {
+                withWifiTrackLock {
+                    if (connectJob === newJob) {
+                        connectJob = null
+                        activeConnectTarget = null
+                    }
+                }
+            }
+            connectJob = newJob
+            activeConnectTarget = target
+            newJob.start()
         }
     }
 
@@ -878,11 +981,9 @@ internal class CarSessionCoordinator(
         newVpH: Int,
         dpi: Int
     ) {
-        connectionScope?.cancel()
-        connectJob?.cancel()
-        connectJob = null
-        discoveryJob?.cancel()
-        discoveryJob = null
+        withWifiTrackLock {
+            cancelTrackedJobsLocked()
+        }
 
         videoConnection?.clearDisconnectListener()
         inputConnection?.clearDisconnectListener()
@@ -959,12 +1060,9 @@ internal class CarSessionCoordinator(
             return
         }
         carLogSend("handleDisconnect — state=${_state.value} usb=${adbTracker.usbReady} wifi=${wifiReady}")
-        connectionScope?.cancel()
-        connectionScope = null
-        connectJob?.cancel()
-        connectJob = null
-        discoveryJob?.cancel()
-        discoveryJob = null
+        withWifiTrackLock {
+            cancelTrackedJobsLocked()
+        }
         reHandshakeInFlight = false
         viewportGate.reset()
 
@@ -1228,6 +1326,9 @@ internal class CarSessionCoordinator(
     }
 
     fun shutdown() {
+        withWifiTrackLock {
+            cancelTrackedJobsLocked()
+        }
         stopDecoderAsync()
         disconnectAllConnections(clearListeners = true)
         phoneHost = null
@@ -1248,6 +1349,8 @@ internal class CarSessionCoordinator(
 
     companion object {
         const val VIEWPORT_REHANDSHAKE_DEBOUNCE_MS = 700L
+        internal const val GATEWAY_POLL_INITIAL_DELAY_MS = 500L
+        internal const val GATEWAY_POLL_INTERVAL_MS = 3000L
 
         fun sanitizePeerDimension(value: Int, fallback: Int): Int =
             value.takeIf { it in CarConnectionService.MIN_PEER_DIMENSION..CarConnectionService.MAX_PEER_DIMENSION } ?: fallback
