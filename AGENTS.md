@@ -60,7 +60,7 @@
 # 本机全模块单测（按需挑模块，避免每次全跑）
 .\gradlew.bat :protocol-core:test :vd-server:test :app-server:test
 
-# 与 CI（verify-reusable.yml）对齐的最小门禁
+# 与 CI 对齐的最小门禁（lint + debug 编译与单测）
 .\gradlew.bat :app-client:lintDebug
 .\gradlew.bat :app-client:assembleDebug :app-client:testDebugUnitTest :vd-server:testDebugUnitTest
 
@@ -69,7 +69,7 @@ bash scripts/lib/mock-adb/run-mock-test.sh --offline-only
 python scripts/test_release_scripts.py -v
 ```
 
-`.github/workflows/build.yml`（PR / `push main`）与 `.github/workflows/build-release.yml`（发版前置阻塞 `verify` job）共享 `.github/workflows/verify-reusable.yml`，实际执行 `python3 -m unittest discover -s scripts/tests -v`、`:app-client:lintDebug` 以及 `:app-client:assembleDebug :app-client:testDebugUnitTest :vd-server:testDebugUnitTest`（`:vd-server` 承载 BuildRevisionNotInlinedTest，issue #178）；`build.yml` 另有并行的 `script-tests` job 执行 `bash scripts/lib/mock-adb/run-mock-test.sh --offline-only` 与 `python scripts/test_release_scripts.py -v`。其余模块的单测需要本机跑。PR 的「测试」段必须贴原始输出（不是「已通过」）。
+`.github/workflows/build.yml` 在 push 与 PR 上并行运行 `lint`（`:app-client:lintDebug`）、`build-and-test`（发版脚本单测 + `:app-client:assembleDebug :app-client:testDebugUnitTest :vd-server:testDebugUnitTest`，`:vd-server` 承载 BuildRevisionNotInlinedTest，issue #178）与 `script-tests`（`bash scripts/lib/mock-adb/run-mock-test.sh --offline-only` + `python scripts/test_release_scripts.py -v`），并由 `ci-gate` 汇总最终门禁状态（PR 推送新提交会自动取消同一 PR 的旧运行，`push main` 不取消）。`.github/workflows/build-release.yml` 则通过共享的 `.github/workflows/verify-reusable.yml` 作为发版前置阻塞 `verify` job；其余模块的单测需要本机跑。PR 的「测试」段必须贴原始输出（不是「已通过」）。
 
 ## 5. 现场取证
 

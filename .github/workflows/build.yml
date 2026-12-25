@@ -9,19 +9,71 @@ on:
 permissions:
   contents: read
 
+# 并发控制：仅在 pull_request 上取消同一 PR 已被新提交取代的旧运行；
+# push main 设为 false，确保合入主干的每次提交都完整跑完校验（对齐 build-release.yml）。
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
-  build:
-    # 纯门禁 workflow：push 与 pull_request 复用 verify-reusable.yml 跑同一条脚本单测 + lint + debug + test。
-    # 不再在 push 事件上跑 assembleRelease —— 正式发布由 build-release.yml
-    # 在 push main 时自动触发（issue #390），build-pre-release.yml 仅保留历史 tag 形态。
-    # 不注入任何 RELEASE_* 签名 secret；Audit B-03 的 cache 投毒防护仍保留：PR 只读缓存，push 可写。
-    uses: ./.github/workflows/verify-reusable.yml
-    with:
-      cache-read-only: ${{ github.event_name == 'pull_request' }}
-      upload-debug-apk: true
+  # 纯门禁 workflow：push 与 pull_request 跑同一套 lint + debug 编译与单测（含发版脚本单测）。
+  # 不再在 push 事件上跑 assembleRelease —— 正式发布由 build-release.yml
+  # 在 push main 时自动触发（issue #390），build-pre-release.yml 仅保留历史 tag 形态；
+  # 且 fork 上无 RELEASE_* 签名 secret，assembleRelease 在
+  # app-client/build.gradle.kts:54 会抛 GradleException。
+  # 统一 ubuntu-latest：本仓库没有 self-hosted runner。
+  # Audit B-03 的 cache 投毒防护仍保留：PR 只读缓存，push 可写。
+  # 不注入任何签名 secret —— 本 workflow 不产发布产物（audit B-09/F-09）。
+  lint:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Android and Gradle
+        uses: ./.github/actions/setup-android-gradle
+        with:
+          cache-read-only: ${{ github.event_name == 'pull_request' }}
+
+      # L2 门禁：lint 与 test 必须同时存在（PIPE-CI-001）。
+      # 存量 14 条 lint error 由 app-client/lint-baseline.xml 锁定，新增 error 仍会红；
+      # baseline 不是“已修复”，烧基线另开 issue。
+      - name: Lint
+        run: |
+          chmod +x gradlew
+          ./gradlew :app-client:lintDebug
+
+  build-and-test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      # 发版辅助脚本（版本计算 / notes 截断 / 产物断言）的 stdlib 单测（issue #394）。
+      - name: Run release helper unit tests
+        run: python3 -m unittest discover -s scripts/tests -v
+
+      - name: Set up Android and Gradle
+        uses: ./.github/actions/setup-android-gradle
+        with:
+          cache-read-only: ${{ github.event_name == 'pull_request' }}
+
+      # 门禁命令与 docs/PR_GUIDE.md「开 PR 前自查」对齐：debug 编译 + 单测。
+      # :vd-server:testDebugUnitTest 承载 BuildRevisionNotInlinedTest（issue #178）：
+      # 版本串若被编译期内联进 PipelineServer$Companion，这里必须红。
+      - name: Build and test
+        run: |
+          chmod +x gradlew
+          ./gradlew :app-client:assembleDebug :app-client:testDebugUnitTest :vd-server:testDebugUnitTest
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: dilink-auto-client-debug
+          path: app-client/build/outputs/apk/debug/app-client-*.apk
 
   script-tests:
-    # 与 build 并行的轻量脚本门禁：不下载 Android SDK、不编译 APK、不注入任何 secret。
+    # 与 lint / build-and-test 并行的轻量脚本门禁：不下载 Android SDK、不编译 APK、不注入任何 secret。
     # 覆盖全部 bash 脚本语法与漏检自检、全部脚本 Python py_compile、4 条接缝单测、
     # --list/--dry-run 以及发版 Python 脚本离线冒烟测试。
     runs-on: ubuntu-latest
@@ -44,3 +96,24 @@ jobs:
 
       - name: Run release Python smoke tests
         run: python scripts/test_release_scripts.py -v
+
+  # 轻量汇总门禁：为 gh pr checks 与后续分支保护提供单一稳定的检查项。
+  ci-gate:
+    runs-on: ubuntu-latest
+    needs: [lint, build-and-test, script-tests]
+    if: always()
+
+    steps:
+      - name: Verify required CI jobs succeeded
+        env:
+          LINT_RESULT: ${{ needs.lint.result }}
+          BUILD_AND_TEST_RESULT: ${{ needs.build-and-test.result }}
+          SCRIPT_TESTS_RESULT: ${{ needs.script-tests.result }}
+        run: |
+          echo "lint: ${LINT_RESULT}"
+          echo "build-and-test: ${BUILD_AND_TEST_RESULT}"
+          echo "script-tests: ${SCRIPT_TESTS_RESULT}"
+          if [ "${LINT_RESULT}" != "success" ] || [ "${BUILD_AND_TEST_RESULT}" != "success" ] || [ "${SCRIPT_TESTS_RESULT}" != "success" ]; then
+            echo "CI 门禁未通过：lint=${LINT_RESULT}, build-and-test=${BUILD_AND_TEST_RESULT}, script-tests=${SCRIPT_TESTS_RESULT}" >&2
+            exit 1
+          fi
