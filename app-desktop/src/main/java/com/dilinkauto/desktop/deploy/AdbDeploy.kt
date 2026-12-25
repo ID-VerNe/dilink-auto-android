@@ -6,6 +6,7 @@ import com.dilinkauto.protocol.DimAlign
 import com.dilinkauto.protocol.Ports
 import com.dilinkauto.protocol.VdDeploy
 import com.dilinkauto.protocol.VdDeployArgs
+import com.dilinkauto.protocol.VdSessionAuth
 import com.dilinkauto.protocol.VideoConfig
 import java.io.IOException
 
@@ -134,7 +135,13 @@ object AdbDeploy {
         jarPath: String = VdDeploy.JAR_PATH,
         phoneVdWidth: Int = 0,
         phoneVdHeight: Int = 0,
+        carHost: String = VdDeployArgs.CAR_HOST_ANY,
+        allowedPackages: Collection<String> = emptyList(),
+        authToken: String? = null,
     ): VdDeploy.DeployPlan {
+        require(VdSessionAuth.isValidAuthToken(authToken)) {
+            "Session auth token is missing or invalid — refusing to build vd-server deploy plan (fail-closed)"
+        }
         val encodeWidth = HandshakeFactory.evenAlign(config.viewportWidth)
         val encodeHeight = HandshakeFactory.evenAlign(config.viewportHeight)
         // 手机下发的 VD 尺寸优先（防 IME 裁切）；0/负值时退回视口。
@@ -153,7 +160,10 @@ object AdbDeploy {
             phoneHost = "127.0.0.1",
             fps = config.targetFps,
             bitrate = config.bitrate,
+            carHost = carHost,
+            allowedPackages = allowedPackages,
             background = false,
+            authToken = authToken,
         )
     }
 

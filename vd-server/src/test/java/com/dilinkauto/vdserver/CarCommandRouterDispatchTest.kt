@@ -28,6 +28,7 @@ class CarCommandRouterDispatchTest {
         val execs = java.util.concurrent.CopyOnWriteArrayList<String>()
         val execOuts = java.util.concurrent.CopyOnWriteArrayList<String>()
         val powers = java.util.concurrent.CopyOnWriteArrayList<Boolean>()
+        val uninstallRequests = java.util.concurrent.CopyOnWriteArrayList<String>()
         val syncRequests = java.util.concurrent.atomic.AtomicInteger(0)
         val layerRepairs = java.util.concurrent.atomic.AtomicInteger(0)
         var displayId = 7
@@ -66,6 +67,7 @@ class CarCommandRouterDispatchTest {
             repairLayerTree = { layerRepairs.incrementAndGet() },
             allowedPackages = allowedPackages,
             sdkInt = sdkInt,
+            onRequestUninstall = { uninstallRequests += it },
         )
     }
 
@@ -158,10 +160,63 @@ Display #7 (activities from top to bottom):
     }
 
     @Test
-    fun `app uninstall shell quotes the package`() {
-        val r = Rig()
+    fun `app uninstall forwards request to phone app instead of running pm uninstall`() {
+        val r = Rig(allowedPackages = setOf("com.foo.bar"))
         r.router.dispatch(control(ControlMsg.APP_UNINSTALL, "com.foo.bar".toByteArray()))
-        assertTrue(r.execs.contains("pm uninstall 'com.foo.bar'"))
+        assertTrue("vd-server 不得再以 shell UID 直接执行 pm uninstall", r.execs.none { it.contains("pm uninstall") })
+        assertEquals(listOf("com.foo.bar"), r.uninstallRequests.toList())
+    }
+
+    @Test
+    fun `app uninstall rejects non allowlisted package and never runs pm uninstall`() {
+        val r = Rig(allowedPackages = setOf("com.autonavi.minimap"))
+        r.router.dispatch(control(ControlMsg.APP_UNINSTALL, "com.banking.secret".toByteArray()))
+        assertTrue(r.execs.isEmpty())
+        assertTrue(r.uninstallRequests.isEmpty())
+    }
+
+    @Test
+    fun `launch app rejects non allowlisted package when allowlist is configured`() {
+        val r = Rig(allowedPackages = setOf("com.autonavi.minimap"))
+        r.launchResolve = "com.banking.secret/.MainActivity"
+        r.router.dispatch(control(ControlMsg.LAUNCH_APP, "com.banking.secret".toByteArray()))
+        assertTrue("非白名单包不得触发 resolve-activity 或 am start", r.execOuts.isEmpty())
+        assertTrue(r.execs.isEmpty())
+    }
+
+    @Test
+    fun `app info rejects non allowlisted package when allowlist is configured`() {
+        val r = Rig(allowedPackages = setOf("com.autonavi.minimap"))
+        r.appInfoResolve = "com.android.settings/.Settings"
+        r.router.dispatch(control(ControlMsg.APP_INFO, "com.banking.secret".toByteArray()))
+        assertTrue("非白名单包不得打开系统应用信息页", r.execs.isEmpty())
+        assertTrue(r.execOuts.isEmpty())
+    }
+
+    @Test
+    fun `go recent filters quick switch candidates by allowedPackages`() {
+        val r = Rig(allowedPackages = setOf("com.autonavi.minimap"))
+        r.recentsDump = """
+  * RecentTaskInfo #0: 
+    id=2048 userId=0 hasTask=true lastActiveTime=849748141
+    baseIntent=Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] flg=0x10200000 cmp=com.banking.secret/.MainActivity }
+  * RecentTaskInfo #1: 
+    id=2049 userId=0 hasTask=true lastActiveTime=848968398
+    baseIntent=Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] flg=0x10200000 cmp=com.autonavi.minimap/com.autonavi.map.activity.SplashActivity }
+"""
+        r.activitiesDump = "Display #7 (activities from top to bottom):\n"
+        r.router.dispatch(control(ControlMsg.GO_RECENT, ByteArray(0)))
+
+        val deadline = System.currentTimeMillis() + 2_000
+        while (System.currentTimeMillis() < deadline &&
+            r.execOuts.none { it.startsWith("am start --display 7 --task") }
+        ) Thread.sleep(10)
+
+        assertTrue(
+            "quickSwitch 必须跳过非白名单的银行 App，只切到白名单内的高德",
+            r.execOuts.contains("am start --display 7 --task 2049 -n 'com.autonavi.minimap/com.autonavi.map.activity.SplashActivity'")
+        )
+        assertTrue(r.execOuts.none { it.contains("com.banking.secret") })
     }
 
     @Test

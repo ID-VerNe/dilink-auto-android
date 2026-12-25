@@ -7,6 +7,7 @@ import com.dilinkauto.protocol.VdDeployArgs
 import com.dilinkauto.protocol.VdDeployExecutor
 import com.dilinkauto.protocol.VdDeployOutcome
 import com.dilinkauto.protocol.VdProbeResult
+import com.dilinkauto.protocol.VdSessionAuth
 import com.dilinkauto.protocol.VideoConfig
 import com.dilinkauto.protocol.vdRunDeploySequence
 import java.io.File
@@ -38,11 +39,17 @@ object ShizukuVdDeployer {
         allowedPackages: Collection<String> = emptyList(),
         /** issue #202 A：DPI 来源令牌，透传到引擎启动行（`-` = 不上报）。 */
         dpiSource: String = "-",
+        /** 每会话认证密钥（通过环境变量传入 vd-server；缺失或非法时 fail-closed 拒绝部署）。 */
+        authToken: String = "",
         jarPath: String = VdDeploy.JAR_PATH,
         logPath: String = VdDeploy.LOG_PATH,
         dirPath: String = VdDeploy.DIR_PATH,
         executorOverride: VdDeployExecutor? = null
     ): VdDeployOutcome? {
+        if (!VdSessionAuth.isValidAuthToken(authToken)) {
+            FileLog.e(TAG, "Missing or invalid session auth token — refusing to start VD server (fail-closed)")
+            return null
+        }
         if (!ShizukuManager.isAvailable && executorOverride == null) {
             FileLog.w(TAG, "Shizuku not available — cannot start VD server")
             return null
@@ -69,7 +76,8 @@ object ShizukuVdDeployer {
             background = true,
             carHost = carHost,
             allowedPackages = allowedPackages,
-            dpiSource = dpiSource
+            dpiSource = dpiSource,
+            authToken = authToken
         )
 
         val executor = executorOverride ?: object : VdDeployExecutor {

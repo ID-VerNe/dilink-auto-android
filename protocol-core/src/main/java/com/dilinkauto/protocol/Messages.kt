@@ -356,16 +356,23 @@ data class HandshakeResponse(
      * 校验与哨兵（`-`）。尾字段：老手机不带这 2+N 字节时解码为空集合 =
      * 引擎不做白名单过滤（与引入该字段前一致）。
      */
-    val allowedPackages: Set<String> = emptySet()
+    val allowedPackages: Set<String> = emptySet(),
+    /**
+     * 本次会话用于 vd-server 9638/9639/9640 连接握手认证的高熵随机密钥（128-bit+ 十六进制）。
+     * 仅在非空时作为可选尾字段编码，不破坏旧布局断言；绝不写入日志或 `/sdcard/`。
+     */
+    val sessionAuthToken: String = ""
 ) {
     fun encode(): ByteArray {
         val nameBytes = deviceName.toByteArray(Charsets.UTF_8)
         val jarPathBytes = vdServerJarPath.toByteArray(Charsets.UTF_8)
         val allowedCsv = VdDeployArgs.formatAllowedPackages(allowedPackages)
         val allowedBytes = allowedCsv.toByteArray(Charsets.UTF_8)
+        val authBytes = if (sessionAuthToken.isNotEmpty()) sessionAuthToken.toByteArray(Charsets.UTF_8) else ByteArray(0)
+        val authExtra = if (authBytes.isNotEmpty()) 2 + authBytes.size else 0
         val buf = ByteBuffer.allocate(
             4 + 1 + 2 + nameBytes.size + 4 + 4 + 4 + 4 + 2 + jarPathBytes.size + 1 + 4 + 4 + 4 + 4 +
-                2 + allowedBytes.size
+                2 + allowedBytes.size + authExtra
         ).order(ByteOrder.BIG_ENDIAN)
         buf.putInt(protocolVersion)
         buf.put(if (accepted) 1.toByte() else 0.toByte())
@@ -381,6 +388,9 @@ data class HandshakeResponse(
         buf.putInt(vdHeight)
         buf.putInt(supportedFeatures)
         buf.putUtf8(allowedCsv)
+        if (authBytes.isNotEmpty()) {
+            buf.putUtf8(sessionAuthToken)
+        }
         return buf.array()
     }
 
@@ -404,6 +414,7 @@ data class HandshakeResponse(
             val features = if (buf.remaining() >= 4) buf.getInt() else 0
             // issue #21：`-` / 缺省 / 全部非法 → 空集合 = 不做白名单过滤。
             val allowed = VdDeployArgs.parseAllowedPackages(buf.readShortLengthPrefixedOrEmpty())
+            val authToken = buf.readShortLengthPrefixedOrEmpty()
             return HandshakeResponse(
                 protocolVersion = version,
                 accepted = accepted,
@@ -418,7 +429,8 @@ data class HandshakeResponse(
                 vdWidth = vdW,
                 vdHeight = vdH,
                 supportedFeatures = features,
-                allowedPackages = allowed
+                allowedPackages = allowed,
+                sessionAuthToken = authToken
             )
         }
     }

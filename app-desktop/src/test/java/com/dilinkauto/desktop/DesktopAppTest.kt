@@ -10,6 +10,7 @@ import com.dilinkauto.protocol.Connection
 import com.dilinkauto.protocol.ControlMsg
 import com.dilinkauto.protocol.HandshakeResponse
 import com.dilinkauto.protocol.Ports
+import com.dilinkauto.protocol.VdSessionAuth
 import com.dilinkauto.protocol.VdDeployArgs
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -422,6 +423,8 @@ private class StreamingPhone(
         }
     }
 
+    private val sessionAuthToken = VdSessionAuth.newAuthToken()
+
     private val response = HandshakeResponse(
         accepted = true,
         deviceName = "StreamingPhone",
@@ -431,6 +434,7 @@ private class StreamingPhone(
         adbPort = Ports.ADB_PORT,
         connectionMethod = CONNECTION_METHOD_SHIZUKU,
         vdDpi = 240,
+        sessionAuthToken = sessionAuthToken,
     )
 
     val port: Int get() = (control.localAddress as InetSocketAddress).port
@@ -449,6 +453,7 @@ private class StreamingPhone(
                         continue
                     }
                     channel.configureBlocking(false)
+                    VdSessionAuth.readAndVerifyServerHandshake(channel, sessionAuthToken)
                     // 挂住即可：桌面端只要求连接成功，无数据交换。
                 }
             }
@@ -534,6 +539,7 @@ private class NoShizukuPhone(
                     vdDpi = 240,
                     vdWidth = vdWidth,
                     vdHeight = vdHeight,
+                    sessionAuthToken = VdSessionAuth.newAuthToken(),
                 ).encode(),
             )
         }

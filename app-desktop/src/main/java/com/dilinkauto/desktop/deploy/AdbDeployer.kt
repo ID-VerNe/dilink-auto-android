@@ -2,8 +2,10 @@ package com.dilinkauto.desktop.deploy
 
 import com.dilinkauto.desktop.DesktopConfig
 import com.dilinkauto.protocol.VdDeploy
+import com.dilinkauto.protocol.VdDeployArgs
 import com.dilinkauto.protocol.VdDeployExecutor
 import com.dilinkauto.protocol.VdProbeResult
+import com.dilinkauto.protocol.VdSessionAuth
 import com.dilinkauto.protocol.vdRunDeploySequence
 import com.dilinkauto.protocol.vdStopEngine
 import kotlinx.coroutines.delay
@@ -89,8 +91,15 @@ class AdbDeployer(
         jarPath: String,
         phoneVdWidth: Int = 0,
         phoneVdHeight: Int = 0,
+        carHost: String = VdDeployArgs.CAR_HOST_ANY,
+        allowedPackages: Collection<String> = emptyList(),
+        authToken: String = "",
         log: (String) -> Unit,
     ): Boolean {
+        if (!VdSessionAuth.isValidAuthToken(authToken)) {
+            log("ADB 部署失败：会话认证密钥缺失或非法（fail-closed）")
+            return false
+        }
         // 为什么不用惯用的 `deployMutex.withLock { ... }`：本方法要把 [sleep]
         // （挂起函数类型的值）传给同为 inline 的 `vdRunDeploySequence`——两个
         // inline suspend lambda 套在一起会撞上 Kotlin JVM-IR 后端的
@@ -112,7 +121,15 @@ class AdbDeployer(
                 return false
             }
 
-            val plan = AdbDeploy.plan(config, jarPath = jarPath, phoneVdWidth = phoneVdWidth, phoneVdHeight = phoneVdHeight)
+            val plan = AdbDeploy.plan(
+                config = config,
+                jarPath = jarPath,
+                phoneVdWidth = phoneVdWidth,
+                phoneVdHeight = phoneVdHeight,
+                carHost = carHost,
+                allowedPackages = allowedPackages,
+                authToken = authToken,
+            )
             log("ADB 部署：优雅停止旧引擎")
 
             // 记录 serial + 会话 token：收尾（closeSession）时的 gracefulStop 需要它们

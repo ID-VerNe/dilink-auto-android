@@ -56,6 +56,11 @@ class VirtualDisplayClient(
      * `false` = 隐藏手机屏幕（黑屏遮罩）。回调在 IO relay 线程执行。
      */
     var onDisplayPower: ((Boolean) -> Unit)? = null
+    /**
+     * 安全加固：vd-server 转发的应用卸载请求（已校验白名单）。回调在 IO relay 线程执行，
+     * 由 ConnectionService 切到主线程调起系统卸载确认框。
+     */
+    var onAppUninstallRequest: ((String) -> Unit)? = null
 
     /**
      * issue #337：19647 文本中继回调。返回 true 表示文本已交给手机端无 UI IME
@@ -199,6 +204,7 @@ class VirtualDisplayClient(
             VdLifecycle.MSG_TEXT_EDITOR_ACTION,
             VdLifecycle.MSG_TEXT_IME_STATE -> handleTextRelay(msgType)
             VdLifecycle.MSG_DISPLAY_POWER -> handleDisplayPowerRelay()
+            VdLifecycle.MSG_APP_UNINSTALL_REQUEST -> handleAppUninstallRelay()
             else -> {
                 FileLog.w(TAG, "Unknown VD msg type: 0x${msgType.toString(16)}")
             }
@@ -218,6 +224,22 @@ class VirtualDisplayClient(
             onDisplayPower?.invoke(visible)
         } catch (e: Exception) {
             FileLog.w(TAG, "onDisplayPower failed: ${e.javaClass.simpleName}: ${e.message}")
+        }
+    }
+
+    /** 安全加固：处理 vd-server 转发的应用卸载请求（UTF-8 包名），交由手机端弹出系统确认框。 */
+    private suspend fun handleAppUninstallRelay() {
+        val payload = readRelayPayload(VdLifecycle.MSG_APP_UNINSTALL_REQUEST)
+        val pkg = VdLifecycle.decodeAppUninstallRequest(payload)
+        if (pkg == null) {
+            FileLog.w(TAG, "Invalid app uninstall request payload: len=${payload.size}")
+            return
+        }
+        FileLog.i(TAG, "App uninstall request from VD server: $pkg")
+        try {
+            onAppUninstallRequest?.invoke(pkg)
+        } catch (e: Exception) {
+            FileLog.w(TAG, "onAppUninstallRequest failed: ${e.javaClass.simpleName}: ${e.message}")
         }
     }
 

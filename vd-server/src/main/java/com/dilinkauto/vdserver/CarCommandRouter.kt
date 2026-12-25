@@ -53,6 +53,11 @@ internal class CarCommandRouter(
      * 单测注入假时钟 + no-op sleep，验证"窗口内探到内容就不报/不搬"。
      */
     private val settleWindow: ContentSettleWindow = ContentSettleWindow(),
+    /**
+     * 安全加固：卸载请求不再以 shell UID 直接执行 `pm uninstall`，而是转发给手机端 App
+     * 弹出系统卸载确认框（仅限白名单内的应用）。
+     */
+    private val onRequestUninstall: (String) -> Unit = {},
 ) {
     private val healer = VdDisplayHealer(execOut, displayId, repairLayerTree)
 
@@ -66,6 +71,13 @@ internal class CarCommandRouter(
     private val layerRecheckInFlight = AtomicBoolean(false)
     private val stackCheckInFlight = AtomicBoolean(false)
 
+    /**
+     * 校验包名是否在车机可见应用白名单内。
+     * 白名单非空时仅放行白名单内的应用；空集合表示旧部署端未下传。
+     */
+    private fun isPackageAllowed(pkg: String): Boolean =
+        allowedPackages.isEmpty() || pkg in allowedPackages
+
     fun dispatch(f: FrameCodec.Frame) {
         PipeLog.log("Car command received: 0x${Integer.toHexString(f.messageType.toInt() and 0xFF)}")
         when (f.messageType) {
@@ -74,9 +86,13 @@ internal class CarCommandRouter(
                 // 必须在 dispatch 内兜住——记日志后 return，异常不外逃到读帧线程，也不产生
                 // 任何 am start / resolve-activity 命令。
                 val pkg = try {
-                    LaunchAppMessage.decode(f.payload).packageName
+                    requirePackageName(LaunchAppMessage.decode(f.payload).packageName)
                 } catch (e: Exception) {
                     PipeLog.err("LAUNCH_APP: decode failed: ${e.message}")
+                    return
+                }
+                if (!isPackageAllowed(pkg)) {
+                    PipeLog.err("LAUNCH_APP: rejected non-allowlisted package $pkg")
                     return
                 }
                 launchApp(pkg)
@@ -85,22 +101,28 @@ internal class CarCommandRouter(
             ControlMsg.GO_HOME -> { exec("input -d ${displayId()} keyevent 3"); checkStackEmpty() }
             ControlMsg.GO_RECENT -> quickSwitch()
             ControlMsg.APP_UNINSTALL -> {
-                // S-02: the payload is interpolated into a shell line running as
-                // shell UID (audit S-02). LaunchAppMessage/AppUninstalledMessage
-                // validate the shape at the decoder; quote it too, so the shell
-                // word boundary is explicit even for a conforming name.
-                // decode 同样必须受保护：恶意载荷解码失败时只记日志，不落 `pm uninstall`。
+                // 安全加固：不再由 vd-server 以 shell UID 静默执行 `pm uninstall`，
+                // 仅在白名单校验通过后转发给手机端 App 调起系统卸载确认框。
                 val pkg = try {
-                    AppUninstalledMessage.decode(f.payload).packageName
+                    requirePackageName(AppUninstalledMessage.decode(f.payload).packageName)
                 } catch (e: Exception) {
                     PipeLog.err("APP_UNINSTALL: decode failed: ${e.message}")
                     return
                 }
-                exec("pm uninstall ${VdDeploy.shellQuote(pkg)}")
+                if (!isPackageAllowed(pkg)) {
+                    PipeLog.err("APP_UNINSTALL: rejected non-allowlisted package $pkg")
+                    return
+                }
+                onRequestUninstall(pkg)
+                PipeLog.log("APP_UNINSTALL: forwarded uninstall request for $pkg to phone app")
             }
             ControlMsg.APP_INFO -> {
                 val pkg = String(f.payload, Charsets.UTF_8)
                 val safePkg = try { requirePackageName(pkg) } catch (e: Exception) { PipeLog.err("APP_INFO: ${e.message}"); return }
+                if (!isPackageAllowed(safePkg)) {
+                    PipeLog.err("APP_INFO: rejected non-allowlisted package $safePkg")
+                    return
+                }
                 val s = execOut("cmd package resolve-activity --brief -a android.settings.APPLICATION_DETAILS_SETTINGS com.android.settings")?.trim()
                 if (!s.isNullOrEmpty()) exec("am start --display ${displayId()} -n $s -d ${VdDeploy.shellQuote("package:$safePkg")}") else exec("am start --display ${displayId()} -a android.settings.APPLICATION_DETAILS_SETTINGS -d ${VdDeploy.shellQuote("package:$safePkg")}")
             }
@@ -384,7 +406,7 @@ internal class CarCommandRouter(
                 val activities = execOut("dumpsys activity activities 2>/dev/null")
                 val current = activities?.let { ActivityDumpParser.displaySection(it, id) }
                     ?.let { ActivityDumpParser.TOP_ACTIVITY_RE.find(it) }?.groupValues?.get(2)?.toIntOrNull()
-                val target = RecentsParser.pickQuickSwitchTarget(recents, current, SELF_PACKAGE)
+                val target = RecentsParser.pickQuickSwitchTarget(recents, current, SELF_PACKAGE, allowedPackages)
                 PipeLog.log(
                     "quickSwitch: ${recents.size} live tasks, current=$current, target=" +
                         (target?.let { "${it.packageName}#${it.taskId}" } ?: "<none>")

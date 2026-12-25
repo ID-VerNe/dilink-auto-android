@@ -4,6 +4,7 @@ import com.dilinkauto.desktop.DesktopConfig
 import com.dilinkauto.protocol.Ports
 import com.dilinkauto.protocol.VdDeploy
 import com.dilinkauto.protocol.VdDeployArgs
+import com.dilinkauto.protocol.VdSessionAuth
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -18,6 +19,8 @@ import java.io.IOException
  * 或者两个引擎抢 VD），所以逐条钉住文本形状而不是只测"不为空"。
  */
 class AdbDeployTest {
+
+    private val testAuthToken = VdSessionAuth.newAuthToken()
 
     private fun config(
         width: Int = 1280,
@@ -90,7 +93,7 @@ class AdbDeployTest {
     @Test
     fun `plan 用偶数对齐后的视口并把背景参数固定为前台`() {
         // 奇数边长会被 H.264 编码器拒绝，plan 里必须已经对齐过
-        val plan = AdbDeploy.plan(config(width = 1281, height = 721))
+        val plan = AdbDeploy.plan(config(width = 1281, height = 721), authToken = testAuthToken)
 
         assertTrue("视口未偶数对齐: ${plan.args}", plan.args.startsWith("1280 720 "))
         // 停止命令不在 plan 里（由 vdRunDeploySequence 统一走哨兵文件 + -9 兜底）
@@ -102,7 +105,7 @@ class AdbDeployTest {
 
     @Test
     fun `plan 固定回环推流地址与默认 jar 路径`() {
-        val plan = AdbDeploy.plan(config())
+        val plan = AdbDeploy.plan(config(), authToken = testAuthToken)
 
         // VD server 与手机 app 同机，推流目标是回环（与车机端一致）
         assertTrue("推流地址应为 127.0.0.1: ${plan.args}", plan.args.contains(" 127.0.0.1 "))
@@ -121,13 +124,13 @@ class AdbDeployTest {
     @Test
     fun `plan 用握手响应里的 jar 路径`() {
         val jar = "/sdcard/DiLinkAuto/vd-server.jar"
-        val plan = AdbDeploy.plan(config(), jarPath = jar)
+        val plan = AdbDeploy.plan(config(), jarPath = jar, authToken = testAuthToken)
         assertTrue(plan.launchCommand.contains("CLASSPATH=${VdDeploy.shellQuote(jar)}"))
     }
 
     @Test
     fun `plan 对空 jar 路径回退到默认`() {
-        val plan = AdbDeploy.plan(config(), jarPath = "   ")
+        val plan = AdbDeploy.plan(config(), jarPath = "   ", authToken = testAuthToken)
         assertTrue(plan.launchCommand.contains("CLASSPATH=${VdDeploy.shellQuote(VdDeploy.JAR_PATH)}"))
     }
 
@@ -138,7 +141,7 @@ class AdbDeployTest {
      */
     @Test
     fun `plan 手机下发 VD 尺寸时命令行头部采用之而编码尺寸保持视口`() {
-        val plan = AdbDeploy.plan(config(width = 1280, height = 720), phoneVdWidth = 3192, phoneVdHeight = 1794)
+        val plan = AdbDeploy.plan(config(width = 1280, height = 720), phoneVdWidth = 3192, phoneVdHeight = 1794, authToken = testAuthToken)
 
         // argv 头两位 = VD 尺寸（VirtualDisplayCreator 用），必须不是视口
         assertTrue("VD 尺寸应为手机下发值: ${plan.args}", plan.args.startsWith("3192 1794 "))
@@ -150,14 +153,14 @@ class AdbDeployTest {
 
     @Test
     fun `plan 手机 VD 尺寸为奇数时偶数对齐`() {
-        val plan = AdbDeploy.plan(config(), phoneVdWidth = 3193, phoneVdHeight = 1795)
+        val plan = AdbDeploy.plan(config(), phoneVdWidth = 3193, phoneVdHeight = 1795, authToken = testAuthToken)
         assertTrue("应偶数对齐: ${plan.args}", plan.args.startsWith("3192 1794 "))
     }
 
     @Test
     fun `plan 手机未下发 VD 尺寸时回退视口`() {
         // 旧版手机（trailing 字段缺失解码为 0）→ 保持旧行为
-        val plan = AdbDeploy.plan(config(width = 1280, height = 720), phoneVdWidth = 0, phoneVdHeight = 0)
+        val plan = AdbDeploy.plan(config(width = 1280, height = 720), phoneVdWidth = 0, phoneVdHeight = 0, authToken = testAuthToken)
         assertTrue("应回退视口: ${plan.args}", plan.args.startsWith("1280 720 "))
     }
 
@@ -183,14 +186,14 @@ class AdbDeployTest {
     fun `plan 对敌意 VD 尺寸夹到上限而不是原样下发`() {
         // 手机侧 VdDimensions.compute 的输出被伪造/出错时，不能在设备上申请
         // 任意大的 VirtualDisplay（设备 OOM）—— 夹到 4096。
-        val plan = AdbDeploy.plan(config(width = 1280, height = 720), phoneVdWidth = 99999, phoneVdHeight = Int.MAX_VALUE)
+        val plan = AdbDeploy.plan(config(width = 1280, height = 720), phoneVdWidth = 99999, phoneVdHeight = Int.MAX_VALUE, authToken = testAuthToken)
         assertTrue("VD 尺寸应被夹住: ${plan.args}", plan.args.startsWith("4096 4096 "))
     }
 
     @Test
     fun `plan 负数 VD 尺寸被当作未下发退回视口`() {
         // phoneVdWidth <= 0 的语义是"旧版手机未下发"，走视口而不是 evenMin2 的 2
-        val plan = AdbDeploy.plan(config(width = 1280, height = 720), phoneVdWidth = -1, phoneVdHeight = -1)
+        val plan = AdbDeploy.plan(config(width = 1280, height = 720), phoneVdWidth = -1, phoneVdHeight = -1, authToken = testAuthToken)
         assertTrue("负数应按未下发处理: ${plan.args}", plan.args.startsWith("1280 720 "))
     }
 
@@ -254,10 +257,40 @@ class AdbDeployTest {
     fun `plan 收到的 jar 路径必须已过白名单`() {
         // D-01 的分工：白名单在 AdbDeploy.sanitizeJarPath（调用点 = DesktopApp /
         // ProbeRunner），plan 只负责把已校验的路径拼进 CLASSPATH。
-        val plan = AdbDeploy.plan(config(), jarPath = AdbDeploy.sanitizeJarPath("/sdcard/DiLinkAuto/x.jar"))
+        val plan = AdbDeploy.plan(config(), jarPath = AdbDeploy.sanitizeJarPath("/sdcard/DiLinkAuto/x.jar"), authToken = testAuthToken)
         assertTrue(
             "CLASSPATH 应是校验后的路径: ${plan.launchCommand}",
             plan.launchCommand.contains("CLASSPATH=${VdDeploy.shellQuote("/sdcard/DiLinkAuto/x.jar")}"),
+        )
+    }
+
+    @Test
+    fun `plan 缺少合法 authToken 时 fail-closed 抛异常`() {
+        for (bad in listOf(null, "", "   ", "too-short")) {
+            try {
+                AdbDeploy.plan(config(), authToken = bad)
+                fail("非法 authToken '$bad' 应被拒绝")
+            } catch (_: IllegalArgumentException) {
+                // expected
+            }
+        }
+    }
+
+    @Test
+    fun `plan 钉死 carHost 并下传 allowedPackages 且密钥只进环境变量不进 argv`() {
+        val plan = AdbDeploy.plan(
+            config = config(),
+            carHost = "192.168.43.10",
+            allowedPackages = listOf("com.autonavi.minimap", "com.tencent.mm"),
+            authToken = testAuthToken,
+        )
+        val parts = plan.args.split(" ")
+        assertEquals("192.168.43.10", parts[8])
+        assertEquals("com.autonavi.minimap,com.tencent.mm", parts[9])
+        assertFalse("authToken 不得出现在 argv 中", plan.args.contains(testAuthToken))
+        assertTrue(
+            "authToken 必须以环境变量形式注入启动命令",
+            plan.launchCommand.contains("${VdSessionAuth.ENV_AUTH_TOKEN}=${VdDeploy.shellQuote(testAuthToken)}"),
         )
     }
 }

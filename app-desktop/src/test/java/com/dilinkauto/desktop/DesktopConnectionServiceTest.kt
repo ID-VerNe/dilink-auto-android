@@ -20,6 +20,7 @@ import com.dilinkauto.protocol.PROTOCOL_VERSION
 import com.dilinkauto.protocol.Ports
 import com.dilinkauto.protocol.TouchEvent
 import com.dilinkauto.protocol.TouchMoveBatch
+import com.dilinkauto.protocol.VdSessionAuth
 import com.dilinkauto.protocol.VideoConfig
 import com.dilinkauto.protocol.VideoMsg
 import kotlinx.coroutines.CompletableDeferred
@@ -353,6 +354,26 @@ class DesktopConnectionServiceTest {
             scope.cancel()
         }
     }
+
+    @Test
+    fun missingAuthTokenInHandshake_failsClosedAndNeverConnectsVideo() = runBlocking {
+        val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+        val phone = FakePhone(scope, controlPort, videoPort, inputPort, sessionAuthToken = "")
+        phone.start()
+
+        val service = DesktopConnectionService(scope, config())
+        val sessionJob = scope.launch { service.runSession() }
+        try {
+            withTimeout(5_000) { phone.handshakeRequest.await() }
+            withTimeout(5_000) { while (service.state != SessionState.DISCONNECTED) delay(20) }
+            assertFalse("缺少会话密钥时不得连接视频口", phone.videoAccepted.isCompleted)
+            assertFalse("缺少会话密钥时不得连接输入口", phone.inputAccepted.isCompleted)
+        } finally {
+            phone.stop()
+            sessionJob.cancel()
+            scope.cancel()
+        }
+    }
 }
 
 /**
@@ -373,6 +394,7 @@ private class FakePhone(
     private val connectionMethod: Byte = CONNECTION_METHOD_SHIZUKU,
     private val adbPort: Int = Ports.ADB_PORT,
     private val vdServerJarPath: String = "",
+    private val sessionAuthToken: String = VdSessionAuth.newAuthToken(),
 ) {
     val handshakeRequest = CompletableDeferred<HandshakeRequest>()
     val videoAccepted = CompletableDeferred<Unit>()
@@ -481,6 +503,7 @@ private class FakePhone(
                     vdServerJarPath = vdServerJarPath,
                     connectionMethod = connectionMethod,
                     vdDpi = 240,
+                    sessionAuthToken = sessionAuthToken,
                 ).encode(),
             )
             if (acceptHandshake) {
@@ -492,6 +515,11 @@ private class FakePhone(
 
     private suspend fun serveVideo(server: ServerSocketChannel) {
         val sock = awaitConnection(server) ?: return
+        sock.configureBlocking(false)
+        if (!VdSessionAuth.readAndVerifyServerHandshake(sock, sessionAuthToken)) {
+            runCatching { sock.close() }
+            return
+        }
         val conn = Connection(sock, scope)
         conn.start(enableHeartbeat = false)
         videoAccepted.complete(Unit)
@@ -503,6 +531,11 @@ private class FakePhone(
 
     private suspend fun serveInput(server: ServerSocketChannel) {
         val sock = awaitConnection(server) ?: return
+        sock.configureBlocking(false)
+        if (!VdSessionAuth.readAndVerifyServerHandshake(sock, sessionAuthToken)) {
+            runCatching { sock.close() }
+            return
+        }
         val conn = Connection(sock, scope)
         // 真机侧 PipelineServer.readTouchAndCommands 在同一条输入口连接上
         // 同时读 INPUT（触摸）和 CONTROL（导航/启动命令），这里照抄该行为。

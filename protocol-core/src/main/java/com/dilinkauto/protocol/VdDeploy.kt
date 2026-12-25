@@ -286,7 +286,13 @@ object VdDeploy {
      *   process group and could be reaped when the parent sh exited, leaving
      *   vd-server.log at 0 bytes.
      */
-    fun commandLine(jarPath: String, logPath: String, args: String, background: Boolean): String {
+    fun commandLine(
+        jarPath: String,
+        logPath: String,
+        args: String,
+        background: Boolean,
+        authToken: String? = null
+    ): String {
         val prefix = if (background) "setsid " else "exec "
         val amp = if (background) " &" else ""
         // Append (>>), not truncate (>): a reconnect storm runs pkill + restart
@@ -299,7 +305,14 @@ object VdDeploy {
         // `vdServerJarPath`），原样拼进设备侧 shell 就是把"对端可控字符串"喂给
         // `sh -c`（执行身份 shell）。三条部署路径最后都是 shell，所以单引号在这里
         // 是通用且必要的。`logPath` 目前只来自本端常量，同样加上以免日后被人接到参数上。
-        return "CLASSPATH=${shellQuote(jarPath)} ${prefix}app_process / $MAIN_CLASS $args " +
+        //
+        // 会话认证密钥通过进程环境变量传入，不进 argv（避免出现在 `plan.args` 日志与
+        // `/sdcard/` 共享存储中）。未提供合法密钥时保持既有骨架，由引擎侧 fail-closed。
+        val authEnv = authToken?.trim()
+            ?.takeIf { VdSessionAuth.isValidAuthToken(it) }
+            ?.let { "${VdSessionAuth.ENV_AUTH_TOKEN}=${shellQuote(it)} " }
+            .orEmpty()
+        return "CLASSPATH=${shellQuote(jarPath)} ${authEnv}${prefix}app_process / $MAIN_CLASS $args " +
             ">>${shellQuote(logPath)} 2>&1$amp"
     }
 
@@ -326,7 +339,8 @@ object VdDeploy {
         val args: String,
         val launchCommand: String,
         val sessionToken: String = "",
-        val stopCommand: String = VdDeploy.gracefulStopCommand()
+        val stopCommand: String = VdDeploy.gracefulStopCommand(),
+        val authToken: String = ""
     )
 
     /**
@@ -347,12 +361,12 @@ object VdDeploy {
      *                  legacy accept-any behaviour for deploy sites that cannot
      *                  determine their own outbound address.
      * @param allowedPackages 车机可见应用的包名集合（issue #21）。手机端 Shizuku
-     *                  路径直接读 allowlist prefs；车机端 ADB 路径用握手响应尾字段
-     *                  `HandshakeResponse.allowedPackages` 带来的同一份集合。桌面
-     *                  `adb.exe` 路径拿不到手机 prefs，传空集合（引擎不做过滤）。
+     *                  路径直接读 allowlist prefs；车机端与桌面端 ADB 路径用握手响应尾字段
+     *                  `HandshakeResponse.allowedPackages` 带来的同一份集合。
      *                  空集合 = 不过滤，行为与引入该参数前一致。
      * @param sessionToken 本次会话的 token（issue #180）。缺省生成一个新的；
      *                  非法值（含 `-`）按"未传"处理，引擎回退旧格式固定名。
+     * @param authToken 本次会话的 9638/9639/9640 认证密钥（经环境变量传入引擎，不落盘、不记日志）。
      */
     fun buildDeployPlan(
         jarPath: String,
@@ -370,18 +384,21 @@ object VdDeploy {
         allowedPackages: Collection<String> = emptyList(),
         sessionToken: String? = null,
         /** issue #202 A：DPI 来源令牌，只用于引擎启动行取证（`-` = 不上报）。 */
-        dpiSource: String = VdDpiResolver.SOURCE_UNKNOWN
+        dpiSource: String = VdDpiResolver.SOURCE_UNKNOWN,
+        authToken: String? = null
     ): DeployPlan {
         val token = sessionToken?.trim()?.takeIf { isValidSessionToken(it) } ?: newSessionToken()
+        val validAuthToken = authToken?.trim()?.takeIf { VdSessionAuth.isValidAuthToken(it) }
         val args = VdDeployArgs.format(
             vdWidth, vdHeight, dpi, phoneHost, encodeWidth, encodeHeight, fps, bitrate, carHost,
             allowedPackages, token, dpiSource
         )
         return DeployPlan(
             args = args,
-            launchCommand = commandLine(jarPath, logPath, args, background),
+            launchCommand = commandLine(jarPath, logPath, args, background, validAuthToken),
             sessionToken = token,
-            stopCommand = gracefulStopCommand(token)
+            stopCommand = gracefulStopCommand(token),
+            authToken = validAuthToken.orEmpty()
         )
     }
 }

@@ -1,5 +1,6 @@
 package com.dilinkauto.vdserver
 
+import com.dilinkauto.protocol.VdSessionAuth
 import java.net.InetSocketAddress
 import java.nio.channels.ServerSocketChannel
 import java.nio.channels.SocketChannel
@@ -82,15 +83,18 @@ internal object PortAcceptor {
     }
 
     /**
-     * 在限定时间内等待并接受一个客户端连接。
+     * 在限定时间内等待并接受一个通过每会话密钥握手的客户端连接。
      *
      * @param server 监听 socket
      * @param timeoutMs 超时时间（毫秒）
      * @param socketBufBytes 接收与发送缓冲区大小（字节）
-     * @param isAllowedPeer 校验对端是否允许连接（白名单）
+     * @param isAllowedPeer 校验对端是否允许连接（IP 白名单）
      * @param isRunning 当前服务是否仍在运行
-     * @param onRefusedPeer 当对端被拒绝时的回调
-     * @return 成功建立连接且配置完成的 [SocketChannel]，若超时或退出则返回 null
+     * @param onRefusedPeer 当对端 IP 被拒绝时的回调
+     * @param expectedAuthToken 本会话随机认证密钥；缺失或非法时直接 fail-closed 返回 null
+     * @param handshakeTimeoutMs 单次认证握手超时（毫秒）
+     * @param onAuthFailed 当对端握手校验失败时的回调
+     * @return 成功建立连接且通过认证的 [SocketChannel]，若超时、退出或未配置合法密钥则返回 null
      */
     fun acceptCarChannel(
         server: ServerSocketChannel,
@@ -98,8 +102,14 @@ internal object PortAcceptor {
         socketBufBytes: Int,
         isAllowedPeer: (SocketChannel) -> Boolean,
         isRunning: () -> Boolean = { true },
-        onRefusedPeer: (SocketChannel) -> Unit = {}
+        onRefusedPeer: (SocketChannel) -> Unit = {},
+        expectedAuthToken: String? = null,
+        handshakeTimeoutMs: Long = VdSessionAuth.DEFAULT_HANDSHAKE_TIMEOUT_MS,
+        onAuthFailed: (SocketChannel) -> Unit = {}
     ): SocketChannel? {
+        if (!VdSessionAuth.isValidAuthToken(expectedAuthToken)) {
+            return null
+        }
         val deadline = System.currentTimeMillis() + timeoutMs
         while (isRunning() && System.currentTimeMillis() < deadline) {
             val a = server.accept()
@@ -114,6 +124,13 @@ internal object PortAcceptor {
                 s.sendBufferSize = socketBufBytes
                 s.receiveBufferSize = socketBufBytes
                 s.tcpNoDelay = true
+                val remainingMs = (deadline - System.currentTimeMillis()).coerceAtLeast(1L)
+                val hsTimeout = handshakeTimeoutMs.coerceAtMost(remainingMs)
+                if (!VdSessionAuth.readAndVerifyServerHandshake(a, expectedAuthToken, hsTimeout, isRunning)) {
+                    onAuthFailed(a)
+                    try { a.close() } catch (_: Exception) {}
+                    continue
+                }
                 return a
             }
             Thread.sleep(POLL_INTERVAL_MS)
