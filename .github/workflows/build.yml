@@ -61,18 +61,42 @@ jobs:
           chmod +x gradlew
           ./gradlew :app-client:lintDebug
 
-      # 门禁命令与 docs/PR_GUIDE.md「开 PR 前自查」对齐：debug 编译 + 单测。
+      # 门禁命令与 docs/PR_GUIDE.md「开 PR 前自查」对齐：debug 编译 + 五个 Linux 兼容模块单测。
       # :vd-server:testDebugUnitTest 承载 BuildRevisionNotInlinedTest（issue #178）：
       # 版本串若被编译期内联进 PipelineServer$Companion，这里必须红。
+      # :app-server 仅跑 testDebugUnitTest，避免触发 release 签名 secret 校验。
       # 不注入任何签名 secret —— 这条 job 不产发布产物，audit B-09/F-09 的
       # 「secrets 不进 PR」要求在这里升级为「secrets 不进 build.yml」。
       - name: Build and test
         run: |
           chmod +x gradlew
-          ./gradlew :app-client:assembleDebug :app-client:testDebugUnitTest :vd-server:testDebugUnitTest
+          ./gradlew :app-client:assembleDebug :app-client:testDebugUnitTest :vd-server:testDebugUnitTest :app-server:testDebugUnitTest :protocol-core:test :protocol:testDebugUnitTest
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: dilink-auto-client-debug
           path: app-client/build/outputs/apk/debug/app-client-*.apk
+
+  test-desktop:
+    # 桌面端 :app-desktop 锁定 windows-x86_64 FFmpeg/JavaCPP 原生库，与 build 并行跑在 windows-latest。
+    # :app-desktop 与 :protocol-core 均为纯 Kotlin/JVM 模块，无需安装 Android SDK。
+    # 同样保留 Audit B-03 的只读缓存防护与零 secret 约束。
+    runs-on: windows-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: "17"
+          distribution: "temurin"
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: ${{ github.event_name == 'pull_request' }}
+
+      - name: Test desktop
+        run: .\gradlew.bat :app-desktop:test

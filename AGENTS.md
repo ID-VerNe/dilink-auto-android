@@ -57,14 +57,14 @@
 ## 4. 构建与验证（PowerShell）
 
 ```powershell
-# 本机全模块单测（按需挑模块，避免每次全跑）
-.\gradlew.bat :protocol-core:test :vd-server:test :app-server:test
+# 与 CI 对齐的完整六模块门禁（五模块 Linux/Android + 桌面端 Windows）
+.\gradlew.bat :app-client:assembleDebug :app-client:testDebugUnitTest :vd-server:testDebugUnitTest :app-server:testDebugUnitTest :protocol-core:test :protocol:testDebugUnitTest :app-desktop:test
 
-# 与 CI 对齐的最小门禁
-.\gradlew.bat :app-client:assembleDebug :app-client:testDebugUnitTest :vd-server:testDebugUnitTest
+# 仅跑单个模块单测时可按需裁剪（如开发期快速回归）
+.\gradlew.bat :protocol-core:test :app-desktop:test
 ```
 
-`.github/workflows/build.yml` 在 PR 上实际执行的是 `:app-client:assembleDebug :app-client:testDebugUnitTest :vd-server:testDebugUnitTest`（`:vd-server` 承载 BuildRevisionNotInlinedTest，issue #178）；其余模块的单测需要本机跑。PR 的「测试」段必须贴原始输出（不是「已通过」）。
+`.github/workflows/build.yml` 在 push 与 PR 上并行执行两条 job，覆盖全部六个模块：`build`（`ubuntu-latest`）执行 `:app-client:lintDebug` 与 `:app-client:assembleDebug :app-client:testDebugUnitTest :vd-server:testDebugUnitTest :app-server:testDebugUnitTest :protocol-core:test :protocol:testDebugUnitTest`（`:vd-server` 承载 BuildRevisionNotInlinedTest，issue #178）；`test-desktop`（`windows-latest`）执行 `:app-desktop:test`。PR 的「测试」段必须贴原始输出（不是「已通过」）。
 
 ## 5. 现场取证
 

@@ -122,20 +122,29 @@ class TcpAdbConnectionTest {
                 out.write(AdbProtocol.encode(AdbProtocol.A_OKAY, bgRemoteId, bgLocalId, null))
                 out.flush()
 
-                // Send background stream WRTE and CLSE
+                // Send background stream WRTE
                 out.write(AdbProtocol.encode(AdbProtocol.A_WRTE, bgRemoteId, bgLocalId, "bg output\n".toByteArray()))
                 out.flush()
 
-                // Read A_OKAY ack from client for WRTE
-                val ackWrte = TcpAdbConnection.readMessageFrom(inp)
-                assertEquals(AdbProtocol.A_OKAY, ackWrte.command)
+                // 3. 客户端 reader 线程回背景流 A_OKAY 与主线程发同步 shell A_OPEN 并发，
+                //    TCP 上到达顺序不固定，mock server 按到达顺序分别处理两条消息。
+                var bgAcked = false
+                var openSync: TcpAdbConnection.AdbMessage? = null
+                while (!bgAcked || openSync == null) {
+                    val msg = TcpAdbConnection.readMessageFrom(inp)
+                    when {
+                        msg.command == AdbProtocol.A_OKAY && !bgAcked -> {
+                            bgAcked = true
+                            out.write(AdbProtocol.encodeClose(bgRemoteId, bgLocalId))
+                            out.flush()
+                        }
+                        msg.command == AdbProtocol.A_OPEN && openSync == null -> {
+                            openSync = msg
+                        }
+                        else -> throw AssertionError("Unexpected ADB command while awaiting bg A_OKAY and sync A_OPEN: ${msg.command}")
+                    }
+                }
 
-                out.write(AdbProtocol.encodeClose(bgRemoteId, bgLocalId))
-                out.flush()
-
-                // 3. Read A_OPEN for sync shell
-                val openSync = TcpAdbConnection.readMessageFrom(inp)
-                assertEquals(AdbProtocol.A_OPEN, openSync.command)
                 val syncLocalId = openSync.arg0
                 val syncRemoteId = 101
                 out.write(AdbProtocol.encode(AdbProtocol.A_OKAY, syncRemoteId, syncLocalId, null))
