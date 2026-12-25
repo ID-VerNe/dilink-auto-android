@@ -4,6 +4,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import com.dilinkauto.protocol.AppCategory
 import com.dilinkauto.protocol.AppInfo
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -19,6 +20,7 @@ import java.util.concurrent.atomic.AtomicInteger
 /**
  * [AppIconCache] 单元测试与 100 图标批量基准回归：
  * - 验证 [AppIconCache.putSource]、[AppIconCache.prepareAll]、[AppIconCache.evict]、[AppIconCache.clear] 零磁盘 I/O；
+ * - 验证非法包名与路径遍历字符串（CWE-22）在 [AppIconCache.putSource] 与 [AppIconCache.evict] 中均被安全拒绝且不触碰磁盘；
  * - 验证 [AppIconCache.prepareAll] 完成后 [sourceCache] 被完全清空，仅保留网格尺寸的 [prepared] 位图；
  * - 验证旧版遗留 `*_src.png` 文件在后台异步清理且不误删其它文件。
  */
@@ -93,6 +95,40 @@ class AppIconCacheTest {
             assertTrue("clear 不应删除磁盘上的其它文件", sentinelOther.exists())
         } finally {
             parentDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `putSource and evict reject traversal and malformed package names without disk IO`() {
+        val baseDir = Files.createTempDirectory("dilink-icon-cache-security").toFile()
+        try {
+            val cacheDir = File(baseDir, "icons")
+            val cache = AppIconCache(cacheDir)
+            val outsideFile = File(baseDir, "canary_escape_src.png").apply {
+                writeBytes(byteArrayOf(7, 7, 7))
+            }
+
+            val attacks = listOf("../canary_escape", "../../escape", "sub/dir", "a\\b", "", "com.evil;id")
+            for (attack in attacks) {
+                cache.putSource(attack, byteArrayOf(9, 9, 9))
+            }
+
+            assertEquals("非法或路径遍历包名不得写入内存缓存", 0, cache.sourceCount())
+            assertFalse("遍历路径不得在 cacheDir 外创建新文件", File(baseDir.parentFile, "escape_src.png").exists())
+            assertFalse("不应创建磁盘缓存目录", cacheDir.exists())
+
+            cache.putSource("com.example.valid", byteArrayOf(1, 2, 3, 4))
+            assertEquals("合法包名应暂存于内存缓存", 1, cache.sourceCount())
+
+            cache.evict("../canary_escape")
+            assertTrue("遍历包名不得删除 cacheDir 外的文件", outsideFile.exists())
+            assertArrayEquals(byteArrayOf(7, 7, 7), outsideFile.readBytes())
+            assertEquals("非法包名 evict 不应影响已有合法缓存", 1, cache.sourceCount())
+
+            cache.evict("com.example.valid")
+            assertEquals("合法包名 evict 应从内存移除", 0, cache.sourceCount())
+        } finally {
+            baseDir.deleteRecursively()
         }
     }
 

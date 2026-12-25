@@ -4,6 +4,8 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import com.dilinkauto.protocol.ProtocolDecodeException
+import com.dilinkauto.protocol.requirePackageName
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -47,9 +49,17 @@ class AppIconCache internal constructor(
     @Volatile var preparedVersion: Int = 0
         private set
 
-    /** 将手机端下发的源 PNG 字节暂存到内存缓存中（不落盘）。 */
+    /**
+     * 将手机端下发的源 PNG 字节暂存到内存缓存中（不落盘）。
+     * 校验包名合法性，拒绝非法或路径遍历包名。
+     */
     fun putSource(packageName: String, pngBytes: ByteArray) {
         if (pngBytes.isEmpty()) return
+        try {
+            requirePackageName(packageName)
+        } catch (_: ProtocolDecodeException) {
+            return
+        }
         sourceCache[packageName] = pngBytes
     }
 
@@ -59,12 +69,11 @@ class AppIconCache internal constructor(
      */
     fun getPrepared(packageName: String): ImageBitmap? = prepared[packageName]
 
-    /** 当前已准备好的网格图标数量。 */
-    fun preparedCount(): Int = prepared.size
+    /** 当前已准备好的网格图标数量（仅供单测验证）。 */
+    internal fun preparedCount(): Int = prepared.size
 
     /** 当前内存 [sourceCache] 中尚未释放的原始 PNG 条目数（仅供单测验证）。 */
     internal fun sourceCount(): Int = sourceCache.size
-
     /**
      * 在 `Dispatchers.IO` 上以受限并发（4）批量解码并缩放图标到网格尺寸。
      * 完成后立即释放 [sourceCache] 中的原始 PNG 字节数组以降低车机内存占用。
