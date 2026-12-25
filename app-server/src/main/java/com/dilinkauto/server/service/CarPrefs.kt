@@ -1,6 +1,8 @@
 package com.dilinkauto.server.service
 
 import android.content.Context
+import android.content.SharedPreferences
+import android.provider.Settings
 import com.dilinkauto.protocol.AppPrefs
 import com.dilinkauto.protocol.VdAreaTier
 import com.dilinkauto.protocol.VideoConfig
@@ -27,9 +29,15 @@ import kotlinx.coroutines.flow.asStateFlow
  * Instantiate lazily from the service (`by lazy`): a Service's field initializers
  * run before `attachBaseContext`, and opening the prefs file needs the base context.
  */
-internal class CarPrefs(context: Context) {
+internal class CarPrefs internal constructor(
+    private val prefs: SharedPreferences,
+    private val bootCountProvider: (() -> Int?)? = null
+) {
 
-    private val prefs = context.getSharedPreferences(AppPrefs.FILE_NAME, Context.MODE_PRIVATE)
+    constructor(context: Context) : this(
+        prefs = context.getSharedPreferences(AppPrefs.FILE_NAME, Context.MODE_PRIVATE),
+        bootCountProvider = { readBootCount(context) }
+    )
 
     /**
      * Set when the user explicitly disconnected.
@@ -37,10 +45,35 @@ internal class CarPrefs(context: Context) {
      * issue #201：它只由用户显式操作清除（重连按钮 / 手填 IP / 携带 host 的 CONNECT
      * intent）—— USB 重新枚举、ADB 就绪、服务 START、网络恢复都不许再改写它，
      * 判定见 [AutoReconnectPolicy]。
+     *
+     * 作用域绑定到车机当前启动周期（`Settings.Global.BOOT_COUNT`）：同一开机周期内重启
+     * 应用/服务仍保持抑制，下次上车（车机重启、`BOOT_COUNT` 递增）后自动恢复重连；
+     * 若系统无法读取 `BOOT_COUNT`（测试或旧版系统），安全回退到原始布尔值。
      */
     var userDisconnected: Boolean
-        get() = prefs.getBoolean(AppPrefs.USER_DISCONNECTED, false)
-        set(value) = prefs.edit().putBoolean(AppPrefs.USER_DISCONNECTED, value).apply()
+        get() {
+            if (!prefs.getBoolean(AppPrefs.USER_DISCONNECTED, false)) return false
+            val storedBootCount = prefs.getInt(USER_DISCONNECTED_BOOT_COUNT, UNKNOWN_BOOT_COUNT)
+            val currentBootCount = bootCountProvider?.invoke()
+            if (storedBootCount != UNKNOWN_BOOT_COUNT && currentBootCount != null) {
+                return storedBootCount == currentBootCount
+            }
+            return true
+        }
+        set(value) {
+            val editor = prefs.edit().putBoolean(AppPrefs.USER_DISCONNECTED, value)
+            if (value) {
+                val bootCount = bootCountProvider?.invoke()
+                if (bootCount != null) {
+                    editor.putInt(USER_DISCONNECTED_BOOT_COUNT, bootCount)
+                } else {
+                    editor.remove(USER_DISCONNECTED_BOOT_COUNT)
+                }
+            } else {
+                editor.remove(USER_DISCONNECTED_BOOT_COUNT)
+            }
+            editor.apply()
+        }
 
     /** Manual phone IP; honored by the WiFi track only while [devMode] is on. */
     val devPhoneIp: String?
@@ -221,6 +254,8 @@ internal class CarPrefs(context: Context) {
 
     companion object {
         // CarPrefs 是 internal，但 prefs key 跨实例共享同一个文件，放 companion 让测试可引用。
+        internal const val USER_DISCONNECTED_BOOT_COUNT = "user_disconnected_boot_count"
+        private const val UNKNOWN_BOOT_COUNT = -1
         internal const val WEATHER_API_BASE_URL = "weather_api_base_url"
         internal const val DEFAULT_WEATHER_API_BASE_URL = "https://60s.yuuverne.site/v2/weather"
         internal const val WEATHER_CITY = "weather_city"
@@ -232,5 +267,15 @@ internal class CarPrefs(context: Context) {
         internal const val WEATHER_QUERY_CITY_AT = "weather_query_city_at"
         internal const val WEATHER_QUERY_LAT = "weather_query_lat"
         internal const val WEATHER_QUERY_LON = "weather_query_lon"
+
+        private fun readBootCount(context: Context): Int? {
+            return try {
+                val resolver = context.contentResolver ?: return null
+                val count = Settings.Global.getInt(resolver, Settings.Global.BOOT_COUNT)
+                count.takeIf { it >= 0 }
+            } catch (_: Throwable) {
+                null
+            }
+        }
     }
 }

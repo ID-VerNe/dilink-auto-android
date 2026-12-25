@@ -161,6 +161,9 @@
     <!-- Destructive action confirmation -->
     <string name="action_uninstall_confirm_title">卸载 %1$s？</string>
     <string name="action_uninstall_confirm_body">该应用将从你的手机上卸载，此操作无法撤销。</string>
+    <string name="disconnect_confirm_title">断开与手机的连接？</string>
+    <string name="disconnect_confirm_body">自动重连将在本次行程内暂停，直到手动重新连接或车机重启。</string>
+    <string name="disconnect_confirm_action">断开连接</string>
 
     <!-- Now playing transport -->
     <string name="now_playing_previous">上一首</string>

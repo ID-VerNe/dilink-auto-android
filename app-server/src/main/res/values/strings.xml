@@ -163,6 +163,9 @@
     <!-- Destructive action confirmation -->
     <string name="action_uninstall_confirm_title">Uninstall %1$s?</string>
     <string name="action_uninstall_confirm_body">This uninstalls the app from your phone. It cannot be undone.</string>
+    <string name="disconnect_confirm_title">Disconnect from phone?</string>
+    <string name="disconnect_confirm_body">Auto-reconnect will stay paused until you reconnect manually or restart the car.</string>
+    <string name="disconnect_confirm_action">Disconnect</string>
 
     <!-- Now playing transport -->
     <string name="now_playing_previous">Previous</string>

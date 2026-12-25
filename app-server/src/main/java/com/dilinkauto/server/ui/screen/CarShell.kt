@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -27,9 +28,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import com.dilinkauto.server.R
 import com.dilinkauto.server.service.AcControlState
 import com.dilinkauto.server.service.AcChipLabel
@@ -188,6 +191,13 @@ fun CarShell(service: CarConnectionService) {
     val showStreamingMode = appList.isNotEmpty() &&
             (isConnected || state == CarConnectionService.State.CONNECTING)
 
+    // 断开二次确认弹窗状态：防止行车中误触导航栏断开键立即中断会话；
+    // 退出串流布局时自动关闭，避免弹窗滞留在启动页上。
+    var showDisconnectConfirm by remember { mutableStateOf(false) }
+    LaunchedEffect(showStreamingMode) {
+        if (!showStreamingMode) showDisconnectConfirm = false
+    }
+
     // When VD stack empties (after back presses), go to home screen
     LaunchedEffect(Unit) {
         service.vdStackEmpty.collect {
@@ -219,6 +229,57 @@ fun CarShell(service: CarConnectionService) {
             onToggleCompressor = { service.toggleAcCompressor() },
             onTogglePower = { service.toggleAcPower() },
             onDismiss = { showAcSheet = false },
+        )
+    }
+
+    // 断开连接二次确认弹窗（样式沿用 AppInfoDialog / HomeScreen 卸载确认）
+    if (showDisconnectConfirm) {
+        AlertDialog(
+            onDismissRequest = { showDisconnectConfirm = false },
+            title = {
+                Text(
+                    stringResource(R.string.disconnect_confirm_title),
+                    color = Color.White,
+                    style = MaterialTheme.typography.titleLarge
+                )
+            },
+            text = {
+                Text(
+                    stringResource(R.string.disconnect_confirm_body),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodyLarge
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showDisconnectConfirm = false
+                        service.disconnectFromPhone()
+                        currentScreen = Screen.HOME
+                    },
+                    modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                ) {
+                    Text(
+                        stringResource(R.string.disconnect_confirm_action),
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showDisconnectConfirm = false },
+                    modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                ) {
+                    Text(
+                        stringResource(R.string.action_cancel),
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                }
+            },
+            containerColor = MaterialTheme.colorScheme.surface,
+            titleContentColor = Color.White,
+            textContentColor = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
 
@@ -255,10 +316,7 @@ fun CarShell(service: CarConnectionService) {
                         service.goRecent()
                         currentScreen = Screen.APP
                     },
-                    onDisconnect = {
-                        service.disconnectFromPhone()
-                        currentScreen = Screen.HOME
-                    },
+                    onDisconnect = { showDisconnectConfirm = true },
                     connected = isConnected,
                     modifier = Modifier.zIndex(1f),
                     // issue #54：chip 常驻左栏，不占内容区高度 —— 顺带消除了切页时
@@ -315,10 +373,7 @@ fun CarShell(service: CarConnectionService) {
                         service.goRecent()
                         currentScreen = Screen.APP
                     },
-                    onDisconnect = {
-                        service.disconnectFromPhone()
-                        currentScreen = Screen.HOME
-                    },
+                    onDisconnect = { showDisconnectConfirm = true },
                     connected = isConnected,
                     // issue #341：竖屏底栏逆序后输入键位于最左槽位（物理左侧）。
                     inputAvailable = inputEntryVisible,

@@ -19,6 +19,7 @@ class AcChipSourceContractTest {
 
     private val shellSrc = sourceOf("app-server/src/main/java/com/dilinkauto/server/ui/screen/CarShell.kt")
     private val infoBarSrc = sourceOf("app-server/src/main/java/com/dilinkauto/server/ui/InfoBar.kt")
+    private val navBarSrc = sourceOf("app-server/src/main/java/com/dilinkauto/server/ui/nav/PersistentNavBar.kt")
     private val serviceSrc = sourceOf("app-server/src/main/java/com/dilinkauto/server/service/CarConnectionService.kt")
     private val providerSrc = sourceOf("app-server/src/main/java/com/dilinkauto/server/service/AcSettingsProvider.kt")
 
@@ -38,6 +39,28 @@ class AcChipSourceContractTest {
                 .filter { it.contains(".clickable") }
                 .filterNot { it.trim().startsWith("import") }
                 .any { !it.contains("onClick") },
+        )
+    }
+
+    @Test
+    fun `ClickableInfoChip enforces 48dp touch bounds and PersistentNavBar protects against overflow`() {
+        val clickableChipBody = infoBarSrc
+            .substringAfter("private fun ClickableInfoChip")
+            .substringBefore("@Composable\nfun InfoBar")
+        assertTrue(
+            "ClickableInfoChip 外层可点热区必须保底 48dp 最小触控尺寸",
+            clickableChipBody.contains("sizeIn(minWidth = 48.dp, minHeight = 48.dp)"),
+        )
+        assertTrue(
+            "ClickableInfoChip 必须保留居中胶囊描边",
+            clickableChipBody.contains(".border(1.dp,"),
+        )
+        val railBody = navBarSrc
+            .substringAfter("fun PersistentNavBar(")
+            .substringBefore("fun PersistentBottomNavBar(")
+        assertTrue(
+            "PersistentNavBar 左侧 rail 必须加 verticalScroll(rememberScrollState()) 防止 1280x800@2.4 裁切底键",
+            railBody.contains("verticalScroll(rememberScrollState())"),
         )
     }
 
