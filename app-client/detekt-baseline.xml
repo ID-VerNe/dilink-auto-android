@@ -49,6 +49,8 @@
     <ID>LongMethod:UpdateUi.kt$@Composable fun MainUpdateBanner()</ID>
     <ID>LongMethod:VirtualDisplayClient.kt$VirtualDisplayClient$suspend fun acceptConnection(port: Int = SERVER_PORT, timeoutMs: Int = 60000): Boolean</ID>
     <ID>LongParameterList:CarAppInstallHost.kt$CarAppInstallHost$( private val context: Context, private val scope: CoroutineScope, private val connectedCarIp: () -&gt; String?, private val onReinstalled: () -&gt; Unit, private val ensureAssetsReady: suspend () -&gt; Unit = {}, private val onStatus: (InstallStatus, String) -&gt; Unit, private val apkFile: File = File(context.filesDir, "app-server.apk"), private val installer: CarInstaller&lt;dadb.Dadb&gt; = CarAppInstaller(context) { kind, text -&gt; onStatus(kind, text) }, private val coordinator: CarInstallCoordinator&lt;*&gt; = CarInstallCoordinator( context = context, apkFile = apkFile, installer = installer, connectedCarIp = connectedCarIp, onReinstalled = onReinstalled, status = onStatus ), private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO )</ID>
+    <ID>LongParameterList:CarAutoUpdatePolicy.kt$CarAutoUpdatePolicy$( enabled: Boolean, streaming: Boolean, phoneVersionName: String, carVersionName: String, embeddedApkExists: Boolean, installInFlight: Boolean, nowMs: Long, lastAttemptAtMs: Long, )</ID>
+    <ID>LongParameterList:CarAutoUpdatePolicyTest.kt$CarAutoUpdatePolicyTest$( enabled: Boolean = true, streaming: Boolean = false, phoneVersionName: String = phone, carVersionName: String = carOld, embeddedApkExists: Boolean = true, installInFlight: Boolean = false, nowMs: Long = now, lastAttemptAtMs: Long = 0L, )</ID>
     <ID>LongParameterList:CarInstallCoordinator.kt$CarInstallCoordinator$( private val context: Context, private val apkFile: File, private val installer: CarInstaller&lt;S&gt;, /** Supplies the streaming connection's remote IP, or null when not connected. */ private val connectedCarIp: () -&gt; String?, /** Clears the car's icon cache after a reinstall. */ private val onReinstalled: () -&gt; Unit, private val status: (InstallStatus, String) -&gt; Unit, /** Resolves the car IP to install against. Injected for tests; defaults to the real probe/scan. */ private val resolveCarIp: suspend (String?) -&gt; String? = { explicitIp -&gt; if (!explicitIp.isNullOrBlank()) { if (CarIpLocator.probePortSync(explicitIp, Ports.ADB_PORT)) explicitIp else { status(InstallStatus.ERROR, context.getString(R.string.car_install_status_not_reachable, explicitIp) ?: "res:${R.string.car_install_status_not_reachable}($explicitIp)") null } } else CarIpLocator.findCarAdb(connectedCarIp()) }, /** The phone's embedded version label. Injected for tests; defaults to AppVersion.label(context). */ private val myVersionName: () -&gt; String = { AppVersion.label(context) } )</ID>
     <ID>LongParameterList:CarInstallCoordinatorTest.kt$CarInstallCoordinatorTest$( apk: File, installer: FakeInstaller, myVersion: String, statuses: MutableList&lt;Pair&lt;InstallStatus, String&gt;&gt;, onReinstalled: () -&gt; Unit = {}, resolveCarIp: suspend (String?) -&gt; String? = { ip -&gt; ip ?: "10.0.0.9" } )</ID>
     <ID>LongParameterList:CarSetupInstallSection.kt$( installStatus: String, installStatusKind: InstallStatus?, onInstallOnCar: () -&gt; Unit, onSkip: () -&gt; Unit, carInstallBtn: String, carSkipBtn: String )</ID>
@@ -161,6 +163,9 @@
     <ID>MaxLineLength:AppListBuilder.kt$AppListBuilder$FileLog.i(TAG, "App list sent: ${apps.size}/${allApps.size} apps allowed (${skipped} icons skipped/unchanged)")</ID>
     <ID>MaxLineLength:CarAppInstaller.kt$CarAppInstaller$onStatus.invoke(InstallStatus.INSTALLING, context.getString(R.string.car_install_status_installing_version, versionLabel))</ID>
     <ID>MaxLineLength:CarAppInstaller.kt$CarAppInstaller$onStatus.invoke(InstallStatus.PUSHING, context.getString(R.string.car_install_status_pushing_apk, apkFile.length() / 1024 / 1024))</ID>
+    <ID>MaxLineLength:CarAutoUpdateWiringTest.kt$CarAutoUpdateWiringTest$Regex("""\|\s*car_auto_update\s*\|\s*ID-VerNe\s*\|\s*#392\s*\|\s*2027-02-23\s*\|\s*off\s*\|\s*active\s*\|""")</ID>
+    <ID>MaxLineLength:CarAutoUpdateWiringTest.kt$CarAutoUpdateWiringTest$assertTrue("传入手机端版本 BuildConfig.VERSION_NAME", autoUpdate.contains("phoneVersionName = BuildConfig.VERSION_NAME"))</ID>
+    <ID>MaxLineLength:CarAutoUpdateWiringTest.kt$CarAutoUpdateWiringTest$assertTrue("协议层 prefs 契约必须有 CAR_AUTO_UPDATE 键", prefs.contains("const val CAR_AUTO_UPDATE = \"car_auto_update\""))</ID>
     <ID>MaxLineLength:CarInstallCoordinator.kt$CarInstallCoordinator$emitStatus(InstallStatus.DONE, statusString(R.string.car_install_status_already_up_to_date, installedVersionName))</ID>
     <ID>MaxLineLength:CarInstallCoordinator.kt$CarInstallCoordinator$emitStatus(InstallStatus.DONE, statusString(R.string.car_install_status_car_installed, myVersionName))</ID>
     <ID>MaxLineLength:CarInstallCoordinatorTest.kt$CarInstallCoordinatorTest$val installer = FakeInstaller().apply { connectResult = FakeSession(); installedVersion = "0"; pushResult = "Success\n" }</ID>
@@ -174,6 +179,8 @@
     <ID>MaxLineLength:CarSetupInstallSection.kt$Text(installStatus, style = MaterialTheme.typography.bodyMedium, color = InstallStatusVisuals.ErrorColor)</ID>
     <ID>MaxLineLength:CarSetupInstallSection.kt$Text(installStatus, style = MaterialTheme.typography.bodySmall, color = InstallStatusVisuals.AttentionColor)</ID>
     <ID>MaxLineLength:CarSetupInstallSection.kt$Text(status, style = MaterialTheme.typography.bodySmall, color = Color.White, fontWeight = FontWeight.Medium)</ID>
+    <ID>MaxLineLength:ConnectionService.kt$ConnectionService$FileLog.d(TAG, "Car auto update skipped: $decision (car=${request.appVersionName}, phone=${BuildConfig.VERSION_NAME})")</ID>
+    <ID>MaxLineLength:ConnectionService.kt$ConnectionService$FileLog.i(TAG, "Car app outdated (car=${request.appVersionName}, phone=${BuildConfig.VERSION_NAME}) — auto push to $carIp via ADB")</ID>
     <ID>MaxLineLength:ConnectionService.kt$ConnectionService$FileLog.i(TAG, "Car display: ${request.screenWidth}x${request.screenHeight} @${request.screenDpi}dpi fps=${request.targetFps} bitrate=${request.bitrate}")</ID>
     <ID>MaxLineLength:ConnectionService.kt$ConnectionService$FileLog.i(TAG, "DiLink client ${com.dilinkauto.client.BuildConfig.VERSION_NAME}+g${com.dilinkauto.client.BuildConfig.BUILD_REVISION}")</ID>
     <ID>MaxLineLength:ConnectionService.kt$ConnectionService$FileLog.i(TAG, "Stale headless IME detected but Shizuku unavailable — deferring to vd-server snapshot recovery")</ID>
@@ -283,6 +290,9 @@
     <ID>NewLineAtEndOfFile:ApkInstallerTest.kt$com.dilinkauto.client.service.ApkInstallerTest.kt</ID>
     <ID>NewLineAtEndOfFile:AssetCrcPolicyTest.kt$com.dilinkauto.client.service.AssetCrcPolicyTest.kt</ID>
     <ID>NewLineAtEndOfFile:AssetDeployer.kt$com.dilinkauto.client.service.AssetDeployer.kt</ID>
+    <ID>NewLineAtEndOfFile:CarAutoUpdatePolicy.kt$com.dilinkauto.client.service.CarAutoUpdatePolicy.kt</ID>
+    <ID>NewLineAtEndOfFile:CarAutoUpdatePolicyTest.kt$com.dilinkauto.client.service.CarAutoUpdatePolicyTest.kt</ID>
+    <ID>NewLineAtEndOfFile:CarAutoUpdateWiringTest.kt$com.dilinkauto.client.service.CarAutoUpdateWiringTest.kt</ID>
     <ID>NewLineAtEndOfFile:HeadlessImeService.kt$com.dilinkauto.client.ime.HeadlessImeService.kt</ID>
     <ID>NewLineAtEndOfFile:LogArchiver.kt$com.dilinkauto.client.LogArchiver.kt</ID>
     <ID>NewLineAtEndOfFile:PhoneScreenMask.kt$com.dilinkauto.client.ui.PhoneScreenMask.kt</ID>
@@ -301,6 +311,7 @@
     <ID>NewLineAtEndOfFile:UpdateUi.kt$com.dilinkauto.client.ui.UpdateUi.kt</ID>
     <ID>NewLineAtEndOfFile:UpdateWiringTest.kt$com.dilinkauto.client.service.UpdateWiringTest.kt</ID>
     <ID>ReturnCount:AssetDeployer.kt$AssetDeployer$fun extract(assetName: String, target: File): Result</ID>
+    <ID>ReturnCount:CarAutoUpdatePolicy.kt$CarAutoUpdatePolicy$fun decide( enabled: Boolean, streaming: Boolean, phoneVersionName: String, carVersionName: String, embeddedApkExists: Boolean, installInFlight: Boolean, nowMs: Long, lastAttemptAtMs: Long, ): CarAutoUpdateDecision</ID>
     <ID>ReturnCount:CarInstallCoordinator.kt$CarInstallCoordinator$suspend fun install(explicitIp: String? = null)</ID>
     <ID>ReturnCount:ConnectionService.kt$ConnectionService$private fun realDisplaySize(): Pair&lt;Int, Int&gt;</ID>
     <ID>ReturnCount:ConnectionService.kt$ConnectionService$private fun restoreStaleHeadlessIme()</ID>
