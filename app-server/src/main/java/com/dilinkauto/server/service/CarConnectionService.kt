@@ -550,12 +550,6 @@ class CarConnectionService : Service() {
          */
         const val MAX_ICON_BYTES = CarAppListReceiver.MAX_ICON_BYTES
 
-        @Deprecated("Use MAX_ICON_DIM", ReplaceWith("MAX_ICON_DIM"))
-        internal const val MAX_ICON_DIMENSION = MAX_ICON_DIM
-
-        @Deprecated("Use MAX_ICON_BYTES", ReplaceWith("MAX_ICON_BYTES"))
-        internal const val MAX_ICON_PNG_BYTES = MAX_ICON_BYTES
-
         /**
          * 单个 APP_LIST 消息的聚合图标字节预算（64MB，audit S-M5）。
          */
