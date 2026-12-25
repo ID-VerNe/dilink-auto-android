@@ -60,7 +60,7 @@ class AdbDeployerTest {
                 // 停止命令有两份：启动前置清场（读会话文件）与会话收尾（写自己那份）。
                 command == VdDeploy.gracefulStopAnyCommand -> true
                 command?.startsWith("p=") == true -> true
-                command == VdDeploy.probeExitCodeCommand -> probeAlive()
+                command == VdDeploy.PROBE_EXIT_CODE_COMMAND -> probeAlive()
                 command == VdDeploy.killCommandForce -> true
                 args.lastOrNull()?.contains("app_process") == true -> launchResult
                 else -> true
@@ -75,7 +75,7 @@ class AdbDeployerTest {
         fun shellCommands(): List<String> =
             calls.filter { it.args.getOrNull(2) == "shell" }.map { it.args[3] }
 
-        fun probeCalls(): Int = shellCommands().count { it == VdDeploy.probeExitCodeCommand }
+        fun probeCalls(): Int = shellCommands().count { it == VdDeploy.PROBE_EXIT_CODE_COMMAND }
 
         fun launchCall(): Call = calls.last { it.args.last().contains("app_process") }
     }
@@ -109,8 +109,8 @@ class AdbDeployerTest {
             listOf(
                 VdDeploy.verifyJarSha256Command(validSha, VdDeploy.JAR_PATH),
                 VdDeploy.gracefulStopAnyCommand,
-                VdDeploy.probeExitCodeCommand,
-                VdDeploy.probeExitCodeCommand,
+                VdDeploy.PROBE_EXIT_CODE_COMMAND,
+                VdDeploy.PROBE_EXIT_CODE_COMMAND,
             ),
             shells.dropLast(1),
         )
@@ -216,7 +216,7 @@ class AdbDeployerTest {
         assertTrue("部署必须记住会话 token: $token", !token.isNullOrBlank())
         val teardownShells = runner.shellCommands().dropWhile { !it.contains("app_process") }.drop(1)
         assertEquals(
-            listOf(VdDeploy.gracefulStopCommand(token), VdDeploy.probeExitCodeCommand, VdDeploy.probeExitCodeCommand),
+            listOf(VdDeploy.gracefulStopCommand(token), VdDeploy.PROBE_EXIT_CODE_COMMAND, VdDeploy.PROBE_EXIT_CODE_COMMAND),
             teardownShells,
         )
     }

@@ -61,7 +61,7 @@ package com.dilinkauto.protocol
  *
  * 实测边界（重要）：
  *  - `pgrep -f "[P]ipelineServer"` —— 方括号技巧**有效**：引擎在位 rc=0、
- *    不在位 rc=1、wrapper 不自匹配。三个探针 [probeCommand]/[probeExitCodeCommand]
+ *    不在位 rc=1、wrapper 不自匹配。三个探针 [PROBE_COMMAND]/[PROBE_EXIT_CODE_COMMAND]
  *    与强杀命令都建立在这个已实测的行为上。
  *  - `pkill -f "[P]ipelineServer"` —— **会连 wrapper 一起杀**（adb 返回 137，
  *    `echo` 都没跑）。引擎也被杀掉（已复现两次），但"这次 kill 命中没有"读不出来。
@@ -262,7 +262,7 @@ object VdDeploy {
      * "这次 kill 到底命中没有"从此读不出来 —— 兜底路径最不该有这种模糊信号。
      *
      * `pgrep -f` 的语义在本文件里已被逐条实测（方括号技巧防自匹配、引擎在位 rc=0、
-     * 不在位 rc=1，见 [probeCommand]），强杀复用**同一条定位逻辑**，就不存在
+     * 不在位 rc=1，见 [PROBE_COMMAND]），强杀复用**同一条定位逻辑**，就不存在
      * "pgrep 与 pkill 判定不一致"的可能 —— 而那正是"等退出"与"强杀"必须对齐的地方。
      *
      * `2>/dev/null` + `exit 0`：没东西可杀不是失败。
@@ -419,7 +419,7 @@ object VdDeploy {
      * `pkill -f`（强杀路径必需）能跑的设备，`pgrep -f` 一定可用。
      * 实测：引擎在跑 rc=0，不存在 rc=1（均带括号技巧）。
      */
-    const val probeCommand =
+    const val PROBE_COMMAND =
         "if pgrep -f $PROCESS_PATTERN >/dev/null 2>&1; then echo Y; else echo N; fi"
 
     /**
@@ -427,10 +427,10 @@ object VdDeploy {
      * For callers that only see an exit status (the car's ADB `shell()` path,
      * the desktop's `AdbDeployer.probe()`).
      *
-     * Also `pgrep` for the same reason as [probeCommand] —— `pkill -0` 在
+     * Also `pgrep` for the same reason as [PROBE_COMMAND] —— `pkill -0` 在
      * toybox 上恒报错、恒 GONE，会让"等旧引擎退出"变成空转。
      */
-    const val probeExitCodeCommand =
+    const val PROBE_EXIT_CODE_COMMAND =
         "if pgrep -f $PROCESS_PATTERN >/dev/null 2>&1; then exit 0; else exit 1; fi"
 
     /**

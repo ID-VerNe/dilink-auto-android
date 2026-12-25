@@ -19,7 +19,7 @@ import java.io.File
  *
  * @param context service context — used for `filesDir` (key storage)
  * @param onStatus invoked with a structured [InstallStatus] kind and the user-facing
- *   status string; caller routes them to `_installStatusStatic` / `installStatusKindFlow`
+ *   status string; caller routes them to `_installStatusFlow` / `installStatusKindFlow`
  */
 class CarAppInstaller(
     private val context: Context,

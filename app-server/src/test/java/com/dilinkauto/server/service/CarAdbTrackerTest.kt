@@ -48,9 +48,9 @@ class CarAdbTrackerTest {
         val fakeUsb = FakeUsbAdbConnection(isConn = true, shellOutput = "Y\n")
         tracker.usbAdb = fakeUsb
 
-        val result = tracker.executeAdb(VdDeploy.probeExitCodeCommand, noWait = false)
+        val result = tracker.executeAdb(VdDeploy.PROBE_EXIT_CODE_COMMAND, noWait = false)
         assertTrue("探针回显存活时必须返回 true", result)
-        assertEquals("probeExitCodeCommand 必须转换为带回显的 probeCommand", VdDeploy.probeCommand, fakeUsb.lastShellCommand)
+        assertEquals("PROBE_EXIT_CODE_COMMAND 必须转换为带回显的 PROBE_COMMAND", VdDeploy.PROBE_COMMAND, fakeUsb.lastShellCommand)
     }
 
     @Test
@@ -59,9 +59,9 @@ class CarAdbTrackerTest {
         val fakeUsb = FakeUsbAdbConnection(isConn = true, shellOutput = "N\n")
         tracker.usbAdb = fakeUsb
 
-        val result = tracker.executeAdb(VdDeploy.probeExitCodeCommand, noWait = false)
+        val result = tracker.executeAdb(VdDeploy.PROBE_EXIT_CODE_COMMAND, noWait = false)
         assertFalse("探针回显消亡时必须返回 false（以便 vdAwaitExit 放行而非卡死 15 秒）", result)
-        assertEquals(VdDeploy.probeCommand, fakeUsb.lastShellCommand)
+        assertEquals(VdDeploy.PROBE_COMMAND, fakeUsb.lastShellCommand)
     }
 
     @Test
@@ -70,9 +70,9 @@ class CarAdbTrackerTest {
         val fakeUsb = FakeUsbAdbConnection(isConn = true, shellOutput = "Y\n")
         tracker.usbAdb = fakeUsb
 
-        val result = tracker.executeAdb(VdDeploy.probeCommand, noWait = false)
+        val result = tracker.executeAdb(VdDeploy.PROBE_COMMAND, noWait = false)
         assertTrue(result)
-        assertEquals(VdDeploy.probeCommand, fakeUsb.lastShellCommand)
+        assertEquals(VdDeploy.PROBE_COMMAND, fakeUsb.lastShellCommand)
     }
 
     @Test
@@ -81,7 +81,7 @@ class CarAdbTrackerTest {
         val fakeUsb = FakeUsbAdbConnection(isConn = true, shellOutput = "N\n")
         tracker.usbAdb = fakeUsb
 
-        val result = tracker.executeAdb(VdDeploy.probeCommand, noWait = false)
+        val result = tracker.executeAdb(VdDeploy.PROBE_COMMAND, noWait = false)
         assertFalse(result)
     }
 
@@ -91,7 +91,7 @@ class CarAdbTrackerTest {
         val fakeUsb = FakeUsbAdbConnection(isConn = true, shellOutput = null)
         tracker.usbAdb = fakeUsb
 
-        val result = tracker.executeAdb(VdDeploy.probeExitCodeCommand, noWait = false)
+        val result = tracker.executeAdb(VdDeploy.PROBE_EXIT_CODE_COMMAND, noWait = false)
         assertFalse("底层 shell 执行失败（返回 null）时必须返回 false", result)
     }
 

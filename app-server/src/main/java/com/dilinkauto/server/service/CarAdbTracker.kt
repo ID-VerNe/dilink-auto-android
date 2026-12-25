@@ -437,13 +437,13 @@ internal class CarAdbTracker(
                     usbAdb!!.shellNoWait(command) >= 0
                 } else {
                     // ADB v1 shell 协议流并不通过数据报文回传命令退出码。
-                    // 若调用方传入 probeExitCodeCommand，映射为带回显标记的 probeCommand，
+                    // 若调用方传入 PROBE_EXIT_CODE_COMMAND，映射为带回显标记的 PROBE_COMMAND，
                     // 通过输出是 "Y" 还是 "N" 判定引擎存活性（避免恒为 true 导致卡死 15 秒强杀）。
-                    val isProbe = command == VdDeploy.probeExitCodeCommand || command == VdDeploy.probeCommand
+                    val isProbe = command == VdDeploy.PROBE_EXIT_CODE_COMMAND || command == VdDeploy.PROBE_COMMAND
                     val isVerify = command.contains(VdDeploy.VERIFY_OK_MARKER)
                     val isStage = command.contains(VdDeploy.STAGE_OK_MARKER)
-                    val actualCommand = if (command == VdDeploy.probeExitCodeCommand) {
-                        VdDeploy.probeCommand
+                    val actualCommand = if (command == VdDeploy.PROBE_EXIT_CODE_COMMAND) {
+                        VdDeploy.PROBE_COMMAND
                     } else {
                         command
                     }

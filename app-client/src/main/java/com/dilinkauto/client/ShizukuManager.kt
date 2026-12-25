@@ -360,7 +360,7 @@ object ShizukuManager {
 
     /**
      * One liveness probe of the vd-server engine, in the output form
-     * ([com.dilinkauto.protocol.VdDeploy.probeCommand]) — Shizuku's
+     * ([com.dilinkauto.protocol.VdDeploy.PROBE_COMMAND]) — Shizuku's
      * `execAndWait` exposes stdout but not the exit code, so this is the
      * Shizuku-side counterpart of the car/desktop exit-code probe.
      *
@@ -373,7 +373,7 @@ object ShizukuManager {
     fun probeVdServer(): VdProbeResult {
         if (!isAvailable) return VdProbeResult.UNKNOWN
         val result = try {
-            execAndWait(com.dilinkauto.protocol.VdDeploy.probeCommand)
+            execAndWait(com.dilinkauto.protocol.VdDeploy.PROBE_COMMAND)
         } catch (_: Exception) {
             null
         } ?: return VdProbeResult.UNKNOWN

@@ -266,7 +266,7 @@ internal class VdServerDeployer(
      * the exit instead of stalling the deploy.
      */
     private fun probeViaHost(): VdProbeResult {
-        val alive = adbTracker.executeAdb(VdDeploy.probeExitCodeCommand, noWait = false)
+        val alive = adbTracker.executeAdb(VdDeploy.PROBE_EXIT_CODE_COMMAND, noWait = false)
         return when {
             alive -> VdProbeResult.ALIVE
             !adbTracker.isAdbAvailable() -> VdProbeResult.UNKNOWN

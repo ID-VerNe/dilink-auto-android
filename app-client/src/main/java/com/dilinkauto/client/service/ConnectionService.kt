@@ -1219,7 +1219,7 @@ class ConnectionService : Service() {
             onReinstalled = { appListBuilder.resetIconHashes() },
             ensureAssetsReady = { ensureAssetsReady() },
             onStatus = { kind, msg ->
-                _installStatusStatic.value = msg
+                _installStatusFlow.value = msg
                 _installStatusKind.value = kind
             }
         )
@@ -1501,8 +1501,8 @@ class ConnectionService : Service() {
             context.startService(intent)
         }
 
-        private val _installStatusStatic = MutableStateFlow("")
-        val installStatusFlow: StateFlow<String> = _installStatusStatic.asStateFlow()
+        private val _installStatusFlow = MutableStateFlow("")
+        val installStatusFlow: StateFlow<String> = _installStatusFlow.asStateFlow()
 
         /**
          * 结构化安装状态枚举（C-6，issue #330）。`null` = 尚无结构化信号（旧 producer /
@@ -1514,7 +1514,7 @@ class ConnectionService : Service() {
         /** 清除已结束（错误/需授权/完成）的车机安装状态；进行中时不误清。 */
         fun clearInstallStatus() {
             if (_installStatusKind.value?.isInProgress == true) return
-            _installStatusStatic.value = ""
+            _installStatusFlow.value = ""
             _installStatusKind.value = InstallStatus.IDLE
         }
 

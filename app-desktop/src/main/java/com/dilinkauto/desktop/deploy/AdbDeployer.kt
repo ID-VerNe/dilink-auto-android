@@ -317,7 +317,7 @@ class AdbDeployer(
 
             override suspend fun probe(): VdProbeResult {
                 val alive = runner.run(
-                    AdbDeploy.shellArgs(serial, VdDeploy.probeExitCodeCommand),
+                    AdbDeploy.shellArgs(serial, VdDeploy.PROBE_EXIT_CODE_COMMAND),
                     waitForExit = true,
                     timeoutMs = SHELL_TIMEOUT_MS,
                     onOutput = {},

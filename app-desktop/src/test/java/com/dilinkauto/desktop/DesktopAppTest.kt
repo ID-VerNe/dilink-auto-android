@@ -741,7 +741,7 @@ private class FakeAdbRunner : AdbRunner {
         return when {
             args.firstOrNull() == "connect" -> true
             command?.contains(VdDeploy.VERIFY_OK_MARKER) == true -> true
-            command == VdDeploy.probeExitCodeCommand -> false
+            command == VdDeploy.PROBE_EXIT_CODE_COMMAND -> false
             else -> true
         }
     }

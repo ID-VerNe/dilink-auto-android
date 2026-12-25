@@ -182,20 +182,20 @@ class VdDeployConstantsTest {
 
     @Test
     fun `probe command prints Y and N not exit codes`() {
-        assertTrue(VdDeploy.probeCommand.contains("echo Y"))
-        assertTrue(VdDeploy.probeCommand.contains("echo N"))
-        assertTrue(VdDeploy.probeCommand.contains("pgrep -f"))
+        assertTrue(VdDeploy.PROBE_COMMAND.contains("echo Y"))
+        assertTrue(VdDeploy.PROBE_COMMAND.contains("echo N"))
+        assertTrue(VdDeploy.PROBE_COMMAND.contains("pgrep -f"))
         // toybox 0.8.11 拒收 `pkill -0`（bad -L '0'，恒 rc=1）→ 探针恒 GONE、
         // 退出等待空转。这条护栏防止任何人"顺手改回"。
-        assertFalse(VdDeploy.probeCommand.contains("pkill -0"))
+        assertFalse(VdDeploy.PROBE_COMMAND.contains("pkill -0"))
     }
 
     @Test
     fun `probe exit code command uses exit zero one and no echo`() {
-        assertTrue(VdDeploy.probeExitCodeCommand.contains("exit 0"))
-        assertTrue(VdDeploy.probeExitCodeCommand.contains("exit 1"))
-        assertFalse(VdDeploy.probeExitCodeCommand.contains("echo"))
-        assertTrue(VdDeploy.probeExitCodeCommand.contains("pgrep -f"))
-        assertFalse(VdDeploy.probeExitCodeCommand.contains("pkill -0"))
+        assertTrue(VdDeploy.PROBE_EXIT_CODE_COMMAND.contains("exit 0"))
+        assertTrue(VdDeploy.PROBE_EXIT_CODE_COMMAND.contains("exit 1"))
+        assertFalse(VdDeploy.PROBE_EXIT_CODE_COMMAND.contains("echo"))
+        assertTrue(VdDeploy.PROBE_EXIT_CODE_COMMAND.contains("pgrep -f"))
+        assertFalse(VdDeploy.PROBE_EXIT_CODE_COMMAND.contains("pkill -0"))
     }
 }
