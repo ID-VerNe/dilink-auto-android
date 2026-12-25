@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.media.AudioManager
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
@@ -17,6 +18,7 @@ import android.os.IBinder
 import android.os.PowerManager
 import android.os.SystemClock
 import android.util.DisplayMetrics
+import android.view.KeyEvent
 import android.view.WindowManager
 import androidx.core.app.NotificationCompat
 import com.dilinkauto.client.ClientApp
@@ -1022,6 +1024,23 @@ class ConnectionService : Service() {
                 // 「产生时刻」并追加 rx=<延迟>ms；没有基准（老车机 / 未握手）原样落盘。
                 val bridge = carLogClock
                 FileLog.i("CarLog", bridge?.annotate(line, SystemClock.elapsedRealtime()) ?: line)
+            }
+            DataMsg.MEDIA_ACTION -> {
+                val audioManager = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+                if (audioManager == null) {
+                    FileLog.w(TAG, "MEDIA_ACTION dropped: AudioManager unavailable")
+                } else {
+                    val downTime = SystemClock.uptimeMillis()
+                    handleMediaActionPayload(
+                        payload = frame.payload,
+                        dispatchKeyEvent = { keyAction, keyCode ->
+                            audioManager.dispatchMediaKeyEvent(
+                                KeyEvent(downTime, downTime, keyAction, keyCode, 0)
+                            )
+                        },
+                        logWarn = { msg -> FileLog.w(TAG, msg) },
+                    )
+                }
             }
         }
     }
