@@ -1,5 +1,6 @@
 package com.dilinkauto.desktop.ui
 
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -14,9 +15,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
@@ -35,6 +38,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.DpSize
@@ -174,7 +178,8 @@ fun DesktopWindow(app: DesktopApp, onClose: () -> Unit) {
     ) {
         // 回填窗口引用（见 composeWindowRef / applyWindowed 的注释）。
         SideEffect { composeWindowRef.set(window) }
-        Row(Modifier.fillMaxSize().background(Palette.Backdrop)) {
+        CompositionLocalProvider(LocalIndication provides DesktopFocusIndication) {
+            Row(Modifier.fillMaxSize().background(Palette.Backdrop)) {
             NavRail(
                 view = view,
                 onSelectView = { view = it },
@@ -223,7 +228,14 @@ fun DesktopWindow(app: DesktopApp, onClose: () -> Unit) {
                         key(current.generation) {
                             SwingPanel(
                                 background = Color.Black,
-                                factory = { current.videoView },
+                                factory = {
+                                    current.videoView.apply {
+                                        onToggleFullscreen = { setFullscreen(!fullscreen) }
+                                    }
+                                },
+                                update = { view ->
+                                    view.onToggleFullscreen = { setFullscreen(!fullscreen) }
+                                },
                                 modifier = Modifier.fillMaxSize(),
                             )
                         }
@@ -298,6 +310,7 @@ fun DesktopWindow(app: DesktopApp, onClose: () -> Unit) {
                 }
             }
         }
+        }
     }
 }
 
@@ -354,9 +367,9 @@ private fun NavRail(
             .padding(8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        RailButton("镜像", onClick = { onSelectView(DesktopView.MIRROR) }, selected = view == DesktopView.MIRROR)
-        RailButton("应用", onClick = { onSelectView(DesktopView.APPS) }, selected = view == DesktopView.APPS)
-        RailButton("显示", onClick = { onSelectView(DesktopView.DISPLAY) }, selected = view == DesktopView.DISPLAY)
+        RailButton("镜像", onClick = { onSelectView(DesktopView.MIRROR) }, selected = view == DesktopView.MIRROR, role = Role.Tab)
+        RailButton("应用", onClick = { onSelectView(DesktopView.APPS) }, selected = view == DesktopView.APPS, role = Role.Tab)
+        RailButton("显示", onClick = { onSelectView(DesktopView.DISPLAY) }, selected = view == DesktopView.DISPLAY, role = Role.Tab)
 
         Spacer(Modifier.height(4.dp))
         Box(Modifier.fillMaxWidth().height(1.dp).background(Palette.Divider))
@@ -373,13 +386,21 @@ private fun RailButton(
     label: String,
     onClick: () -> Unit,
     selected: Boolean = false,
+    role: Role = Role.Button,
 ) {
+    val shape = RoundedCornerShape(8.dp)
+    val interactionModifier = if (role == Role.Tab) {
+        Modifier.selectable(selected = selected, role = Role.Tab, onClick = onClick)
+    } else {
+        Modifier.clickable(role = role, onClick = onClick)
+    }
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
+            .accessibleFocusRing(shape)
+            .clip(shape)
             .background(if (selected) Palette.ButtonActive else Palette.Button)
-            .clickable(onClick = onClick)
+            .then(interactionModifier)
             .padding(vertical = 10.dp),
         contentAlignment = Alignment.Center,
     ) {

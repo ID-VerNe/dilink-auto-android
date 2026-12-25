@@ -17,4 +17,6 @@ internal object Palette {
     val Text = Color(0xFFE6E6E9)
     val TextDim = Color(0xFF9A9AA2)
     val Accent = Color(0xFF4C8DFF)
+    /** 高对比度焦点环颜色（#FFFFFF）：在 Accent 上 3.20:1、Button 上 14.25:1、Backdrop 上 18.98:1，满足 WCAG 2.2 SC 1.4.11。 */
+    val FocusRing = Color(0xFFFFFFFF)
 }

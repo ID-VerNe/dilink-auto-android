@@ -9,8 +9,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -18,11 +16,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.dilinkauto.desktop.display.DesktopScreen
 import com.dilinkauto.protocol.VdDeployArgs
 
@@ -102,17 +96,11 @@ internal fun DisplaySettingsView(
         Spacer(Modifier.height(6.dp))
         SectionTitle("画质（改动需重连）")
         Body("DPI 覆盖（0 = 手机自动标定；有效范围 ${VdDeployArgs.DPI_OVERRIDE_MIN}–${VdDeployArgs.DPI_OVERRIDE_MAX}，越界会被夹紧）")
-        BasicTextField(
+        NumericTextField(
             value = dpiText,
-            onValueChange = { input -> dpiText = input.filter(Char::isDigit).take(3) },
-            singleLine = true,
-            textStyle = TextStyle(color = Palette.Text, fontSize = 13.sp),
-            cursorBrush = SolidColor(Palette.Text),
-            modifier = Modifier
-                .width(72.dp)
-                .clip(RoundedCornerShape(6.dp))
-                .background(Palette.Button)
-                .padding(horizontal = 8.dp, vertical = 6.dp),
+            onValueChange = { dpiText = it },
+            maxDigits = 3,
+            modifier = Modifier.width(72.dp),
         )
         CheckRow(
             label = "D3D11VA 硬解（不支持时自动回退软解）",

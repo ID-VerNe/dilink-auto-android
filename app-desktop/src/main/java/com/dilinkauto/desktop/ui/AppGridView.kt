@@ -22,6 +22,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.toComposeImageBitmap
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -67,11 +68,13 @@ fun AppGridView(
 
 @Composable
 private fun AppTile(app: AppEntry, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(10.dp)
     Column(
         modifier = Modifier
-            .clip(RoundedCornerShape(10.dp))
+            .accessibleFocusRing(shape)
+            .clip(shape)
             .background(Palette.Button)
-            .clickable(onClick = onClick)
+            .clickable(role = Role.Button, onClick = onClick)
             .padding(10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp),

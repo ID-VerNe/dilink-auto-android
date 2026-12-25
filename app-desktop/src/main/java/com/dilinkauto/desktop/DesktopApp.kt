@@ -209,6 +209,8 @@ class DesktopApp(
                 onTouchDown = { x, y -> service.inputSender.down(x, y) },
                 onTouchMove = { x, y -> service.inputSender.move(x, y) },
                 onTouchUp = { x, y -> service.inputSender.up(x, y) },
+                onGoBack = { service.inputSender.goBack() },
+                onGoHome = { service.inputSender.goHome() },
             )
         }
 
