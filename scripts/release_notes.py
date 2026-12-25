@@ -121,10 +121,7 @@ def render_changes_section(
     def omitted_footer(omitted: int) -> str:
         if omitted <= 0:
             return ""
-        if range_spec:
-            log_hint = f"`git log {range_spec} --no-merges`"
-        else:
-            log_hint = "`git log --no-merges`"
+        log_hint = f"`git log {range_spec} --no-merges`" if range_spec else "`git log --no-merges`"
         return (
             f"\n> 其余 {omitted} 条提交未展开（区间共 {total} 条）；"
             f"完整列表见 {log_hint} 或 GitHub Release 页面。\n"

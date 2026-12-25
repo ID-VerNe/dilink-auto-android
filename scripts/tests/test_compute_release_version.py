@@ -37,18 +37,18 @@ class NowIsolationTest(unittest.TestCase):
     def test_now_without_fetch_does_not_read_git_tags(self):
         stdout = io.StringIO()
         # 若实现错误地在 --now 无 --fetch 时调用 git_tags，立即失败。
-        with mock.patch.object(
-            mod, "git_tags", side_effect=AssertionError("不应读取真实 tag")
+        with (
+            mock.patch.object(mod, "git_tags", side_effect=AssertionError("不应读取真实 tag")),
+            contextlib.redirect_stdout(stdout),
         ):
-            with contextlib.redirect_stdout(stdout):
-                rc = mod.main(
-                    [
-                        "--now",
-                        "2026-12-25T18:00:00+08:00",
-                        "--existing-tag",
-                        "v20261225-1800",
-                    ]
-                )
+            rc = mod.main(
+                [
+                    "--now",
+                    "2026-12-25T18:00:00+08:00",
+                    "--existing-tag",
+                    "v20261225-1800",
+                ]
+            )
         self.assertEqual(rc, 0)
         output = stdout.getvalue()
         self.assertIn("version=20261225-1801", output)
