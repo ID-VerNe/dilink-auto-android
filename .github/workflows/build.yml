@@ -37,39 +37,35 @@ jobs:
 
       - name: Set up Android SDK
         run: |
-          export ANDROID_HOME=$HOME/android-sdk
-          export ANDROID_SDK_ROOT=$ANDROID_HOME
-          echo "ANDROID_HOME=$ANDROID_HOME" >> $GITHUB_ENV
-          echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> $GITHUB_ENV
+          MISSING=()
           if [ ! -f "$ANDROID_HOME/platforms/android-34/build.prop" ]; then
-            wget -q https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -O /tmp/cmdline-tools.zip
-            mkdir -p $ANDROID_HOME/cmdline-tools/latest
-            unzip -q /tmp/cmdline-tools.zip -d $ANDROID_HOME/cmdline-tools/latest
-            mv $ANDROID_HOME/cmdline-tools/latest/cmdline-tools/* $ANDROID_HOME/cmdline-tools/latest/ 2>/dev/null || true
-            yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null
-            $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager \
-              "platforms;android-34" \
-              "build-tools;34.0.0" \
-              > /dev/null
+            MISSING+=("platforms;android-34")
+          fi
+          if [ ! -d "$ANDROID_HOME/build-tools/34.0.0" ]; then
+            MISSING+=("build-tools;34.0.0")
+          fi
+          if [ "${#MISSING[@]}" -gt 0 ]; then
+            SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+            if [ ! -x "$SDKMANAGER" ]; then
+              SDKMANAGER="$(command -v sdkmanager)"
+            fi
+            (yes || true) | "$SDKMANAGER" --licenses > /dev/null
+            "$SDKMANAGER" "${MISSING[@]}" > /dev/null
           fi
 
       # L2 门禁：lint 与 test 必须同时存在（PIPE-CI-001）。
       # 存量 14 条 lint error 由 app-client/lint-baseline.xml 锁定，新增 error 仍会红；
       # baseline 不是“已修复”，烧基线另开 issue。
-      - name: Lint
-        run: |
-          chmod +x gradlew
-          ./gradlew :app-client:lintDebug
-
-      # 门禁命令与 docs/PR_GUIDE.md「开 PR 前自查」对齐：debug 编译 + 单测。
+      # 门禁命令与 AGENTS.md「构建与验证」对齐：单次 ./gradlew 合并执行 lint + debug 编译 + 单测，
+      # 避免 preBuild 挂载的 buildVdServer / embedServerApk 在同一 job 里重复执行两次。
       # :vd-server:testDebugUnitTest 承载 BuildRevisionNotInlinedTest（issue #178）：
       # 版本串若被编译期内联进 PipelineServer$Companion，这里必须红。
       # 不注入任何签名 secret —— 这条 job 不产发布产物，audit B-09/F-09 的
       # 「secrets 不进 PR」要求在这里升级为「secrets 不进 build.yml」。
-      - name: Build and test
+      - name: Lint, build and test
         run: |
           chmod +x gradlew
-          ./gradlew :app-client:assembleDebug :app-client:testDebugUnitTest :vd-server:testDebugUnitTest
+          ./gradlew :app-client:lintDebug :app-client:assembleDebug :app-client:testDebugUnitTest :vd-server:testDebugUnitTest
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
