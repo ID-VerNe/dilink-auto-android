@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.SystemClock
 import android.view.Surface
 import com.dilinkauto.protocol.*
+import com.dilinkauto.server.CarCrashHandler
 import com.dilinkauto.server.R
 import com.dilinkauto.server.adb.WifiGatewayProbe
 import com.dilinkauto.server.decoder.AudioPlayer
@@ -308,6 +309,7 @@ internal class CarSessionCoordinator(
             BydVehicleProbe.TAG,
             AutoReconnectPolicy.LOG_MARKER,
             VideoDecoder.LIFECYCLE_LOG_MARKER,
+            CarCrashHandler.LOG_MARKER,
         )
         // 放在 beginSession 之后：这行要随新会话一起送到手机，用来回答「谁发起的重连」。
         logWriter.sendUnconditional("${AutoReconnectPolicy.LOG_MARKER} start (trigger=${trigger.label})")
@@ -367,6 +369,23 @@ internal class CarSessionCoordinator(
 
     /** 探针专用上报：不受 `LOG_TOGGLE` 影响，否则手机上关着诊断日志时探针等于没跑。 */
     private fun probeLog(msg: String, level: String = "I") = logWriter.sendUnconditional(msg, level)
+
+    /**
+     * 握手完成后再在 IO 线程消费并无条件回传待发崩溃报告：
+     * - 延迟到握手成功可避免无手机连接时在 onCreate 提前归档导致报告丢失；
+     * - 走 [CarLogWriter.sendUnconditional] 绕过 release 构建默认关闭的日志开关；
+     * - 每行附带 [CarCrashHandler.LOG_MARKER]，若回传途中控制链路断开重连，可跨
+     *   [CarLogWriter.beginSession] 保留在离线缓冲中。
+     */
+    private fun flushPendingCrashReport() {
+        scope.launch(Dispatchers.IO) {
+            val crash = CarCrashHandler.consumePendingCrash() ?: return@launch
+            val marker = CarCrashHandler.LOG_MARKER
+            logWriter.sendUnconditional("$marker ──── PREVIOUS CRASH REPORT ────", "E")
+            crash.lines().forEach { logWriter.sendUnconditional("$marker $it", "E") }
+            logWriter.sendUnconditional("$marker ──── END CRASH REPORT ────", "E")
+        }
+    }
 
     fun beginConnect(host: String, port: Int, trigger: ConnectTrigger) {
         if (!allowReconnect(trigger)) return
@@ -737,6 +756,7 @@ internal class CarSessionCoordinator(
                 }
 
                 handshakeDone = true
+                flushPendingCrashReport()
                 if (response.connectionMethod == CONNECTION_METHOD_SHIZUKU) {
                     shizukuMode = true
                     carLogSend("Shizuku mode — phone will deploy VD server, waiting for VD_PORTS_BOUND")
