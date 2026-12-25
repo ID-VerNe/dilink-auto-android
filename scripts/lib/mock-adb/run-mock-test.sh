@@ -128,8 +128,10 @@ if [ "$FAIL" != "0" ]; then
 fi
 
 step "2/4 层②构造：--list / --dry-run"
-bash scripts/e2e-dual-device.sh --list > /dev/null 2>&1 && ok "--list 通过" || bad "--list 失败"
-bash scripts/e2e-dual-device.sh --phone mockA --car mockB --scenario S01 --dry-run > /dev/null 2>&1 \
+# 置顶 mock adb：无 Android SDK 的离线/CI 环境（ubuntu-latest）没有真机 adb，
+# 而 e2e-dual-device.sh 在构造阶段前会校验 command -v adb。
+PATH="$MOCK:$PATH" bash scripts/e2e-dual-device.sh --list > /dev/null 2>&1 && ok "--list 通过" || bad "--list 失败"
+PATH="$MOCK:$PATH" bash scripts/e2e-dual-device.sh --phone mockA --car mockB --scenario S01 --dry-run > /dev/null 2>&1 \
   && ok "--dry-run 通过" || bad "--dry-run 失败"
 
 if [ "$OFFLINE_ONLY" = "1" ]; then
