@@ -89,7 +89,7 @@ internal class VdServerDeployer(
         }
         sessionCoordinator.vdServerStarted = true  // Set early to prevent duplicate deploys
         scope.launch(Dispatchers.IO) {
-            runSequence(adbExecutor(), sessionCoordinator.vdServerJarPath)
+            runSequence(adbExecutor())
         }
     }
 
@@ -101,7 +101,7 @@ internal class VdServerDeployer(
     suspend fun deployDirect(controller: RemoteAdbController) {
         if (sessionCoordinator.vdServerStarted) return
         sessionCoordinator.vdServerStarted = true  // Set early to prevent duplicate deploys
-        runSequence(controllerExecutor(controller), VdDeploy.JAR_PATH)
+        runSequence(controllerExecutor(controller))
     }
 
     /**
@@ -110,8 +110,8 @@ internal class VdServerDeployer(
      * status messages. Failure re-opens [sessionCoordinator.vdServerStarted]
      * so a later state-machine pass may retry.
      */
-    private suspend fun runSequence(executor: VdDeployExecutor, jarPath: String) {
-        val plan = buildPlan(jarPath)
+    private suspend fun runSequence(executor: VdDeployExecutor) {
+        val plan = buildPlan()
         setStatus(R.string.status_preparing_vd)
         val outcome = vdRunDeploySequence(plan, executor)
         setStatus(R.string.status_starting_vd)
@@ -131,7 +131,7 @@ internal class VdServerDeployer(
     }
 
     /** Viewport + DPI resolution, shared by both entry points. */
-    private fun buildPlan(jarPath: String): VdDeploy.DeployPlan {
+    private fun buildPlan(): VdDeploy.DeployPlan {
         val displayMetrics = resources.displayMetrics
         val vp = CarViewport.size(
             displayMetrics.widthPixels, displayMetrics.heightPixels, displayMetrics.density
@@ -157,20 +157,14 @@ internal class VdServerDeployer(
                 (allowedPackages.size.takeIf { it > 0 }?.toString() ?: "<not handed down>") +
                 ", dpiSource=$dpiSource"
         )
-        return VdDeploy.buildDeployPlan(
-            jarPath = jarPath,
-            logPath = VdDeploy.LOG_PATH,
-            vdWidth = vdW, vdHeight = vdH, dpi = phoneDpi,
-            encodeWidth = vdW, encodeHeight = vdH,
-            phoneHost = "127.0.0.1", fps = sessionCoordinator.targetFps,
+        return buildCarDeployPlan(
+            vdWidth = vdW,
+            vdHeight = vdH,
+            dpi = phoneDpi,
+            fps = sessionCoordinator.targetFps,
             bitrate = carPrefs.startupBitrate,
             allowedPackages = allowedPackages,
-            // background=false → exec app_process，shell 流保持附着：
-            // 带 & 后台化会让 shell 立即退出、ADB 流立刻关闭，而车机端
-            // TcpAdbConnection 没有按流分发的读线程，残留消息会连带
-            // 干掉刚启动的引擎（表现为日志 0 字节、进程秒死）。
-            background = false,
-            dpiSource = dpiSource
+            dpiSource = dpiSource,
         )
     }
 
@@ -227,3 +221,37 @@ internal class VdServerDeployer(
         deployRetries = 0
     }
 }
+
+/**
+ * 车机 ADB 部署路径的纯计划拼装函数。
+ *
+ * `jarPath` 固定为 [VdDeploy.JAR_PATH]，不接受对端下发路径，防止未认证 LAN 对端通过
+ * `HandshakeResponse.vdServerJarPath` 控制设备侧 `CLASSPATH`（CWE-427）。
+ */
+internal fun buildCarDeployPlan(
+    vdWidth: Int,
+    vdHeight: Int,
+    dpi: Int,
+    fps: Int,
+    bitrate: Int,
+    allowedPackages: Collection<String> = emptyList(),
+    dpiSource: String = "-",
+): VdDeploy.DeployPlan = VdDeploy.buildDeployPlan(
+    jarPath = VdDeploy.JAR_PATH,
+    logPath = VdDeploy.LOG_PATH,
+    vdWidth = vdWidth,
+    vdHeight = vdHeight,
+    dpi = dpi,
+    encodeWidth = vdWidth,
+    encodeHeight = vdHeight,
+    phoneHost = "127.0.0.1",
+    fps = fps,
+    bitrate = bitrate,
+    allowedPackages = allowedPackages,
+    // background=false → exec app_process，shell 流保持附着：
+    // 带 & 后台化会让 shell 立即退出、ADB 流立刻关闭，而车机端
+    // TcpAdbConnection 没有按流分发的读线程，残留消息会连带
+    // 干掉刚启动的引擎（表现为日志 0 字节、进程秒死）。
+    background = false,
+    dpiSource = dpiSource,
+)

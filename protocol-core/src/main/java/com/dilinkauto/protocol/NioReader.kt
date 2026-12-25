@@ -47,7 +47,6 @@ class NioReader(
 
     suspend fun readByte(): Byte { ensureAvailable(1); return buf.get() }
     suspend fun readInt(): Int { ensureAvailable(4); return buf.getInt() }
-    suspend fun readFloat(): Float { ensureAvailable(4); return buf.getFloat() }
 
     suspend fun readFully(dst: ByteArray, offset: Int = 0, length: Int = dst.size) {
         ensureAvailable(length)
@@ -128,22 +127,9 @@ class NioReader(
     fun readIntBlocking(): Int { ensureAvailableBlocking(4); return buf.getInt() }
 
     @Throws(IOException::class)
-    fun readFloatBlocking(): Float { ensureAvailableBlocking(4); return buf.getFloat() }
-
-    @Throws(IOException::class)
     fun readFullyBlocking(dst: ByteArray, offset: Int = 0, length: Int = dst.size) {
         ensureAvailableBlocking(length)
         buf.get(dst, offset, length)
-    }
-
-    /**
-     * Blocking read — returns null on EOF, the byte value if available.
-     * Use at message boundaries to distinguish clean disconnect from mid-message EOF.
-     */
-    @Throws(IOException::class)
-    fun readByteOrNullBlocking(): Byte? {
-        if (!fillOrEofBlocking(1)) return null
-        return buf.get()
     }
 
     /** Blocking read — returns null on EOF, the int value if available. */

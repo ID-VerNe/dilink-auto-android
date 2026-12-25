@@ -34,46 +34,6 @@ object Discovery {
     fun isCompatibleServiceName(name: String?): Boolean =
         name != null && name.startsWith(SERVICE_NAME)
 
-    // 协议端口常量的唯一来源是平台无关的 :protocol-core（见 [Ports]）。
-    //
-    // 下面的别名曾为避免改动"大量历史调用点"而保留；那些调用点现已全部迁移到
-    // [Ports]（docs/audit-srp-dry.md DRY-10），别名不再有使用者，故按原计划标注废弃。
-    // 保留而未删除，是为了不让下游/未同步的调用方编译失败。
-    @Deprecated(
-        message = "端口常量的唯一来源是 :protocol-core 的 Ports；请改用 Ports",
-        replaceWith = ReplaceWith("Ports.DEFAULT_PORT", "com.dilinkauto.protocol.Ports"),
-        level = DeprecationLevel.WARNING
-    )
-    const val DEFAULT_PORT = Ports.DEFAULT_PORT
-
-    @Deprecated(
-        message = "端口常量的唯一来源是 :protocol-core 的 Ports；请改用 Ports",
-        replaceWith = ReplaceWith("Ports.VIDEO_PORT", "com.dilinkauto.protocol.Ports"),
-        level = DeprecationLevel.WARNING
-    )
-    const val VIDEO_PORT = Ports.VIDEO_PORT
-
-    @Deprecated(
-        message = "端口常量的唯一来源是 :protocol-core 的 Ports；请改用 Ports",
-        replaceWith = ReplaceWith("Ports.INPUT_PORT", "com.dilinkauto.protocol.Ports"),
-        level = DeprecationLevel.WARNING
-    )
-    const val INPUT_PORT = Ports.INPUT_PORT
-
-    @Deprecated(
-        message = "端口常量的唯一来源是 :protocol-core 的 Ports；请改用 Ports",
-        replaceWith = ReplaceWith("Ports.LIFECYCLE_PORT", "com.dilinkauto.protocol.Ports"),
-        level = DeprecationLevel.WARNING
-    )
-    const val LIFECYCLE_PORT = Ports.LIFECYCLE_PORT
-
-    @Deprecated(
-        message = "端口常量的唯一来源是 :protocol-core 的 Ports；请改用 Ports",
-        replaceWith = ReplaceWith("Ports.ADB_PORT", "com.dilinkauto.protocol.Ports"),
-        level = DeprecationLevel.WARNING
-    )
-    const val ADB_PORT = Ports.ADB_PORT
-
     /**
      * Registers the DiLink-Auto service on the local network.
      * Call this from the phone (client) side.
