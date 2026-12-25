@@ -33,9 +33,12 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dilinkauto.server.R
@@ -130,14 +133,26 @@ internal fun SettingSection(
             }
 
             // Manual Input field
+            val compactLabel = if (manualSuffix.isNotEmpty()) manualSuffix else stringResource(R.string.manual_custom_hint)
+            val inputA11yDescription = settingInputContentDescription(title, manualSuffix)
             OutlinedTextField(
                 value = rawText,
                 onValueChange = { input -> rawText = input.filter { it.isDigit() }.take(3) },
                 singleLine = true,
+                label = {
+                    Text(
+                        compactLabel,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                },
                 placeholder = {
                     Text(
-                        if (manualSuffix.isNotEmpty()) manualSuffix else stringResource(R.string.manual_custom_hint),
+                        compactLabel,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         style = MaterialTheme.typography.bodySmall
                     )
                 },
@@ -151,6 +166,7 @@ internal fun SettingSection(
                 }),
                 modifier = Modifier
                     .width(96.dp)
+                    .semantics { contentDescription = inputA11yDescription }
                     .onFocusChanged { focusState ->
                         if (focusState.isFocused) hadFocus = true
                         else if (hadFocus) commit()
@@ -212,6 +228,13 @@ internal fun SettingSection(
         }
     }
 }
+
+/**
+ * 生成 [SettingSection] 手动输入框的无障碍名称：96dp 窄输入框的浮动标签只放单位或短提示，
+ * 读屏器通过此组合串同时播报设置项标题与单位（WCAG 2.2 SC 4.1.2 / 3.3.2）。
+ */
+internal fun settingInputContentDescription(title: String, manualSuffix: String): String =
+    if (manualSuffix.isNotEmpty()) "$title ($manualSuffix)" else title
 
 @Composable
 internal fun WifiAdbSetupCard() {

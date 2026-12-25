@@ -47,7 +47,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -82,6 +81,7 @@ import com.dilinkauto.server.ui.theme.InfoColor
 import com.dilinkauto.server.ui.theme.MusicColor
 import com.dilinkauto.server.ui.theme.NavigationColor
 import com.dilinkauto.server.ui.theme.OtherColor
+import com.dilinkauto.server.ui.LabeledSwitchRow
 import com.dilinkauto.server.ui.theme.OutlineBorderColor
 import com.dilinkauto.server.ui.theme.PinnedColor
 import kotlin.math.max
@@ -177,40 +177,29 @@ private fun PhoneScreenControl(service: CarConnectionService) {
         shape = RoundedCornerShape(12.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(
-                imageVector = if (hidden) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(20.dp)
-            )
-            Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    stringResource(R.string.phone_screen_title),
-                    fontWeight = FontWeight.Medium,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurface
+        LabeledSwitchRow(
+            checked = !hidden,
+            onCheckedChange = { visible -> service.setPhoneScreenHidden(!visible) },
+            title = stringResource(R.string.phone_screen_title),
+            description = stringResource(
+                if (hidden) R.string.phone_screen_hidden_desc
+                else R.string.phone_screen_shown_desc
+            ),
+            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+            titleFontWeight = FontWeight.Medium,
+            titleStyle = MaterialTheme.typography.bodyMedium,
+            titleColor = MaterialTheme.colorScheme.onSurface,
+            descriptionColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            leadingContent = {
+                Icon(
+                    imageVector = if (hidden) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp)
                 )
-                Text(
-                    stringResource(
-                        if (hidden) R.string.phone_screen_hidden_desc
-                        else R.string.phone_screen_shown_desc
-                    ),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Spacer(Modifier.width(10.dp))
             }
-            Switch(
-                checked = !hidden,
-                onCheckedChange = { visible -> service.setPhoneScreenHidden(!visible) }
-            )
-        }
+        )
     }
 }
 
@@ -338,6 +327,7 @@ fun AppGrid(
             onValueChange = { newValue ->
                 searchQuery = newValue
             },
+            label = { Text(stringResource(R.string.search_apps)) },
             placeholder = { Text(stringResource(R.string.search_apps)) },
             singleLine = true,
             leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },

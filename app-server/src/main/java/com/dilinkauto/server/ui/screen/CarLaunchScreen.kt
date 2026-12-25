@@ -27,7 +27,6 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -48,6 +47,7 @@ import com.dilinkauto.server.service.CarConnectionService
 import com.dilinkauto.server.service.audioSwitchState
 import com.dilinkauto.server.ui.InfoBar
 import com.dilinkauto.server.ui.InfoChip
+import com.dilinkauto.server.ui.LabeledSwitchRow
 import com.dilinkauto.server.ui.theme.SuccessColor
 import com.dilinkauto.server.ui.theme.WarningColor
 
@@ -371,31 +371,19 @@ private fun ConnectionStatusCard(
                 )
                 Spacer(Modifier.height(12.dp))
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            stringResource(R.string.dev_mode_title),
-                            color = Color.White,
-                            style = MaterialTheme.typography.titleSmall
-                        )
-                        Text(
-                            if (devMode) stringResource(R.string.dev_mode_desc_on)
-                            else stringResource(R.string.dev_mode_desc_off),
-                            color = if (devMode) WarningColor else MaterialTheme.colorScheme.onSurfaceVariant,
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                    }
-                    Switch(
-                        checked = devMode,
-                        onCheckedChange = onDevModeChange,
-                        colors = SwitchDefaults.colors(
-                            checkedTrackColor = WarningColor
-                        )
+                LabeledSwitchRow(
+                    checked = devMode,
+                    onCheckedChange = onDevModeChange,
+                    title = stringResource(R.string.dev_mode_title),
+                    description = if (devMode) stringResource(R.string.dev_mode_desc_on)
+                    else stringResource(R.string.dev_mode_desc_off),
+                    titleColor = Color.White,
+                    titleStyle = MaterialTheme.typography.titleSmall,
+                    descriptionColor = if (devMode) WarningColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                    switchColors = SwitchDefaults.colors(
+                        checkedTrackColor = WarningColor
                     )
-                }
+                )
 
                 Spacer(Modifier.height(12.dp))
 
@@ -406,42 +394,30 @@ private fun ConnectionStatusCard(
                     phoneSupported = phoneAudioSupported,
                     audioEnabled = audioEnabled
                 )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            stringResource(R.string.audio_mirror_title),
-                            color = Color.White,
-                            style = MaterialTheme.typography.titleSmall
-                        )
-                        Text(
-                            when (audioSwitch.blockReason) {
-                                AudioSwitchBlockReason.PHONE_UNSUPPORTED ->
-                                    stringResource(R.string.audio_mirror_unsupported)
-                                AudioSwitchBlockReason.NONE ->
-                                    if (audioSwitch.checked) stringResource(R.string.audio_mirror_desc_on)
-                                    else stringResource(R.string.audio_mirror_desc_off)
-                            },
-                            color = when {
-                                audioSwitch.blockReason == AudioSwitchBlockReason.PHONE_UNSUPPORTED ->
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                audioSwitch.checked -> SuccessColor
-                                else -> MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                    }
-                    Switch(
-                        checked = audioSwitch.checked,
-                        onCheckedChange = onAudioEnabledChange,
-                        enabled = audioSwitch.clickable,
-                        colors = SwitchDefaults.colors(
-                            checkedTrackColor = SuccessColor
-                        )
+                LabeledSwitchRow(
+                    checked = audioSwitch.checked,
+                    onCheckedChange = onAudioEnabledChange,
+                    enabled = audioSwitch.clickable,
+                    title = stringResource(R.string.audio_mirror_title),
+                    description = when (audioSwitch.blockReason) {
+                        AudioSwitchBlockReason.PHONE_UNSUPPORTED ->
+                            stringResource(R.string.audio_mirror_unsupported)
+                        AudioSwitchBlockReason.NONE ->
+                            if (audioSwitch.checked) stringResource(R.string.audio_mirror_desc_on)
+                            else stringResource(R.string.audio_mirror_desc_off)
+                    },
+                    titleColor = Color.White,
+                    titleStyle = MaterialTheme.typography.titleSmall,
+                    descriptionColor = when {
+                        audioSwitch.blockReason == AudioSwitchBlockReason.PHONE_UNSUPPORTED ->
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        audioSwitch.checked -> SuccessColor
+                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    switchColors = SwitchDefaults.colors(
+                        checkedTrackColor = SuccessColor
                     )
-                }
+                )
 
                 Spacer(Modifier.height(12.dp))
                 // DPI Settings & Presets
@@ -526,36 +502,22 @@ private fun ConnectionStatusCard(
                 Spacer(Modifier.height(12.dp))
                 // VD 合成面积档位（issue #153 分节 PB）。开 = 键盘兼容档 2560（issue #71 原行为），
                 // 关 = 默认档 max(车机宽*1.6, 1600)。只在下次握手生效，不 resize 当前 VD。
+                // 不传 switchColors：这里保持 Material3 默认的 track / thumb 配色。
                 val compatTier = vdAreaTier == VdAreaTier.COMPAT_2560
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            stringResource(R.string.vd_area_tier_title),
-                            color = Color.White,
-                            style = MaterialTheme.typography.titleSmall
+                LabeledSwitchRow(
+                    checked = compatTier,
+                    onCheckedChange = { enabled ->
+                        onVdAreaTierChange(
+                            if (enabled) VdAreaTier.COMPAT_2560 else VdAreaTier.AUTO
                         )
-                        Text(
-                            if (compatTier) stringResource(R.string.vd_area_tier_desc_on)
-                            else stringResource(R.string.vd_area_tier_desc_off),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                    }
-                    // 不传 colors：这里保持 Material3 默认的 track / thumb 配色。
-                    // 同文件的 devMode / 音频开关用 SwitchDefaults.colors(checkedTrackColor = …)
-                    // 只覆盖 track；本开关没有语义色需求，不引入无意义的 SwitchColors。
-                    Switch(
-                        checked = compatTier,
-                        onCheckedChange = { enabled ->
-                            onVdAreaTierChange(
-                                if (enabled) VdAreaTier.COMPAT_2560 else VdAreaTier.AUTO
-                            )
-                        }
-                    )
-                }
+                    },
+                    title = stringResource(R.string.vd_area_tier_title),
+                    description = if (compatTier) stringResource(R.string.vd_area_tier_desc_on)
+                    else stringResource(R.string.vd_area_tier_desc_off),
+                    titleColor = Color.White,
+                    titleStyle = MaterialTheme.typography.titleSmall,
+                    descriptionColor = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
     }

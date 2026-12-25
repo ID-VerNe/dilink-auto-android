@@ -14,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
 import com.dilinkauto.protocol.InputMsg
 import com.dilinkauto.protocol.TouchEvent
+import com.dilinkauto.server.R
 import com.dilinkauto.server.service.CarConnectionService
 
 /**
@@ -68,6 +69,9 @@ fun MirrorContent(
                 touchState.onAppScreen = visible
                 // 只切 SurfaceView 的可见性；容器与透明触摸代理始终在场，触摸链路不断。
                 container.surfaceView.visibility = if (visible) View.VISIBLE else View.INVISIBLE
+                // 仅在镜像页可见时向读屏器暴露透明触摸代理，避免停在 HOME 页时被无障碍焦点命中。
+                container.touchProxy.importantForAccessibility =
+                    if (visible) View.IMPORTANT_FOR_ACCESSIBILITY_YES else View.IMPORTANT_FOR_ACCESSIBILITY_NO
                 // issue #267：visibility 变化是 surface 创建/销毁的直接触发器，去重后打一条，
                 // 用于和 `[Screen]` 切页、`[FirstFrame] decor first draw` 对齐。
                 if (container.lastReportedVisible != visible) {
@@ -108,17 +112,20 @@ private class MirrorTouchState {
     var onAppScreen: Boolean = false
 }
 
-/** 镜像容器：直接持有 SurfaceView 引用，update 里不必按子 View 下标去取。 */
+/** 镜像容器：直接持有 SurfaceView 与 touchProxy 引用，update 里不必按子 View 下标去取。 */
 private class MirrorContainer(
     context: Context,
     val surfaceView: SurfaceView,
-    touchProxy: View
+    val touchProxy: View
 ) : FrameLayout(context) {
 
     /** issue #267：上一次上报给日志的可见性，避免每帧重复打。 */
     var lastReportedVisible: Boolean? = null
 
     init {
+        contentDescription = context.getString(R.string.mirror_display_a11y)
+        // 容器本身不作为独立无障碍焦点节点，交互焦点由 [touchProxy] 承载。
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         addView(
             surfaceView,
             FrameLayout.LayoutParams(
@@ -145,6 +152,8 @@ private class MirrorTouchProxy(
 ) : View(context) {
 
     init {
+        contentDescription = context.getString(R.string.mirror_display_a11y)
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
         setOnTouchListener { view, event ->
             if (!gate.shouldForward(event.actionMasked, touchState.onAppScreen)) {
                 // 不接管这次手势，返回 false 不消费。HOME 页的磁贴/滚动/搜索框由
@@ -175,6 +184,10 @@ private fun createMirrorContainer(
     touchState: MirrorTouchState
 ): MirrorContainer {
     val surfaceView = SurfaceView(context).apply {
+        contentDescription = context.getString(R.string.mirror_display_a11y)
+        // SurfaceView 只负责视频画面渲染，交互无障碍焦点由上层 MirrorTouchProxy 承担，
+        // 标记为非重要节点避免读屏器重复播报两个重叠视图。
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         // issue #267：View attach 与 surface 回调的主线程即时时间。现有
         // `[MirrorScreen] SurfaceView surface created` 在 decoderExecutor 上异步打，
         // 不能代表回调真正发生的时刻；这里补一条同步打点，用于和

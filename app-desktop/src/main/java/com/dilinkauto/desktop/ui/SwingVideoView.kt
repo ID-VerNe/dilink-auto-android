@@ -9,6 +9,8 @@ import java.awt.event.MouseAdapter
 import java.awt.event.MouseEvent
 import java.awt.event.MouseMotionAdapter
 import java.awt.image.BufferedImage
+import javax.accessibility.AccessibleContext
+import javax.accessibility.AccessibleRole
 import javax.swing.JComponent
 
 /**
@@ -51,6 +53,11 @@ class SwingVideoView(
     init {
         isOpaque = true
         background = Color.BLACK
+        // 通过 Swing AccessibleContext 向 Windows 读屏器（NVDA / 讲述人）暴露镜像画面名称与交互说明（WCAG 2.2 SC 1.1.1 / 4.1.2）。
+        getAccessibleContext().apply {
+            accessibleName = ACCESSIBLE_NAME
+            accessibleDescription = ACCESSIBLE_DESCRIPTION
+        }
         addMouseListener(object : MouseAdapter() {
             override fun mousePressed(e: MouseEvent) {
                 if (e.button != MouseEvent.BUTTON1) return
@@ -165,5 +172,22 @@ class SwingVideoView(
             g.dispose()
         }
         return out
+    }
+
+    override fun getAccessibleContext(): AccessibleContext {
+        if (accessibleContext == null) {
+            accessibleContext = object : AccessibleJComponent() {
+                override fun getAccessibleRole(): AccessibleRole = AccessibleRole.CANVAS
+            }
+        }
+        return accessibleContext
+    }
+
+    companion object {
+        /** 镜像视频视图的无障碍名称（同时供宿主 Compose `SwingPanel` 复用）。 */
+        internal const val ACCESSIBLE_NAME = "手机镜像画面"
+
+        /** 镜像视频视图的无障碍交互说明。 */
+        internal const val ACCESSIBLE_DESCRIPTION = "可交互的手机投屏显示区域，支持鼠标点击和拖拽操作手机"
     }
 }

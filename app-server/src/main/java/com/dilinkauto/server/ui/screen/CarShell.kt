@@ -169,13 +169,23 @@ fun CarShell(service: CarConnectionService) {
             // 无有效数据（读链路失败/未初始化）整个不渲染——不留死入口（UX 表 S2）。
             // 点击：先全量读一次灌 state（车况助手 initAutoData 模式），再开弹出块。
             when (val acLabel = AcControlState.chipLabel(acState)) {
-                is AcChipLabel.Temp -> add(
+                is AcChipLabel.Temp -> {
+                    val tempText = AcControlState.formatChipTemp(acLabel.value)
+                    add(
+                        InfoChip(
+                            text = tempText,
+                            onClick = acChipOnClick,
+                            contentDescription = localContext.getString(R.string.ac_chip_a11y, tempText)
+                        )
+                    )
+                }
+                AcChipLabel.Off -> add(
                     InfoChip(
-                        AcControlState.formatChipTemp(acLabel.value),
-                        onClick = acChipOnClick
+                        text = acOffText,
+                        onClick = acChipOnClick,
+                        contentDescription = localContext.getString(R.string.ac_chip_a11y, acOffText)
                     )
                 )
-                AcChipLabel.Off -> add(InfoChip(acOffText, onClick = acChipOnClick))
                 AcChipLabel.Hidden -> {}
             }
         }

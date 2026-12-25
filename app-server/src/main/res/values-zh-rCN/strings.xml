@@ -24,6 +24,7 @@
 
     <!-- Mirror -->
     <string name="status_please_wait">请稍候</string>
+    <string name="mirror_display_a11y">手机镜像画面，点击或滑动可操作手机</string>
 
     <!-- Orientation note -->
     <string name="landscape_app_note">应用控制自身的显示方向。仅支持竖屏的应用可能会显示黑边。</string>
@@ -183,6 +184,7 @@
     <!-- 空调控制（issue #278-PA 温度档 / #278-PB 全量控制） -->
     <string name="ac_title">空调</string>
     <string name="ac_chip_off">关</string>
+    <string name="ac_chip_a11y">空调控制，%1$s</string>
     <string name="ac_state_on">开</string>
     <string name="ac_state_off">关</string>
     <string name="ac_write_failed">设置未生效，请重试</string>

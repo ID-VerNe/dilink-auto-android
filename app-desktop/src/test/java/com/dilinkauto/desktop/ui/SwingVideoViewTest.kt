@@ -71,6 +71,13 @@ class SwingVideoViewTest {
         assertEquals(0x00FF00, second.getRGB(0, 0) and 0xFFFFFF)
     }
 
+    @Test
+    fun `SwingVideoView 暴露非空无障碍名称与描述`() {
+        val view = SwingVideoView()
+        assertEquals(SwingVideoView.ACCESSIBLE_NAME, view.accessibleContext.accessibleName)
+        assertEquals(SwingVideoView.ACCESSIBLE_DESCRIPTION, view.accessibleContext.accessibleDescription)
+    }
+
     private fun image(width: Int, height: Int, rgb: Int): BufferedImage =
         BufferedImage(width, height, BufferedImage.TYPE_3BYTE_BGR).apply {
             val g = createGraphics()

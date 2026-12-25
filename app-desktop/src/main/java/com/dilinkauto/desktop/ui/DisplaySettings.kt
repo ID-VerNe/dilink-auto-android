@@ -20,6 +20,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -101,7 +103,8 @@ internal fun DisplaySettingsView(
 
         Spacer(Modifier.height(6.dp))
         SectionTitle("画质（改动需重连）")
-        Body("DPI 覆盖（0 = 手机自动标定；有效范围 ${VdDeployArgs.DPI_OVERRIDE_MIN}–${VdDeployArgs.DPI_OVERRIDE_MAX}，越界会被夹紧）")
+        val dpiLabel = dpiOverrideLabel()
+        Body(dpiLabel)
         BasicTextField(
             value = dpiText,
             onValueChange = { input -> dpiText = input.filter(Char::isDigit).take(3) },
@@ -112,7 +115,8 @@ internal fun DisplaySettingsView(
                 .width(72.dp)
                 .clip(RoundedCornerShape(6.dp))
                 .background(Palette.Button)
-                .padding(horizontal = 8.dp, vertical = 6.dp),
+                .padding(horizontal = 8.dp, vertical = 6.dp)
+                .semantics { contentDescription = dpiLabel },
         )
         CheckRow(
             label = "D3D11VA 硬解（不支持时自动回退软解）",
@@ -157,3 +161,9 @@ internal fun DisplaySettingsView(
         state.phoneScreenHint?.let { Body(it) }
     }
 }
+
+/**
+ * DPI 覆盖输入框的可见标签与无障碍名称（同一来源，保证读屏器与界面文案一致，WCAG 2.2 SC 1.3.1 / 4.1.2）。
+ */
+internal fun dpiOverrideLabel(): String =
+    "DPI 覆盖（0 = 手机自动标定；有效范围 ${VdDeployArgs.DPI_OVERRIDE_MIN}–${VdDeployArgs.DPI_OVERRIDE_MAX}，越界会被夹紧）"
