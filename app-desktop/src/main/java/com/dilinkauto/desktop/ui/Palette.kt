@@ -17,4 +17,6 @@ internal object Palette {
     val Text = Color(0xFFE6E6E9)
     val TextDim = Color(0xFF9A9AA2)
     val Accent = Color(0xFF4C8DFF)
+    val Border = Color(0xFF7E7E8C)
+    val FocusRing = Color(0xFFFFFFFF)
 }

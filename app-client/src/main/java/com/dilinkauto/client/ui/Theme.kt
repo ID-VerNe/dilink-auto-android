@@ -42,10 +42,13 @@ fun DiLinkAutoTheme(content: @Composable () -> Unit) {
         primary = Color(UiPalette.PRIMARY),
         onPrimary = Color(UiPalette.ON_PRIMARY),
         secondary = Color(UiPalette.SECONDARY),
+        onSecondary = Color(UiPalette.ON_SECONDARY),
         background = Color(UiPalette.BACKGROUND),
         surface = Color(UiPalette.SURFACE),
         onBackground = Color(UiPalette.ON_BACKGROUND),
-        onSurface = Color(UiPalette.ON_SURFACE)
+        onSurface = Color(UiPalette.ON_SURFACE),
+        onSurfaceVariant = Color(UiPalette.ON_SURFACE_VARIANT),
+        outline = Color(UiPalette.OUTLINE)
     )
     MaterialTheme(colorScheme = darkColors, typography = ClientTypography, content = content)
 }

@@ -1,10 +1,13 @@
 package com.dilinkauto.desktop.ui
 
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -17,6 +20,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
@@ -35,7 +39,10 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
@@ -174,7 +181,8 @@ fun DesktopWindow(app: DesktopApp, onClose: () -> Unit) {
     ) {
         // 回填窗口引用（见 composeWindowRef / applyWindowed 的注释）。
         SideEffect { composeWindowRef.set(window) }
-        Row(Modifier.fillMaxSize().background(Palette.Backdrop)) {
+        CompositionLocalProvider(LocalIndication provides DesktopFocusIndication) {
+            Row(Modifier.fillMaxSize().background(Palette.Backdrop)) {
             NavRail(
                 view = view,
                 onSelectView = { view = it },
@@ -297,6 +305,7 @@ fun DesktopWindow(app: DesktopApp, onClose: () -> Unit) {
                     DesktopView.MIRROR -> Unit
                 }
             }
+            }
         }
     }
 }
@@ -374,16 +383,41 @@ private fun RailButton(
     onClick: () -> Unit,
     selected: Boolean = false,
 ) {
+    val shape = RoundedCornerShape(8.dp)
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
+            .height(IntrinsicSize.Min)
+            .clip(shape)
             .background(if (selected) Palette.ButtonActive else Palette.Button)
-            .clickable(onClick = onClick)
-            .padding(vertical = 10.dp),
+            .border(
+                width = if (selected) 1.5.dp else 1.dp,
+                color = if (selected) Palette.Accent else Palette.Border,
+                shape = shape,
+            )
+            .semantics { this.selected = selected }
+            .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        BasicText(label, style = TextStyle(color = Palette.Text, fontSize = 13.sp))
+        if (selected) {
+            // WCAG 2.2 SC 1.4.1：选中标签除背景外增加 3dp 左侧强调条、加粗边框与 SemiBold 字体
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .width(3.dp)
+                    .fillMaxHeight()
+                    .background(Palette.Accent),
+            )
+        }
+        BasicText(
+            label,
+            style = TextStyle(
+                color = Palette.Text,
+                fontSize = 13.sp,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            ),
+            modifier = Modifier.padding(vertical = 10.dp),
+        )
     }
 }
 

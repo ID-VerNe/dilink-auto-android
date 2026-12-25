@@ -1,6 +1,10 @@
 package com.dilinkauto.desktop.ui
 
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -102,16 +106,21 @@ internal fun DisplaySettingsView(
         Spacer(Modifier.height(6.dp))
         SectionTitle("画质（改动需重连）")
         Body("DPI 覆盖（0 = 手机自动标定；有效范围 ${VdDeployArgs.DPI_OVERRIDE_MIN}–${VdDeployArgs.DPI_OVERRIDE_MAX}，越界会被夹紧）")
+        val dpiInteractionSource = remember { MutableInteractionSource() }
+        val dpiShape = RoundedCornerShape(6.dp)
         BasicTextField(
             value = dpiText,
             onValueChange = { input -> dpiText = input.filter(Char::isDigit).take(3) },
             singleLine = true,
             textStyle = TextStyle(color = Palette.Text, fontSize = 13.sp),
             cursorBrush = SolidColor(Palette.Text),
+            interactionSource = dpiInteractionSource,
             modifier = Modifier
                 .width(72.dp)
-                .clip(RoundedCornerShape(6.dp))
+                .clip(dpiShape)
                 .background(Palette.Button)
+                .border(1.dp, Palette.Border, dpiShape)
+                .indication(dpiInteractionSource, LocalIndication.current)
                 .padding(horizontal = 8.dp, vertical = 6.dp),
         )
         CheckRow(

@@ -2,6 +2,7 @@ package com.dilinkauto.client.ui
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowForward
@@ -187,22 +189,38 @@ fun OnboardingScreen(onComplete: () -> Unit, onInstallOnCar: () -> Unit, install
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        // Progress dots
+        // 进度指示器（WCAG 2.2 SC 1.4.1 / G14）：以形状 + 描边 + 文本步骤标签区分已完成/当前/待完成，不依赖纯色
         Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
             steps.forEachIndexed { index, _ ->
-                Box(
-                    modifier = Modifier
-                        .size(if (index == currentStep) 10.dp else 8.dp)
-                        .background(
-                            if (index <= currentStep) MaterialTheme.colorScheme.primary
-                            else Color(0xFF30363D),
-                            RoundedCornerShape(50)
-                        )
-                )
+                when {
+                    index == currentStep -> Box(
+                        modifier = Modifier
+                            .width(20.dp)
+                            .height(8.dp)
+                            .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(50))
+                    )
+                    index < currentStep -> Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .background(MaterialTheme.colorScheme.primary, CircleShape)
+                    )
+                    else -> Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .border(1.5.dp, MaterialTheme.colorScheme.outline, CircleShape)
+                    )
+                }
             }
         }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = stringResource(R.string.onboarding_step_progress, currentStep + 1, steps.size),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
 
         Spacer(Modifier.height(48.dp))
 

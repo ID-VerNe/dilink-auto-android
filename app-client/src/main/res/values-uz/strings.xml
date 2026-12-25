@@ -99,6 +99,7 @@
     <string name="onboarding_start">DiLink-Auto dan foydalanishni boshlash</string>
     <string name="onboarding_skip_btn">Hozircha o\'tkazib yuborish</string>
     <string name="onboarding_granted_label">Berilgan</string>
+    <string name="onboarding_step_progress">%1$d / %2$d-qadam</string>
 
     <!-- Loglarni ulashish -->
     <string name="share_logs_title">Loglarni ulashish</string>

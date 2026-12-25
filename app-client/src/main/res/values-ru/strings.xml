@@ -99,6 +99,7 @@
     <string name="onboarding_start">Начать использовать DiLink-Auto</string>
     <string name="onboarding_skip_btn">Пропустить пока</string>
     <string name="onboarding_granted_label">Предоставлено</string>
+    <string name="onboarding_step_progress">Шаг %1$d из %2$d</string>
 
     <!-- Поделиться логами -->
     <string name="share_logs_title">Поделиться логами</string>

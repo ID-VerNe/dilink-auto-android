@@ -99,6 +99,7 @@
     <string name="onboarding_start">Почати користуватися DiLink-Auto</string>
     <string name="onboarding_skip_btn">Поки пропустити</string>
     <string name="onboarding_granted_label">Надано</string>
+    <string name="onboarding_step_progress">Крок %1$d із %2$d</string>
 
     <!-- Поділитися логами -->
     <string name="share_logs_title">Поділитися логами</string>

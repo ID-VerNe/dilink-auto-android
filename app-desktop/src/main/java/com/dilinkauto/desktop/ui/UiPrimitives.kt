@@ -1,6 +1,7 @@
 package com.dilinkauto.desktop.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -59,11 +60,13 @@ internal fun CheckRow(
             .padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        val boxShape = RoundedCornerShape(4.dp)
         Box(
             modifier = Modifier
                 .size(16.dp)
-                .clip(RoundedCornerShape(4.dp))
-                .background(if (checked) Palette.Accent else Palette.Button),
+                .clip(boxShape)
+                .background(if (checked) Palette.Accent else Palette.Button)
+                .then(if (!checked) Modifier.border(1.dp, Palette.Border, boxShape) else Modifier),
             contentAlignment = Alignment.Center,
         ) {
             if (checked) BasicText("✓", style = TextStyle(color = Palette.Backdrop, fontSize = 11.sp))
@@ -76,10 +79,12 @@ internal fun CheckRow(
 /** 无 material 依赖的按钮。[primary] = 强调色底 + 深色文字（如「重试连接」）。 */
 @Composable
 internal fun ActionButton(label: String, onClick: () -> Unit, primary: Boolean = false) {
+    val shape = RoundedCornerShape(8.dp)
     Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(8.dp))
+            .clip(shape)
             .background(if (primary) Palette.Accent else Palette.Button)
+            .then(if (!primary) Modifier.border(1.dp, Palette.Border, shape) else Modifier)
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center,

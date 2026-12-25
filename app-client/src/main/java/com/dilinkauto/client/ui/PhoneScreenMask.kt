@@ -24,6 +24,7 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import com.dilinkauto.client.R
+import com.dilinkauto.protocol.UiPalette
 import kotlinx.coroutines.delay
 
 /**
@@ -70,7 +71,7 @@ fun PhoneScreenMask(onReveal: () -> Unit) {
         if (showHint) {
             Text(
                 text = hint,
-                color = Color(0xFF4A4A4A),
+                color = Color(UiPalette.MASK_HINT),
                 style = MaterialTheme.typography.bodyLarge,
                 textAlign = TextAlign.Center
             )

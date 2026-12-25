@@ -99,6 +99,7 @@
     <string name="onboarding_start">DiLink-Auto пайдалануды бастау</string>
     <string name="onboarding_skip_btn">Әзірге өткізіп жіберу</string>
     <string name="onboarding_granted_label">Берілді</string>
+    <string name="onboarding_step_progress">%1$d / %2$d қадам</string>
 
     <!-- Логтармен бөлісу -->
     <string name="share_logs_title">Логтармен бөлісу</string>
