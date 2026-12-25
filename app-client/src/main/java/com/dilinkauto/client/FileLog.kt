@@ -131,8 +131,6 @@ object FileLog {
 
     fun zipLogs(): File? = archiver.zip(extraFiles = listOf(LogArchiver.VD_SERVER_LOG))
 
-    fun logDirectory(): File = logDir
-
     private fun write(level: String, tag: String, msg: String) {
         // No timestamp formatting on the calling thread — queue the raw pieces and
         // let the single writer thread format with the shared SimpleDateFormat.

@@ -88,6 +88,8 @@
     <string name="onboarding_battery_desc">Keeps the connection alive when your screen is off. Without this, streaming stops whenever your phone sleeps.</string>
     <string name="onboarding_accessibility_title">Accessibility Service</string>
     <string name="onboarding_accessibility_desc">Lets the car\'s touchscreen control your phone. Without this, you\'ll see the screen but can\'t tap anything.</string>
+    <string name="onboarding_notifications_title">Notifications</string>
+    <string name="onboarding_notifications_desc">Shows foreground controls for Stop and Show/Hide phone screen while streaming.</string>
     <string name="onboarding_car_setup_title">Before You Connect</string>
     <string name="onboarding_car_setup_desc">Make sure everything is ready before connecting:</string>
     <string name="onboarding_car_prereq_wifi_adb">Wi-Fi ADB enabled on car</string>

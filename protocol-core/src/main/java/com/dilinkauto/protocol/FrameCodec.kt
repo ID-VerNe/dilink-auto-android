@@ -235,9 +235,10 @@ object FrameCodec {
         val header = headerLocal.get()!!
         encodeHeaderInto(header, frame)
 
-        NioWriter.writeAll(channel, ByteBuffer.wrap(header))
         if (frame.payload.isNotEmpty()) {
-            NioWriter.writeAll(channel, ByteBuffer.wrap(frame.payload))
+            NioWriter.writeAll(channel, arrayOf(ByteBuffer.wrap(header), ByteBuffer.wrap(frame.payload)))
+        } else {
+            NioWriter.writeAll(channel, ByteBuffer.wrap(header))
         }
     }
 

@@ -27,12 +27,24 @@ internal object LauncherApps {
      * Launcher apps excluding components the user/ROM disabled — Xiaomi HyperOS
      * and some custom ROMs keep the package installed but disable the launcher
      * component; those must not reach the car grid.
+     *
+     * When [allowedPackages] is provided:
+     *  - an empty set short-circuits immediately without querying [PackageManager];
+     *  - a non-empty set filters resolve infos before `getComponentEnabledSetting` IPCs.
+     * A `null` [allowedPackages] means unconfigured (allow all enabled apps).
      */
-    fun queryEnabled(pm: PackageManager): List<ResolveInfo> =
-        queryResolveInfos(pm).filter { info ->
-            val cn = ComponentName(info.activityInfo.packageName, info.activityInfo.name)
+    fun queryEnabled(
+        pm: PackageManager,
+        allowedPackages: Set<String>? = null
+    ): List<ResolveInfo> {
+        if (allowedPackages != null && allowedPackages.isEmpty()) return emptyList()
+        return queryResolveInfos(pm).filter { info ->
+            val pkg = info.activityInfo.packageName
+            if (allowedPackages != null && pkg !in allowedPackages) return@filter false
+            val cn = ComponentName(pkg, info.activityInfo.name)
             pm.getComponentEnabledSetting(cn) != PackageManager.COMPONENT_ENABLED_STATE_DISABLED
         }
+    }
 
     /** Distinct package names of the launcher apps. */
     fun queryInstalledPackageNames(pm: PackageManager): Set<String> =

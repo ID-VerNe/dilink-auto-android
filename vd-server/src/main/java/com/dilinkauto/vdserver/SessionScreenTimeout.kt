@@ -20,7 +20,7 @@ internal object SessionScreenTimeout {
     /** `settings get system screen_off_timeout` 的通用默认值（60s）。 */
     const val DEFAULT_TIMEOUT_MS = 60_000L
 
-    /** 原值存档文件名（位于 [com.dilinkauto.protocol.VdDeploy.DIR_PATH]，见 [TimeoutSnapshotFile]）。 */
+    /** 原值存档文件名（位于 shell 私有目录 [TimeoutSnapshotFile.DEFAULT_DIR_PATH]，见 [TimeoutSnapshotFile]）。 */
     const val SNAPSHOT_FILE_NAME = "screen-timeout.snapshot"
 
     /**
@@ -45,7 +45,7 @@ internal object SessionScreenTimeout {
         }
         val n = f.toLongOrNull()
         if (n == null || n <= 0L) return DEFAULT_TIMEOUT_MS.toString()
-        return f
+        return n.toString()
     }
 
     /** [snapshot] 是否就是本模块写的哨兵（读失败/非数值都算"不是"）。 */
@@ -53,17 +53,16 @@ internal object SessionScreenTimeout {
         snapshot?.trim()?.toLongOrNull() == SESSION_TIMEOUT_SENTINEL
 
     /**
-     * 把快照翻译成恢复时要写回的值：
+     * 把快照翻译成恢复时要写回的规范正整数字符串：
      *  - 快照等于哨兵（上个会话被异常杀死留下的）→ 回落 [DEFAULT_TIMEOUT_MS]；
-     *  - 快照不可用（读失败标记 / 非正数）→ 返回 null，调用方保持现状不写；
-     *  - 其余原样返回。
+     *  - 快照不可用（缺失 / 读失败标记 / 非整数 / 非正数）→ 返回 null，调用方保持现状不写；
+     *  - 其余返回解析后正整数的规范十进制串（`n.toString()`），杜绝原始文本透传到 shell。
      */
     fun valueToRestore(snapshot: String?): String? {
         val v = snapshot?.trim()
-        if (v.isNullOrEmpty() || v.equals("null", true) || v.equals("undefined", true)) return null
-        val n = v.toLongOrNull()
-        if (n != null && n <= 0L) return null
+        val n = v?.toLongOrNull() ?: return null
+        if (n <= 0L) return null
         if (n == SESSION_TIMEOUT_SENTINEL) return DEFAULT_TIMEOUT_MS.toString()
-        return v
+        return n.toString()
     }
 }
