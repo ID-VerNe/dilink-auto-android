@@ -16,8 +16,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -31,6 +31,7 @@ import androidx.compose.ui.awt.ComposeWindow
 import androidx.compose.ui.awt.SwingPanel
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -58,14 +59,11 @@ enum class DesktopView { MIRROR, APPS, DISPLAY }
  * 那里，UI 只负责"读状态、调方法"。会话代（[DesktopApp.Session]）变化时，
  * 视频组件按 generation 重建。
  *
- * **视频面板只在"镜像"页组合**（audit WIN-01）：AWT 组件恒在 Compose 内容之上，
- * 常驻组合会让「应用」「显示」两页被它盖住。
+ * **视频面板只在"镜像"页且处于 STREAMING 时组合**（audit WIN-01）：AWT 组件恒在
+ * Compose 内容之上，常驻组合会让「应用」「显示」以及连接进度/断连恢复面板被它盖住。
  *
- * [DesktopApp.Session.sessionEnded] 变为 true 时自动关窗退出（手机断开/会话出错时
- * 不留一个空窗口）。这个信号只由**没有被下一代顶替**的会话发出，所以"应用并重连"
- * 不会误关窗口（audit WIN-04，判据在 [DesktopApp]）；且只由**到过 STREAMING** 的
- * 会话发出 —— 启动失败（手机端未启动、连接被拒）时窗口保留，用户可点
- * 「应用并重连」重试（2026-10-09：否则双击 exe 3 秒即整窗退出，形同闪退）。
+ * 断连后窗口保持打开（不再自动退出），只有用户显式关闭窗口才触发 [onClose]。
+ * 镜像页在连接阶段展示实时状态，在断连阶段展示恢复面板（可改 IP、重连、打开日志、进显示设置）。
  *
  * 导航三键与车机端 `PersistentNavBar` 语义一致，但走输入口发
  * [com.dilinkauto.protocol.ControlMsg]：主页 = GO_HOME、返回 = GO_BACK、最近 = GO_RECENT。
@@ -73,17 +71,18 @@ enum class DesktopView { MIRROR, APPS, DISPLAY }
 @Composable
 fun DesktopWindow(app: DesktopApp, onClose: () -> Unit) {
     val session by app.session.collectAsState()
-    val ended by (session?.sessionEnded ?: NoSessionEnded).collectAsState()
+    val phoneHost by app.phoneHostState.collectAsState()
+    val devMode by app.devModeState.collectAsState()
     val keepAwake by app.keepAwakeOn.collectAsState()
     val hardwareInUse by (session?.hardwareDecode ?: NoHardwareDecode).collectAsState()
     val appList by (session?.apps ?: NoApps).collectAsState()
-    // 失败面板（2026-10-10）：runSession 的 catch 把连接被拒/握手被拒/部署失败/
-    // 等待 VD 超时等统一汇聚到 lastError；DISCONNECTED 且未自动关窗时，
-    // 视频区整块换成提示 + 重试按钮（见下方 VideoFailurePanel）。
+    // 失败/断连面板：runSession 的 catch 把连接被拒/握手被拒/部署失败/等待 VD 超时等
+    // 统一汇聚到 lastError；DISCONNECTED 时视频区整块换成恢复面板（见 VideoFailurePanel）。
     val lastError by (session?.lastError ?: NoLastError).collectAsState()
     val sessionState by (session?.state ?: NoState).collectAsState()
 
     var view by remember { mutableStateOf(DesktopView.MIRROR) }
+    var logHint by remember { mutableStateOf<String?>(null) }
     // 窗口宽度额外加上导航栏（audit WIN-14）：视频面板占的是"窗口宽 − 导航栏宽"，
     // 只有把导航栏算进去，这块区域才与握手视口同比例，画面不出现上下黑边。
     val windowState = rememberWindowState(
@@ -100,10 +99,6 @@ fun DesktopWindow(app: DesktopApp, onClose: () -> Unit) {
 
     // 命令没进入输入通道时的提示（audit WIN-12）：此时开关不翻转，但要让用户知道原因。
     var phoneScreenHint by remember(session?.generation) { mutableStateOf<String?>(null) }
-
-    LaunchedEffect(ended) {
-        if (ended) onClose()
-    }
 
     // 退出全屏的尺寸还原要直接操作 AWT 窗口（见 [applyWindowed]），而 F11 的
     // onKeyEvent 回调不在 FrameWindowScope 里、拿不到 window；由窗口内容在
@@ -160,7 +155,7 @@ fun DesktopWindow(app: DesktopApp, onClose: () -> Unit) {
 
     Window(
         onCloseRequest = onClose,
-        title = "DiLink Desktop — ${app.phoneHost}",
+        title = "DiLink Desktop — $phoneHost",
         state = windowState,
         // F11 切全屏：窗口类应用的标准快捷键，不占导航栏。
         onKeyEvent = { event ->
@@ -184,47 +179,60 @@ fun DesktopWindow(app: DesktopApp, onClose: () -> Unit) {
             )
             Box(Modifier.fillMaxSize()) {
                 val current = session
-                if (current == null) {
-                    BasicText(
-                        "正在连接 ${app.phoneHost} …",
-                        style = TextStyle(color = Palette.TextDim, fontSize = 14.sp),
-                        modifier = Modifier.align(Alignment.Center),
-                    )
-                } else if (view == DesktopView.MIRROR) {
-                    // 只在"镜像"页组合视频面板（audit WIN-01）。
+                if (view == DesktopView.MIRROR) {
+                    // 只在"镜像"页且处于 STREAMING 时组合 SwingPanel（audit WIN-01）。
                     //
                     // AWT 组件恒在 Compose 内容之上，而 `SwingPanel` 的 background
                     // 是画在它自己那层 JPanel 上的（容器不透明，`setBackground` 见
                     // 1.6.2 的 `SwingPanel$5`），所以"把 videoView.isVisible 置 false"
-                    // 治不了遮挡 —— 黑 JPanel 还在。唯一可靠的做法是这一页之外
-                    // **根本不组合** SwingPanel。
+                    // 治不了遮挡 —— 黑 JPanel 还在。唯一可靠的做法是在非镜像页与
+                    // 非 STREAMING 阶段**根本不组合** SwingPanel，改用 Compose 展示
+                    // 实时连接进度或断连恢复面板。
                     //
                     // 摘挂是安全的：AWT 的 `Container.addImpl` 在 add 时会把组件从
                     // 旧父容器移走（自动 reparent），`FocusSwitcher` 也不注册全局
                     // 监听器（均以字节码核对过），因此不存在"失去父容器"或泄漏。
                     // 不组合期间 `videoView.setFrame` 只是 repaint 空转，回到本页
                     // 立刻显示最近一帧。
-                    //
-                    // 失败面板（2026-10-10）：会话异常终止（连接被拒/部署失败/等待
-                    // VD 超时）时视频不会再有新帧 —— 整块换成提示 + 重试。必须
-                    // "不组合 SwingPanel"而不是叠加（AWT 恒在 Compose 之上，WIN-01）。
-                    // `!ended`：到过 STREAMING 的正常结束会随即自动关窗，不进入此
-                    // 分支，避免正常断连瞬间闪一下面板。
-                    val windowFailed = sessionState == SessionState.DISCONNECTED && !ended
-                    if (windowFailed) {
-                        VideoFailurePanel(
-                            error = lastError,
-                            onRetry = { app.restart(dpiOverride = null, hwaccelEnabled = null) },
-                            onReconfigure = { view = DesktopView.DISPLAY },
-                            modifier = Modifier.fillMaxSize().background(Palette.Backdrop),
-                        )
-                    } else {
-                        // key(generation)：重连后换的是新的 videoView，必须让 SwingPanel 重建。
-                        key(current.generation) {
-                            SwingPanel(
-                                background = Color.Black,
-                                factory = { current.videoView },
-                                modifier = Modifier.fillMaxSize(),
+                    when {
+                        current == null -> {
+                            ConnectionStatusPanel(
+                                phoneHost = phoneHost,
+                                state = SessionState.IDLE,
+                                modifier = Modifier.fillMaxSize().background(Palette.Backdrop),
+                            )
+                        }
+
+                        sessionState == SessionState.STREAMING -> {
+                            // key(generation)：重连后换的是新的 videoView，必须让 SwingPanel 重建。
+                            key(current.generation) {
+                                SwingPanel(
+                                    background = Color.Black,
+                                    factory = { current.videoView },
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            }
+                        }
+
+                        sessionState == SessionState.DISCONNECTED -> {
+                            VideoFailurePanel(
+                                phoneHost = phoneHost,
+                                error = lastError,
+                                logHint = logHint,
+                                onReconnect = { targetHost ->
+                                    app.restart(phoneHost = targetHost)
+                                },
+                                onOpenLogs = { logHint = app.openLogFile() },
+                                onReconfigure = { view = DesktopView.DISPLAY },
+                                modifier = Modifier.fillMaxSize().background(Palette.Backdrop),
+                            )
+                        }
+
+                        else -> {
+                            ConnectionStatusPanel(
+                                phoneHost = phoneHost,
+                                state = sessionState,
+                                modifier = Modifier.fillMaxSize().background(Palette.Backdrop),
                             )
                         }
                     }
@@ -248,6 +256,8 @@ fun DesktopWindow(app: DesktopApp, onClose: () -> Unit) {
                         state = DisplayPanelState(
                             screens = screens,
                             fullscreen = fullscreen,
+                            phoneHost = phoneHost,
+                            devMode = devMode,
                             dpi = app.startupDpi,
                             hwaccel = app.startupHwaccel,
                             hardwareInUse = hardwareInUse,
@@ -256,6 +266,7 @@ fun DesktopWindow(app: DesktopApp, onClose: () -> Unit) {
                             phoneScreenOn = phoneScreenOn,
                             phoneScreenHint = phoneScreenHint,
                             phoneScreenEnabled = current != null,
+                            logHint = logHint,
                         ),
                         onToggleFullscreen = ::setFullscreen,
                         onMoveToScreen = { screen ->
@@ -288,9 +299,15 @@ fun DesktopWindow(app: DesktopApp, onClose: () -> Unit) {
                                 phoneScreenHint = "开关未变：输入口尚未连上，请稍后重试"
                             }
                         },
-                        onApplyAndReconnect = { dpi, hwaccel ->
-                            app.restart(dpiOverride = dpi, hwaccelEnabled = hwaccel)
+                        onApplyAndReconnect = { nextHost, dpi, hwaccel, nextDevMode ->
+                            app.restart(
+                                dpiOverride = dpi,
+                                hwaccelEnabled = hwaccel,
+                                phoneHost = nextHost,
+                                devMode = nextDevMode,
+                            )
                         },
+                        onOpenLogs = { logHint = app.openLogFile() },
                         modifier = Modifier.fillMaxSize(),
                     )
 
@@ -302,19 +319,13 @@ fun DesktopWindow(app: DesktopApp, onClose: () -> Unit) {
 }
 
 /**
- * 连接失败面板（2026-10-10）。
- *
- * 启动失败（连接被拒 / 握手被拒 / VD 部署失败 / 等待 VD 超时）不关窗
- * （WIN-06）—— 此前用户看到的是一片空白视频区，既不知道发生了什么，也没
- * 有就地重试的入口（只能去「显示」页点「应用并重连」）。这里显示
- * [error]（来自 `DesktopApp.Session.lastError`，由 `runSession` 的 catch
- * 汇聚）并提供「重试连接」，等价于「应用并重连」但不改任何参数。
+ * 连接进度面板：在 IDLE / CONNECTING / HANDSHAKING / WAITING_VD 阶段替代黑屏
+ * `SwingPanel`，向用户展示实时会话状态与目标地址。
  */
 @Composable
-private fun VideoFailurePanel(
-    error: String?,
-    onRetry: () -> Unit,
-    onReconfigure: () -> Unit,
+private fun ConnectionStatusPanel(
+    phoneHost: String,
+    state: SessionState,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -322,17 +333,115 @@ private fun VideoFailurePanel(
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        BasicText("连接未建立", style = TextStyle(color = Palette.Text, fontSize = 16.sp))
+        BasicText(
+            sessionStateLabel(state),
+            style = TextStyle(color = Palette.Text, fontSize = 16.sp),
+        )
         Spacer(Modifier.height(8.dp))
         BasicText(
-            error ?: "会话已断开",
+            "目标设备：$phoneHost（${state.name}）",
+            style = TextStyle(color = Palette.TextDim, fontSize = 13.sp, textAlign = TextAlign.Center),
+        )
+    }
+}
+
+internal fun sessionStateLabel(state: SessionState): String = when (state) {
+    SessionState.IDLE -> "正在准备连接 …"
+    SessionState.CONNECTING -> "正在连接手机 …"
+    SessionState.HANDSHAKING -> "正在握手 …"
+    SessionState.WAITING_VD -> "正在等待虚拟显示就绪 …"
+    SessionState.STREAMING -> "投屏中"
+    SessionState.DISCONNECTED -> "会话已断开"
+}
+
+/**
+ * 断连与失败恢复面板。
+ *
+ * 无论启动失败还是推流中途断连，窗口都保持打开并切入此面板：展示具体错误或断连信息，
+ * 支持就地修改手机 IP、一键重连、打开日志以及跳转到显示设置。
+ */
+@Composable
+private fun VideoFailurePanel(
+    phoneHost: String,
+    error: String?,
+    logHint: String?,
+    onReconnect: (phoneHost: String) -> Unit,
+    onOpenLogs: () -> Unit,
+    onReconfigure: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var hostText by remember(phoneHost) { mutableStateOf(phoneHost) }
+    var hostError by remember(phoneHost) { mutableStateOf<String?>(null) }
+
+    Column(
+        modifier = modifier.padding(24.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        BasicText(
+            if (error != null) "连接未建立" else "会话已断开",
+            style = TextStyle(color = Palette.Text, fontSize = 16.sp),
+        )
+        Spacer(Modifier.height(8.dp))
+        BasicText(
+            error ?: "与 $phoneHost 的连接已断开，可确认地址后重新连接。",
             style = TextStyle(color = Palette.TextDim, fontSize = 13.sp, textAlign = TextAlign.Center),
             modifier = Modifier.widthIn(max = 560.dp),
         )
         Spacer(Modifier.height(16.dp))
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            BasicText("手机 IP", style = TextStyle(color = Palette.TextDim, fontSize = 13.sp))
+            BasicTextField(
+                value = hostText,
+                onValueChange = { input ->
+                    hostText = input
+                    if (hostError != null) hostError = null
+                },
+                singleLine = true,
+                textStyle = TextStyle(color = Palette.Text, fontSize = 13.sp),
+                cursorBrush = SolidColor(Palette.Text),
+                modifier = Modifier
+                    .width(220.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(Palette.Button)
+                    .padding(horizontal = 10.dp, vertical = 7.dp),
+            )
+        }
+        hostError?.let {
+            Spacer(Modifier.height(6.dp))
+            BasicText(
+                it,
+                style = TextStyle(color = Palette.TextDim, fontSize = 12.sp, textAlign = TextAlign.Center),
+            )
+        }
+        Spacer(Modifier.height(16.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ActionButton("重试连接", onClick = onRetry, primary = true)
+            ActionButton(
+                label = "重新连接",
+                onClick = {
+                    val trimmedHost = hostText.trim()
+                    if (trimmedHost.isEmpty()) {
+                        hostError = "手机 IP 不能为空，已保留原地址（$phoneHost）"
+                        return@ActionButton
+                    }
+                    hostError = null
+                    onReconnect(trimmedHost)
+                },
+                primary = true,
+            )
+            ActionButton("打开日志", onClick = onOpenLogs)
             ActionButton("打开显示设置", onClick = onReconfigure)
+        }
+        logHint?.let {
+            Spacer(Modifier.height(12.dp))
+            BasicText(
+                it,
+                style = TextStyle(color = Palette.TextDim, fontSize = 12.sp, textAlign = TextAlign.Center),
+                modifier = Modifier.widthIn(max = 560.dp),
+            )
         }
     }
 }

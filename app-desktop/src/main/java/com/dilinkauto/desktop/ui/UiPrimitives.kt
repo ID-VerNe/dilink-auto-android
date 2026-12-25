@@ -92,7 +92,6 @@ internal fun ActionButton(label: String, onClick: () -> Unit, primary: Boolean =
 }
 
 /** 空会话时给 `collectAsState` 用的占位流（避免条件式调用 composable）。 */
-internal val NoSessionEnded = MutableStateFlow(false)
 internal val NoHardwareDecode = MutableStateFlow(false)
 internal val NoApps = MutableStateFlow(emptyList<AppEntry>())
 internal val NoLastError = MutableStateFlow<String?>(null)

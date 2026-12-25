@@ -120,7 +120,7 @@ class DesktopAppTest {
     }
 
     @Test
-    fun `到过 STREAMING 的会话断开后会自动关窗`() {
+    fun `到过 STREAMING 的会话断开后保持窗口打开并可重连`() {
         val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
         val videoPort = freePort()
         val inputPort = freePort()
@@ -134,11 +134,19 @@ class DesktopAppTest {
             }
 
             // 手机端断开（关掉假手机 = 全部通道 EOF）→ 会话收尾。
-            // 到过 STREAMING 的会话断开 = 用户已经看到过画面，此时自动关窗
-            // 是 WIN-04 之后的既定语义（不留一个死掉画面/空窗口）。
+            // 推流中途断连不再自动关窗：会话状态落到 DISCONNECTED，窗口保留给用户
+            // 修改 IP / 查看日志 / 一键重连。
             phone.close()
-            awaitCondition("当前代发出 sessionEnded") { session.sessionEnded.value }
-            assertEquals(SessionState.DISCONNECTED, session.state.value)
+            awaitCondition("会话状态落到 DISCONNECTED") {
+                session.state.value == SessionState.DISCONNECTED
+            }
+            Thread.sleep(150)
+            assertFalse("推流断连后不得触发自动关窗", session.sessionEnded.value)
+            assertSame("断连后当前代仍保留供 UI 展示恢复面板", session, app.session.value)
+
+            // 仍可直接通过 restart 发起下一代重连
+            app.restart()
+            awaitCondition("断连后可重连建立下一代") { app.session.value?.generation == 2 }
         } finally {
             app.stop()
             scope.cancel()
@@ -182,6 +190,64 @@ class DesktopAppTest {
             awaitCondition("再次重连完成") { app.session.value?.generation == 3 }
             assertEquals(VdDeployArgs.DPI_OVERRIDE_MAX, app.startupDpi)
             assertTrue(app.startupHwaccel)
+        } finally {
+            app.stop()
+        }
+    }
+
+    @Test
+    fun `restart 持久化更新后的 phoneHost 与 devMode 且拒绝空白 IP`() {
+        val app = newApp(
+            freePort(),
+            settings = DesktopSettings(devPhoneIp = "127.0.0.1", devMode = false),
+        )
+        try {
+            app.start()
+            awaitSession(app)
+
+            assertEquals("127.0.0.1", app.phoneHostState.value)
+            assertFalse(app.devModeState.value)
+
+            // 更新 phoneHost（含首尾空白）和 devMode，应同步更新可观察状态并落盘
+            app.restart(phoneHost = "  192.168.10.25  ", devMode = true)
+            awaitCondition("重连完成并更新配置") { app.session.value?.generation == 2 }
+
+            assertEquals("192.168.10.25", app.phoneHost)
+            assertEquals("192.168.10.25", app.phoneHostState.value)
+            assertTrue(app.devMode)
+            assertTrue(app.devModeState.value)
+
+            val saved = DesktopSettingsStore(configFile).load {}
+            assertEquals("192.168.10.25", saved.devPhoneIp)
+            assertTrue(saved.devMode)
+
+            // 传入空白 phoneHost 时应保留上一个有效地址，不覆盖为 ""
+            app.restart(phoneHost = "   ", devMode = false)
+            awaitCondition("空白 IP 重连完成") { app.session.value?.generation == 3 }
+
+            assertEquals("192.168.10.25", app.phoneHost)
+            assertEquals("192.168.10.25", app.phoneHostState.value)
+            assertFalse(app.devMode)
+            assertFalse(app.devModeState.value)
+
+            val savedAfterBlank = DesktopSettingsStore(configFile).load {}
+            assertEquals("192.168.10.25", savedAfterBlank.devPhoneIp)
+            assertFalse(savedAfterBlank.devMode)
+        } finally {
+            app.stop()
+        }
+    }
+
+    @Test
+    fun `openLogFile 在日志不存在时返回包含路径的提示而不抛异常`() {
+        val missingLog = File(tmp.root, "desktop.log")
+        val app = newApp(freePort(), logFile = missingLog)
+        try {
+            val hint = app.openLogFile()
+            assertTrue(
+                "日志不存在时应返回带完整路径的提示: $hint",
+                hint != null && hint.contains(missingLog.absolutePath),
+            )
         } finally {
             app.stop()
         }
@@ -348,6 +414,7 @@ class DesktopAppTest {
         videoPort: Int = freePort(),
         inputPort: Int = freePort(),
         settings: DesktopSettings = DesktopSettings(),
+        logFile: File = File(tmp.root, "desktop.log"),
     ): DesktopApp {
         val collected = logLines
         val log = DesktopLog(
@@ -369,6 +436,7 @@ class DesktopAppTest {
                 viewportHeight = 720,
                 connectTimeoutMs = 3_000,
             ),
+            logFile = logFile,
         )
     }
 

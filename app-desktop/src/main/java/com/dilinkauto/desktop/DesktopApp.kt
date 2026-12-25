@@ -2,6 +2,7 @@ package com.dilinkauto.desktop
 
 import com.dilinkauto.desktop.apps.AppCatalog
 import com.dilinkauto.desktop.apps.AppEntry
+import com.dilinkauto.desktop.config.DesktopPaths
 import com.dilinkauto.desktop.config.DesktopSettings
 import com.dilinkauto.desktop.config.DesktopSettingsStore
 import com.dilinkauto.desktop.deploy.AdbDeploy
@@ -43,11 +44,11 @@ import javax.swing.SwingUtilities
  * 线程，放在 UI 线程上点一下"应用"就会卡住窗口。窗口关闭时的 [stop] 是**可等待**的
  * ——调用方紧接着就 `exitProcess(0)`（audit WIN-03）。
  *
- * 三处"会话生命周期"的约定（都是踩过坑的，改动前先读）：
- *  - 会话结束信号只由**未被下一代顶替**的那一代发出（audit WIN-04）：
- *    [closeSession] 先摘 `_session`，协程侧再比对身份，避免"应用并重连"误关窗口；
- *  - 且只由**到过 STREAMING** 的会话发出（2026-10-09）：启动失败（连接被拒、
- *    部署失败）不关窗 —— 用户还没看到任何画面就整窗退出，等于"闪退"；
+ * 会话生命周期约定：
+ *  - 断连后不自动关闭窗口：无论是否到过 STREAMING，会话结束后均留在
+ *    `SessionState.DISCONNECTED`，由窗口展示恢复面板（编辑手机 IP、重连、打开日志）；
+ *  - 仍由**未被下一代顶替**的那一代在结束时清理 `adbDeployer`（audit WIN-04 / D-03），
+ *    避免「应用并重连」时旧代误关新代的 adb 进程；
  *  - 部署失败/等待 VD 超时都会**终止会话**而不是静默挂着（audit WIN-06）；
  *  - 持续黑屏最多自动重连 [MAX_BLACK_SCREEN_RECONNECTS] 次（audit WIN-07）。
  *
@@ -59,6 +60,8 @@ class DesktopApp(
     private var settings: DesktopSettings,
     private val log: DesktopLog,
     initialConfig: DesktopConfig,
+    /** 日志文件位置（供 UI「打开日志」按钮使用，避免在视图层硬编码路径）。 */
+    val logFile: File = DesktopPaths.logFile(),
 ) {
 
     /**
@@ -107,8 +110,21 @@ class DesktopApp(
     /** 本机能否阻止息屏（非 Windows / JNA 不可用时为 false，UI 据此禁用开关）。 */
     val keepAwakeSupported: Boolean = keepAwake.isSupported
 
-    /** 连接目标（窗口标题用）。 */
-    val phoneHost: String get() = config.phoneHost
+    private val _phoneHost = MutableStateFlow(initialConfig.phoneHost)
+
+    /** 当前连接目标（窗口标题与恢复/设置面板观察用）。 */
+    val phoneHostState: StateFlow<String> = _phoneHost.asStateFlow()
+
+    /** 连接目标（同步读取）。 */
+    val phoneHost: String get() = _phoneHost.value
+
+    private val _devMode = MutableStateFlow(settings.devMode)
+
+    /** 当前是否开启 dev_mode（无 Shizuku 时允许本端通过 ADB 部署 VD server）。 */
+    val devModeState: StateFlow<Boolean> = _devMode.asStateFlow()
+
+    /** 当前是否开启 dev_mode（同步读取）。 */
+    val devMode: Boolean get() = _devMode.value
 
     /** 握手视口尺寸（窗口初始尺寸用）。 */
     val viewportWidth: Int get() = config.viewportWidth
@@ -145,9 +161,20 @@ class DesktopApp(
      *
      * @param dpiOverride 新的 DPI 覆盖（0=自动）；null 表示不改
      * @param hwaccelEnabled 是否启用 D3D11VA 硬解；null 表示不改
+     * @param phoneHost 新的手机 IP；null 或空白字符串表示保持当前有效地址不变
+     * @param devMode 是否开启 dev_mode（无 Shizuku 时本端 ADB 部署）；null 表示不改
      */
-    fun restart(dpiOverride: Int?, hwaccelEnabled: Boolean?) = lifecycle.execute {
+    fun restart(
+        dpiOverride: Int? = null,
+        hwaccelEnabled: Boolean? = null,
+        phoneHost: String? = null,
+        devMode: Boolean? = null,
+    ) = lifecycle.execute {
+        val trimmedHost = phoneHost?.trim()?.takeIf { it.isNotEmpty() }
+        val nextHost = trimmedHost ?: config.phoneHost
         val next = settings.copy(
+            devPhoneIp = trimmedHost ?: settings.devPhoneIp,
+            devMode = devMode ?: settings.devMode,
             // DPI 按协议区间夹紧（audit WIN-08）：区间单点定义在 VdDeployArgs，
             // 桌面端此前自己夹 0..640，与手机侧 120..480 不一致。
             startupDpi = dpiOverride?.let(VdDeployArgs::coerceDpiOverride) ?: settings.startupDpi,
@@ -155,10 +182,45 @@ class DesktopApp(
         )
         settings = next
         settingsStore.save(next) { log.warn("config", it) }
-        config = config.copy(dpiOverride = next.startupDpi)
+        config = config.copy(
+            phoneHost = nextHost,
+            dpiOverride = next.startupDpi,
+        )
         hwaccel = next.startupHwaccel
-        log.info(TAG, "重连：dpiOverride=${config.dpiOverride} hwaccel=$hwaccel")
+        _phoneHost.value = nextHost
+        _devMode.value = next.devMode
+        log.info(
+            TAG,
+            "重连：host=${config.phoneHost} dpiOverride=${config.dpiOverride} " +
+                "hwaccel=$hwaccel devMode=${next.devMode}",
+        )
         openSession()
+    }
+
+    /**
+     * 尝试用系统默认程序打开 `desktop.log`。
+     *
+     * 返回 null 表示已成功唤起系统程序；在无头环境、系统不支持 `Desktop.Action.OPEN`、
+     * 日志文件尚未生成或打开失败时，不抛异常，改为返回包含日志文件完整路径的提示供 UI 展示。
+     */
+    fun openLogFile(): String? {
+        if (!logFile.exists()) {
+            return "日志文件尚未生成：${logFile.absolutePath}"
+        }
+        return runCatching {
+            if (java.awt.GraphicsEnvironment.isHeadless() || !java.awt.Desktop.isDesktopSupported()) {
+                return "当前环境不支持直接打开日志，路径：${logFile.absolutePath}"
+            }
+            val desktop = java.awt.Desktop.getDesktop()
+            if (!desktop.isSupported(java.awt.Desktop.Action.OPEN)) {
+                return "当前环境不支持直接打开日志，路径：${logFile.absolutePath}"
+            }
+            desktop.open(logFile)
+            null
+        }.getOrElse { e ->
+            log.warn(TAG, "打开日志文件失败: ${e.message}")
+            "无法打开日志（${e.message ?: "未知错误"}），路径：${logFile.absolutePath}"
+        }
     }
 
     /** 切换"会话期间保持本机常亮"（Phase 5d）。 */
@@ -224,12 +286,9 @@ class DesktopApp(
         // 失败面板显示用（2026-10-10）：runSession 的 catch 汇聚所有失败原因。
         val errorFlow = MutableStateFlow<String?>(null)
         service.onSessionError = { errorFlow.value = it }
-        // 本会话是否真正到过 STREAMING —— "断开自动关窗"的豁免判据（见下方协程）。
-        val reachedStreaming = java.util.concurrent.atomic.AtomicBoolean(false)
         service.onStateChanged = { state ->
             log.info("state", "$state")
             stateFlow.value = state
-            if (state == SessionState.STREAMING) reachedStreaming.set(true)
             // 只有真正开始推流才申请常亮；断开即释放，避免"连不上却一直亮着"。
             when (state) {
                 SessionState.STREAMING -> applyKeepAwake()
@@ -291,21 +350,14 @@ class DesktopApp(
             log.info("session", "已结束（解码帧总数=${pipeline.framesDecoded.get()}）")
             keepAwake.disable()
             // 代际守卫（audit WIN-04 / D-03）：只有**仍未被下一代顶替**的会话才
-            // 收掉 adb 并把"结束"发给窗口。「应用并重连」会先结束旧代、再建新代，
-            // 旧代那个 true 落在 UI 还在收集它的时候就会把窗口关掉退出 —— 正常
-            // 断连（_session 仍是这一代）才该关窗。
-            //
-            // 启动失败豁免（2026-10-09 真机）：**从未到过 STREAMING** 的会话断开
-            // 不关窗。否则"双击 exe 时手机端 app 还没启动" → Connection refused
-            // → 3 秒即整窗退出，用户视角就是"闪退"（实测 desktop.log 09:23:37
-            // 全程）。窗口留着停在 DISCONNECTED，用户开好手机端后点「应用并重连」。
+            // 收掉 adbDeployer。断连后不再自动关窗，窗口停留在 DISCONNECTED 供用户
+            // 修改 IP、查看日志或一键重连。
             if (_session.value === session) {
                 // D-03：正常断连（手机侧 DISCONNECT / EOF）也必须关掉 adbDeployer
                 // —— 桌面端持有的 `adb shell` 进程就是设备侧引擎的存活锚点，不关
                 // 则引擎与 adb.exe 一直活到用户关窗或「应用并重连」（VirtualDisplay
                 // 泄漏）。此前只有 openSession/stop 调 closeSession() 才走到这里。
                 runCatching { adbDeployer.close() }
-                if (reachedStreaming.get()) sessionEnded.value = true
             }
         }
     }

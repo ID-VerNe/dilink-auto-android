@@ -35,6 +35,10 @@ import com.dilinkauto.protocol.VdDeployArgs
 data class DisplayPanelState(
     val screens: List<DesktopScreen>,
     val fullscreen: Boolean,
+    /** 当前连接的手机 IP。 */
+    val phoneHost: String,
+    /** 当前是否开启 dev_mode（无 Shizuku 时允许本端通过 ADB 部署 VD）。 */
+    val devMode: Boolean,
     /** 当前配置的 DPI 覆盖；0 = 手机自动标定。 */
     val dpi: Int,
     /** 当前配置是否启用硬解。 */
@@ -49,13 +53,15 @@ data class DisplayPanelState(
     val phoneScreenHint: String? = null,
     /** 是否有活动会话可以下达屏幕电源命令（无会话时禁用开关）。 */
     val phoneScreenEnabled: Boolean,
+    /** 打开日志文件失败或无桌面环境时的路径提示；null = 无需提示。 */
+    val logHint: String? = null,
 )
 
 /**
  * 显示设置面板（左侧导航的第三页）。
  *
- * 三条约束决定了这里的交互：
- *  - **DPI / 硬解改了必须重连**：握手参数只在建连时发一次，所以是"应用并重连"按钮，
+ * 四条约束决定了这里的交互：
+ *  - **手机 IP / dev_mode / DPI / 硬解改了必须重连**：握手参数只在建连时发一次，所以是"应用并重连"按钮，
  *    不是即时生效的开关；
  *  - **全屏 / 换显示器是本机窗口行为**：不需要重连，点一下即可；
  *  - **常亮开关可以随时切**：由 `KeepAwake` 直接生效，与连接无关；
@@ -68,10 +74,14 @@ internal fun DisplaySettingsView(
     onMoveToScreen: (DesktopScreen) -> Unit,
     onToggleKeepAwake: (Boolean) -> Unit,
     onTogglePhoneScreen: (Boolean) -> Unit,
-    onApplyAndReconnect: (dpi: Int, hwaccel: Boolean) -> Unit,
+    onApplyAndReconnect: (phoneHost: String, dpi: Int, hwaccel: Boolean, devMode: Boolean) -> Unit,
+    onOpenLogs: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     // 面板自己的编辑态，初值来自当前配置；"应用并重连"后与配置同步。
+    var hostText by remember(state.phoneHost) { mutableStateOf(state.phoneHost) }
+    var hostError by remember(state.phoneHost) { mutableStateOf<String?>(null) }
+    var devMode by remember(state.devMode) { mutableStateOf(state.devMode) }
     var dpiText by remember(state.dpi) { mutableStateOf(state.dpi.toString()) }
     var hwaccel by remember(state.hwaccel) { mutableStateOf(state.hwaccel) }
 
@@ -100,7 +110,29 @@ internal fun DisplaySettingsView(
         }
 
         Spacer(Modifier.height(6.dp))
-        SectionTitle("画质（改动需重连）")
+        SectionTitle("连接与画质（改动需重连）")
+        Body("手机 IP（保存至 config.json 的 dev_phone_ip）")
+        BasicTextField(
+            value = hostText,
+            onValueChange = { input ->
+                hostText = input
+                if (hostError != null) hostError = null
+            },
+            singleLine = true,
+            textStyle = TextStyle(color = Palette.Text, fontSize = 13.sp),
+            cursorBrush = SolidColor(Palette.Text),
+            modifier = Modifier
+                .width(220.dp)
+                .clip(RoundedCornerShape(6.dp))
+                .background(Palette.Button)
+                .padding(horizontal = 8.dp, vertical = 6.dp),
+        )
+        hostError?.let { Body(it) }
+        CheckRow(
+            label = "开发者模式（dev_mode：无 Shizuku 时通过 ADB 部署 VD）",
+            checked = devMode,
+            onCheckedChange = { devMode = it },
+        )
         Body("DPI 覆盖（0 = 手机自动标定；有效范围 ${VdDeployArgs.DPI_OVERRIDE_MIN}–${VdDeployArgs.DPI_OVERRIDE_MAX}，越界会被夹紧）")
         BasicTextField(
             value = dpiText,
@@ -122,7 +154,13 @@ internal fun DisplaySettingsView(
         ActionButton(
             label = "应用并重连",
             onClick = {
-                onApplyAndReconnect(dpiText.toIntOrNull() ?: 0, hwaccel)
+                val trimmedHost = hostText.trim()
+                if (trimmedHost.isEmpty()) {
+                    hostError = "手机 IP 不能为空，已保留原地址（${state.phoneHost}）"
+                    return@ActionButton
+                }
+                hostError = null
+                onApplyAndReconnect(trimmedHost, dpiText.toIntOrNull() ?: 0, hwaccel, devMode)
             },
         )
         Body(
@@ -144,6 +182,11 @@ internal fun DisplaySettingsView(
         if (!state.keepAwakeSupported) {
             Body("本机不支持（仅 Windows 可用；需 JNA 能加载 kernel32）")
         }
+        ActionButton(
+            label = "打开日志",
+            onClick = onOpenLogs,
+        )
+        state.logHint?.let { Body(it) }
 
         Spacer(Modifier.height(6.dp))
         SectionTitle("手机")
