@@ -62,9 +62,13 @@
 
 # 与 CI 对齐的最小门禁
 .\gradlew.bat :app-client:assembleDebug :app-client:testDebugUnitTest :vd-server:testDebugUnitTest
+
+# 与 CI script-tests 对齐的离线脚本与发版 Python 检查（需已激活含 Pillow 的 .vnev，PowerShell 中调用 Git Bash）
+bash scripts/lib/mock-adb/run-mock-test.sh --offline-only
+python scripts/test_release_scripts.py -v
 ```
 
-`.github/workflows/build.yml` 在 PR 上实际执行的是 `:app-client:assembleDebug :app-client:testDebugUnitTest :vd-server:testDebugUnitTest`（`:vd-server` 承载 BuildRevisionNotInlinedTest，issue #178）；其余模块的单测需要本机跑。PR 的「测试」段必须贴原始输出（不是「已通过」）。
+`.github/workflows/build.yml` 在 PR 与 `push main` 上并行执行两条门禁：`build` 执行 `:app-client:lintDebug` 与 `:app-client:assembleDebug :app-client:testDebugUnitTest :vd-server:testDebugUnitTest`（`:vd-server` 承载 BuildRevisionNotInlinedTest，issue #178），`script-tests` 执行 `bash scripts/lib/mock-adb/run-mock-test.sh --offline-only` 与 `python scripts/test_release_scripts.py -v`；其余模块的单测需要本机跑。PR 的「测试」段必须贴原始输出（不是「已通过」）。
 
 ## 5. 现场取证
 
