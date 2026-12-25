@@ -24,17 +24,26 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: release-main
   cancel-in-progress: false
 
 jobs:
+  # 阻塞式发布前置门禁：先以只读权限、不注入任何 RELEASE_* 签名 secret 跑完 lint 与单测，
+  # 任一失败都会阻断后续 release job，避免坏包写入 /releases/latest/download/update.json。
+  verify:
+    uses: ./.github/workflows/verify-reusable.yml
+
   release:
+    needs: [verify]
     # 本仓库没有 self-hosted runner，必须走 ubuntu-latest。
     runs-on: ubuntu-latest
-    # 沿用 release environment（当前没有保护规则，push main 会直接发版）。
+    # 仅 release job 拥有 contents: write 权限用于创建 tag 与 GitHub Release。
+    permissions:
+      contents: write
+    # 沿用 release environment（当前没有保护规则，但须先通过 verify 门禁才会进入本 job）。
     environment: release
 
     steps:

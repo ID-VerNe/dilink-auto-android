@@ -60,11 +60,12 @@
 # 本机全模块单测（按需挑模块，避免每次全跑）
 .\gradlew.bat :protocol-core:test :vd-server:test :app-server:test
 
-# 与 CI 对齐的最小门禁
+# 与 CI（verify-reusable.yml）对齐的最小门禁
+.\gradlew.bat :app-client:lintDebug
 .\gradlew.bat :app-client:assembleDebug :app-client:testDebugUnitTest :vd-server:testDebugUnitTest
 ```
 
-`.github/workflows/build.yml` 在 PR 上实际执行的是 `:app-client:assembleDebug :app-client:testDebugUnitTest :vd-server:testDebugUnitTest`（`:vd-server` 承载 BuildRevisionNotInlinedTest，issue #178）；其余模块的单测需要本机跑。PR 的「测试」段必须贴原始输出（不是「已通过」）。
+`.github/workflows/build.yml`（PR / `push main`）与 `.github/workflows/build-release.yml`（发版前置阻塞 `verify` job）共享 `.github/workflows/verify-reusable.yml`，实际执行 `:app-client:lintDebug` 以及 `:app-client:assembleDebug :app-client:testDebugUnitTest :vd-server:testDebugUnitTest`（`:vd-server` 承载 BuildRevisionNotInlinedTest，issue #178）；其余模块的单测需要本机跑。PR 的「测试」段必须贴原始输出（不是「已通过」）。
 
 ## 5. 现场取证
 
@@ -119,7 +120,7 @@ gh workflow run build-release.yml -R ID-VerNe/dilink-auto-android --ref main
 - 正式签名上线后**旧包不能覆盖安装**，手机与车机都要先卸载。
 - `app-client` 的 `embedServerApk` 现在按客户端变体内嵌车机包（issue #37）：release 客户端内嵌正式签名车机包，debug 客户端内嵌 debug 包；`build-release.yml` 有证书摘要比对门禁，别把这条门禁删了。
 - `buildVdServer` 必须同时依赖 `:protocol:bundleLibRuntimeToJarDebug` —— release-only 构建里否则会因找不到 protocol 的 debug `classes.jar` 而 D8 失败。
-- `environment: release` 当前**没有**保护规则（`/environments` 返回 `total_count: 0`），合并到 main 就会直接发版，别以为有审批闸门。
+- `environment: release` 当前**没有**人工审批保护规则（`/environments` 返回 `total_count: 0`），但 `build-release.yml` 已在 `release` 之前加入只读阻塞 `verify` job（复用 `verify-reusable.yml` 跑 `:app-client:lintDebug` + `:app-client:assembleDebug` + 单测，不注入签名 secret）；`verify` 通过后才会进入 `release` 自动发版，别以为有人工审批闸门。
 - workflow 已改为 `push main` 触发、CI 现算版本（issue #390），不再用 tag 过滤器；`workflow_dispatch` 可手动补发。
 - `Leave fork network` 不可逆且无 API；本仓库 2026-11-01 实测脱离后 issues / PR / Release / secrets 均保留（只是 `parent` 变 `null`），但操作前仍建议导出备份。
 
