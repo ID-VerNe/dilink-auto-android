@@ -2,6 +2,8 @@ package com.dilinkauto.desktop
 
 import com.dilinkauto.desktop.config.DesktopSettings
 import com.dilinkauto.desktop.config.DesktopSettingsStore
+import com.dilinkauto.desktop.deploy.AdbDeployer
+import com.dilinkauto.desktop.deploy.AdbRunner
 import com.dilinkauto.desktop.log.DesktopLog
 import com.dilinkauto.protocol.CONNECTION_METHOD_SHIZUKU
 import com.dilinkauto.protocol.CONNECTION_METHOD_USB_ADB
@@ -470,21 +472,19 @@ class DesktopAppTest {
         val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
         val phone = NoShizukuPhone(scope, vdWidth = -1, vdHeight = Int.MAX_VALUE)
         val logLines = Collections.synchronizedList(mutableListOf<String>())
-        val app = newApp(phone.port, logLines, settings = DesktopSettings(devMode = true))
+        val app = newApp(
+            phone.port,
+            logLines,
+            settings = DesktopSettings(devMode = true),
+            adbDeployer = AdbDeployer(runner = FakeAdbRunner(), sleep = { _ -> }),
+        )
         try {
             app.start()
             awaitSession(app)
             awaitCondition("假手机收到握手请求") { phone.handshakeReceived.isCompleted }
 
-            try {
-                awaitCondition("部署进入 app_process 启动阶段") {
-                    synchronized(logLines) { logLines.any { it.contains("app_process 参数") } }
-                }
-            } catch (e: AssertionError) {
-                throw AssertionError(
-                    "部署进入 app_process 启动阶段超时，日志=${synchronized(logLines) { logLines.toList() }}",
-                    e,
-                )
+            awaitCondition("部署进入 app_process 启动阶段") {
+                synchronized(logLines) { logLines.any { it.contains("app_process 参数") } }
             }
             val argsLine = synchronized(logLines) { logLines.first { it.contains("app_process 参数") } }
             // 前两个 argv = VD 宽高，走 AdbDeploy.plan 的钳制规则：
@@ -575,6 +575,7 @@ class DesktopAppTest {
         logFile: File? = null,
         openFileWithOs: (File) -> Boolean = { false },
         phoneHost: String = "127.0.0.1",
+        adbDeployer: AdbDeployer = AdbDeployer(),
     ): DesktopApp {
         val collected = logLines
         val log = DesktopLog(
@@ -597,6 +598,7 @@ class DesktopAppTest {
                 connectTimeoutMs = 3_000,
             ),
             openFileWithOs = openFileWithOs,
+            adbDeployer = adbDeployer,
         )
     }
 
@@ -723,6 +725,28 @@ private class StreamingPhone(
         job.cancel()
         conns.forEach { runCatching { it.disconnect() } }
     }
+}
+
+/**
+ * 无真实设备的假 adb 执行器：仅让 DesktopApp 部署链路走到 argv 日志，避免依赖本机设备。
+ */
+private class FakeAdbRunner : AdbRunner {
+    override fun run(
+        args: List<String>,
+        waitForExit: Boolean,
+        timeoutMs: Long,
+        onOutput: (String) -> Unit,
+    ): Boolean {
+        val command = args.getOrNull(3)
+        return when {
+            args.firstOrNull() == "connect" -> true
+            command?.contains(VdDeploy.VERIFY_OK_MARKER) == true -> true
+            command == VdDeploy.probeExitCodeCommand -> false
+            else -> true
+        }
+    }
+
+    override fun killAll() = Unit
 }
 
 /**

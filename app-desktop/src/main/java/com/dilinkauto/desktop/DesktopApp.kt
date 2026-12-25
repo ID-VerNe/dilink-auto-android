@@ -64,6 +64,7 @@ class DesktopApp(
     private val log: DesktopLog,
     initialConfig: DesktopConfig,
     private val openFileWithOs: (File) -> Boolean = ::openFileWithDesktop,
+    private val adbDeployer: AdbDeployer = AdbDeployer(),
 ) {
 
     /** 自动自愈达到上限的触发原因。 */
@@ -173,7 +174,6 @@ class DesktopApp(
     val startupDpi: Int get() = _startupDpi.value
     val startupHwaccel: Boolean get() = _startupHwaccel.value
 
-    private val adbDeployer = AdbDeployer()
     private val lifecycle = Executors.newSingleThreadExecutor { runnable ->
         Thread(runnable, "DesktopApp").apply { isDaemon = true }
     }
