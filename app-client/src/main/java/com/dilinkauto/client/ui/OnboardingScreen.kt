@@ -84,6 +84,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.dilinkauto.client.R
 import com.dilinkauto.client.service.InstallStatus
+import com.dilinkauto.protocol.Ipv4Validator
 import kotlinx.coroutines.delay
 
 private val OnboardingDividerColor = Color(0xFF30363D)
@@ -115,9 +116,10 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
 @Composable
 fun OnboardingScreen(
     onComplete: () -> Unit,
-    onInstallOnCar: () -> Unit,
+    onInstallOnCar: (String?) -> Unit,
     installStatus: String,
-    installStatusKind: InstallStatus? = null
+    installStatusKind: InstallStatus? = null,
+    onDismissInstallStatus: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val pkg = context.packageName
@@ -138,6 +140,15 @@ fun OnboardingScreen(
     var notificationPromptAttempted by rememberSaveable { mutableStateOf(false) }
     var notificationPermanentlyDenied by rememberSaveable { mutableStateOf(false) }
     var notificationPromptStartedAt by remember { mutableLongStateOf(0L) }
+
+    // 手动车机 IP：失败时自动展开，允许用户覆盖自动探测结果。
+    var manualIp by rememberSaveable { mutableStateOf("") }
+    var showManualIp by rememberSaveable { mutableStateOf(false) }
+    var ipValidationError by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(resolvedInstallStatus, showManualIp) {
+        if (resolvedInstallStatus == InstallStatus.ERROR) showManualIp = true
+        if (!showManualIp) ipValidationError = null
+    }
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -198,6 +209,16 @@ fun OnboardingScreen(
     val doneAction = stringResource(R.string.onboarding_start)
     val grantLabel = stringResource(R.string.onboarding_grant)
     val continueLabel = stringResource(R.string.onboarding_continue)
+
+    fun submitInstall() {
+        val trimmed = if (showManualIp) manualIp.trim().takeIf { it.isNotEmpty() } else null
+        if (trimmed != null && !Ipv4Validator.isStrict(trimmed)) {
+            ipValidationError = context.getString(R.string.car_install_status_invalid_ip, trimmed)
+            return
+        }
+        ipValidationError = null
+        onInstallOnCar(trimmed)
+    }
 
     val stepIds = remember { onboardingStepIds() }
     val steps = stepIds.map { stepId ->
@@ -293,7 +314,7 @@ fun OnboardingScreen(
                 description = carSetupDesc,
                 actionLabel = carInstallBtn,
                 isGranted = { isCarInstallDone },
-                onAction = onInstallOnCar,
+                onAction = ::submitInstall,
                 prerequisites = listOf(
                     carPrereqWifiAdb,
                     carPrereqHotspot,
@@ -363,7 +384,8 @@ fun OnboardingScreen(
                 installingBtnLabel = carInstallingBtn,
                 retryBtnLabel = carRetryBtn,
                 onNext = { state.next(lastStepIndex) },
-                onComplete = onComplete
+                onComplete = onComplete,
+                onCarInstall = ::submitInstall
             )
         }
     ) { innerPadding ->
@@ -442,11 +464,26 @@ fun OnboardingScreen(
 
                 if (resolvedInstallStatus != InstallStatus.IDLE) {
                     Spacer(Modifier.height(16.dp))
-                    CarSetupInstallSection(
-                        installStatus = installStatus,
-                        installStatusKind = installStatusKind
-                    )
                 }
+                CarSetupInstallSection(
+                    installStatus = installStatus,
+                    installStatusKind = installStatusKind,
+                    manualIp = manualIp,
+                    onManualIpChange = {
+                        manualIp = it
+                        ipValidationError = null
+                    },
+                    showManualIp = showManualIp,
+                    onToggleManualIp = {
+                        showManualIp = !showManualIp
+                        if (!showManualIp) ipValidationError = null
+                    },
+                    ipValidationError = ipValidationError,
+                    onDismissError = {
+                        ipValidationError = null
+                        onDismissInstallStatus()
+                    }
+                )
             }
         }
     }
@@ -576,7 +613,8 @@ private fun OnboardingBottomBar(
     installingBtnLabel: String,
     retryBtnLabel: String,
     onNext: () -> Unit,
-    onComplete: () -> Unit
+    onComplete: () -> Unit,
+    onCarInstall: () -> Unit
 ) {
     Surface(
         color = MaterialTheme.colorScheme.background,
@@ -658,7 +696,7 @@ private fun OnboardingBottomBar(
 
                             installStatus == InstallStatus.AUTH_NEEDED || installStatus == InstallStatus.ERROR -> {
                                 Button(
-                                    onClick = step.onAction,
+                                    onClick = onCarInstall,
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .heightIn(min = 52.dp),
@@ -686,7 +724,7 @@ private fun OnboardingBottomBar(
 
                             else -> {
                                 Button(
-                                    onClick = step.onAction,
+                                    onClick = onCarInstall,
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .heightIn(min = 52.dp),

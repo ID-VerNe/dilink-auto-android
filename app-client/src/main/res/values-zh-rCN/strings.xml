@@ -142,6 +142,8 @@
     <string name="car_install_status_error">错误：%s</string>
     <string name="car_install_status_car_apk_not_found">未找到内置的车机端 APK</string>
     <string name="car_install_status_auth_needed">需要授权 — 请在车机屏幕上点击接受 USB 调试授权弹窗，然后点击继续重试</string>
+    <string name="car_install_status_invalid_ip">无效的 IP 地址：%1$s</string>
+    <string name="car_install_status_already_in_progress">安装正在进行中</string>
 
     <!-- Auto-Update Status -->
 

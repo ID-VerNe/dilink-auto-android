@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Warning
@@ -19,33 +20,43 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.dilinkauto.client.R
 import com.dilinkauto.client.service.InstallStatus
 
 /**
  * 车机安装步骤的实时安装状态展示区（audit R3-SRP-05）。
  *
  * 仅展示来自 [com.dilinkauto.client.service.ConnectionService.installStatusFlow]
- * 的进度/成功/授权提示/错误反馈；主操作按钮（安装/重试/继续）与次操作按钮（暂时跳过）
- * 统一由 [OnboardingScreen] 底部固定操作栏承载，避免出现重复按钮或小屏裁切。
+ * 的进度/成功/授权提示/错误反馈，以及可展开的手动车机 IP 输入；主操作按钮
+ * （安装/重试/继续）与次操作按钮（暂时跳过）统一由 [OnboardingScreen] 底部
+ * 固定操作栏承载，避免出现重复按钮或小屏裁切。
  *
  * 状态色复用 [InstallStatusVisuals]（audit R3-DRY-10）。
  */
 @Composable
 internal fun CarSetupInstallSection(
     installStatus: String,
-    installStatusKind: InstallStatus?
+    installStatusKind: InstallStatus?,
+    manualIp: String = "",
+    onManualIpChange: (String) -> Unit = {},
+    showManualIp: Boolean = false,
+    onToggleManualIp: () -> Unit = {},
+    ipValidationError: String? = null,
+    onDismissError: () -> Unit = {}
 ) {
     // C-6：优先结构化枚举；无枚举信号时回落旧串 parse 兜底（兼容旧 producer / 历史串）。
     val status = installStatusKind ?: InstallStatus.parse(installStatus)
-    val stageIndex = InstallStatus.stageIndex(installStatus)
 
     when (status) {
         InstallStatus.DONE -> {
@@ -82,8 +93,12 @@ internal fun CarSetupInstallSection(
                 Text(
                     installStatus,
                     style = MaterialTheme.typography.bodySmall,
-                    color = InstallStatusVisuals.AttentionColor
+                    color = InstallStatusVisuals.AttentionColor,
+                    modifier = Modifier.weight(1f)
                 )
+                TextButton(onClick = onDismissError) {
+                    Text(stringResource(R.string.updates_dismiss_btn))
+                }
             }
         }
         InstallStatus.ERROR -> {
@@ -101,8 +116,12 @@ internal fun CarSetupInstallSection(
                 Text(
                     installStatus,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = InstallStatusVisuals.ErrorColor
+                    color = InstallStatusVisuals.ErrorColor,
+                    modifier = Modifier.weight(1f)
                 )
+                TextButton(onClick = onDismissError) {
+                    Text(stringResource(R.string.updates_dismiss_btn))
+                }
             }
         }
         else -> {
@@ -112,11 +131,61 @@ internal fun CarSetupInstallSection(
                     shape = RoundedCornerShape(12.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                 ) {
-                    InstallStageProgress(installStatus, stageIndex)
+                    InstallStageProgress(status = installStatus, statusKind = status)
                 }
             }
         }
     }
+
+    // 手动车机 IP：空闲 / 授权等待 / 错误态可编辑，进行中与完成态隐藏。
+    if (!status.isInProgress && status != InstallStatus.DONE) {
+        if (showManualIp) {
+            Spacer(Modifier.height(12.dp))
+            ManualCarIpField(
+                value = manualIp,
+                onValueChange = onManualIpChange,
+                errorText = ipValidationError
+            )
+            Spacer(Modifier.height(4.dp))
+        }
+        TextButton(onClick = onToggleManualIp) {
+            Text(
+                stringResource(R.string.manual_ip),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.primary
+            )
+        }
+    }
+}
+
+/**
+ * 可复用的内联车机 IP 输入框（引导页与主页车机安装卡片共用）。
+ */
+@Composable
+internal fun ManualCarIpField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    errorText: String?,
+    modifier: Modifier = Modifier
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = modifier.fillMaxWidth(),
+        singleLine = true,
+        isError = errorText != null,
+        label = { Text(stringResource(R.string.car_install_ip_label)) },
+        placeholder = { Text(stringResource(R.string.car_ip_hint), color = Color.Gray) },
+        supportingText = {
+            Text(
+                text = errorText ?: stringResource(R.string.car_install_ip_hint),
+                color = if (errorText != null) InstallStatusVisuals.ErrorColor else Color.Gray,
+                style = MaterialTheme.typography.bodySmall
+            )
+        },
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+        shape = RoundedCornerShape(10.dp)
+    )
 }
 
 /**
@@ -125,7 +194,11 @@ internal fun CarSetupInstallSection(
  * it has been removed); the onboarding step is the only current caller.
  */
 @Composable
-fun InstallStageProgress(status: String, stageIndex: Int = InstallStatus.stageIndex(status)) {
+fun InstallStageProgress(
+    status: String,
+    statusKind: InstallStatus = InstallStatus.parse(status)
+) {
+    val stageIndex = statusKind.stageIndex()
     Column(modifier = Modifier.padding(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             CircularProgressIndicator(

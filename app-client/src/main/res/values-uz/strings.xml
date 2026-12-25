@@ -133,6 +133,8 @@
     <string name="car_install_status_error">Xato: %s</string>
     <string name="car_install_status_car_apk_not_found">Avtomobil APK topilmadi</string>
     <string name="car_install_status_auth_needed">Avtorizatsiya talab qilinadi — Avtomobil ekranidagi USB nosozliklarni tuzatish dialogini qabul qiling, so\'ngra Qayta urinish uchun Davom etish tugmasini bosing</string>
+    <string name="car_install_status_invalid_ip">Noto\'g\'ri IP manzil: %1$s</string>
+    <string name="car_install_status_already_in_progress">O\'rnatish allaqachon davom etmoqda</string>
 
     <!-- Auto-Update Status -->
 

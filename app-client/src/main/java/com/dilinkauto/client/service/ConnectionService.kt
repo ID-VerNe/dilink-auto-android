@@ -1431,6 +1431,13 @@ class ConnectionService : Service() {
         private val _installStatusKind = MutableStateFlow<InstallStatus?>(null)
         val installStatusKindFlow: StateFlow<InstallStatus?> = _installStatusKind.asStateFlow()
 
+        /** 清除已结束（错误/需授权/完成）的车机安装状态；进行中时不误清。 */
+        fun clearInstallStatus() {
+            if (_installStatusKind.value?.isInProgress == true) return
+            _installStatusStatic.value = ""
+            _installStatusKind.value = InstallStatus.IDLE
+        }
+
         var activeConnection: Connection? = null
             private set
     }

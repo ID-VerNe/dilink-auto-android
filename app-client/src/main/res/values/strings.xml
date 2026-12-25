@@ -151,6 +151,8 @@
     <string name="car_install_status_error">Error: %s</string>
     <string name="car_install_status_car_apk_not_found">Car APK not found</string>
     <string name="car_install_status_auth_needed">Authorization required — Accept the USB debugging dialog on the car screen, then tap Continue to retry</string>
+    <string name="car_install_status_invalid_ip">Invalid IP address: %1$s</string>
+    <string name="car_install_status_already_in_progress">Install already in progress</string>
 
     <!-- Auto-Update Status -->
 

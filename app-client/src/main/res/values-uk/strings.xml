@@ -133,6 +133,8 @@
     <string name="car_install_status_error">Помилка: %s</string>
     <string name="car_install_status_car_apk_not_found">APK авто не знайдено</string>
     <string name="car_install_status_auth_needed">Потрібна авторизація — Прийміть діалог налагодження USB на екрані авто, потім натисніть Продовжити для повтору</string>
+    <string name="car_install_status_invalid_ip">Невірна IP-адреса: %1$s</string>
+    <string name="car_install_status_already_in_progress">Встановлення вже виконується</string>
 
     <!-- Auto-Update Status -->
 

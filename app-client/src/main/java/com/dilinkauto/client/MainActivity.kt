@@ -134,9 +134,10 @@ class MainActivity : ComponentActivity() {
                                     // 首次完成引导后立刻按偏好做一次自动检查（不阻塞 UI）。
                                     UpdateManager.checkForUpdate(force = false)
                                 },
-                                onInstallOnCar = { installOnCar(null) },
+                                onInstallOnCar = { ip -> installOnCar(ip) },
                                 installStatus = installStatus,
-                                installStatusKind = installStatusKind
+                                installStatusKind = installStatusKind,
+                                onDismissInstallStatus = { ConnectionService.clearInstallStatus() }
                             )
                             Screen.Allowlist -> AllowlistScreen(onBack = { navigation.back() })
                             Screen.Settings -> SettingsScreen(
@@ -154,6 +155,7 @@ class MainActivity : ComponentActivity() {
                                 onStopService = { stopConnectionService() },
                                 onInstallOnCar = { ip -> installOnCar(ip) },
                                 onOpenSettings = { navigation.navigate(Screen.Settings) },
+                                onDismissInstallStatus = { ConnectionService.clearInstallStatus() },
                                 onShareLogs = { LogSharer.share(this@MainActivity) },
                                 onHidePhoneScreen = {
                                     ConnectionService.setPhoneScreenHidden(this@MainActivity, hidden = true)

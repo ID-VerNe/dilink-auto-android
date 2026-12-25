@@ -133,6 +133,8 @@
     <string name="car_install_status_error">Қате: %s</string>
     <string name="car_install_status_car_apk_not_found">Автокөлік APK табылмады</string>
     <string name="car_install_status_auth_needed">Авторизация қажет — Автокөлік экранындағы USB жөндеу диалогын қабылдаңыз, содан кейін Қайталау үшін Жалғастыру түймесін басыңыз</string>
+    <string name="car_install_status_invalid_ip">Жарамсыз IP мекенжайы: %1$s</string>
+    <string name="car_install_status_already_in_progress">Орнату әлдеқашан орындалуда</string>
 
     <!-- Auto-Update Status -->
 

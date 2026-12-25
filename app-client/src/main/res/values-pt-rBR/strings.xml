@@ -131,6 +131,8 @@
     <string name="car_install_status_error">Erro: %s</string>
     <string name="car_install_status_car_apk_not_found">APK do carro não encontrado</string>
     <string name="car_install_status_auth_needed">Autorização necessária — Aceite o diálogo de depuração USB na tela do carro e toque em Continuar para tentar novamente</string>
+    <string name="car_install_status_invalid_ip">Endereço IP inválido: %1$s</string>
+    <string name="car_install_status_already_in_progress">Instalação já em andamento</string>
 
     <!-- Auto-Update Status -->
 
