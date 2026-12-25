@@ -280,6 +280,8 @@ class CarConnectionService : Service() {
         if (state.value != State.STREAMING) return false
         return mediaSessionManager?.handleMediaKeyCode(keyCode, source = "MainActivity.onKeyDown") ?: false
     }
+
+    fun seekMedia(positionMs: Long) = sessionCoordinator.seekMedia(positionMs)
     internal fun carLogSend(msg: String, level: String = "I") = logWriter.send(msg, level)
     internal fun setStatusMessage(resId: Int, vararg formatArgs: Any) = sessionCoordinator.setStatusMessage(resId, *formatArgs)
 

@@ -738,6 +738,68 @@ enum class MediaAction(val id: Byte) {
     }
 }
 
+/**
+ * 车机 → 手机的媒体控制命令载荷（[DataMsg.MEDIA_ACTION]）。
+ *
+ * 线格式：
+ * - 非 SEEK 命令（PLAY / PAUSE / NEXT / PREVIOUS）：1 字节 `[action.id]`；
+ * - [MediaAction.SEEK]：9 字节 `[action.id (1B)] + [positionMs (int64, big-endian, 8B)]`。
+ */
+data class MediaActionMessage(
+    val action: MediaAction,
+    val positionMs: Long? = null,
+) {
+    init {
+        if (action == MediaAction.SEEK) {
+            val pos = positionMs
+                ?: throw IllegalArgumentException("MediaAction.SEEK requires non-null positionMs")
+            if (pos < 0L) {
+                throw IllegalArgumentException("MediaAction.SEEK positionMs must be >= 0, got $pos")
+            }
+        } else if (positionMs != null) {
+            throw IllegalArgumentException("positionMs is only valid for MediaAction.SEEK, got $action")
+        }
+    }
+
+    fun encode(): ByteArray {
+        return if (action == MediaAction.SEEK) {
+            ByteBuffer.allocate(1 + 8).order(ByteOrder.BIG_ENDIAN)
+                .put(action.id)
+                .putLong(positionMs!!)
+                .array()
+        } else {
+            byteArrayOf(action.id)
+        }
+    }
+
+    companion object {
+        fun decode(data: ByteArray): MediaActionMessage {
+            val buf = ByteBuffer.wrap(data).order(ByteOrder.BIG_ENDIAN)
+            buf.require(1)
+            val action = MediaAction.fromId(buf.get())
+            return if (action == MediaAction.SEEK) {
+                if (buf.remaining() != 8) {
+                    throw ProtocolDecodeException(
+                        "MediaAction.SEEK payload must be 9 bytes (1B action + 8B positionMs), got ${data.size}"
+                    )
+                }
+                val positionMs = buf.getLong()
+                if (positionMs < 0L) {
+                    throw ProtocolDecodeException("MediaAction.SEEK positionMs must be >= 0, got $positionMs")
+                }
+                MediaActionMessage(action = MediaAction.SEEK, positionMs = positionMs)
+            } else {
+                if (buf.remaining() != 0) {
+                    throw ProtocolDecodeException(
+                        "MediaAction.$action payload must be 1 byte, got ${data.size}"
+                    )
+                }
+                MediaActionMessage(action = action)
+            }
+        }
+    }
+}
+
 // ─── Launch App (car → phone) ───
 
 data class LaunchAppMessage(val packageName: String) {

@@ -271,6 +271,40 @@ internal class CarSessionCoordinator(
     private val _playbackState = MutableStateFlow<PlaybackState?>(null)
     val playbackState: StateFlow<PlaybackState?> = _playbackState.asStateFlow()
 
+    /**
+     * 媒体会话代际计数：每次建立新控制连接与每次断连收尾时递增。
+     * 与 `@Synchronized` 配合，把「校验代际 + 写媒体状态」与「递增代际 + 清空媒体状态」串行化，
+     * 避免关闭中的旧连接迟到帧回写陈旧曲目。
+     */
+    @Volatile private var mediaSessionGeneration: Long = 0L
+
+    @Synchronized
+    internal fun advanceMediaSessionGeneration(): Long {
+        mediaSessionGeneration += 1L
+        return mediaSessionGeneration
+    }
+
+    @Synchronized
+    internal fun clearMediaStateOnDisconnect() {
+        mediaSessionGeneration += 1L
+        _mediaMetadata.value = null
+        _playbackState.value = null
+    }
+
+    @Synchronized
+    internal fun applyMediaMetadataIfCurrent(generation: Long, metadata: MediaMetadata): Boolean {
+        if (generation != mediaSessionGeneration) return false
+        _mediaMetadata.value = metadata
+        return true
+    }
+
+    @Synchronized
+    internal fun applyPlaybackStateIfCurrent(generation: Long, state: PlaybackState): Boolean {
+        if (generation != mediaSessionGeneration) return false
+        _playbackState.value = state
+        return true
+    }
+
     private val viewportGate = ViewportRehandshakeGate(
         debounceMs = VIEWPORT_REHANDSHAKE_DEBOUNCE_MS,
         schedule = { delayMs, action ->
@@ -697,7 +731,8 @@ internal class CarSessionCoordinator(
 
             ctrl.onDisconnect { scope.launch { handleDisconnect() } }
             ctrl.onFrames(Channel.CONTROL) { handleControlFrame(it) }
-            ctrl.onFrames(Channel.DATA) { handleDataFrame(it) }
+            val sessionGen = advanceMediaSessionGeneration()
+            ctrl.onFrames(Channel.DATA) { handleDataFrame(it, sessionGen) }
 
             val displayMetrics = context.resources.displayMetrics
             val vp = CarViewport.size(displayMetrics.widthPixels, displayMetrics.heightPixels, displayMetrics.density)
@@ -1056,11 +1091,29 @@ vdServerJarSha256 = response.vdServerJarSha256
         }
     }
 
-    private fun handleDataFrame(frame: FrameCodec.Frame) {
+    internal fun handleDataFrame(frame: FrameCodec.Frame, sessionGen: Long = mediaSessionGeneration) {
         when (frame.messageType) {
             DataMsg.APP_LIST -> appListReceiver.onAppList(frame.payload, scope)
-            DataMsg.MEDIA_METADATA -> { _mediaMetadata.value = MediaMetadata.decode(frame.payload) }
-            DataMsg.MEDIA_PLAYBACK_STATE -> { _playbackState.value = PlaybackState.decode(frame.payload) }
+            DataMsg.MEDIA_METADATA -> {
+                try {
+                    val metadata = MediaMetadata.decode(frame.payload)
+                    if (!applyMediaMetadataIfCurrent(sessionGen, metadata)) {
+                        carLogSend("Stale MEDIA_METADATA ignored (gen=$sessionGen)", "W")
+                    }
+                } catch (e: ProtocolDecodeException) {
+                    carLogSend("Malformed MEDIA_METADATA ignored: ${e.message}", "W")
+                }
+            }
+            DataMsg.MEDIA_PLAYBACK_STATE -> {
+                try {
+                    val state = PlaybackState.decode(frame.payload)
+                    if (!applyPlaybackStateIfCurrent(sessionGen, state)) {
+                        carLogSend("Stale MEDIA_PLAYBACK_STATE ignored (gen=$sessionGen)", "W")
+                    }
+                } catch (e: ProtocolDecodeException) {
+                    carLogSend("Malformed MEDIA_PLAYBACK_STATE ignored: ${e.message}", "W")
+                }
+            }
             DataMsg.APP_UNINSTALLED -> appListReceiver.onAppUninstalled(frame.payload)
             DataMsg.APP_INFO_DATA -> appListReceiver.onAppInfoData(frame.payload)
             DataMsg.PHONE_STATUS -> {
@@ -1267,6 +1320,8 @@ vdServerJarSha256 = response.vdServerJarSha256
         // （session generation），与 media 状态「断开未清」同源，留到统一的「断开态清理」
         // 重构一起做；本单不引入局部守卫（无单测可钉住时序）。
         onPhoneStatus(null)
+        // 断连立即清空媒体元数据与播放状态，并递增会话代际，防止旧连接迟到帧回写陈旧曲目。
+        clearMediaStateOnDisconnect()
         adbTracker.resetAdbReadiness()
         if (adbTracker.adbController?.isConnected == true) adbTracker.usbReady = true
 
@@ -1435,9 +1490,23 @@ vdServerJarSha256 = response.vdServerJarSha256
     }
 
     fun sendMediaAction(action: MediaAction) {
+        if (action == MediaAction.SEEK) {
+            carLogSend("sendMediaAction(SEEK) ignored: use seekMedia(positionMs)", "W")
+            return
+        }
+        val payload = MediaActionMessage(action).encode()
         scope.launch(Dispatchers.IO) {
-            try { controlConnection?.sendData(DataMsg.MEDIA_ACTION, byteArrayOf(action.id)) }
+            try { controlConnection?.sendData(DataMsg.MEDIA_ACTION, payload) }
             catch (e: Exception) { carLogSend("mediaAction failed: ${e.message}", "E") }
+        }
+    }
+
+    fun seekMedia(positionMs: Long) {
+        val clamped = positionMs.coerceAtLeast(0L)
+        val payload = MediaActionMessage(MediaAction.SEEK, clamped).encode()
+        scope.launch(Dispatchers.IO) {
+            try { controlConnection?.sendData(DataMsg.MEDIA_ACTION, payload) }
+            catch (e: Exception) { carLogSend("seekMedia failed: ${e.message}", "E") }
         }
     }
 

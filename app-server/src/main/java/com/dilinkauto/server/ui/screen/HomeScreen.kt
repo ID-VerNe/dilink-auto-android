@@ -123,16 +123,14 @@ fun HomeContent(
     service: CarConnectionService,
     onAppClick: (String) -> Unit,
     pinnedApps: Set<String> = emptySet(),
-    onTogglePin: (String) -> Unit = {}
+    onTogglePin: (String) -> Unit = {},
+    modifier: Modifier = Modifier
 ) {
     val state by service.state.collectAsState()
     val appList by service.appList.collectAsState()
-    val mediaMetadata by service.mediaMetadata.collectAsState()
-    val playbackState by service.playbackState.collectAsState()
 
     var searchQuery by remember { mutableStateOf("") }
     var searchExpanded by remember { mutableStateOf(false) }
-    var mediaBarCollapsed by remember { mutableStateOf(false) }
 
     // issue #198：应用磁贴不再以 `state == STREAMING` 为门禁。
     // STREAMING 的新前置条件是「解码器已绑定当前 Surface 且渲染过帧」，而第一帧必须
@@ -150,14 +148,8 @@ fun HomeContent(
         }
     }
 
-    // 媒体元数据消失时复位折叠态，下次重新播放时默认展开 52dp 媒体栏。
-    LaunchedEffect(mediaMetadata == null) {
-        if (mediaMetadata == null) {
-            mediaBarCollapsed = false
-        }
-    }
 
-    Column(Modifier.fillMaxSize()) {
+    Column(modifier.fillMaxSize()) {
         // 顶部单行 44dp 工具栏：整合手机屏幕遮罩开关与可展开搜索入口，只在连接会话内出现。
         if (sessionConnected) {
             HomeUtilityHeader(
@@ -219,36 +211,8 @@ fun HomeContent(
                 )
             }
 
-            if (mediaBarCollapsed) {
-                mediaMetadata?.let { metadata ->
-                    NowPlayingCollapsedChip(
-                        metadata = metadata,
-                        onExpand = { mediaBarCollapsed = false },
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(end = 16.dp, bottom = 8.dp)
-                    )
-                }
-            }
         }
 
-        // 底部 52dp 精简媒体播放栏（未折叠且有媒体元数据时渲染）
-        if (!mediaBarCollapsed) {
-            mediaMetadata?.let { metadata ->
-                NowPlayingBar(
-                    metadata = metadata,
-                    playbackState = playbackState,
-                    onPlayPause = {
-                        val action = if (playbackState?.state == PlaybackState.PLAYING)
-                            MediaAction.PAUSE else MediaAction.PLAY
-                        service.sendMediaAction(action)
-                    },
-                    onNext = { service.sendMediaAction(MediaAction.NEXT) },
-                    onPrevious = { service.sendMediaAction(MediaAction.PREVIOUS) },
-                    onCollapse = { mediaBarCollapsed = true }
-                )
-            }
-        }
     }
 }
 
