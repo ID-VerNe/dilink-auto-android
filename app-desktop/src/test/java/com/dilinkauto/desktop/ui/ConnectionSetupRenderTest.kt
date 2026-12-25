@@ -31,7 +31,6 @@ class ConnectionSetupRenderTest {
             Row(Modifier.fillMaxSize().background(Palette.Backdrop)) {
                 NavRail(
                     view = DesktopView.SETUP,
-                    phoneNavEnabled = false,
                     onSelectView = {},
                     onGoHome = {},
                     onGoBack = {},
@@ -58,7 +57,6 @@ class ConnectionSetupRenderTest {
             Row(Modifier.fillMaxSize().background(Palette.Backdrop)) {
                 NavRail(
                     view = DesktopView.DISPLAY,
-                    phoneNavEnabled = true,
                     onSelectView = {},
                     onGoHome = {},
                     onGoBack = {},

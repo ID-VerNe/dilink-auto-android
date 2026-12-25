@@ -183,10 +183,12 @@ class AccessibleLayoutUiTest {
                             onRecent = {},
                             onDisconnect = {},
                             connected = true,
-                            chips = listOf(
-                                InfoChip(text = "12:30"),
-                                InfoChip(text = "26℃"),
-                                InfoChip(text = "85%"),
+                            chips = InfoChipList(
+                                listOf(
+                                    InfoChip(text = "12:30"),
+                                    InfoChip(text = "26℃"),
+                                    InfoChip(text = "85%"),
+                                )
                             ),
                             inputAvailable = true,
                             inputActive = false,
@@ -247,6 +249,8 @@ class AccessibleLayoutUiTest {
                                     iconPng = ByteArray(0),
                                 )
                             ),
+                            pinnedApps = emptySet(),
+                            onTogglePin = {},
                             onAppClick = {},
                             onUninstall = {},
                             onAppInfo = {},

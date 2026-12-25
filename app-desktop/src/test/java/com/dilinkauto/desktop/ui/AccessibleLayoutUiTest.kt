@@ -34,6 +34,8 @@ class AccessibleLayoutUiTest {
     @Test
     fun displaySettingsExposesAllFourHeadingsAndExpandsDpiFieldAt200PercentScale() {
         val state = DisplayPanelState(
+            phoneHost = "192.168.43.1",
+            devMode = false,
             screens = emptyList(),
             fullscreen = false,
             dpi = 240,
@@ -55,7 +57,8 @@ class AccessibleLayoutUiTest {
                         onMoveToScreen = {},
                         onToggleKeepAwake = {},
                         onTogglePhoneScreen = {},
-                        onApplyAndReconnect = { _, _ -> },
+                        onOpenConnectionSetup = {},
+                        onApplyAndReconnect = { _, _, _, _ -> },
                     )
                 }
             }
