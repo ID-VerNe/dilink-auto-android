@@ -1,9 +1,9 @@
 package com.dilinkauto.server.ui.nav
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -47,33 +47,15 @@ private fun rememberNavBarSize(): Dp {
 /**
  * 两种布局共用的导航动作（审计 R3-DRY-16，issue #152-PA）。
  *
- * 左 rail 自上而下渲染 Home/Back/Recent/[Input] + 分割线 + Eject；底部 bar 取逆序
- * （Eject + 分割线 + [Input]/Recent/Back/Home），保证设备旋转后每个键仍落在同一物理侧，
- * 同时将破坏性的断开键视觉隔离在导航栏末端。
+ * 左 rail 自上而下渲染 Home/Back/Recent/Eject；底部 bar 取逆序
+ * （Eject/Recent/Back/Home），保证设备旋转后每个键仍落在同一物理侧。issue #341
+ * 在 rail 顺序末尾追加可选的输入键：横屏位于左 rail 底部，竖屏位于底栏最左槽位。
  * [modifier] 承担各布局的尺寸（rail 用纵向 padding，bar 用 `weight(1f)`），
  * 按键集合本身只在一处定义。
  *
  * [connected] 只闸住新增的最近键（见 [NavBarLayout.isEnabled]）；其余按键维持
  * #152 之前的行为。
  */
-@Composable
-private fun NavEjectDivider(vertical: Boolean) {
-    val dividerColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.28f)
-    Box(
-        modifier = if (vertical) {
-            Modifier
-                .width(1.dp)
-                .height(32.dp)
-                .background(dividerColor)
-        } else {
-            Modifier
-                .width(40.dp)
-                .height(1.dp)
-                .background(dividerColor)
-        }
-    )
-}
-
 @Composable
 private fun NavActionButtons(
     onBack: () -> Unit,
@@ -90,9 +72,6 @@ private fun NavActionButtons(
 ) {
     for (action in NavBarLayout.actions(reverse, inputAvailable)) {
         val enabled = NavBarLayout.isEnabled(action, connected, inputAvailable)
-        if (!reverse && action == NavAction.Eject) {
-            NavEjectDivider(vertical = false)
-        }
         when (action) {
             NavAction.Home -> NavActionButton(
                 icon = Icons.Default.Home,
@@ -141,9 +120,24 @@ private fun NavActionButtons(
                 modifier = modifier
             )
         }
-        if (reverse && action == NavAction.Eject) {
-            NavEjectDivider(vertical = true)
-        }
+    }
+}
+
+@Composable
+private fun DockShortcutButtons(
+    shortcuts: List<DockAppShortcut>,
+    connected: Boolean,
+    onAppShortcutClick: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val enabled = NavBarLayout.isShortcutEnabled(connected)
+    for (shortcut in shortcuts) {
+        DockShortcutButton(
+            shortcut = shortcut,
+            onClick = { onAppShortcutClick(shortcut.packageName) },
+            enabled = enabled,
+            modifier = modifier
+        )
     }
 }
 
@@ -151,7 +145,9 @@ private fun NavActionButtons(
  * @param chips 常驻信息 chip（时间 / 海拔 / 天气）。issue #54 起横屏由 [CarShell] 传入，
  *   与导航键同栏渲染；因为它在导航栏里，镜像页（`Screen.APP`）也不会被裁掉。
  *   保持默认空列表可让其它调用点维持原样。
- * @param connected 真正连上手机（`STREAMING`/`CONNECTED`）时为 true，用于闸住「最近」键。
+ * @param connected 真正连上手机（`STREAMING`/`CONNECTED`）时为 true，用于闸住「最近」键与应用快捷入口。
+ * @param appShortcuts 置顶与最近启动的应用快捷入口候选列表（最多 3 个），栏内按可用高度自适应裁剪。
+ * @param onAppShortcutClick 点击应用快捷入口时的启动回调。
  */
 @Composable
 fun PersistentNavBar(
@@ -164,7 +160,9 @@ fun PersistentNavBar(
     chips: List<InfoChip> = emptyList(),
     inputAvailable: Boolean = false,
     inputActive: Boolean = false,
-    onInput: () -> Unit = {}
+    onInput: () -> Unit = {},
+    appShortcuts: List<DockAppShortcut> = emptyList(),
+    onAppShortcutClick: (String) -> Unit = {}
 ) {
     val navBarDp = rememberNavBarSize()
     val compact = NavBarLayout.useCompactRailButtons(
@@ -173,31 +171,50 @@ fun PersistentNavBar(
         hasClickableChip = chips.any { it.onClick != null },
     )
 
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        // 有 chip 时 chip 与按键作为一个居中的整组，避免按键位置被顶到栏底后跳变。
-        // 5 键 + 44dp 空调 chip 同现于 1280x800@2.4（333dp 高）时走紧凑态（2dp 间距 + 44dp 键高），
-        // 总高 332dp ≤ 333dp，防止底部输入键被挤出屏幕外；其余场景维持 3dp 间距 + 48dp 键高。
-        verticalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 3.dp, Alignment.CenterVertically),
+    BoxWithConstraints(
         modifier = modifier
             .width(navBarDp)
             .fillMaxHeight()
             .background(NavBarBackgroundColor)
-            .verticalScroll(rememberScrollState())
-            .padding(vertical = 2.dp, horizontal = 4.dp)
     ) {
-        InfoChipColumn(
-            chips = chips,
-            modifier = if (compact) Modifier else Modifier.padding(bottom = 2.dp),
+        val maxSlots = NavBarLayout.maxRailShortcutSlots(
+            availableHeightDp = maxHeight.value.toInt(),
+            chipCount = chips.size,
+            inputAvailable = inputAvailable
         )
-        NavActionButtons(
-            onBack = onBack, onHome = onHome, onRecent = onRecent,
-            onDisconnect = onDisconnect, connected = connected,
-            inputAvailable = inputAvailable,
-            inputActive = inputActive,
-            onInput = onInput,
-            compact = compact,
-        )
+        val visibleShortcuts = appShortcuts.take(maxSlots)
+
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            // 有 chip 时 chip 与按键作为一个居中的整组，避免按键位置被顶到栏底后跳变。
+            // issue #341：输入键追加后 5 键 + 3 chip 需塞进 1280x800@2.4（约 333dp 高）：
+            // 容错实测 4dp 间距/4dp 内边距时最后一键贴底并被裁掉约 4px，改为间距 3dp、
+            // 上下 padding 2dp，按键保持 48dp 触控高度，总高约 316dp 留出余量。
+            // 快捷入口仅在扣除 chip 与系统键后仍有完整 48dp 槽位余量时渲染，杜绝裁切。
+            verticalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 3.dp, Alignment.CenterVertically),
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(vertical = 2.dp, horizontal = 4.dp)
+        ) {
+            InfoChipColumn(
+                chips = chips,
+                modifier = if (compact) Modifier else Modifier.padding(bottom = 2.dp),
+            )
+            NavActionButtons(
+                onBack = onBack, onHome = onHome, onRecent = onRecent,
+                onDisconnect = onDisconnect, connected = connected,
+                inputAvailable = inputAvailable,
+                inputActive = inputActive,
+                onInput = onInput,
+                compact = compact
+            )
+            DockShortcutButtons(
+                shortcuts = visibleShortcuts,
+                connected = connected,
+                onAppShortcutClick = onAppShortcutClick
+            )
+        }
     }
 }
 
@@ -211,29 +228,49 @@ fun PersistentBottomNavBar(
     modifier: Modifier = Modifier,
     inputAvailable: Boolean = false,
     inputActive: Boolean = false,
-    onInput: () -> Unit = {}
+    onInput: () -> Unit = {},
+    appShortcuts: List<DockAppShortcut> = emptyList(),
+    onAppShortcutClick: (String) -> Unit = {}
 ) {
     val navBarDp = rememberNavBarSize()
 
-    Row(
-        horizontalArrangement = Arrangement.SpaceEvenly,
-        verticalAlignment = Alignment.CenterVertically,
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
             .height(navBarDp)
             .background(NavBarBackgroundColor)
-            .padding(horizontal = 12.dp, vertical = 4.dp)
     ) {
-        // 底栏取逆序（Eject | [Input], Recent, Back, Home），旋转后与 rail 自上而下的顺序互为镜像；
-        // weight(1f) 均分各键槽位，分割线把 Eject 孤立在最左槽位。
-        NavActionButtons(
-            onBack = onBack, onHome = onHome, onRecent = onRecent,
-            onDisconnect = onDisconnect, connected = connected,
-            inputAvailable = inputAvailable,
-            inputActive = inputActive,
-            onInput = onInput,
-            reverse = true,
-            modifier = Modifier.weight(1f)
+        val maxSlots = NavBarLayout.maxBottomBarShortcutSlots(
+            availableWidthDp = maxWidth.value.toInt(),
+            inputAvailable = inputAvailable
         )
+        // 与左栏旋转镜像约定一致：横屏位于栏底的快捷入口在竖屏底栏落于物理左侧并取逆序。
+        val visibleShortcuts = appShortcuts.take(maxSlots).reversed()
+
+        Row(
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 12.dp, vertical = 4.dp)
+        ) {
+            DockShortcutButtons(
+                shortcuts = visibleShortcuts,
+                connected = connected,
+                onAppShortcutClick = onAppShortcutClick,
+                modifier = Modifier.weight(1f)
+            )
+            // 底栏取逆序（Eject, Recent, Back, Home），旋转后与 rail 自上而下的顺序互为镜像；
+            // weight(1f) 均分各键槽位。issue #341：输入键逆序后位于最左槽位（物理左侧）。
+            NavActionButtons(
+                onBack = onBack, onHome = onHome, onRecent = onRecent,
+                onDisconnect = onDisconnect, connected = connected,
+                inputAvailable = inputAvailable,
+                inputActive = inputActive,
+                onInput = onInput,
+                reverse = true,
+                modifier = Modifier.weight(1f)
+            )
+        }
     }
 }

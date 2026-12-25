@@ -1,5 +1,8 @@
 package com.dilinkauto.server.ui.nav
 
+import androidx.compose.runtime.Immutable
+import com.dilinkauto.protocol.AppCategory
+import com.dilinkauto.protocol.AppInfo
 /**
  * 导航栏按键的稳定身份，与显示顺序无关（issue #152-PA 追加 [Recent]；
  * issue #341 追加 [Input]，入口只在手机文本输入 READY 时出现）。
@@ -7,6 +10,14 @@ package com.dilinkauto.server.ui.nav
  * 抽到独立文件并改为 `internal`，是为了让「有哪些键、按什么顺序、什么时候可用」
  * 变成可在 JVM 单测里钉死的纯数据（同 `internal object CarViewport` 的手法）。
  */
+@Immutable
+data class DockAppShortcut(
+    val packageName: String,
+    val appName: String,
+    val category: AppCategory,
+    val isPinned: Boolean,
+)
+
 internal enum class NavAction { Home, Back, Recent, Eject, Input }
 
 /**
@@ -17,6 +28,33 @@ internal enum class NavAction { Home, Back, Recent, Eject, Input }
  * 同时让破坏性的断开键 [NavAction.Eject] 始终孤立在导航栏末端，避免日常操作误触。
  */
 internal object NavBarLayout {
+
+    /** 导航栏最多展示的应用快捷入口槽位数。 */
+    const val MAX_SHORTCUT_SLOTS = 3
+
+    /** 导航按钮与应用快捷图标的最小触控尺寸下限（dp），见 `NavBarComponents.kt`。 */
+    const val MIN_TOUCH_TARGET_DP = 48
+
+    /** 横屏左栏按键/快捷项之间的纵向间距（dp）。 */
+    const val RAIL_ITEM_SPACING_DP = 3
+
+    /** 横屏左栏上下内边距合计（2dp * 2）。 */
+    const val RAIL_VERTICAL_PADDING_DP = 4
+
+    /** 单个信息 chip 的保守占位高度（dp）。 */
+    const val RAIL_CHIP_HEIGHT_DP = 20
+
+    /** 信息 chip 之间的纵向间距（dp）。 */
+    const val RAIL_CHIP_SPACING_DP = 2
+
+    /** 信息 chip 列底部附加留白（dp）。 */
+    const val RAIL_CHIP_BOTTOM_PADDING_DP = 2
+
+    /** 竖屏底栏左右内边距合计（12dp * 2）。 */
+    const val BOTTOM_BAR_HORIZONTAL_PADDING_DP = 24
+
+    /** 竖屏底栏按钮之间的最小横向间距预算（dp）。 */
+    const val BOTTOM_BAR_ITEM_SPACING_DP = 4
 
     private val RAIL_ORDER = listOf(
         NavAction.Home,
@@ -103,5 +141,138 @@ internal object NavBarLayout {
         val childCount = (if (totalChips > 0) 1 else 0) + buttonCount
         val outerVerticalPadding = 4
         return outerVerticalPadding + chipsHeight + buttonCount * buttonHeight + (childCount - 1).coerceAtLeast(0) * railGap
+    }
+
+    /**
+     * 导航栏应用快捷入口的可用性：与 [NavAction.Recent] 保持一致，
+     * 仅在已连接/串流态（[connected]）允许点击，避免重握手窗口发送无效 `LAUNCH_APP`。
+     */
+    fun isShortcutEnabled(connected: Boolean): Boolean = connected
+
+    /**
+     * 安全门禁：仅当视频流已就绪（[videoReady]）且当前会话存在已启动过的先前应用（[hasPriorApp]）
+     * 时，点击「最近」才允许切往镜像页并发送 `GO_RECENT`，避免把驾驶者困在无画面的等待遮罩。
+     */
+    fun canNavigateToRecent(videoReady: Boolean, hasPriorApp: Boolean): Boolean =
+        videoReady && hasPriorApp
+
+    /**
+     * 记录会话内一次应用启动：将 [packageName] 置顶并去重，忽略空白包名。
+     */
+    fun recordAppLaunch(recentPackages: List<String>, packageName: String): List<String> {
+        if (packageName.isBlank()) return recentPackages
+        return buildList(recentPackages.size + 1) {
+            add(packageName)
+            for (pkg in recentPackages) {
+                if (pkg != packageName) add(pkg)
+            }
+        }
+    }
+
+    /**
+     * 生成导航栏应用快捷入口列表（最多 [maxSlots] 个，上限 [MAX_SHORTCUT_SLOTS]）。
+     *
+     * 规则：
+     * 1. 仅保留当前会话 [apps] 中存在的应用；
+     * 2. 置顶应用（[pinnedPackages]）优先，按应用名小写升序（同包名兜底）确定稳定顺序；
+     * 3. 剩余槽位按 [recentPackages] 从最近到最远补齐，自动去重（已入选的置顶应用不重复出现）。
+     */
+    fun selectShortcuts(
+        apps: List<AppInfo>,
+        pinnedPackages: Set<String>,
+        recentPackages: List<String>,
+        maxSlots: Int = MAX_SHORTCUT_SLOTS,
+    ): List<DockAppShortcut> {
+        val limit = maxSlots.coerceIn(0, MAX_SHORTCUT_SLOTS)
+        if (limit == 0 || apps.isEmpty()) return emptyList()
+
+        val appsByPackage = LinkedHashMap<String, AppInfo>(apps.size)
+        for (app in apps) {
+            appsByPackage.putIfAbsent(app.packageName, app)
+        }
+
+        val result = ArrayList<DockAppShortcut>(limit)
+        val selectedPackages = HashSet<String>(limit)
+
+        val pinnedApps = appsByPackage.values
+            .filter { it.packageName in pinnedPackages }
+            .sortedWith(compareBy<AppInfo> { it.appName.lowercase() }.thenBy { it.packageName })
+
+        for (app in pinnedApps) {
+            if (result.size >= limit) break
+            result.add(
+                DockAppShortcut(
+                    packageName = app.packageName,
+                    appName = app.appName,
+                    category = app.category,
+                    isPinned = true,
+                )
+            )
+            selectedPackages.add(app.packageName)
+        }
+
+        if (result.size < limit) {
+            for (pkg in recentPackages) {
+                if (result.size >= limit) break
+                if (!selectedPackages.add(pkg)) continue
+                val app = appsByPackage[pkg] ?: continue
+                result.add(
+                    DockAppShortcut(
+                        packageName = app.packageName,
+                        appName = app.appName,
+                        category = app.category,
+                        isPinned = false,
+                    )
+                )
+            }
+        }
+
+        return result
+    }
+
+    /**
+     * 计算横屏左侧导航栏在不裁切、且所有按键守住 `48dp` 触控下限的前提下，
+     * 最多可渲染的应用快捷入口槽位数（0..[MAX_SHORTCUT_SLOTS]）。
+     */
+    fun maxRailShortcutSlots(
+        availableHeightDp: Int,
+        chipCount: Int,
+        inputAvailable: Boolean,
+    ): Int {
+        val systemCount = actions(reverse = false, inputAvailable = inputAvailable).size
+        val safeChipCount = chipCount.coerceAtLeast(0)
+        val chipsBlockDp = if (safeChipCount > 0) {
+            safeChipCount * RAIL_CHIP_HEIGHT_DP +
+                (safeChipCount - 1) * RAIL_CHIP_SPACING_DP +
+                RAIL_CHIP_BOTTOM_PADDING_DP +
+                RAIL_ITEM_SPACING_DP
+        } else {
+            0
+        }
+        val systemBlockDp = systemCount * MIN_TOUCH_TARGET_DP +
+            (systemCount - 1).coerceAtLeast(0) * RAIL_ITEM_SPACING_DP
+        val usedDp = RAIL_VERTICAL_PADDING_DP + chipsBlockDp + systemBlockDp
+        val remainingDp = availableHeightDp - usedDp
+        if (remainingDp <= 0) return 0
+        val slotCostDp = MIN_TOUCH_TARGET_DP + RAIL_ITEM_SPACING_DP
+        return (remainingDp / slotCostDp).coerceIn(0, MAX_SHORTCUT_SLOTS)
+    }
+
+    /**
+     * 计算竖屏底部导航栏在不压缩任何按键到 `48dp` 以下的前提下，
+     * 最多可渲染的应用快捷入口槽位数（0..[MAX_SHORTCUT_SLOTS]）。
+     */
+    fun maxBottomBarShortcutSlots(
+        availableWidthDp: Int,
+        inputAvailable: Boolean,
+    ): Int {
+        val systemCount = actions(reverse = true, inputAvailable = inputAvailable).size
+        val usableWidthDp = availableWidthDp - BOTTOM_BAR_HORIZONTAL_PADDING_DP
+        val systemBlockDp = systemCount * MIN_TOUCH_TARGET_DP +
+            (systemCount - 1).coerceAtLeast(0) * BOTTOM_BAR_ITEM_SPACING_DP
+        val remainingDp = usableWidthDp - systemBlockDp
+        if (remainingDp <= 0) return 0
+        val slotCostDp = MIN_TOUCH_TARGET_DP + BOTTOM_BAR_ITEM_SPACING_DP
+        return (remainingDp / slotCostDp).coerceIn(0, MAX_SHORTCUT_SLOTS)
     }
 }

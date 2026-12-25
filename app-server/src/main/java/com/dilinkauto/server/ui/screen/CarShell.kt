@@ -36,11 +36,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import com.dilinkauto.server.R
+import com.dilinkauto.server.data.PinnedAppsRepository
 import com.dilinkauto.server.service.AcControlState
 import com.dilinkauto.server.service.AcChipLabel
 import com.dilinkauto.server.service.CarConnectionService
 import com.dilinkauto.server.ui.InfoBar
 import com.dilinkauto.server.ui.InfoChip
+import com.dilinkauto.server.ui.nav.NavBarLayout
 import com.dilinkauto.server.ui.nav.PersistentBottomNavBar
 import com.dilinkauto.server.ui.nav.PersistentNavBar
 
@@ -186,6 +188,14 @@ fun CarShell(service: CarConnectionService) {
         }
     }
 
+    // 将置顶与会话内最近启动应用状态上提到 CarShell，使主页网格与常驻导航栏共享同一份数据源。
+    val pinnedRepo = remember(localContext) { PinnedAppsRepository(localContext) }
+    var pinnedApps by remember { mutableStateOf(pinnedRepo.load()) }
+    val togglePin: (String) -> Unit = { pkg ->
+        pinnedApps = pinnedRepo.toggle(pkg)
+    }
+    var recentApps by remember { mutableStateOf<List<String>>(emptyList()) }
+
     // During a mid-stream rotation, onCarViewportChanged sets state to CONNECTING but
     // keeps the app list (a real disconnect clears it in handleDisconnect). Keep the
     // streaming layout visible so CarContentArea's video-wait overlay covers the ~2s
@@ -195,8 +205,12 @@ fun CarShell(service: CarConnectionService) {
 
     // 导航栏断开键二次确认弹窗：若弹窗打开期间手机端自行断开，自动收起弹窗。
     var showDisconnectConfirm by remember { mutableStateOf(false) }
+    // 真实断连退出串流布局时清空会话内最近启动记录；横竖屏旋转重握手期间 showStreamingMode 保持为 true，记录不丢。
     LaunchedEffect(showStreamingMode) {
-        if (!showStreamingMode) showDisconnectConfirm = false
+        if (!showStreamingMode) {
+            showDisconnectConfirm = false
+            recentApps = emptyList()
+        }
     }
 
     // When VD stack empties (after back presses), go to home screen
@@ -208,8 +222,28 @@ fun CarShell(service: CarConnectionService) {
 
     val launchApp: (String) -> Unit = { pkg ->
         Log.i(TAG, "launchApp clicked: $pkg -> switch to Screen.APP")
+        recentApps = NavBarLayout.recordAppLaunch(recentApps, pkg)
         service.launchApp(pkg)
         currentScreen = Screen.APP
+    }
+
+    val dockShortcuts = remember(appList, pinnedApps, recentApps) {
+        NavBarLayout.selectShortcuts(
+            apps = appList,
+            pinnedPackages = pinnedApps,
+            recentPackages = recentApps,
+            maxSlots = NavBarLayout.MAX_SHORTCUT_SLOTS
+        )
+    }
+
+    // 安全门禁：未就绪（videoReady=false）或当前会话尚无先前应用时，停留在主页而不切入等待视频转圈遮罩。
+    val onRecent: () -> Unit = {
+        if (NavBarLayout.canNavigateToRecent(videoReady = videoReady, hasPriorApp = recentApps.isNotEmpty())) {
+            service.goRecent()
+            currentScreen = Screen.APP
+        } else {
+            Log.i(TAG, "onRecent ignored: videoReady=$videoReady, hasPriorApp=${recentApps.isNotEmpty()}")
+        }
     }
 
     // App info dialog (layout in AppInfoDialog, audit R3-SRP-19)
@@ -305,21 +339,7 @@ fun CarShell(service: CarConnectionService) {
                         service.goHome()
                         currentScreen = Screen.HOME
                     },
-                    // issue #152-PA：切回上一个显示过的 APP（GO_RECENT，双击 recents 语义）。
-                    // connected 传 isConnected：重握手（CONNECTING）期间该键禁用，不发无效指令。
-                    //
-                    // 为什么必须同时切到 Screen.APP：手机侧已把上一个 APP 拉到 VD 前台，
-                    // 车机若还停在 Screen.HOME，会继续显示主页磁贴，用户看不到切换结果。
-                    // 这是无条件副作用，以下是已知边界（评审要求记录，本 PR 不改行为）：
-                    //  - 已经在 APP 屏时重复置位，多余但无害；
-                    //  - quickSwitch() 找不到候选（只剩自家包 / launcher / systemui 等被过滤）
-                    //    时，车机会离开主页、显示 VD 的当前画面，可按「主页」退回；
-                    //  - videoReady = false 时会落进下面 CarContentArea 的「等待视频」无限
-                    //    转圈 overlay（`CarShell.kt:220`），直到首帧就绪或重连。
-                    onRecent = {
-                        service.goRecent()
-                        currentScreen = Screen.APP
-                    },
+                    onRecent = onRecent,
                     onDisconnect = { showDisconnectConfirm = true },
                     connected = isConnected,
                     modifier = Modifier.zIndex(1f),
@@ -329,7 +349,9 @@ fun CarShell(service: CarConnectionService) {
                     // issue #341：输入入口落左侧导航栏；点击切换输入条展开/收起。
                     inputAvailable = inputEntryVisible,
                     inputActive = inputActive,
-                    onInput = { inputRequested = !inputRequested }
+                    onInput = { inputRequested = !inputRequested },
+                    appShortcuts = dockShortcuts,
+                    onAppShortcutClick = launchApp
                 )
                 Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
                     CarContentArea(
@@ -338,6 +360,8 @@ fun CarShell(service: CarConnectionService) {
                         videoReady = videoReady,
                         statusMessage = statusMessage,
                         launchApp = launchApp,
+                        pinnedApps = pinnedApps,
+                        onTogglePin = togglePin,
                         textInputRequested = inputRequested,
                         onTextInputRequestedChange = { inputRequested = it },
                         modifier = Modifier.weight(1f).fillMaxHeight()
@@ -360,6 +384,8 @@ fun CarShell(service: CarConnectionService) {
                     videoReady = videoReady,
                     statusMessage = statusMessage,
                     launchApp = launchApp,
+                    pinnedApps = pinnedApps,
+                    onTogglePin = togglePin,
                     textInputRequested = inputRequested,
                     onTextInputRequestedChange = { inputRequested = it },
                     modifier = Modifier.weight(1f).fillMaxWidth()
@@ -370,19 +396,15 @@ fun CarShell(service: CarConnectionService) {
                         service.goHome()
                         currentScreen = Screen.HOME
                     },
-                    // issue #152-PA：同横屏左栏 —— 必须切到 Screen.APP 才能看到切换结果，
-                    // 无条件置位的已知边界（已在 APP 冗余无害 / 无候选时显示 VD 当前画面、
-                    // 可 Home 退回 / videoReady=false 时落进 :220 的等待视频转圈）见上方注释。
-                    onRecent = {
-                        service.goRecent()
-                        currentScreen = Screen.APP
-                    },
+                    onRecent = onRecent,
                     onDisconnect = { showDisconnectConfirm = true },
                     connected = isConnected,
                     // issue #341：竖屏底栏逆序后输入键位于最左槽位（物理左侧）。
                     inputAvailable = inputEntryVisible,
                     inputActive = inputActive,
-                    onInput = { inputRequested = !inputRequested }
+                    onInput = { inputRequested = !inputRequested },
+                    appShortcuts = dockShortcuts,
+                    onAppShortcutClick = launchApp
                 )
             }
         }
@@ -405,6 +427,8 @@ private fun CarContentArea(
     videoReady: Boolean,
     statusMessage: String,
     launchApp: (String) -> Unit,
+    pinnedApps: Set<String>,
+    onTogglePin: (String) -> Unit,
     textInputRequested: Boolean,
     onTextInputRequestedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier
@@ -434,7 +458,12 @@ private fun CarContentArea(
                     }
                 }
             }
-            currentScreen == Screen.HOME -> HomeContent(service = service, onAppClick = launchApp)
+            currentScreen == Screen.HOME -> HomeContent(
+                service = service,
+                onAppClick = launchApp,
+                pinnedApps = pinnedApps,
+                onTogglePin = onTogglePin
+            )
         }
     }
 }
