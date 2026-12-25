@@ -1,0 +1,698 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues></ManuallySuppressedIssues>
+  <CurrentIssues>
+    <ID>ComplexCondition:AcSettingsProvider.kt$AcSettingsProvider$prevWind != null &amp;&amp; prevWind &gt; 0 &amp;&amp; now != null &amp;&amp; now != prevWind</ID>
+    <ID>ComplexCondition:CarAdbTracker.kt$CarAdbTracker$isActive &amp;&amp; !usbReady &amp;&amp; getPhoneHost() == null &amp;&amp; waitAttempts &lt; 60</ID>
+    <ID>ComplexCondition:CarSessionCoordinator.kt$CarSessionCoordinator$isActive &amp;&amp; !wifiReady &amp;&amp; !handshakeDone &amp;&amp; _state.value == CarConnectionService.State.CONNECTING</ID>
+    <ID>ComplexCondition:CarSessionCoordinator.kt$CarSessionCoordinator$sessionAlive &amp;&amp; !reHandshakeInFlight &amp;&amp; blackScreenRebuilds &lt; CarConnectionService.MAX_BLACK_SCREEN_REBUILDS &amp;&amp; !blackScreenRecoveryInFlight</ID>
+    <ID>ComplexCondition:VideoDecoder.kt$VideoDecoder$isConfig || isKey || receivedNow &lt;= 3 || receivedNow % 60 == 0L</ID>
+    <ID>CyclomaticComplexMethod:AltitudeProvider.kt$AltitudeProvider$private fun handleLocation(location: Location)</ID>
+    <ID>CyclomaticComplexMethod:AudioPlayer.kt$AudioPlayer$private fun playbackLoop(buf: AudioJitterBuffer&lt;AudioPayload.Frame&gt;)</ID>
+    <ID>CyclomaticComplexMethod:BydVehicleProbe.kt$BydVehicleProbe$private fun probeStoredContext(device: Any?): CtxStored</ID>
+    <ID>CyclomaticComplexMethod:CarAdbTracker.kt$CarAdbTracker$fun executeAdb(command: String, noWait: Boolean): Boolean</ID>
+    <ID>CyclomaticComplexMethod:CarAdbTracker.kt$CarAdbTracker$fun startTcpAdbTrack(trackScope: CoroutineScope)</ID>
+    <ID>CyclomaticComplexMethod:CarLaunchScreen.kt$@Composable fun CarLaunchScreen( service: CarConnectionService, infoChips: InfoChipList = InfoChipList.Empty, infoContent: (@Composable () -&gt; Unit)? = null, )</ID>
+    <ID>CyclomaticComplexMethod:CarLaunchScreen.kt$@Composable private fun ConnectionStatusCard( state: CarConnectionService.State, phoneName: String, statusMessage: String, /** 用户主动断开且标志仍在当前行程生效 —— IDLE 文案与按钮要据此改写。 */ disconnectedByUser: Boolean, devMode: Boolean, settingsSummary: String, compact: Boolean, onReconnect: () -&gt; Unit, onCancelConnect: () -&gt; Unit, onOpenSettings: () -&gt; Unit, )</ID>
+    <ID>CyclomaticComplexMethod:CarLaunchScreen.kt$@Composable private fun LaunchSettingsDrawerBody( topPaddingExtra: androidx.compose.ui.unit.Dp, themeMode: CarThemeMode, onThemeModeChange: (CarThemeMode) -&gt; Unit, devMode: Boolean, onDevModeChange: (Boolean) -&gt; Unit, audioEnabled: Boolean, phoneAudioSupported: Boolean, onAudioEnabledChange: (Boolean) -&gt; Unit, startupDpi: Int, onStartupDpiChange: (Int) -&gt; Unit, dpiNote: String, startupFps: Int, onStartupFpsChange: (Int) -&gt; Unit, measuredFps: Double, startupBitrate: Int, onStartupBitrateChange: (Int) -&gt; Unit, vdAreaTier: Int, onVdAreaTierChange: (Int) -&gt; Unit, onDismiss: () -&gt; Unit, )</ID>
+    <ID>CyclomaticComplexMethod:CarLogWriterPacedFlushTest.kt$CarLogWriterPacedFlushTest$@OptIn(ExperimentalCoroutinesApi::class) @Test fun `flushing 10000 buffered lines preserves FIFO, writeQueue headroom, control frames, and heartbeat acks`()</ID>
+    <ID>CyclomaticComplexMethod:CarSessionCoordinator.kt$CarSessionCoordinator$@Synchronized fun checkAndAdvance()</ID>
+    <ID>CyclomaticComplexMethod:CarSessionCoordinator.kt$CarSessionCoordinator$internal fun handleDataFrame(frame: FrameCodec.Frame, sessionGen: Long = mediaSessionGeneration)</ID>
+    <ID>CyclomaticComplexMethod:CarSessionCoordinator.kt$CarSessionCoordinator$private fun handleControlFrame(frame: FrameCodec.Frame)</ID>
+    <ID>CyclomaticComplexMethod:HomeScreen.kt$@OptIn(ExperimentalFoundationApi::class) @Composable fun AppTile( data: AppTileData, onClick: (String) -&gt; Unit, onUninstall: (AppTileData) -&gt; Unit, onAppInfo: (String) -&gt; Unit, onTogglePin: (String) -&gt; Unit = {}, )</ID>
+    <ID>CyclomaticComplexMethod:NavBarLayout.kt$NavBarLayout$fun selectShortcuts( apps: List&lt;AppInfo&gt;, pinnedPackages: Set&lt;String&gt;, recentPackages: List&lt;String&gt;, maxSlots: Int = MAX_SHORTCUT_SLOTS, ): List&lt;DockAppShortcut&gt;</ID>
+    <ID>CyclomaticComplexMethod:NowPlayingBar.kt$@Composable fun NowPlayingBar( metadata: MediaMetadata, playbackState: PlaybackState?, onPlayPause: () -&gt; Unit, onNext: () -&gt; Unit, onPrevious: () -&gt; Unit, onSeek: (Long) -&gt; Unit = {}, onCollapse: (() -&gt; Unit)? = null, showProgress: Boolean = true, backgroundColor: Color = NavBarBackgroundColor, modifier: Modifier = Modifier, )</ID>
+    <ID>CyclomaticComplexMethod:VideoDecoder.kt$VideoDecoder$fun onFrameReceived(isConfig: Boolean, data: ByteArray)</ID>
+    <ID>CyclomaticComplexMethod:VideoDecoder.kt$VideoDecoder$fun start( surface: Surface, width: Int, height: Int, fps: Int = VideoConfig.TARGET_FPS, requestIdrOnColdStart: Boolean = true, )</ID>
+    <ID>EmptyFunctionBlock:CarPrefsThemeModeTest.kt$CarPrefsThemeModeTest.InMemorySharedPreferences${}</ID>
+    <ID>EmptyFunctionBlock:CarSessionAutoReconnectGuardTest.kt$CarSessionAutoReconnectGuardTest.InMemoryPrefs${}</ID>
+    <ID>EmptyFunctionBlock:CarSessionCoordinatorConnectTest.kt$CarSessionCoordinatorConnectTest.&lt;no name provided&gt;${}</ID>
+    <ID>EmptyFunctionBlock:CarSessionCoordinatorConnectTest.kt$CarSessionCoordinatorConnectTest.InMemoryPrefs${}</ID>
+    <ID>EmptyFunctionBlock:CarSessionMediaDisconnectTest.kt$CarSessionMediaDisconnectTest.InMemoryPrefs${}</ID>
+    <ID>EmptyFunctionBlock:CarSessionUserDisconnectTest.kt$CarSessionUserDisconnectTest.InMemoryPrefs${}</ID>
+    <ID>EmptyFunctionBlock:CarSessionWifiTrackGuardTest.kt$CarSessionWifiTrackGuardTest.InMemoryPrefs${}</ID>
+    <ID>EmptyFunctionBlock:RemoteAdbControllerTransportFailureTest.kt$RemoteAdbControllerTransportFailureTest.FakeConnection${}</ID>
+    <ID>FunctionNaming:AcControlSheet.kt$@Composable internal fun AcControlSheet( state: AcUiState?, onStepTemp: (Int) -&gt; Unit, onStepWind: (Int) -&gt; Unit, onCycleWindMode: () -&gt; Unit, onToggleCycle: () -&gt; Unit, onToggleVentilation: () -&gt; Unit, onToggleCompressor: () -&gt; Unit, onTogglePower: () -&gt; Unit, onDismiss: () -&gt; Unit, )</ID>
+    <ID>FunctionNaming:AcControlSheet.kt$@Composable private fun AcActionButton( label: String, enabled: Boolean, onClick: () -&gt; Unit, modifier: Modifier = Modifier, active: Boolean = false, checked: Boolean? = null, stateDescription: String? = null, )</ID>
+    <ID>FunctionNaming:AcControlSheet.kt$@Composable private fun AcModesColumn( state: AcUiState?, onCycleWindMode: () -&gt; Unit, onToggleCycle: () -&gt; Unit, onToggleVentilation: () -&gt; Unit, onToggleCompressor: () -&gt; Unit, modifier: Modifier = Modifier, )</ID>
+    <ID>FunctionNaming:AcControlSheet.kt$@Composable private fun AcStepButton( label: String, description: String, enabled: Boolean, onClick: () -&gt; Unit, )</ID>
+    <ID>FunctionNaming:AcControlSheet.kt$@Composable private fun AcSteppersColumn( temperature: Int?, wind: Int?, announcedTemp: Int?, announcedWind: Int?, onStepTemp: (Int) -&gt; Unit, onStepWind: (Int) -&gt; Unit, modifier: Modifier = Modifier, )</ID>
+    <ID>FunctionNaming:AccessiblePrimitives.kt$@Composable fun AdaptiveScrollColumn( modifier: Modifier = Modifier, scrollState: ScrollState = rememberScrollState(), contentPadding: PaddingValues = PaddingValues(0.dp), verticalArrangement: Arrangement.Vertical = Arrangement.Top, horizontalAlignment: Alignment.Horizontal = Alignment.Start, content: @Composable ColumnScope.() -&gt; Unit, )</ID>
+    <ID>FunctionNaming:AccessiblePrimitives.kt$@Composable fun ScreenTitle( text: String, modifier: Modifier = Modifier, style: TextStyle = MaterialTheme.typography.headlineMedium, color: Color = Color.White, fontWeight: FontWeight? = null, textAlign: TextAlign? = null, )</ID>
+    <ID>FunctionNaming:AccessiblePrimitives.kt$@Composable fun SectionHeading( text: String, modifier: Modifier = Modifier, style: TextStyle = MaterialTheme.typography.titleSmall, color: Color = Color.White, fontWeight: FontWeight? = null, textAlign: TextAlign? = null, )</ID>
+    <ID>FunctionNaming:AppInfoDialog.kt$@Composable internal fun AppInfoDialog(info: AppInfoDataMessage, onDismiss: () -&gt; Unit)</ID>
+    <ID>FunctionNaming:AppInfoDialog.kt$@Composable private fun InfoRow(label: String, value: String)</ID>
+    <ID>FunctionNaming:CarLaunchScreen.kt$@Composable fun CarLaunchScreen( service: CarConnectionService, infoChips: InfoChipList = InfoChipList.Empty, infoContent: (@Composable () -&gt; Unit)? = null, )</ID>
+    <ID>FunctionNaming:CarLaunchScreen.kt$@Composable internal fun BrandingSection(compact: Boolean = false)</ID>
+    <ID>FunctionNaming:CarLaunchScreen.kt$@Composable internal fun HowToConnect(compact: Boolean = false)</ID>
+    <ID>FunctionNaming:CarLaunchScreen.kt$@Composable private fun ConnectStep(number: String, text: String, compact: Boolean)</ID>
+    <ID>FunctionNaming:CarLaunchScreen.kt$@Composable private fun ConnectionStatusCard( state: CarConnectionService.State, phoneName: String, statusMessage: String, /** 用户主动断开且标志仍在当前行程生效 —— IDLE 文案与按钮要据此改写。 */ disconnectedByUser: Boolean, devMode: Boolean, settingsSummary: String, compact: Boolean, onReconnect: () -&gt; Unit, onCancelConnect: () -&gt; Unit, onOpenSettings: () -&gt; Unit, )</ID>
+    <ID>FunctionNaming:CarLaunchScreen.kt$@Composable private fun LaunchSettingsDrawer( visible: Boolean, isWide: Boolean, topInsetForInfoBar: Boolean, themeMode: CarThemeMode, onThemeModeChange: (CarThemeMode) -&gt; Unit, devMode: Boolean, onDevModeChange: (Boolean) -&gt; Unit, audioEnabled: Boolean, phoneAudioSupported: Boolean, onAudioEnabledChange: (Boolean) -&gt; Unit, startupDpi: Int, onStartupDpiChange: (Int) -&gt; Unit, dpiNote: String, startupFps: Int, onStartupFpsChange: (Int) -&gt; Unit, measuredFps: Double, startupBitrate: Int, onStartupBitrateChange: (Int) -&gt; Unit, vdAreaTier: Int, onVdAreaTierChange: (Int) -&gt; Unit, onDismiss: () -&gt; Unit, )</ID>
+    <ID>FunctionNaming:CarLaunchScreen.kt$@Composable private fun LaunchSettingsDrawerBody( topPaddingExtra: androidx.compose.ui.unit.Dp, themeMode: CarThemeMode, onThemeModeChange: (CarThemeMode) -&gt; Unit, devMode: Boolean, onDevModeChange: (Boolean) -&gt; Unit, audioEnabled: Boolean, phoneAudioSupported: Boolean, onAudioEnabledChange: (Boolean) -&gt; Unit, startupDpi: Int, onStartupDpiChange: (Int) -&gt; Unit, dpiNote: String, startupFps: Int, onStartupFpsChange: (Int) -&gt; Unit, measuredFps: Double, startupBitrate: Int, onStartupBitrateChange: (Int) -&gt; Unit, vdAreaTier: Int, onVdAreaTierChange: (Int) -&gt; Unit, onDismiss: () -&gt; Unit, )</ID>
+    <ID>FunctionNaming:CarLaunchScreen.kt$@Composable private fun WirelessModeBadge()</ID>
+    <ID>FunctionNaming:CarLaunchSettings.kt$@Composable internal fun WifiAdbSetupCard()</ID>
+    <ID>FunctionNaming:CarLaunchSettings.kt$@OptIn(ExperimentalLayoutApi::class) @Composable internal fun SettingSection( title: String, subtitle: String, hint: String, currentValueText: String, manualSeed: String, presets: List&lt;Pair&lt;String, Int&gt;&gt;, selectedPresetValue: Int, onValueChange: (Int) -&gt; Unit, coerceManualValue: (String) -&gt; Int, manualSuffix: String = "", /** * issue #202 评审第 2 条：输入框下方的"实际生效值 / 视口上限"提示。 * null = 这一段不需要（比特率/帧率/档位只有 DPI 会被视口上限削减）。 */ note: String? = null, )</ID>
+    <ID>FunctionNaming:CarLaunchSettings.kt$@OptIn(ExperimentalLayoutApi::class) @Composable internal fun ThemeModeSection( selectedMode: CarThemeMode, onModeChange: (CarThemeMode) -&gt; Unit, )</ID>
+    <ID>FunctionNaming:CarShell.kt$@Composable fun CarShell(service: CarConnectionService)</ID>
+    <ID>FunctionNaming:CarShell.kt$@Composable private fun AcControlSheetHost( service: CarConnectionService, sheetState: AcSheetState, onDismiss: () -&gt; Unit, )</ID>
+    <ID>FunctionNaming:CarShell.kt$@Composable private fun AppInfoDialogHost(service: CarConnectionService)</ID>
+    <ID>FunctionNaming:CarShell.kt$@Composable private fun CarContentArea( service: CarConnectionService, currentScreen: Screen, isConnected: Boolean, launchApp: (String) -&gt; Unit, pinnedApps: Set&lt;String&gt;, onTogglePin: (String) -&gt; Unit, pinnedRepo: PinnedAppsRepository, textInputHolder: TextInputUiHolder, modifier: Modifier = Modifier, )</ID>
+    <ID>FunctionNaming:CarShell.kt$@Composable private fun InfoChipHost( service: CarConnectionService, placement: InfoPlacement, onOpenAcSheet: () -&gt; Unit, )</ID>
+    <ID>FunctionNaming:CarShell.kt$@Composable private fun StreamingBottomNavBar( isConnected: Boolean, onAppScreen: Boolean, textInputHolder: TextInputUiHolder, onBack: () -&gt; Unit, onHome: () -&gt; Unit, onRecent: () -&gt; Unit, onDisconnect: () -&gt; Unit, appShortcuts: List&lt;DockAppShortcut&gt;, onAppShortcutClick: (String) -&gt; Unit, )</ID>
+    <ID>FunctionNaming:CarShell.kt$@Composable private fun StreamingLeftNavBar( isConnected: Boolean, onAppScreen: Boolean, textInputHolder: TextInputUiHolder, onBack: () -&gt; Unit, onHome: () -&gt; Unit, onRecent: () -&gt; Unit, onDisconnect: () -&gt; Unit, infoContent: @Composable () -&gt; Unit, appShortcuts: List&lt;DockAppShortcut&gt;, onAppShortcutClick: (String) -&gt; Unit, modifier: Modifier = Modifier, )</ID>
+    <ID>FunctionNaming:CarShell.kt$@Composable private fun TextInputStateSync( service: CarConnectionService, onAppScreen: Boolean, holder: TextInputUiHolder, )</ID>
+    <ID>FunctionNaming:CarShell.kt$@Composable private fun VideoWaitOverlay(service: CarConnectionService)</ID>
+    <ID>FunctionNaming:CarTextInputOverlay.kt$@Composable private fun TextInputActionButtons( draft: String, onSend: () -&gt; Unit, onDelete: () -&gt; Unit, onSearch: () -&gt; Unit, onDone: () -&gt; Unit, onCollapse: () -&gt; Unit, )</ID>
+    <ID>FunctionNaming:CarTextInputOverlay.kt$@Composable private fun TextInputField( draft: String, onDraftChange: (String) -&gt; Unit, focusRequester: FocusRequester, onSend: () -&gt; Unit, modifier: Modifier = Modifier, )</ID>
+    <ID>FunctionNaming:CarTextInputOverlay.kt$@OptIn(ExperimentalComposeUiApi::class, ExperimentalLayoutApi::class) @Composable internal fun CarTextInputOverlay( service: CarConnectionService, visible: Boolean, textInputHolder: TextInputUiHolder, )</ID>
+    <ID>FunctionNaming:CarTheme.kt$@Composable fun CarTheme( themeMode: CarThemeMode = CarThemeMode.AUTO, content: @Composable () -&gt; Unit, )</ID>
+    <ID>FunctionNaming:ConnectionStatusScreen.kt$@Composable fun ConnectionStatus( state: CarConnectionService.State, modifier: Modifier, onManualConnect: (String) -&gt; Unit = {}, )</ID>
+    <ID>FunctionNaming:ConnectionStatusScreen.kt$@Composable fun ManualConnectBox(onConnect: (String) -&gt; Unit, compact: Boolean = false)</ID>
+    <ID>FunctionNaming:HomeScreen.kt$@Composable fun AppGrid( apps: List&lt;AppInfo&gt;, pinnedApps: Set&lt;String&gt;, onTogglePin: (String) -&gt; Unit, onAppClick: (String) -&gt; Unit, onUninstall: (String) -&gt; Unit, onAppInfo: (String) -&gt; Unit, modifier: Modifier = Modifier, searchQuery: String = "", onClearSearch: () -&gt; Unit = {}, )</ID>
+    <ID>FunctionNaming:HomeScreen.kt$@Composable fun HomeContent( service: CarConnectionService, onAppClick: (String) -&gt; Unit, pinnedApps: Set&lt;String&gt; = emptySet(), onTogglePin: (String) -&gt; Unit = {}, pinnedRepo: PinnedAppsRepository? = null, modifier: Modifier = Modifier, )</ID>
+    <ID>FunctionNaming:HomeScreen.kt$@Composable private fun HomeUtilityHeader( service: CarConnectionService, showSearch: Boolean, searchExpanded: Boolean, searchQuery: String, onExpandSearch: () -&gt; Unit, onSearchQueryChange: (String) -&gt; Unit, onCloseSearch: () -&gt; Unit, )</ID>
+    <ID>FunctionNaming:HomeScreen.kt$@OptIn(ExperimentalFoundationApi::class) @Composable fun AppTile( data: AppTileData, onClick: (String) -&gt; Unit, onUninstall: (AppTileData) -&gt; Unit, onAppInfo: (String) -&gt; Unit, onTogglePin: (String) -&gt; Unit = {}, )</ID>
+    <ID>FunctionNaming:InfoBar.kt$@Composable fun InfoBar(chips: InfoChipList, modifier: Modifier = Modifier)</ID>
+    <ID>FunctionNaming:InfoBar.kt$@Composable fun InfoChipColumn(chips: InfoChipList, modifier: Modifier = Modifier)</ID>
+    <ID>FunctionNaming:InfoBar.kt$@Composable private fun ClickableInfoChip( chip: InfoChip, textStyle: TextStyle, minHeight: Dp, )</ID>
+    <ID>FunctionNaming:LabeledControls.kt$@Composable fun LabeledRadioRow( selected: Boolean, onClick: () -&gt; Unit, label: String, modifier: Modifier = Modifier, enabled: Boolean = true, contentPadding: PaddingValues = PaddingValues(vertical = 8.dp), )</ID>
+    <ID>FunctionNaming:LabeledControls.kt$@Composable fun LabeledSwitchRow( checked: Boolean, onCheckedChange: (Boolean) -&gt; Unit, title: String, modifier: Modifier = Modifier, description: String? = null, enabled: Boolean = true, leadingContent: (@Composable () -&gt; Unit)? = null, contentPadding: PaddingValues = PaddingValues(0.dp), titleStyle: TextStyle = LocalTextStyle.current, titleColor: Color = Color.Unspecified, titleFontWeight: FontWeight? = null, titleMaxLines: Int = Int.MAX_VALUE, descriptionStyle: TextStyle = MaterialTheme.typography.bodySmall, descriptionColor: Color = MaterialTheme.colorScheme.onSurfaceVariant, descriptionMaxLines: Int = Int.MAX_VALUE, switchColors: SwitchColors = SwitchDefaults.colors(), )</ID>
+    <ID>FunctionNaming:MirrorScreen.kt$@Composable internal fun MirrorContent( service: CarConnectionService, textInputHolder: TextInputUiHolder, visible: Boolean = true, )</ID>
+    <ID>FunctionNaming:NavBarComponents.kt$@Composable fun DockShortcutButton( shortcut: DockAppShortcut, onClick: () -&gt; Unit, enabled: Boolean = true, modifier: Modifier = Modifier, )</ID>
+    <ID>FunctionNaming:NavBarComponents.kt$@Composable fun NavActionButton( icon: ImageVector, label: String, onClick: () -&gt; Unit, enabled: Boolean = true, active: Boolean = false, tint: Color = MaterialTheme.colorScheme.onSurfaceVariant, compact: Boolean = false, checked: Boolean? = null, modifier: Modifier = Modifier, )</ID>
+    <ID>FunctionNaming:NowPlayingBar.kt$@Composable fun NowPlayingBar( metadata: MediaMetadata, playbackState: PlaybackState?, onPlayPause: () -&gt; Unit, onNext: () -&gt; Unit, onPrevious: () -&gt; Unit, onSeek: (Long) -&gt; Unit = {}, onCollapse: (() -&gt; Unit)? = null, showProgress: Boolean = true, backgroundColor: Color = NavBarBackgroundColor, modifier: Modifier = Modifier, )</ID>
+    <ID>FunctionNaming:NowPlayingBar.kt$@Composable fun NowPlayingCollapsedChip( metadata: MediaMetadata, onExpand: () -&gt; Unit, modifier: Modifier = Modifier, )</ID>
+    <ID>FunctionNaming:NowPlayingBar.kt$@Composable fun NowPlayingOverlay( metadata: MediaMetadata, playbackState: PlaybackState?, mode: MiniPlayerMode, onModeChange: (MiniPlayerMode) -&gt; Unit, onPlayPause: () -&gt; Unit, onNext: () -&gt; Unit, onPrevious: () -&gt; Unit, onSeek: (Long) -&gt; Unit, modifier: Modifier = Modifier, )</ID>
+    <ID>FunctionNaming:NowPlayingBar.kt$@Composable private fun CollapsedMiniPlayerTab( isPlaying: Boolean, onRestore: () -&gt; Unit, modifier: Modifier = Modifier, )</ID>
+    <ID>FunctionNaming:NowPlayingBar.kt$@Composable private fun CompactMiniPlayer( metadata: MediaMetadata, playbackState: PlaybackState?, onPlayPause: () -&gt; Unit, onNext: () -&gt; Unit, onExpand: () -&gt; Unit, onCollapse: () -&gt; Unit, modifier: Modifier = Modifier, )</ID>
+    <ID>FunctionNaming:PersistentNavBar.kt$@Composable fun PersistentBottomNavBar( onBack: () -&gt; Unit, onHome: () -&gt; Unit, onRecent: () -&gt; Unit, onDisconnect: () -&gt; Unit, connected: Boolean, modifier: Modifier = Modifier, inputAvailable: Boolean = false, inputActive: Boolean = false, onInput: () -&gt; Unit = {}, appShortcuts: List&lt;DockAppShortcut&gt; = emptyList(), onAppShortcutClick: (String) -&gt; Unit = {}, )</ID>
+    <ID>FunctionNaming:PersistentNavBar.kt$@Composable fun PersistentNavBar( onBack: () -&gt; Unit, onHome: () -&gt; Unit, onRecent: () -&gt; Unit, onDisconnect: () -&gt; Unit, connected: Boolean, modifier: Modifier = Modifier, chips: InfoChipList = InfoChipList.Empty, inputAvailable: Boolean = false, inputActive: Boolean = false, onInput: () -&gt; Unit = {}, appShortcuts: List&lt;DockAppShortcut&gt; = emptyList(), onAppShortcutClick: (String) -&gt; Unit = {}, infoContent: (@Composable () -&gt; Unit)? = null, )</ID>
+    <ID>FunctionNaming:PersistentNavBar.kt$@Composable private fun DockShortcutButtons( shortcuts: List&lt;DockAppShortcut&gt;, connected: Boolean, onAppShortcutClick: (String) -&gt; Unit, modifier: Modifier = Modifier, )</ID>
+    <ID>FunctionNaming:PersistentNavBar.kt$@Composable private fun NavActionButtons( onBack: () -&gt; Unit, onHome: () -&gt; Unit, onRecent: () -&gt; Unit, onDisconnect: () -&gt; Unit, connected: Boolean, inputAvailable: Boolean = false, inputActive: Boolean = false, onInput: () -&gt; Unit = {}, reverse: Boolean = false, compact: Boolean = false, modifier: Modifier = Modifier, )</ID>
+    <ID>FunctionOnlyReturningConstant:AcSettingsProviderTest.kt$ColdSentinelDevice$fun getAcStartState(): Int</ID>
+    <ID>FunctionOnlyReturningConstant:AcSettingsProviderTest.kt$ColdSentinelDevice$fun getTemprature(area: Int): Int</ID>
+    <ID>FunctionOnlyReturningConstant:BydVehicleProbeTest.kt$EventValueDevice$fun getCurrentSpeed(): Double</ID>
+    <ID>FunctionOnlyReturningConstant:BydVehicleProbeTest.kt$EventValueDevice$fun getElecPercentageValue(): Double</ID>
+    <ID>FunctionOnlyReturningConstant:BydVehicleProbeTest.kt$EventValueDevice$fun getEngineCoolantLevel(): Int</ID>
+    <ID>FunctionOnlyReturningConstant:BydVehicleProbeTest.kt$EventValueDevice$fun getEnginePower(): Int</ID>
+    <ID>FunctionOnlyReturningConstant:BydVehicleProbeTest.kt$EventValueDevice$fun getEngineSpeed(): Int</ID>
+    <ID>FunctionOnlyReturningConstant:BydVehicleProbeTest.kt$EventValueDevice$fun getEngineSpeedWarningValue(): Int</ID>
+    <ID>FunctionOnlyReturningConstant:BydVehicleProbeTest.kt$EventValueDevice$fun getOilLevel(): Int</ID>
+    <ID>FunctionOnlyReturningConstant:BydVehicleProbeTest.kt$EventValueDevice$fun getTemprature(area: Int): Int</ID>
+    <ID>FunctionOnlyReturningConstant:BydVehicleProbeTest.kt$FakeDevice$fun getCurrentSpeed(): Double</ID>
+    <ID>FunctionOnlyReturningConstant:BydVehicleProbeTest.kt$FakeDevice$fun getElecPercentageValue(): Double</ID>
+    <ID>FunctionOnlyReturningConstant:BydVehicleProbeTest.kt$FakeDevice$fun getEnergyMode(): Int</ID>
+    <ID>FunctionOnlyReturningConstant:BydVehicleProbeTest.kt$FakeDevice$fun getEnginePower(): Int</ID>
+    <ID>FunctionOnlyReturningConstant:BydVehicleProbeTest.kt$FakeDevice$fun getEngineSpeed(): Int</ID>
+    <ID>FunctionOnlyReturningConstant:BydVehicleProbeTest.kt$FakeDevice$fun getTemprature(area: Int): Int</ID>
+    <ID>FunctionOnlyReturningConstant:BydVehicleProbeTest.kt$ForeignEventDevice$fun getCurrentSpeed(): Double</ID>
+    <ID>FunctionOnlyReturningConstant:BydVehicleProbeTest.kt$ForeignEventDevice$fun getElecPercentageValue(): Double</ID>
+    <ID>FunctionOnlyReturningConstant:BydVehicleProbeTest.kt$ForeignEventDevice$fun getEngineCoolantLevel(): Int</ID>
+    <ID>FunctionOnlyReturningConstant:BydVehicleProbeTest.kt$ForeignEventDevice$fun getEnginePower(): Int</ID>
+    <ID>FunctionOnlyReturningConstant:BydVehicleProbeTest.kt$ForeignEventDevice$fun getEngineSpeed(): Int</ID>
+    <ID>FunctionOnlyReturningConstant:BydVehicleProbeTest.kt$ForeignEventDevice$fun getEngineSpeedWarningValue(): Int</ID>
+    <ID>FunctionOnlyReturningConstant:BydVehicleProbeTest.kt$ForeignEventDevice$fun getOilLevel(): Int</ID>
+    <ID>FunctionOnlyReturningConstant:BydVehicleProbeTest.kt$ForeignEventDevice$fun getTemprature(area: Int): Int</ID>
+    <ID>FunctionOnlyReturningConstant:BydVehicleProbeTest.kt$HybridDevice$fun getCurrentSpeed(): Double</ID>
+    <ID>FunctionOnlyReturningConstant:BydVehicleProbeTest.kt$HybridDevice$fun getElecPercentageValue(): Double</ID>
+    <ID>FunctionOnlyReturningConstant:BydVehicleProbeTest.kt$HybridDevice$fun getEnergyMode(): Int</ID>
+    <ID>FunctionOnlyReturningConstant:BydVehicleProbeTest.kt$HybridDevice$fun getEngineCoolantLevel(): Int</ID>
+    <ID>FunctionOnlyReturningConstant:BydVehicleProbeTest.kt$HybridDevice$fun getEngineSpeed(): Int</ID>
+    <ID>FunctionOnlyReturningConstant:BydVehicleProbeTest.kt$HybridDevice$fun getEngineSpeedWarningValue(): Int</ID>
+    <ID>FunctionOnlyReturningConstant:BydVehicleProbeTest.kt$HybridDevice$fun getOilLevel(): Int</ID>
+    <ID>FunctionOnlyReturningConstant:BydVehicleProbeTest.kt$HybridDevice$fun getTemprature(area: Int): Int</ID>
+    <ID>FunctionOnlyReturningConstant:BydVehicleProbeTest.kt$InvalidEventValueDevice$fun getCurrentSpeed(): Double</ID>
+    <ID>FunctionOnlyReturningConstant:BydVehicleProbeTest.kt$InvalidEventValueDevice$fun getElecPercentageValue(): Double</ID>
+    <ID>FunctionOnlyReturningConstant:BydVehicleProbeTest.kt$InvalidEventValueDevice$fun getEngineCoolantLevel(): Int</ID>
+    <ID>FunctionOnlyReturningConstant:BydVehicleProbeTest.kt$InvalidEventValueDevice$fun getEnginePower(): Int</ID>
+    <ID>FunctionOnlyReturningConstant:BydVehicleProbeTest.kt$InvalidEventValueDevice$fun getEngineSpeed(): Int</ID>
+    <ID>FunctionOnlyReturningConstant:BydVehicleProbeTest.kt$InvalidEventValueDevice$fun getEngineSpeedWarningValue(): Int</ID>
+    <ID>FunctionOnlyReturningConstant:BydVehicleProbeTest.kt$InvalidEventValueDevice$fun getOilLevel(): Int</ID>
+    <ID>FunctionOnlyReturningConstant:BydVehicleProbeTest.kt$InvalidEventValueDevice$fun getTemprature(area: Int): Int</ID>
+    <ID>FunctionOnlyReturningConstant:BydVehicleProbeTest.kt$MapBasedSubscribingDevice$fun getCurrentSpeed(): Double</ID>
+    <ID>FunctionOnlyReturningConstant:BydVehicleProbeTest.kt$MapBasedSubscribingDevice$fun getElecPercentageValue(): Double</ID>
+    <ID>FunctionOnlyReturningConstant:BydVehicleProbeTest.kt$MapBasedSubscribingDevice$fun getEngineCoolantLevel(): Int</ID>
+    <ID>FunctionOnlyReturningConstant:BydVehicleProbeTest.kt$MapBasedSubscribingDevice$fun getEnginePower(): Int</ID>
+    <ID>FunctionOnlyReturningConstant:BydVehicleProbeTest.kt$MapBasedSubscribingDevice$fun getEngineSpeed(): Int</ID>
+    <ID>FunctionOnlyReturningConstant:BydVehicleProbeTest.kt$MapBasedSubscribingDevice$fun getEngineSpeedWarningValue(): Int</ID>
+    <ID>FunctionOnlyReturningConstant:BydVehicleProbeTest.kt$MapBasedSubscribingDevice$fun getOilLevel(): Int</ID>
+    <ID>FunctionOnlyReturningConstant:BydVehicleProbeTest.kt$MapBasedSubscribingDevice$fun getTemprature(area: Int): Int</ID>
+    <ID>FunctionOnlyReturningConstant:BydVehicleProbeTest.kt$MixedContextDevice$fun getEngineCoolantLevel(): Int</ID>
+    <ID>FunctionOnlyReturningConstant:BydVehicleProbeTest.kt$MixedContextDevice$fun getEnginePower(): Int</ID>
+    <ID>FunctionOnlyReturningConstant:BydVehicleProbeTest.kt$MixedContextDevice$fun getEngineSpeed(): Int</ID>
+    <ID>FunctionOnlyReturningConstant:BydVehicleProbeTest.kt$MixedContextDevice$fun getEngineSpeedWarningValue(): Int</ID>
+    <ID>FunctionOnlyReturningConstant:BydVehicleProbeTest.kt$MixedContextDevice$fun getOilLevel(): Int</ID>
+    <ID>FunctionOnlyReturningConstant:BydVehicleProbeTest.kt$NullDevice.Companion$@JvmStatic fun getInstance(context: android.content.Context): NullDevice?</ID>
+    <ID>FunctionOnlyReturningConstant:BydVehicleProbeTest.kt$RealDeniedDevice$fun getEngineCoolantLevel(): Int</ID>
+    <ID>FunctionOnlyReturningConstant:BydVehicleProbeTest.kt$RealDeniedDevice$fun getEnginePower(): Int</ID>
+    <ID>FunctionOnlyReturningConstant:BydVehicleProbeTest.kt$RealDeniedDevice$fun getEngineSpeed(): Int</ID>
+    <ID>FunctionOnlyReturningConstant:BydVehicleProbeTest.kt$RealDeniedDevice$fun getEngineSpeedWarningValue(): Int</ID>
+    <ID>FunctionOnlyReturningConstant:BydVehicleProbeTest.kt$RealDeniedDevice$fun getOilLevel(): Int</ID>
+    <ID>FunctionOnlyReturningConstant:BydVehicleProbeTest.kt$StoredContextDevice$fun getCurrentSpeed(): Double</ID>
+    <ID>FunctionOnlyReturningConstant:BydVehicleProbeTest.kt$StoredContextDevice$fun getElecPercentageValue(): Double</ID>
+    <ID>FunctionOnlyReturningConstant:BydVehicleProbeTest.kt$StoredContextDevice$fun getEngineCoolantLevel(): Int</ID>
+    <ID>FunctionOnlyReturningConstant:BydVehicleProbeTest.kt$StoredContextDevice$fun getEnginePower(): Int</ID>
+    <ID>FunctionOnlyReturningConstant:BydVehicleProbeTest.kt$StoredContextDevice$fun getEngineSpeed(): Int</ID>
+    <ID>FunctionOnlyReturningConstant:BydVehicleProbeTest.kt$StoredContextDevice$fun getEngineSpeedWarningValue(): Int</ID>
+    <ID>FunctionOnlyReturningConstant:BydVehicleProbeTest.kt$StoredContextDevice$fun getOilLevel(): Int</ID>
+    <ID>FunctionOnlyReturningConstant:BydVehicleProbeTest.kt$StoredContextDevice$fun getTemprature(area: Int): Int</ID>
+    <ID>FunctionOnlyReturningConstant:BydVehicleProbeTest.kt$SubscribingDevice$fun getCurrentSpeed(): Double</ID>
+    <ID>FunctionOnlyReturningConstant:BydVehicleProbeTest.kt$SubscribingDevice$fun getElecPercentageValue(): Double</ID>
+    <ID>FunctionOnlyReturningConstant:BydVehicleProbeTest.kt$SubscribingDevice$fun getEngineCoolantLevel(): Int</ID>
+    <ID>FunctionOnlyReturningConstant:BydVehicleProbeTest.kt$SubscribingDevice$fun getEnginePower(): Int</ID>
+    <ID>FunctionOnlyReturningConstant:BydVehicleProbeTest.kt$SubscribingDevice$fun getEngineSpeed(): Int</ID>
+    <ID>FunctionOnlyReturningConstant:BydVehicleProbeTest.kt$SubscribingDevice$fun getEngineSpeedWarningValue(): Int</ID>
+    <ID>FunctionOnlyReturningConstant:BydVehicleProbeTest.kt$SubscribingDevice$fun getOilLevel(): Int</ID>
+    <ID>FunctionOnlyReturningConstant:BydVehicleProbeTest.kt$SubscribingDevice$fun getTemprature(area: Int): Int</ID>
+    <ID>FunctionOnlyReturningConstant:BydVehicleProbeTest.kt$SwappedContextDevice$fun getEngineCoolantLevel(): Int</ID>
+    <ID>FunctionOnlyReturningConstant:BydVehicleProbeTest.kt$SwappedContextDevice$fun getEnginePower(): Int</ID>
+    <ID>FunctionOnlyReturningConstant:BydVehicleProbeTest.kt$SwappedContextDevice$fun getEngineSpeed(): Int</ID>
+    <ID>FunctionOnlyReturningConstant:BydVehicleProbeTest.kt$SwappedContextDevice$fun getEngineSpeedWarningValue(): Int</ID>
+    <ID>FunctionOnlyReturningConstant:BydVehicleProbeTest.kt$SwappedContextDevice$fun getOilLevel(): Int</ID>
+    <ID>InvalidPackageDeclaration:WifiGatewayProbeTest.kt$package com.dilinkauto.server</ID>
+    <ID>LargeClass:CarSessionCoordinator.kt$CarSessionCoordinator</ID>
+    <ID>LongMethod:AcControlSheet.kt$@Composable internal fun AcControlSheet( state: AcUiState?, onStepTemp: (Int) -&gt; Unit, onStepWind: (Int) -&gt; Unit, onCycleWindMode: () -&gt; Unit, onToggleCycle: () -&gt; Unit, onToggleVentilation: () -&gt; Unit, onToggleCompressor: () -&gt; Unit, onTogglePower: () -&gt; Unit, onDismiss: () -&gt; Unit, )</ID>
+    <ID>LongMethod:AcControlSheet.kt$@Composable private fun AcActionButton( label: String, enabled: Boolean, onClick: () -&gt; Unit, modifier: Modifier = Modifier, active: Boolean = false, checked: Boolean? = null, stateDescription: String? = null, )</ID>
+    <ID>LongMethod:AcControlSheet.kt$@Composable private fun AcSteppersColumn( temperature: Int?, wind: Int?, announcedTemp: Int?, announcedWind: Int?, onStepTemp: (Int) -&gt; Unit, onStepWind: (Int) -&gt; Unit, modifier: Modifier = Modifier, )</ID>
+    <ID>LongMethod:AudioPlayer.kt$AudioPlayer$private fun playbackLoop(buf: AudioJitterBuffer&lt;AudioPayload.Frame&gt;)</ID>
+    <ID>LongMethod:BydVehicleProbeTest.kt$BydVehicleProbeTest$@Test fun `subscribe verdict rules cover every lane outcome`()</ID>
+    <ID>LongMethod:CarConnectionService.kt$CarConnectionService$override fun onCreate()</ID>
+    <ID>LongMethod:CarLaunchScreen.kt$@Composable fun CarLaunchScreen( service: CarConnectionService, infoChips: InfoChipList = InfoChipList.Empty, infoContent: (@Composable () -&gt; Unit)? = null, )</ID>
+    <ID>LongMethod:CarLaunchScreen.kt$@Composable private fun ConnectionStatusCard( state: CarConnectionService.State, phoneName: String, statusMessage: String, /** 用户主动断开且标志仍在当前行程生效 —— IDLE 文案与按钮要据此改写。 */ disconnectedByUser: Boolean, devMode: Boolean, settingsSummary: String, compact: Boolean, onReconnect: () -&gt; Unit, onCancelConnect: () -&gt; Unit, onOpenSettings: () -&gt; Unit, )</ID>
+    <ID>LongMethod:CarLaunchScreen.kt$@Composable private fun LaunchSettingsDrawer( visible: Boolean, isWide: Boolean, topInsetForInfoBar: Boolean, themeMode: CarThemeMode, onThemeModeChange: (CarThemeMode) -&gt; Unit, devMode: Boolean, onDevModeChange: (Boolean) -&gt; Unit, audioEnabled: Boolean, phoneAudioSupported: Boolean, onAudioEnabledChange: (Boolean) -&gt; Unit, startupDpi: Int, onStartupDpiChange: (Int) -&gt; Unit, dpiNote: String, startupFps: Int, onStartupFpsChange: (Int) -&gt; Unit, measuredFps: Double, startupBitrate: Int, onStartupBitrateChange: (Int) -&gt; Unit, vdAreaTier: Int, onVdAreaTierChange: (Int) -&gt; Unit, onDismiss: () -&gt; Unit, )</ID>
+    <ID>LongMethod:CarLaunchScreen.kt$@Composable private fun LaunchSettingsDrawerBody( topPaddingExtra: androidx.compose.ui.unit.Dp, themeMode: CarThemeMode, onThemeModeChange: (CarThemeMode) -&gt; Unit, devMode: Boolean, onDevModeChange: (Boolean) -&gt; Unit, audioEnabled: Boolean, phoneAudioSupported: Boolean, onAudioEnabledChange: (Boolean) -&gt; Unit, startupDpi: Int, onStartupDpiChange: (Int) -&gt; Unit, dpiNote: String, startupFps: Int, onStartupFpsChange: (Int) -&gt; Unit, measuredFps: Double, startupBitrate: Int, onStartupBitrateChange: (Int) -&gt; Unit, vdAreaTier: Int, onVdAreaTierChange: (Int) -&gt; Unit, onDismiss: () -&gt; Unit, )</ID>
+    <ID>LongMethod:CarLaunchSettings.kt$@OptIn(ExperimentalLayoutApi::class) @Composable internal fun SettingSection( title: String, subtitle: String, hint: String, currentValueText: String, manualSeed: String, presets: List&lt;Pair&lt;String, Int&gt;&gt;, selectedPresetValue: Int, onValueChange: (Int) -&gt; Unit, coerceManualValue: (String) -&gt; Int, manualSuffix: String = "", /** * issue #202 评审第 2 条：输入框下方的"实际生效值 / 视口上限"提示。 * null = 这一段不需要（比特率/帧率/档位只有 DPI 会被视口上限削减）。 */ note: String? = null, )</ID>
+    <ID>LongMethod:CarLogWriterPacedFlushTest.kt$CarLogWriterPacedFlushTest$@OptIn(ExperimentalCoroutinesApi::class) @Test fun `flushing 10000 buffered lines preserves FIFO, writeQueue headroom, control frames, and heartbeat acks`()</ID>
+    <ID>LongMethod:CarSessionCoordinator.kt$CarSessionCoordinator$fun handleDisconnect()</ID>
+    <ID>LongMethod:CarSessionCoordinator.kt$CarSessionCoordinator$private fun handleControlFrame(frame: FrameCodec.Frame)</ID>
+    <ID>LongMethod:CarSessionCoordinatorConnectTest.kt$CarSessionCoordinatorConnectTest$@OptIn(ExperimentalCoroutinesApi::class) @Test fun `connectToPhone enqueues HANDSHAKE_REQUEST before full offline CAR_LOG burst`()</ID>
+    <ID>LongMethod:CarSessionUserDisconnectTest.kt$CarSessionUserDisconnectTest$@Test fun `user disconnect tears the session down and returns to IDLE`()</ID>
+    <ID>LongMethod:CarSessionWifiTrackGuardTest.kt$CarSessionWifiTrackGuardTest$@Test fun `handleDisconnect shutdown and rehandshakeOnExistingControlLocked cancel and clear gatewayPollJob`()</ID>
+    <ID>LongMethod:CarShell.kt$@Composable fun CarShell(service: CarConnectionService)</ID>
+    <ID>LongMethod:CarShell.kt$@Composable private fun AcControlSheetHost( service: CarConnectionService, sheetState: AcSheetState, onDismiss: () -&gt; Unit, )</ID>
+    <ID>LongMethod:CarShell.kt$@Composable private fun CarContentArea( service: CarConnectionService, currentScreen: Screen, isConnected: Boolean, launchApp: (String) -&gt; Unit, pinnedApps: Set&lt;String&gt;, onTogglePin: (String) -&gt; Unit, pinnedRepo: PinnedAppsRepository, textInputHolder: TextInputUiHolder, modifier: Modifier = Modifier, )</ID>
+    <ID>LongMethod:CarShell.kt$@Composable private fun InfoChipHost( service: CarConnectionService, placement: InfoPlacement, onOpenAcSheet: () -&gt; Unit, )</ID>
+    <ID>LongMethod:CarTextInputOverlay.kt$@OptIn(ExperimentalComposeUiApi::class, ExperimentalLayoutApi::class) @Composable internal fun CarTextInputOverlay( service: CarConnectionService, visible: Boolean, textInputHolder: TextInputUiHolder, )</ID>
+    <ID>LongMethod:ConnectionStatusScreen.kt$@Composable fun ConnectionStatus( state: CarConnectionService.State, modifier: Modifier, onManualConnect: (String) -&gt; Unit = {}, )</ID>
+    <ID>LongMethod:HomeScreen.kt$@Composable fun AppGrid( apps: List&lt;AppInfo&gt;, pinnedApps: Set&lt;String&gt;, onTogglePin: (String) -&gt; Unit, onAppClick: (String) -&gt; Unit, onUninstall: (String) -&gt; Unit, onAppInfo: (String) -&gt; Unit, modifier: Modifier = Modifier, searchQuery: String = "", onClearSearch: () -&gt; Unit = {}, )</ID>
+    <ID>LongMethod:HomeScreen.kt$@Composable fun HomeContent( service: CarConnectionService, onAppClick: (String) -&gt; Unit, pinnedApps: Set&lt;String&gt; = emptySet(), onTogglePin: (String) -&gt; Unit = {}, pinnedRepo: PinnedAppsRepository? = null, modifier: Modifier = Modifier, )</ID>
+    <ID>LongMethod:HomeScreen.kt$@Composable private fun HomeUtilityHeader( service: CarConnectionService, showSearch: Boolean, searchExpanded: Boolean, searchQuery: String, onExpandSearch: () -&gt; Unit, onSearchQueryChange: (String) -&gt; Unit, onCloseSearch: () -&gt; Unit, )</ID>
+    <ID>LongMethod:HomeScreen.kt$@OptIn(ExperimentalFoundationApi::class) @Composable fun AppTile( data: AppTileData, onClick: (String) -&gt; Unit, onUninstall: (AppTileData) -&gt; Unit, onAppInfo: (String) -&gt; Unit, onTogglePin: (String) -&gt; Unit = {}, )</ID>
+    <ID>LongMethod:MainActivityAdversarialTest.kt$MainActivityAdversarialTest$@Test fun testUsbIntentCaching_fullLifecycleAndEdgeCases()</ID>
+    <ID>LongMethod:NowPlayingBar.kt$@Composable fun NowPlayingBar( metadata: MediaMetadata, playbackState: PlaybackState?, onPlayPause: () -&gt; Unit, onNext: () -&gt; Unit, onPrevious: () -&gt; Unit, onSeek: (Long) -&gt; Unit = {}, onCollapse: (() -&gt; Unit)? = null, showProgress: Boolean = true, backgroundColor: Color = NavBarBackgroundColor, modifier: Modifier = Modifier, )</ID>
+    <ID>LongMethod:NowPlayingBar.kt$@Composable private fun CompactMiniPlayer( metadata: MediaMetadata, playbackState: PlaybackState?, onPlayPause: () -&gt; Unit, onNext: () -&gt; Unit, onExpand: () -&gt; Unit, onCollapse: () -&gt; Unit, modifier: Modifier = Modifier, )</ID>
+    <ID>LongMethod:VideoDecoder.kt$VideoDecoder$fun feedOne(frame: FrameData)</ID>
+    <ID>LongMethod:VideoDecoder.kt$VideoDecoder$fun onFrameReceived(isConfig: Boolean, data: ByteArray)</ID>
+    <ID>LongMethod:VideoDecoder.kt$VideoDecoder$fun start( surface: Surface, width: Int, height: Int, fps: Int = VideoConfig.TARGET_FPS, requestIdrOnColdStart: Boolean = true, )</ID>
+    <ID>LongParameterList:AcControlSheet.kt$( label: String, enabled: Boolean, onClick: () -&gt; Unit, modifier: Modifier = Modifier, active: Boolean = false, checked: Boolean? = null, stateDescription: String? = null, )</ID>
+    <ID>LongParameterList:AcControlSheet.kt$( state: AcUiState?, onCycleWindMode: () -&gt; Unit, onToggleCycle: () -&gt; Unit, onToggleVentilation: () -&gt; Unit, onToggleCompressor: () -&gt; Unit, modifier: Modifier = Modifier, )</ID>
+    <ID>LongParameterList:AcControlSheet.kt$( state: AcUiState?, onStepTemp: (Int) -&gt; Unit, onStepWind: (Int) -&gt; Unit, onCycleWindMode: () -&gt; Unit, onToggleCycle: () -&gt; Unit, onToggleVentilation: () -&gt; Unit, onToggleCompressor: () -&gt; Unit, onTogglePower: () -&gt; Unit, onDismiss: () -&gt; Unit, )</ID>
+    <ID>LongParameterList:AcControlSheet.kt$( temperature: Int?, wind: Int?, announcedTemp: Int?, announcedWind: Int?, onStepTemp: (Int) -&gt; Unit, onStepWind: (Int) -&gt; Unit, modifier: Modifier = Modifier, )</ID>
+    <ID>LongParameterList:AcSettingsProvider.kt$AcSettingsProvider$( current: AcUiState, optimistic: AcUiState, methodName: String, args: IntArray, expected: Int, readBack: (Any) -&gt; Int?, )</ID>
+    <ID>LongParameterList:AcSettingsProvider.kt$AcSettingsProvider$( private val scope: CoroutineScope, private val context: Context?, private val sink: MutableStateFlow&lt;AcUiState?&gt;, /** 写失败（显示已回滚）通知出口——UI 据此 toast（S4：写失败绝不静默）。 */ private val onWriteFailed: () -&gt; Unit, /** 常规诊断日志（受 LOG_TOGGLE 控制，release 默认关）。 */ private val log: (String) -&gt; Unit = {}, /** 关键行（初始化失败/写失败/确认成功）：不受开关控制，release 也能 grep。 */ private val logUnconditional: (String) -&gt; Unit = {}, /** 类查找接缝：生产走 `Class.forName`，单测注入假类。 */ private val classLookup: (String) -&gt; Class&lt;*&gt;? = { name -&gt; runCatching { Class.forName(name) }.getOrNull() }, /** 回读重试间隔接缝：单测注入 no-op 避免真睡眠。 */ private val sleepMs: (Long) -&gt; Unit = { Thread.sleep(it) }, /** IO 调度器接缝。 */ private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO, )</ID>
+    <ID>LongParameterList:AccessiblePrimitives.kt$( modifier: Modifier = Modifier, scrollState: ScrollState = rememberScrollState(), contentPadding: PaddingValues = PaddingValues(0.dp), verticalArrangement: Arrangement.Vertical = Arrangement.Top, horizontalAlignment: Alignment.Horizontal = Alignment.Start, content: @Composable ColumnScope.() -&gt; Unit, )</ID>
+    <ID>LongParameterList:AccessiblePrimitives.kt$( text: String, modifier: Modifier = Modifier, style: TextStyle = MaterialTheme.typography.headlineMedium, color: Color = Color.White, fontWeight: FontWeight? = null, textAlign: TextAlign? = null, )</ID>
+    <ID>LongParameterList:AccessiblePrimitives.kt$( text: String, modifier: Modifier = Modifier, style: TextStyle = MaterialTheme.typography.titleSmall, color: Color = Color.White, fontWeight: FontWeight? = null, textAlign: TextAlign? = null, )</ID>
+    <ID>LongParameterList:AudioPlayer.kt$AudioPlayer$( configSource: () -&gt; AudioPayload.Config?, runningSource: () -&gt; Boolean, clockMs: () -&gt; Long, parkNanos: (Long) -&gt; Unit, softTimeoutMs: Long = AUDIO_CONFIG_SOFT_TIMEOUT_MS, hardTimeoutMs: Long = AUDIO_CONFIG_HARD_TIMEOUT_MS, )</ID>
+    <ID>LongParameterList:AudioPlayerPolicy.kt$( decoded: Long, starved: Long, underrun: Int, maxRecoverMs: Long, queue: Int, silence: Long = 0L, padIdle: Long = 0L, inZero: Long = 0L, inMin: Int = 0, inMax: Int = 0, outRmsMax: Int = 0, )</ID>
+    <ID>LongParameterList:AudioPlayerPolicy.kt$( inFrames: Long, inZero: Long, inMin: Int, inMax: Int, outZero: Long, outRmsMax: Int, )</ID>
+    <ID>LongParameterList:AudioPlayerPolicy.kt$AudioConfigWaiter$( private val config: () -&gt; AudioPayload.Config?, private val running: () -&gt; Boolean, private val clockMs: () -&gt; Long, private val parkNanos: (Long) -&gt; Unit = { LockSupport.parkNanos(it) }, private val softTimeoutMs: Long = AUDIO_CONFIG_SOFT_TIMEOUT_MS, private val hardTimeoutMs: Long = AUDIO_CONFIG_HARD_TIMEOUT_MS, private val onStillWaiting: (Long) -&gt; Unit = {}, private val onTimeout: (Long) -&gt; Unit = {}, )</ID>
+    <ID>LongParameterList:BydVehicleProbe.kt$BydVehicleProbe$( private val context: Context?, private val sink: (String) -&gt; Unit, /** 类查找接缝：生产走 [Class.forName]，单测注入假的类。 */ private val classLookup: (String) -&gt; Class&lt;*&gt;? = { name -&gt; runCatching { Class.forName(name) }.getOrNull() }, /** 采样间隔的接缝，单测传 0 避免真睡眠。 */ private val sleepMs: (Long) -&gt; Unit = { Thread.sleep(it) }, /** 中止判定接缝：会话在采样途中被取消时返回 true，生产侧接协程 `isActive`。 */ private val shouldAbort: () -&gt; Boolean = { false }, /** * #195 对照 3 用的「真实 context」。生产取 ApplicationContext，和传进 `getInstance` * 的 wrapper 区分开；单测在 mockable android.jar 上拿不到 applicationContext， * 会回落到调用方给的 context。 */ private val realContext: Context? = context?.let { runCatching { it.applicationContext }.getOrNull() } ?: context, /** 墙钟接缝（毫秒单调时钟）：单测注入假时钟验证总时长守卫，避免真等 15 秒。 */ private val clockMs: () -&gt; Long = { System.nanoTime() / 1_000_000 }, )</ID>
+    <ID>LongParameterList:CarAdbTracker.kt$CarAdbTracker$( private val context: Context, private val carPrefs: CarPrefs, private val scope: CoroutineScope, private val log: (msg: String, level: String) -&gt; Unit = { _, _ -&gt; }, private val setStatusMessage: (resId: Int, formatArgs: Array&lt;out Any&gt;) -&gt; Unit, private val getPhoneHost: () -&gt; String?, private val isHandshakeDone: () -&gt; Boolean, private val isVdServerStarted: () -&gt; Boolean, private val deployVdServer: () -&gt; Unit, private val deployVdServerDirect: suspend (RemoteAdbController) -&gt; Unit, private val onAdbReady: () -&gt; Unit, private val onUsbDetachedMidSession: () -&gt; Unit, /** * 自动重连闸门（issue #201）。 * * USB 重新枚举、权限回调、TCP ADB 重拨都是**自动**入口：它们的共同后果是 * `usbReady = true` → [onAdbReady] → `startConnection()`。用户点过「断开」之后 * 这些入口必须先问一句；判定与抑制日志统一由 [CarSessionCoordinator.allowReconnect] * 持有，这里只负责不越过它。 * * 必填、无默认值（issue #201 评审意见）：fail-open 的 `{ true }` 会让将来新增构造点 * 忘接线时静默放行，闸门形同虚设。 */ private val autoReconnectAllowed: (ConnectTrigger) -&gt; Boolean, )</ID>
+    <ID>LongParameterList:CarLaunchScreen.kt$( state: CarConnectionService.State, phoneName: String, statusMessage: String, /** 用户主动断开且标志仍在当前行程生效 —— IDLE 文案与按钮要据此改写。 */ disconnectedByUser: Boolean, devMode: Boolean, settingsSummary: String, compact: Boolean, onReconnect: () -&gt; Unit, onCancelConnect: () -&gt; Unit, onOpenSettings: () -&gt; Unit, )</ID>
+    <ID>LongParameterList:CarLaunchScreen.kt$( topPaddingExtra: androidx.compose.ui.unit.Dp, themeMode: CarThemeMode, onThemeModeChange: (CarThemeMode) -&gt; Unit, devMode: Boolean, onDevModeChange: (Boolean) -&gt; Unit, audioEnabled: Boolean, phoneAudioSupported: Boolean, onAudioEnabledChange: (Boolean) -&gt; Unit, startupDpi: Int, onStartupDpiChange: (Int) -&gt; Unit, dpiNote: String, startupFps: Int, onStartupFpsChange: (Int) -&gt; Unit, measuredFps: Double, startupBitrate: Int, onStartupBitrateChange: (Int) -&gt; Unit, vdAreaTier: Int, onVdAreaTierChange: (Int) -&gt; Unit, onDismiss: () -&gt; Unit, )</ID>
+    <ID>LongParameterList:CarLaunchScreen.kt$( visible: Boolean, isWide: Boolean, topInsetForInfoBar: Boolean, themeMode: CarThemeMode, onThemeModeChange: (CarThemeMode) -&gt; Unit, devMode: Boolean, onDevModeChange: (Boolean) -&gt; Unit, audioEnabled: Boolean, phoneAudioSupported: Boolean, onAudioEnabledChange: (Boolean) -&gt; Unit, startupDpi: Int, onStartupDpiChange: (Int) -&gt; Unit, dpiNote: String, startupFps: Int, onStartupFpsChange: (Int) -&gt; Unit, measuredFps: Double, startupBitrate: Int, onStartupBitrateChange: (Int) -&gt; Unit, vdAreaTier: Int, onVdAreaTierChange: (Int) -&gt; Unit, onDismiss: () -&gt; Unit, )</ID>
+    <ID>LongParameterList:CarLaunchSettings.kt$( title: String, subtitle: String, hint: String, currentValueText: String, manualSeed: String, presets: List&lt;Pair&lt;String, Int&gt;&gt;, selectedPresetValue: Int, onValueChange: (Int) -&gt; Unit, coerceManualValue: (String) -&gt; Int, manualSuffix: String = "", /** * issue #202 评审第 2 条：输入框下方的"实际生效值 / 视口上限"提示。 * null = 这一段不需要（比特率/帧率/档位只有 DPI 会被视口上限削减）。 */ note: String? = null, )</ID>
+    <ID>LongParameterList:CarSessionCoordinator.kt$CarSessionCoordinator$( private val context: Context, private val scope: CoroutineScope, private val carPrefs: CarPrefs, private val videoDecoder: VideoDecoder, private val audioPlayer: AudioPlayer, private val touchSender: CarTouchSender, private val logWriter: CarLogWriter, private val appListReceiver: CarAppListReceiver, private val adbTrackerProvider: () -&gt; CarAdbTracker, private val deployVdServer: () -&gt; Unit, private val updateNotification: (Int) -&gt; Unit, /** * 手机电量状态回调（issue #151）：收到合法 `PHONE_STATUS` 帧时传值，会话断开时传 * `null`。由 [CarConnectionService] 接到 [PhoneStatusProvider] 上，作为该 * StateFlow 的唯一写入路径。 */ private val onPhoneStatus: (PhoneStatus?) -&gt; Unit, /** * issue #345：手机端回传的实际黑遮罩状态（[ControlMsg.PHONE_SCREEN_STATE]）。 * `hidden=true` = 手机屏隐藏/黑遮罩生效，由 [CarConnectionService] 写回其 * `phoneScreenHidden` 供 Home 开关同步；只更新本地显示，不反向发控制命令。 */ private val onPhoneScreenHidden: (Boolean) -&gt; Unit, )</ID>
+    <ID>LongParameterList:CarShell.kt$( isConnected: Boolean, onAppScreen: Boolean, textInputHolder: TextInputUiHolder, onBack: () -&gt; Unit, onHome: () -&gt; Unit, onRecent: () -&gt; Unit, onDisconnect: () -&gt; Unit, appShortcuts: List&lt;DockAppShortcut&gt;, onAppShortcutClick: (String) -&gt; Unit, )</ID>
+    <ID>LongParameterList:CarShell.kt$( isConnected: Boolean, onAppScreen: Boolean, textInputHolder: TextInputUiHolder, onBack: () -&gt; Unit, onHome: () -&gt; Unit, onRecent: () -&gt; Unit, onDisconnect: () -&gt; Unit, infoContent: @Composable () -&gt; Unit, appShortcuts: List&lt;DockAppShortcut&gt;, onAppShortcutClick: (String) -&gt; Unit, modifier: Modifier = Modifier, )</ID>
+    <ID>LongParameterList:CarShell.kt$( service: CarConnectionService, currentScreen: Screen, isConnected: Boolean, launchApp: (String) -&gt; Unit, pinnedApps: Set&lt;String&gt;, onTogglePin: (String) -&gt; Unit, pinnedRepo: PinnedAppsRepository, textInputHolder: TextInputUiHolder, modifier: Modifier = Modifier, )</ID>
+    <ID>LongParameterList:CarTextInputOverlay.kt$( draft: String, onSend: () -&gt; Unit, onDelete: () -&gt; Unit, onSearch: () -&gt; Unit, onDone: () -&gt; Unit, onCollapse: () -&gt; Unit, )</ID>
+    <ID>LongParameterList:HandshakeFactory.kt$( context: Context, screenWidth: Int, screenHeight: Int, screenDpi: Int, targetFps: Int, dpiOverride: Int, bitrate: Int = 0, audioEnabled: Boolean, /** issue #337：文本输入桥开关（默认开）；置位才在握手 request 宣告 FEATURE_TEXT_INPUT。 */ textInputEnabled: Boolean = true, /** issue #153 PB：会话级 VD 面积档位，手机建 VD 时取用；老手机忽略该尾字段。 */ vdAreaTier: Int = VdAreaTier.AUTO, /** * issue #276：构造握手这一刻的车机时钟采样。 * * 默认在构造点现采（握手帧就在这里拼装，误差只有几毫秒）；单测可注入固定值。 * 手机用它在收到握手的同一刻建立 CarLog 跨端基准。 */ monoAtHandshakeMs: Long = SystemClock.elapsedRealtime(), wallClockAtHandshakeMs: Long = System.currentTimeMillis(), /** 供 JVM 单测注入 [PackageInfo]，默认从 [context] 的 PackageManager 读取。 */ packageInfo: PackageInfo? = null, )</ID>
+    <ID>LongParameterList:HomeScreen.kt$( apps: List&lt;AppInfo&gt;, pinnedApps: Set&lt;String&gt;, onTogglePin: (String) -&gt; Unit, onAppClick: (String) -&gt; Unit, onUninstall: (String) -&gt; Unit, onAppInfo: (String) -&gt; Unit, modifier: Modifier = Modifier, searchQuery: String = "", onClearSearch: () -&gt; Unit = {}, )</ID>
+    <ID>LongParameterList:HomeScreen.kt$( service: CarConnectionService, onAppClick: (String) -&gt; Unit, pinnedApps: Set&lt;String&gt; = emptySet(), onTogglePin: (String) -&gt; Unit = {}, pinnedRepo: PinnedAppsRepository? = null, modifier: Modifier = Modifier, )</ID>
+    <ID>LongParameterList:HomeScreen.kt$( service: CarConnectionService, showSearch: Boolean, searchExpanded: Boolean, searchQuery: String, onExpandSearch: () -&gt; Unit, onSearchQueryChange: (String) -&gt; Unit, onCloseSearch: () -&gt; Unit, )</ID>
+    <ID>LongParameterList:LabeledControls.kt$( checked: Boolean, onCheckedChange: (Boolean) -&gt; Unit, title: String, modifier: Modifier = Modifier, description: String? = null, enabled: Boolean = true, leadingContent: (@Composable () -&gt; Unit)? = null, contentPadding: PaddingValues = PaddingValues(0.dp), titleStyle: TextStyle = LocalTextStyle.current, titleColor: Color = Color.Unspecified, titleFontWeight: FontWeight? = null, titleMaxLines: Int = Int.MAX_VALUE, descriptionStyle: TextStyle = MaterialTheme.typography.bodySmall, descriptionColor: Color = MaterialTheme.colorScheme.onSurfaceVariant, descriptionMaxLines: Int = Int.MAX_VALUE, switchColors: SwitchColors = SwitchDefaults.colors(), )</ID>
+    <ID>LongParameterList:LabeledControls.kt$( selected: Boolean, onClick: () -&gt; Unit, label: String, modifier: Modifier = Modifier, enabled: Boolean = true, contentPadding: PaddingValues = PaddingValues(vertical = 8.dp), )</ID>
+    <ID>LongParameterList:NavBarComponents.kt$( icon: ImageVector, label: String, onClick: () -&gt; Unit, enabled: Boolean = true, active: Boolean = false, tint: Color = MaterialTheme.colorScheme.onSurfaceVariant, compact: Boolean = false, checked: Boolean? = null, modifier: Modifier = Modifier, )</ID>
+    <ID>LongParameterList:NowPlayingBar.kt$( metadata: MediaMetadata, playbackState: PlaybackState?, mode: MiniPlayerMode, onModeChange: (MiniPlayerMode) -&gt; Unit, onPlayPause: () -&gt; Unit, onNext: () -&gt; Unit, onPrevious: () -&gt; Unit, onSeek: (Long) -&gt; Unit, modifier: Modifier = Modifier, )</ID>
+    <ID>LongParameterList:NowPlayingBar.kt$( metadata: MediaMetadata, playbackState: PlaybackState?, onPlayPause: () -&gt; Unit, onNext: () -&gt; Unit, onExpand: () -&gt; Unit, onCollapse: () -&gt; Unit, modifier: Modifier = Modifier, )</ID>
+    <ID>LongParameterList:NowPlayingBar.kt$( metadata: MediaMetadata, playbackState: PlaybackState?, onPlayPause: () -&gt; Unit, onNext: () -&gt; Unit, onPrevious: () -&gt; Unit, onSeek: (Long) -&gt; Unit = {}, onCollapse: (() -&gt; Unit)? = null, showProgress: Boolean = true, backgroundColor: Color = NavBarBackgroundColor, modifier: Modifier = Modifier, )</ID>
+    <ID>LongParameterList:PersistentNavBar.kt$( onBack: () -&gt; Unit, onHome: () -&gt; Unit, onRecent: () -&gt; Unit, onDisconnect: () -&gt; Unit, connected: Boolean, inputAvailable: Boolean = false, inputActive: Boolean = false, onInput: () -&gt; Unit = {}, reverse: Boolean = false, compact: Boolean = false, modifier: Modifier = Modifier, )</ID>
+    <ID>LongParameterList:PersistentNavBar.kt$( onBack: () -&gt; Unit, onHome: () -&gt; Unit, onRecent: () -&gt; Unit, onDisconnect: () -&gt; Unit, connected: Boolean, modifier: Modifier = Modifier, chips: InfoChipList = InfoChipList.Empty, inputAvailable: Boolean = false, inputActive: Boolean = false, onInput: () -&gt; Unit = {}, appShortcuts: List&lt;DockAppShortcut&gt; = emptyList(), onAppShortcutClick: (String) -&gt; Unit = {}, infoContent: (@Composable () -&gt; Unit)? = null, )</ID>
+    <ID>LongParameterList:PersistentNavBar.kt$( onBack: () -&gt; Unit, onHome: () -&gt; Unit, onRecent: () -&gt; Unit, onDisconnect: () -&gt; Unit, connected: Boolean, modifier: Modifier = Modifier, inputAvailable: Boolean = false, inputActive: Boolean = false, onInput: () -&gt; Unit = {}, appShortcuts: List&lt;DockAppShortcut&gt; = emptyList(), onAppShortcutClick: (String) -&gt; Unit = {}, )</ID>
+    <ID>LongParameterList:RenderStallDetectorTest.kt$RenderStallDetectorTest$( renders: Long, receive: Long = renders, fed: Long = renders, drops: Long = 0, inputFails: Long = 0, keysDropped: Long = 0, queueSize: Int = 0, awaitingIdr: Boolean = false, skips: Long = 0, )</ID>
+    <ID>LongParameterList:VdServerDeployer.kt$VdServerDeployer$( private val resources: Resources, private val scope: CoroutineScope, private val carPrefs: CarPrefs, private val adbTrackerProvider: () -&gt; CarAdbTracker, private val sessionCoordinatorProvider: () -&gt; CarSessionCoordinator, private val setStatusMessage: (Int, Array&lt;out Any&gt;) -&gt; Unit, private val logSink: (String, String) -&gt; Unit, )</ID>
+    <ID>LoopWithTooManyJumpStatements:CarAdbTracker.kt$CarAdbTracker$for</ID>
+    <ID>LoopWithTooManyJumpStatements:CarLogWriter.kt$CarLogWriter$while</ID>
+    <ID>LoopWithTooManyJumpStatements:CarSessionCoordinator.kt$CarSessionCoordinator$while</ID>
+    <ID>LoopWithTooManyJumpStatements:NavBarLayout.kt$NavBarLayout$for</ID>
+    <ID>LoopWithTooManyJumpStatements:VideoDecoder.kt$VideoDecoder$while</ID>
+    <ID>MagicNumber:AcControlSheet.kt$0.46f</ID>
+    <ID>MagicNumber:AcControlSheet.kt$0.54f</ID>
+    <ID>MagicNumber:AcControlSheet.kt$0.92f</ID>
+    <ID>MagicNumber:AcControlSheet.kt$AcControlLayout$3</ID>
+    <ID>MagicNumber:AcControlState.kt$AcWindMode.DEFROST$5</ID>
+    <ID>MagicNumber:AcControlState.kt$AcWindMode.FACE_DEFROST$7</ID>
+    <ID>MagicNumber:AcControlState.kt$AcWindMode.FACE_FOOT_DEFROST$6</ID>
+    <ID>MagicNumber:AcControlState.kt$AcWindMode.FOOT$3</ID>
+    <ID>MagicNumber:AcControlState.kt$AcWindMode.FOOT_DEFROST$4</ID>
+    <ID>MagicNumber:AcSettingsProvider.kt$AcSettingsProvider$160</ID>
+    <ID>MagicNumber:AltitudeProvider.kt$AltitudeProvider$1000L</ID>
+    <ID>MagicNumber:AppIconCache.kt$AppIconCache$4</ID>
+    <ID>MagicNumber:AudioPlayer.kt$AudioPlayer$0xFFFF_FFFFL</ID>
+    <ID>MagicNumber:AudioPlayer.kt$AudioPlayer$1000L</ID>
+    <ID>MagicNumber:AudioPlayer.kt$AudioPlayer$1_000_000_000L</ID>
+    <ID>MagicNumber:AudioPlayer.kt$AudioPlayer$2_000_000L</ID>
+    <ID>MagicNumber:AudioPlayer.kt$AudioPlayer$3</ID>
+    <ID>MagicNumber:AudioPlayer.kt$AudioPlayer$60</ID>
+    <ID>MagicNumber:AudioPlayerPolicy.kt$0xFF</ID>
+    <ID>MagicNumber:AudioPlayerPolicy.kt$8</ID>
+    <ID>MagicNumber:BydVehicleProbe.kt$65535</ID>
+    <ID>MagicNumber:BydVehicleProbe.kt$8000</ID>
+    <ID>MagicNumber:BydVehicleProbe.kt$8191</ID>
+    <ID>MagicNumber:BydVehicleProbe.kt$BydVehicleProbe$15_000L</ID>
+    <ID>MagicNumber:BydVehicleProbe.kt$BydVehicleProbe$160</ID>
+    <ID>MagicNumber:BydVehicleProbe.kt$BydVehicleProbe$1_000_000</ID>
+    <ID>MagicNumber:BydVehicleProbe.kt$BydVehicleProbe$6</ID>
+    <ID>MagicNumber:BydVehicleProbe.kt$BydVehicleProbe.EngineEvidence$16</ID>
+    <ID>MagicNumber:CarAdbTracker.kt$CarAdbTracker$1000</ID>
+    <ID>MagicNumber:CarAdbTracker.kt$CarAdbTracker$60</ID>
+    <ID>MagicNumber:CarAppListReceiver.kt$CarAppListReceiver$64</ID>
+    <ID>MagicNumber:CarConnectionService.kt$CarConnectionService$65535</ID>
+    <ID>MagicNumber:CarCrashHandler.kt$CarCrashHandler$10</ID>
+    <ID>MagicNumber:CarCrashHandler.kt$CarCrashHandler$200</ID>
+    <ID>MagicNumber:CarCrashHandler.kt$CarCrashHandler$50</ID>
+    <ID>MagicNumber:CarLaunchScreen.kt$0.75f</ID>
+    <ID>MagicNumber:CarLaunchScreen.kt$140</ID>
+    <ID>MagicNumber:CarLaunchScreen.kt$160</ID>
+    <ID>MagicNumber:CarLaunchScreen.kt$180</ID>
+    <ID>MagicNumber:CarLaunchScreen.kt$1_000_000</ID>
+    <ID>MagicNumber:CarLaunchScreen.kt$20</ID>
+    <ID>MagicNumber:CarLaunchScreen.kt$200</ID>
+    <ID>MagicNumber:CarLaunchScreen.kt$24</ID>
+    <ID>MagicNumber:CarLaunchScreen.kt$2_000_000</ID>
+    <ID>MagicNumber:CarLaunchScreen.kt$2_500_000</ID>
+    <ID>MagicNumber:CarLaunchScreen.kt$30</ID>
+    <ID>MagicNumber:CarLaunchScreen.kt$3_000_000</ID>
+    <ID>MagicNumber:CarLaunchScreen.kt$4</ID>
+    <ID>MagicNumber:CarLaunchScreen.kt$4_000_000</ID>
+    <ID>MagicNumber:CarLaunchScreen.kt$50</ID>
+    <ID>MagicNumber:CarLaunchScreen.kt$60</ID>
+    <ID>MagicNumber:CarLaunchScreen.kt$6_000_000</ID>
+    <ID>MagicNumber:CarLaunchSettings.kt$3</ID>
+    <ID>MagicNumber:CarLogWriter.kt$CarLogWriter$1024</ID>
+    <ID>MagicNumber:CarSessionCoordinator.kt$CarSessionCoordinator$0xFF</ID>
+    <ID>MagicNumber:CarSessionCoordinator.kt$CarSessionCoordinator$1408</ID>
+    <ID>MagicNumber:CarSessionCoordinator.kt$CarSessionCoordinator$16</ID>
+    <ID>MagicNumber:CarSessionCoordinator.kt$CarSessionCoordinator$3</ID>
+    <ID>MagicNumber:CarSessionCoordinator.kt$CarSessionCoordinator$60</ID>
+    <ID>MagicNumber:CarSessionCoordinator.kt$CarSessionCoordinator$792</ID>
+    <ID>MagicNumber:CarTextInputOverlay.kt$500</ID>
+    <ID>MagicNumber:CarTheme.kt$0xFF0277BD</ID>
+    <ID>MagicNumber:CarTheme.kt$0xFF0A0E14</ID>
+    <ID>MagicNumber:CarTheme.kt$0xFF111827</ID>
+    <ID>MagicNumber:CarTheme.kt$0xFF1A2332</ID>
+    <ID>MagicNumber:CarTheme.kt$0xFF1B7A3D</ID>
+    <ID>MagicNumber:CarTheme.kt$0xFF1E2430</ID>
+    <ID>MagicNumber:CarTheme.kt$0xFF21262D</ID>
+    <ID>MagicNumber:CarTheme.kt$0xFF2196F3</ID>
+    <ID>MagicNumber:CarTheme.kt$0xFF2A2F3A</ID>
+    <ID>MagicNumber:CarTheme.kt$0xFF2E7D32</ID>
+    <ID>MagicNumber:CarTheme.kt$0xFF4B5563</ID>
+    <ID>MagicNumber:CarTheme.kt$0xFF4CAF50</ID>
+    <ID>MagicNumber:CarTheme.kt$0xFF64B5F6</ID>
+    <ID>MagicNumber:CarTheme.kt$0xFF9E9E9E</ID>
+    <ID>MagicNumber:CarTheme.kt$0xFFB45309</ID>
+    <ID>MagicNumber:CarTheme.kt$0xFFC62828</ID>
+    <ID>MagicNumber:CarTheme.kt$0xFFCBD5E1</ID>
+    <ID>MagicNumber:CarTheme.kt$0xFFE4EAF1</ID>
+    <ID>MagicNumber:CarTheme.kt$0xFFE5EAF0</ID>
+    <ID>MagicNumber:CarTheme.kt$0xFFE6ECF2</ID>
+    <ID>MagicNumber:CarTheme.kt$0xFFE91E63</ID>
+    <ID>MagicNumber:CarTheme.kt$0xFFEAF0F7</ID>
+    <ID>MagicNumber:CarTheme.kt$0xFFEF5350</ID>
+    <ID>MagicNumber:CarTheme.kt$0xFFFFA726</ID>
+    <ID>MagicNumber:CarTheme.kt$0xFFFFD54F</ID>
+    <ID>MagicNumber:CarTheme.kt$0xFFFFFFFF</ID>
+    <ID>MagicNumber:CityResolver.kt$CityResolver$200</ID>
+    <ID>MagicNumber:CityResolver.kt$CityResolver$3_000</ID>
+    <ID>MagicNumber:CityResolver.kt$CityResolver$5_000</ID>
+    <ID>MagicNumber:HomeScreen.kt$12</ID>
+    <ID>MagicNumber:HomeScreen.kt$3</ID>
+    <ID>MagicNumber:InfoBar.kt$50</ID>
+    <ID>MagicNumber:MainActivity.kt$MainActivity$12</ID>
+    <ID>MagicNumber:MainActivity.kt$MainActivity$1_000L</ID>
+    <ID>MagicNumber:MainActivity.kt$MainActivity$200L</ID>
+    <ID>MagicNumber:MainActivity.kt$MainActivity$3_000L</ID>
+    <ID>MagicNumber:MainActivity.kt$MainActivity.&lt;no name provided&gt;$200L</ID>
+    <ID>MagicNumber:NavBarComponents.kt$50</ID>
+    <ID>MagicNumber:NavBarLayout.kt$NavBarLayout$16</ID>
+    <ID>MagicNumber:NavBarLayout.kt$NavBarLayout$3</ID>
+    <ID>MagicNumber:NavBarLayout.kt$NavBarLayout$4</ID>
+    <ID>MagicNumber:NavBarLayout.kt$NavBarLayout$44</ID>
+    <ID>MagicNumber:NavBarLayout.kt$NavBarLayout$48</ID>
+    <ID>MagicNumber:NowPlayingBar.kt$1000L</ID>
+    <ID>MagicNumber:NowPlayingBar.kt$250L</ID>
+    <ID>MagicNumber:NowPlayingBar.kt$3600L</ID>
+    <ID>MagicNumber:NowPlayingBar.kt$60L</ID>
+    <ID>MagicNumber:RenderPipelinePolicy.kt$SurfaceWaitLogger$1000L</ID>
+    <ID>MagicNumber:TcpAdbReconnectPolicy.kt$TcpAdbReconnectPolicy$1_000L</ID>
+    <ID>MagicNumber:TcpAdbReconnectPolicy.kt$TcpAdbReconnectPolicy$2_000L</ID>
+    <ID>MagicNumber:TcpAdbReconnectPolicy.kt$TcpAdbReconnectPolicy$4_000L</ID>
+    <ID>MagicNumber:VdServerDeployer.kt$VdServerDeployer$500</ID>
+    <ID>MagicNumber:VideoDecoder.kt$VideoDecoder$10</ID>
+    <ID>MagicNumber:VideoDecoder.kt$VideoDecoder$1000</ID>
+    <ID>MagicNumber:VideoDecoder.kt$VideoDecoder$1000L</ID>
+    <ID>MagicNumber:VideoDecoder.kt$VideoDecoder$10_000</ID>
+    <ID>MagicNumber:VideoDecoder.kt$VideoDecoder$1_000_000.0</ID>
+    <ID>MagicNumber:VideoDecoder.kt$VideoDecoder$2000</ID>
+    <ID>MagicNumber:VideoDecoder.kt$VideoDecoder$3</ID>
+    <ID>MagicNumber:VideoDecoder.kt$VideoDecoder$30</ID>
+    <ID>MagicNumber:VideoDecoder.kt$VideoDecoder$30_000.0</ID>
+    <ID>MagicNumber:VideoDecoder.kt$VideoDecoder$5</ID>
+    <ID>MagicNumber:VideoDecoder.kt$VideoDecoder$50_000</ID>
+    <ID>MagicNumber:VideoDecoder.kt$VideoDecoder$60</ID>
+    <ID>MagicNumber:VideoDecoderStallPolicy.kt$VideoDecoderStallPolicy$10</ID>
+    <ID>MagicNumber:WeatherProvider.kt$WeatherProvider$200</ID>
+    <ID>MagicNumber:WeatherProvider.kt$WeatherProvider$5_000</ID>
+    <ID>MagicNumber:WeatherProvider.kt$WeatherProvider$8_000</ID>
+    <ID>MatchingDeclarationName:NowPlayingBar.kt$MiniPlayerMode</ID>
+    <ID>MatchingDeclarationName:VdDeployerDpiPolicy.kt$VdDeployDpi</ID>
+    <ID>MaxLineLength:AcChipSourceContractTest.kt$AcChipSourceContractTest$private val launchSettingsSrc = sourceOf("app-server/src/main/java/com/dilinkauto/server/ui/screen/CarLaunchSettings.kt")</ID>
+    <ID>MaxLineLength:AcControlSheet.kt$color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)</ID>
+    <ID>MaxLineLength:AppIconCache.kt$AppIconCache$suspend</ID>
+    <ID>MaxLineLength:AppInfoDialog.kt$title = { Text(info.appName, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleLarge) }</ID>
+    <ID>MaxLineLength:AudioPlayer.kt$AudioPlayer$log("CONFIG received: ${config.sampleRate}Hz/${config.channelCount}ch bitrate=${config.bitrate} csd=${config.csd.size}B")</ID>
+    <ID>MaxLineLength:AudioPlayer.kt$AudioPlayer$log("Stopping: decoded=${decodedFrames.get()} starved=${starvedFrames.get()} silence=${diag.outZero} underrun=$underrunValue maxRecoverMs=${maxRecoverMsValue.get()} queue=$queueDepthValue padIdle=${padIdleFrames.get()}")</ID>
+    <ID>MaxLineLength:AudioPlayer.kt$AudioPlayer$logW("Jitter queue full — dropped $dropped oldest frame(s) (total=$droppedOldestValue, queue=${buf.size})")</ID>
+    <ID>MaxLineLength:AudioPlayer.kt$AudioPlayer$logW("Playback thread still alive after ${STOP_JOIN_TIMEOUT_MS}ms join — leaving release to the thread's finally")</ID>
+    <ID>MaxLineLength:AudioPlayerFatalWiringTest.kt$AudioPlayerFatalWiringTest$logs.any { it == "[AudioPlayer][E] CONFIG fatal: No CONFIG within 10000ms — audio unavailable for this session" }</ID>
+    <ID>MaxLineLength:AudioPlayerPolicy.kt$*</ID>
+    <ID>MaxLineLength:BydVehicleProbe.kt$BydVehicleProbe$emit("start pkg=${context?.packageName ?: "-"} uid=${runCatching { context?.applicationInfo?.uid }.getOrNull() ?: -1} sdk=${Build.VERSION.SDK_INT} debug=${com.dilinkauto.server.BuildConfig.DEBUG}")</ID>
+    <ID>MaxLineLength:BydVehicleProbe.kt$BydVehicleProbe$if (ctx.checkCallingOrSelfPermission(ENGINE_GET_PERMISSION) == PackageManager.PERMISSION_GRANTED) "GRANTED" else "DENIED"</ID>
+    <ID>MaxLineLength:BydVehicleProbe.kt$BydVehicleProbe.EngineEvidence$if (listener == ListenerState.REGISTERED &amp;&amp; hasRealCallback()) ListenerState.REGISTERED_REAL_VALUE else listener</ID>
+    <ID>MaxLineLength:BydVehicleProbeTest.kt$BydVehicleProbeTest$assertTrue("字段存在但不是 wrapper 时必须报 false：$lines", lines.any { it.contains("ctxStored=wrapper=false field=mContext") })</ID>
+    <ID>MaxLineLength:BydVehicleProbeTest.kt$BydVehicleProbeTest$assertTrue("必须打印 wrapper 视角：$lines", lines.any { it.contains("permSelf=") &amp;&amp; it.contains("checkCallingOrSelf=") })</ID>
+    <ID>MaxLineLength:BydVehicleProbeTest.kt$BydVehicleProbeTest$assertTrue("没有 Context 时只报 no-context，不得抛异常：$lines", lines.any { it.contains("dev engine instance=no-context") })</ID>
+    <ID>MaxLineLength:BydVehicleProbeTest.kt$BydVehicleProbeTest$decideSpeedVerdict(BydSpeedEvidence(CtxStored.MIXED, RealContextCall.DENIED, allSentinel, ListenerState.SKIP_ABSTRACT))</ID>
+    <ID>MaxLineLength:BydVehicleProbeTest.kt$BydVehicleProbeTest$decideSpeedVerdict(BydSpeedEvidence(CtxStored.NOT_WRAPPER, RealContextCall.OK_SENTINEL, allSentinel, ListenerState.SKIP_ABSTRACT))</ID>
+    <ID>MaxLineLength:BydVehicleProbeTest.kt$BydVehicleProbeTest$decideSpeedVerdict(BydSpeedEvidence(CtxStored.UNKNOWN, RealContextCall.DENIED, allSentinel, ListenerState.SKIP_ABSTRACT))</ID>
+    <ID>MaxLineLength:BydVehicleProbeTest.kt$BydVehicleProbeTest$decideSpeedVerdict(BydSpeedEvidence(CtxStored.UNKNOWN, RealContextCall.SKIPPED, allSentinel, ListenerState.SKIP_ABSTRACT))</ID>
+    <ID>MaxLineLength:BydVehicleProbeTest.kt$BydVehicleProbeTest$decideSpeedVerdict(BydSpeedEvidence(CtxStored.WRAPPER, RealContextCall.DENIED, allSentinel, ListenerState.SKIP_ABSTRACT))</ID>
+    <ID>MaxLineLength:BydVehicleProbeTest.kt$BydVehicleProbeTest$decideSpeedVerdict(BydSpeedEvidence(CtxStored.WRAPPER, RealContextCall.DENIED, emptyList(), ListenerState.SKIP_ABSTRACT))</ID>
+    <ID>MaxLineLength:BydVehicleProbeTest.kt$BydVehicleProbeTest$decideSpeedVerdict(BydSpeedEvidence(CtxStored.WRAPPER, RealContextCall.DENIED, listOf(1234, 8191, 8191, 8191), ListenerState.SKIP_ABSTRACT))</ID>
+    <ID>MaxLineLength:BydVehicleProbeTest.kt$BydVehicleProbeTest$decideSpeedVerdict(BydSpeedEvidence(CtxStored.WRAPPER, RealContextCall.DENIED, listOf(8191, null, 8191, 8191), ListenerState.SKIP_ABSTRACT))</ID>
+    <ID>MaxLineLength:BydVehicleProbeTest.kt$BydVehicleProbeTest$decideSpeedVerdict(BydSpeedEvidence(CtxStored.WRAPPER, RealContextCall.OK_SENTINEL, allSentinel, ListenerState.SKIP_ABSTRACT))</ID>
+    <ID>MaxLineLength:BydVehicleProbeTest.kt$BydVehicleProbeTest$decideSpeedVerdict(BydSpeedEvidence(CtxStored.WRAPPER, RealContextCall.SKIPPED, allSentinel, ListenerState.REGISTERED))</ID>
+    <ID>MaxLineLength:BydVehicleProbeTest.kt$BydVehicleProbeTest$decideSpeedVerdict(BydSpeedEvidence(CtxStored.WRAPPER, RealContextCall.SKIPPED, allSentinel, ListenerState.REGISTERED_REAL_VALUE))</ID>
+    <ID>MaxLineLength:CachedKeyFrameGenerationTest.kt$CachedKeyFrameGenerationTest$"冷启动默认路径必须调用 noteGap(coldStart = true) 主动请求一次 IDR，实际 coldStart=$coldStart guarded=$guarded noteGap=$noteGap"</ID>
+    <ID>MaxLineLength:CachedKeyFrameGenerationTest.kt$CachedKeyFrameGenerationTest$src.contains("""internal const val COLD_START_IDR_REASON = "cold start without a usable reference frame"""")</ID>
+    <ID>MaxLineLength:CarAdbTracker.kt$CarAdbTracker$log("isAdbAvailable: tcp=${adbController != null}.${adbController?.isConnected} usb=${usbAdb != null}.${usbAdb?.isConnected}", "I")</ID>
+    <ID>MaxLineLength:CarAdbTracker.kt$CarAdbTracker.&lt;no name provided&gt;$if</ID>
+    <ID>MaxLineLength:CarAdbTrackerTest.kt$CarAdbTrackerTest$assertEquals("PROBE_EXIT_CODE_COMMAND 必须转换为带回显的 PROBE_COMMAND", VdDeploy.PROBE_COMMAND, fakeUsb.lastShellCommand)</ID>
+    <ID>MaxLineLength:CarAppListReceiverTest.kt$CarAppListReceiverTest$assertEquals("非法 APP_LIST 不应覆盖既有应用列表", listOf("com.example.valid"), receiver.appList.value.map { it.packageName })</ID>
+    <ID>MaxLineLength:CarAppListReceiverTest.kt$CarAppListReceiverTest$assertTrue("非法 APP_UNINSTALLED 应记录告警日志", logs.any { it.first == "W" &amp;&amp; it.second.contains("APP_UNINSTALLED") })</ID>
+    <ID>MaxLineLength:CarConnectionService.kt$CarConnectionService$fun onCarViewportChanged(widthPx: Int, heightPx: Int, dpi: Int)</ID>
+    <ID>MaxLineLength:CarConnectionService.kt$CarConnectionService$if</ID>
+    <ID>MaxLineLength:CarConnectionService.kt$CarConnectionService$internal fun setStatusMessage(resId: Int, vararg formatArgs: Any)</ID>
+    <ID>MaxLineLength:CarLaunchDrawerContractTest.kt$CarLaunchDrawerContractTest$listOf("values-zh-rCN/strings.xml" to zhCnStrings, "values-zh/strings.xml" to zhStrings)</ID>
+    <ID>MaxLineLength:CarLaunchScreen.kt$style = if (compact) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.headlineLarge</ID>
+    <ID>MaxLineLength:CarLaunchScreenReconnectTest.kt$CarLaunchScreenReconnectTest$private val coordinatorSrc = sourceOf("app-server/src/main/java/com/dilinkauto/server/service/CarSessionCoordinator.kt")</ID>
+    <ID>MaxLineLength:CarLaunchSettings.kt$Text(label, style = MaterialTheme.typography.labelSmall, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal)</ID>
+    <ID>MaxLineLength:CarLaunchSettings.kt$containerColor = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.carColors.chipUnselected</ID>
+    <ID>MaxLineLength:CarLaunchSettings.kt$contentColor = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant</ID>
+    <ID>MaxLineLength:CarLaunchSettings.kt$val compactLabel = if (manualSuffix.isNotEmpty()) manualSuffix else stringResource(R.string.manual_custom_hint)</ID>
+    <ID>MaxLineLength:CarLogWriterPacedFlushTest.kt$CarLogWriterPacedFlushTest$assertTrue("应保留 [BydProbe] 行且带原 mono=42：$lines", lines[1].contains("[BydProbe]") &amp;&amp; lines[1].endsWith("[mono=42]"))</ID>
+    <ID>MaxLineLength:CarLogWriterPacedFlushTest.kt$CarLogWriterPacedFlushTest$assertTrue("应保留 [Connect] 行且带原 mono=42：$lines", lines[0].contains("[Connect]") &amp;&amp; lines[0].endsWith("[mono=42]"))</ID>
+    <ID>MaxLineLength:CarLogWriterPacedFlushTest.kt$CarLogWriterPacedFlushTest$assertTrue("新会话在线行排在最后且带 mono=500：$lines", lines[2].contains("new-session-online") &amp;&amp; lines[2].endsWith("[mono=500]"))</ID>
+    <ID>MaxLineLength:CarLogWriterPacedFlushTest.kt$CarLogWriterPacedFlushTest$assertTrue("末条离线行应为 offline-9999：${dataLines[totalBuffered - 1]}", dataLines[totalBuffered - 1].contains("offline-9999"))</ID>
+    <ID>MaxLineLength:CarLogWriterPacedFlushTest.kt$CarLogWriterPacedFlushTest$fun</ID>
+    <ID>MaxLineLength:CarPrefsThemeModeTest.kt$CarPrefsThemeModeTest.InMemorySharedPreferences$override fun registerOnSharedPreferenceChangeListener(listener: SharedPreferences.OnSharedPreferenceChangeListener?)</ID>
+    <ID>MaxLineLength:CarPrefsThemeModeTest.kt$CarPrefsThemeModeTest.InMemorySharedPreferences$override fun unregisterOnSharedPreferenceChangeListener(listener: SharedPreferences.OnSharedPreferenceChangeListener?)</ID>
+    <ID>MaxLineLength:CarSessionAutoReconnectGuardTest.kt$CarSessionAutoReconnectGuardTest$private val coordinatorSrc = sourceOf("app-server/src/main/java/com/dilinkauto/server/service/CarSessionCoordinator.kt")</ID>
+    <ID>MaxLineLength:CarSessionAutoReconnectGuardTest.kt$CarSessionAutoReconnectGuardTest.InMemoryPrefs$override fun unregisterOnSharedPreferenceChangeListener(l: SharedPreferences.OnSharedPreferenceChangeListener?)</ID>
+    <ID>MaxLineLength:CarSessionAutoReconnectGuardTest.kt$CarSessionAutoReconnectGuardTest.InMemoryPrefs.Editor$override fun putBoolean(key: String?, value: Boolean): SharedPreferences.Editor</ID>
+    <ID>MaxLineLength:CarSessionAutoReconnectGuardTest.kt$CarSessionAutoReconnectGuardTest.InMemoryPrefs.Editor$override fun putFloat(key: String?, value: Float): SharedPreferences.Editor</ID>
+    <ID>MaxLineLength:CarSessionAutoReconnectGuardTest.kt$CarSessionAutoReconnectGuardTest.InMemoryPrefs.Editor$override fun putString(key: String?, value: String?): SharedPreferences.Editor</ID>
+    <ID>MaxLineLength:CarSessionAutoReconnectGuardTest.kt$CarSessionAutoReconnectGuardTest.InMemoryPrefs.Editor$override fun putStringSet(key: String?, values: MutableSet&lt;String&gt;?): SharedPreferences.Editor</ID>
+    <ID>MaxLineLength:CarSessionCoordinator.kt$CarSessionCoordinator$carLogSend("Car viewport changed -&gt; re-handshake ${target.width}x${target.height} (was ${vdWidth}x$vdHeight)")</ID>
+    <ID>MaxLineLength:CarSessionCoordinator.kt$CarSessionCoordinator$carLogSend("Connecting video (${Ports.VIDEO_PORT}) and input (${Ports.INPUT_PORT}) with session auth...")</ID>
+    <ID>MaxLineLength:CarSessionCoordinator.kt$CarSessionCoordinator$carLogSend("Handshake OK: ${response.deviceName} jarPath=${response.vdServerJarPath} connMethod=${response.connectionMethod} vdDpi=${response.vdDpi}")</ID>
+    <ID>MaxLineLength:CarSessionCoordinator.kt$CarSessionCoordinator$carLogSend("[BLACK] requesting VD rebuild via re-handshake (rebuild $blackScreenRebuilds/${CarConnectionService.MAX_BLACK_SCREEN_REBUILDS} this session)", "W")</ID>
+    <ID>MaxLineLength:CarSessionCoordinator.kt$CarSessionCoordinator$carLogSend("[MirrorScreen] SurfaceView surface created, decoder.isRunning=${videoDecoder.isRunning} mirrorVisible=$mirrorScreenVisible")</ID>
+    <ID>MaxLineLength:CarSessionCoordinator.kt$CarSessionCoordinator$carLogSend("[MirrorScreen] SurfaceView surface destroyed — decoder stays running, render gated off mirrorVisible=$mirrorScreenVisible")</ID>
+    <ID>MaxLineLength:CarSessionCoordinator.kt$CarSessionCoordinator$carLogSend("checkAndAdvance: state=$currentState wifi=$wifiReady usb=$usbReady vd=$vdServerStarted video=${_videoReady.value}")</ID>
+    <ID>MaxLineLength:CarSessionCoordinator.kt$CarSessionCoordinator$carLogSend("phone status level=${status.level} charging=${status.charging} temp=${status.temperatureC}")</ID>
+    <ID>MaxLineLength:CarSessionCoordinator.kt$CarSessionCoordinator$else -&gt; carLogSend("Audio: unknown messageType=0x${Integer.toHexString(frame.messageType.toInt() and 0xFF)}", "W")</ID>
+    <ID>MaxLineLength:CarSessionCoordinator.kt$CarSessionCoordinator$if (_state.value != CarConnectionService.State.STREAMING &amp;&amp; _state.value != CarConnectionService.State.CONNECTED) return</ID>
+    <ID>MaxLineLength:CarSessionCoordinator.kt$CarSessionCoordinator$if (_state.value == CarConnectionService.State.STREAMING || _state.value == CarConnectionService.State.CONNECTED) return</ID>
+    <ID>MaxLineLength:CarSessionCoordinator.kt$CarSessionCoordinator$scope.launch(Dispatchers.IO) { rehandshakeOnExistingControl(ctrl, target.width, target.height, target.dpi) }</ID>
+    <ID>MaxLineLength:CarSessionCoordinator.kt$CarSessionCoordinator$val</ID>
+    <ID>MaxLineLength:CarSessionCoordinator.kt$CarSessionCoordinator$while</ID>
+    <ID>MaxLineLength:CarSessionCoordinator.kt$CarSessionCoordinator$}</ID>
+    <ID>MaxLineLength:CarSessionCoordinator.kt$CarSessionCoordinator.Companion$value.takeIf { it in CarConnectionService.MIN_PEER_DIMENSION..CarConnectionService.MAX_PEER_DIMENSION } ?: fallback</ID>
+    <ID>MaxLineLength:CarSessionCoordinatorConnectTest.kt$CarSessionCoordinatorConnectTest$fun</ID>
+    <ID>MaxLineLength:CarSessionCoordinatorConnectTest.kt$CarSessionCoordinatorConnectTest$val currentConnectJob = coordinator.javaClass.getDeclaredField("connectJob").apply { isAccessible = true }.get(coordinator)</ID>
+    <ID>MaxLineLength:CarSessionCoordinatorConnectTest.kt$CarSessionCoordinatorConnectTest$val failures = coordinator.javaClass.getDeclaredField("consecutiveFailures").apply { isAccessible = true }.getInt(coordinator)</ID>
+    <ID>MaxLineLength:CarSessionCoordinatorConnectTest.kt$CarSessionCoordinatorConnectTest$val job = coordinator.javaClass.getDeclaredField("connectJob").apply { isAccessible = true }.get(coordinator) as? Job</ID>
+    <ID>MaxLineLength:CarSessionCoordinatorConnectTest.kt$CarSessionCoordinatorConnectTest.&lt;no name provided&gt;$override fun addPreferredActivity(filter: android.content.IntentFilter, match: Int, set: Array&lt;out android.content.ComponentName&gt;?, activity: android.content.ComponentName)</ID>
+    <ID>MaxLineLength:CarSessionCoordinatorConnectTest.kt$CarSessionCoordinatorConnectTest.&lt;no name provided&gt;$override fun extendVerificationTimeout(id: Int, verificationCodeAtTimeout: Int, millisecondsToDelay: Long)</ID>
+    <ID>MaxLineLength:CarSessionCoordinatorConnectTest.kt$CarSessionCoordinatorConnectTest.&lt;no name provided&gt;$override fun getActivityBanner(activityName: android.content.ComponentName): android.graphics.drawable.Drawable?</ID>
+    <ID>MaxLineLength:CarSessionCoordinatorConnectTest.kt$CarSessionCoordinatorConnectTest.&lt;no name provided&gt;$override fun getActivityIcon(activityName: android.content.ComponentName): android.graphics.drawable.Drawable</ID>
+    <ID>MaxLineLength:CarSessionCoordinatorConnectTest.kt$CarSessionCoordinatorConnectTest.&lt;no name provided&gt;$override fun getActivityIcon(intent: android.content.Intent): android.graphics.drawable.Drawable</ID>
+    <ID>MaxLineLength:CarSessionCoordinatorConnectTest.kt$CarSessionCoordinatorConnectTest.&lt;no name provided&gt;$override fun getActivityInfo(component: android.content.ComponentName, flags: Int): android.content.pm.ActivityInfo</ID>
+    <ID>MaxLineLength:CarSessionCoordinatorConnectTest.kt$CarSessionCoordinatorConnectTest.&lt;no name provided&gt;$override fun getActivityLogo(activityName: android.content.ComponentName): android.graphics.drawable.Drawable?</ID>
+    <ID>MaxLineLength:CarSessionCoordinatorConnectTest.kt$CarSessionCoordinatorConnectTest.&lt;no name provided&gt;$override fun getAllPermissionGroups(flags: Int): MutableList&lt;android.content.pm.PermissionGroupInfo&gt;</ID>
+    <ID>MaxLineLength:CarSessionCoordinatorConnectTest.kt$CarSessionCoordinatorConnectTest.&lt;no name provided&gt;$override fun getApplicationBanner(info: android.content.pm.ApplicationInfo): android.graphics.drawable.Drawable?</ID>
+    <ID>MaxLineLength:CarSessionCoordinatorConnectTest.kt$CarSessionCoordinatorConnectTest.&lt;no name provided&gt;$override fun getApplicationIcon(info: android.content.pm.ApplicationInfo): android.graphics.drawable.Drawable</ID>
+    <ID>MaxLineLength:CarSessionCoordinatorConnectTest.kt$CarSessionCoordinatorConnectTest.&lt;no name provided&gt;$override fun getApplicationIcon(packageName: String): android.graphics.drawable.Drawable</ID>
+    <ID>MaxLineLength:CarSessionCoordinatorConnectTest.kt$CarSessionCoordinatorConnectTest.&lt;no name provided&gt;$override fun getApplicationInfo(packageName: String, flags: Int): android.content.pm.ApplicationInfo</ID>
+    <ID>MaxLineLength:CarSessionCoordinatorConnectTest.kt$CarSessionCoordinatorConnectTest.&lt;no name provided&gt;$override fun getApplicationLogo(info: android.content.pm.ApplicationInfo): android.graphics.drawable.Drawable?</ID>
+    <ID>MaxLineLength:CarSessionCoordinatorConnectTest.kt$CarSessionCoordinatorConnectTest.&lt;no name provided&gt;$override fun getComponentEnabledSetting(componentName: android.content.ComponentName): Int</ID>
+    <ID>MaxLineLength:CarSessionCoordinatorConnectTest.kt$CarSessionCoordinatorConnectTest.&lt;no name provided&gt;$override fun getDefaultActivityIcon(): android.graphics.drawable.Drawable</ID>
+    <ID>MaxLineLength:CarSessionCoordinatorConnectTest.kt$CarSessionCoordinatorConnectTest.&lt;no name provided&gt;$override fun getDrawable(packageName: String, resid: Int, appInfo: android.content.pm.ApplicationInfo?): android.graphics.drawable.Drawable?</ID>
+    <ID>MaxLineLength:CarSessionCoordinatorConnectTest.kt$CarSessionCoordinatorConnectTest.&lt;no name provided&gt;$override fun getInstalledApplications(flags: Int): MutableList&lt;android.content.pm.ApplicationInfo&gt;</ID>
+    <ID>MaxLineLength:CarSessionCoordinatorConnectTest.kt$CarSessionCoordinatorConnectTest.&lt;no name provided&gt;$override fun getInstrumentationInfo(className: android.content.ComponentName, flags: Int): android.content.pm.InstrumentationInfo</ID>
+    <ID>MaxLineLength:CarSessionCoordinatorConnectTest.kt$CarSessionCoordinatorConnectTest.&lt;no name provided&gt;$override fun getPackageInfo(versionedPackage: android.content.pm.VersionedPackage, flags: Int): PackageInfo</ID>
+    <ID>MaxLineLength:CarSessionCoordinatorConnectTest.kt$CarSessionCoordinatorConnectTest.&lt;no name provided&gt;$override fun getPackageInstaller(): android.content.pm.PackageInstaller</ID>
+    <ID>MaxLineLength:CarSessionCoordinatorConnectTest.kt$CarSessionCoordinatorConnectTest.&lt;no name provided&gt;$override fun getPackagesHoldingPermissions(permissions: Array&lt;out String&gt;, flags: Int): MutableList&lt;PackageInfo&gt;</ID>
+    <ID>MaxLineLength:CarSessionCoordinatorConnectTest.kt$CarSessionCoordinatorConnectTest.&lt;no name provided&gt;$override fun getPermissionGroupInfo(groupName: String, flags: Int): android.content.pm.PermissionGroupInfo</ID>
+    <ID>MaxLineLength:CarSessionCoordinatorConnectTest.kt$CarSessionCoordinatorConnectTest.&lt;no name provided&gt;$override fun getPermissionInfo(permName: String, flags: Int): android.content.pm.PermissionInfo</ID>
+    <ID>MaxLineLength:CarSessionCoordinatorConnectTest.kt$CarSessionCoordinatorConnectTest.&lt;no name provided&gt;$override fun getPreferredActivities(outFilters: MutableList&lt;android.content.IntentFilter&gt;, outActivities: MutableList&lt;android.content.ComponentName&gt;, packageName: String?): Int</ID>
+    <ID>MaxLineLength:CarSessionCoordinatorConnectTest.kt$CarSessionCoordinatorConnectTest.&lt;no name provided&gt;$override fun getProviderInfo(component: android.content.ComponentName, flags: Int): android.content.pm.ProviderInfo</ID>
+    <ID>MaxLineLength:CarSessionCoordinatorConnectTest.kt$CarSessionCoordinatorConnectTest.&lt;no name provided&gt;$override fun getReceiverInfo(component: android.content.ComponentName, flags: Int): android.content.pm.ActivityInfo</ID>
+    <ID>MaxLineLength:CarSessionCoordinatorConnectTest.kt$CarSessionCoordinatorConnectTest.&lt;no name provided&gt;$override fun getServiceInfo(component: android.content.ComponentName, flags: Int): android.content.pm.ServiceInfo</ID>
+    <ID>MaxLineLength:CarSessionCoordinatorConnectTest.kt$CarSessionCoordinatorConnectTest.&lt;no name provided&gt;$override fun getSharedLibraries(flags: Int): MutableList&lt;android.content.pm.SharedLibraryInfo&gt;</ID>
+    <ID>MaxLineLength:CarSessionCoordinatorConnectTest.kt$CarSessionCoordinatorConnectTest.&lt;no name provided&gt;$override fun getText(packageName: String, resid: Int, appInfo: android.content.pm.ApplicationInfo?): CharSequence?</ID>
+    <ID>MaxLineLength:CarSessionCoordinatorConnectTest.kt$CarSessionCoordinatorConnectTest.&lt;no name provided&gt;$override fun getUserBadgedDrawableForDensity(drawable: android.graphics.drawable.Drawable, user: android.os.UserHandle, badgeLocation: android.graphics.Rect?, badgeDensity: Int): android.graphics.drawable.Drawable</ID>
+    <ID>MaxLineLength:CarSessionCoordinatorConnectTest.kt$CarSessionCoordinatorConnectTest.&lt;no name provided&gt;$override fun getUserBadgedIcon(drawable: android.graphics.drawable.Drawable, user: android.os.UserHandle): android.graphics.drawable.Drawable</ID>
+    <ID>MaxLineLength:CarSessionCoordinatorConnectTest.kt$CarSessionCoordinatorConnectTest.&lt;no name provided&gt;$override fun getXml(packageName: String, resid: Int, appInfo: android.content.pm.ApplicationInfo?): android.content.res.XmlResourceParser?</ID>
+    <ID>MaxLineLength:CarSessionCoordinatorConnectTest.kt$CarSessionCoordinatorConnectTest.&lt;no name provided&gt;$override fun queryBroadcastReceivers(intent: android.content.Intent, flags: Int): MutableList&lt;android.content.pm.ResolveInfo&gt;</ID>
+    <ID>MaxLineLength:CarSessionCoordinatorConnectTest.kt$CarSessionCoordinatorConnectTest.&lt;no name provided&gt;$override fun queryContentProviders(processName: String?, uid: Int, flags: Int): MutableList&lt;android.content.pm.ProviderInfo&gt;</ID>
+    <ID>MaxLineLength:CarSessionCoordinatorConnectTest.kt$CarSessionCoordinatorConnectTest.&lt;no name provided&gt;$override fun queryInstrumentation(targetPackage: String, flags: Int): MutableList&lt;android.content.pm.InstrumentationInfo&gt;</ID>
+    <ID>MaxLineLength:CarSessionCoordinatorConnectTest.kt$CarSessionCoordinatorConnectTest.&lt;no name provided&gt;$override fun queryIntentActivities(intent: android.content.Intent, flags: Int): MutableList&lt;android.content.pm.ResolveInfo&gt;</ID>
+    <ID>MaxLineLength:CarSessionCoordinatorConnectTest.kt$CarSessionCoordinatorConnectTest.&lt;no name provided&gt;$override fun queryIntentActivityOptions(caller: android.content.ComponentName?, specifics: Array&lt;out android.content.Intent&gt;?, intent: android.content.Intent, flags: Int): MutableList&lt;android.content.pm.ResolveInfo&gt;</ID>
+    <ID>MaxLineLength:CarSessionCoordinatorConnectTest.kt$CarSessionCoordinatorConnectTest.&lt;no name provided&gt;$override fun queryIntentContentProviders(intent: android.content.Intent, flags: Int): MutableList&lt;android.content.pm.ResolveInfo&gt;</ID>
+    <ID>MaxLineLength:CarSessionCoordinatorConnectTest.kt$CarSessionCoordinatorConnectTest.&lt;no name provided&gt;$override fun queryIntentServices(intent: android.content.Intent, flags: Int): MutableList&lt;android.content.pm.ResolveInfo&gt;</ID>
+    <ID>MaxLineLength:CarSessionCoordinatorConnectTest.kt$CarSessionCoordinatorConnectTest.&lt;no name provided&gt;$override fun queryPermissionsByGroup(permissionGroup: String?, flags: Int): MutableList&lt;android.content.pm.PermissionInfo&gt;</ID>
+    <ID>MaxLineLength:CarSessionCoordinatorConnectTest.kt$CarSessionCoordinatorConnectTest.&lt;no name provided&gt;$override fun resolveActivity(intent: android.content.Intent, flags: Int): android.content.pm.ResolveInfo?</ID>
+    <ID>MaxLineLength:CarSessionCoordinatorConnectTest.kt$CarSessionCoordinatorConnectTest.&lt;no name provided&gt;$override fun resolveService(intent: android.content.Intent, flags: Int): android.content.pm.ResolveInfo?</ID>
+    <ID>MaxLineLength:CarSessionCoordinatorConnectTest.kt$CarSessionCoordinatorConnectTest.&lt;no name provided&gt;$override fun setComponentEnabledSetting(componentName: android.content.ComponentName, newState: Int, flags: Int)</ID>
+    <ID>MaxLineLength:CarSessionCoordinatorConnectTest.kt$CarSessionCoordinatorConnectTest.InMemoryPrefs$override fun unregisterOnSharedPreferenceChangeListener(l: SharedPreferences.OnSharedPreferenceChangeListener?)</ID>
+    <ID>MaxLineLength:CarSessionCoordinatorConnectTest.kt$CarSessionCoordinatorConnectTest.InMemoryPrefs.Editor$override fun putBoolean(key: String?, value: Boolean): SharedPreferences.Editor</ID>
+    <ID>MaxLineLength:CarSessionCoordinatorConnectTest.kt$CarSessionCoordinatorConnectTest.InMemoryPrefs.Editor$override fun putFloat(key: String?, value: Float): SharedPreferences.Editor</ID>
+    <ID>MaxLineLength:CarSessionCoordinatorConnectTest.kt$CarSessionCoordinatorConnectTest.InMemoryPrefs.Editor$override fun putString(key: String?, value: String?): SharedPreferences.Editor</ID>
+    <ID>MaxLineLength:CarSessionCoordinatorConnectTest.kt$CarSessionCoordinatorConnectTest.InMemoryPrefs.Editor$override fun putStringSet(key: String?, values: MutableSet&lt;String&gt;?): SharedPreferences.Editor</ID>
+    <ID>MaxLineLength:CarSessionMediaDisconnectTest.kt$CarSessionMediaDisconnectTest$coordinator.handleDataFrame(FrameCodec.Frame(Channel.DATA, DataMsg.MEDIA_METADATA, byteArrayOf(0x00, 0x10)), gen)</ID>
+    <ID>MaxLineLength:CarSessionMediaDisconnectTest.kt$CarSessionMediaDisconnectTest$coordinator.handleDataFrame(FrameCodec.Frame(Channel.DATA, DataMsg.MEDIA_PLAYBACK_STATE, byteArrayOf(0x01)), gen)</ID>
+    <ID>MaxLineLength:CarSessionMediaDisconnectTest.kt$CarSessionMediaDisconnectTest$coordinator.handleDataFrame(FrameCodec.Frame(Channel.DATA, DataMsg.MEDIA_PLAYBACK_STATE, lateState.encode()), gen1)</ID>
+    <ID>MaxLineLength:CarSessionMediaDisconnectTest.kt$CarSessionMediaDisconnectTest$private</ID>
+    <ID>MaxLineLength:CarSessionMediaDisconnectTest.kt$CarSessionMediaDisconnectTest.InMemoryPrefs$override fun unregisterOnSharedPreferenceChangeListener(l: SharedPreferences.OnSharedPreferenceChangeListener?)</ID>
+    <ID>MaxLineLength:CarSessionRotationTest.kt$CarSessionRotationTest$val audioExecutorField = CarSessionCoordinator::class.java.getDeclaredField("audioExecutor").apply { isAccessible = true }</ID>
+    <ID>MaxLineLength:CarSessionRotationTest.kt$CarSessionRotationTest$val audioPlayerField = CarSessionCoordinator::class.java.getDeclaredField("audioPlayer").apply { isAccessible = true }</ID>
+    <ID>MaxLineLength:CarSessionRotationTest.kt$CarSessionRotationTest$val statusField = CarSessionCoordinator::class.java.getDeclaredField("_statusMessage").apply { isAccessible = true }</ID>
+    <ID>MaxLineLength:CarSessionRotationTest.kt$CarSessionRotationTest$val surfaceWaitField = CarSessionCoordinator::class.java.getDeclaredField("surfaceWait").apply { isAccessible = true }</ID>
+    <ID>MaxLineLength:CarSessionRotationTest.kt$CarSessionRotationTest$val videoDecoderField = CarSessionCoordinator::class.java.getDeclaredField("videoDecoder").apply { isAccessible = true }</ID>
+    <ID>MaxLineLength:CarSessionRotationTest.kt$CarSessionRotationTest$val videoReadyField = CarSessionCoordinator::class.java.getDeclaredField("_videoReady").apply { isAccessible = true }</ID>
+    <ID>MaxLineLength:CarSessionUserDisconnectTest.kt$CarSessionUserDisconnectTest.InMemoryPrefs$override fun unregisterOnSharedPreferenceChangeListener(l: SharedPreferences.OnSharedPreferenceChangeListener?)</ID>
+    <ID>MaxLineLength:CarSessionUserDisconnectTest.kt$CarSessionUserDisconnectTest.InMemoryPrefs.Editor$override fun putBoolean(key: String?, value: Boolean): SharedPreferences.Editor</ID>
+    <ID>MaxLineLength:CarSessionUserDisconnectTest.kt$CarSessionUserDisconnectTest.InMemoryPrefs.Editor$override fun putFloat(key: String?, value: Float): SharedPreferences.Editor</ID>
+    <ID>MaxLineLength:CarSessionUserDisconnectTest.kt$CarSessionUserDisconnectTest.InMemoryPrefs.Editor$override fun putString(key: String?, value: String?): SharedPreferences.Editor</ID>
+    <ID>MaxLineLength:CarSessionUserDisconnectTest.kt$CarSessionUserDisconnectTest.InMemoryPrefs.Editor$override fun putStringSet(key: String?, values: MutableSet&lt;String&gt;?): SharedPreferences.Editor</ID>
+    <ID>MaxLineLength:CarSessionWifiTrackGuardTest.kt$CarSessionWifiTrackGuardTest$fun</ID>
+    <ID>MaxLineLength:CarSessionWifiTrackGuardTest.kt$CarSessionWifiTrackGuardTest.InMemoryPrefs$override fun unregisterOnSharedPreferenceChangeListener(l: SharedPreferences.OnSharedPreferenceChangeListener?)</ID>
+    <ID>MaxLineLength:CarSessionWifiTrackGuardTest.kt$CarSessionWifiTrackGuardTest.InMemoryPrefs.Editor$override fun putBoolean(key: String?, value: Boolean): SharedPreferences.Editor</ID>
+    <ID>MaxLineLength:CarSessionWifiTrackGuardTest.kt$CarSessionWifiTrackGuardTest.InMemoryPrefs.Editor$override fun putFloat(key: String?, value: Float): SharedPreferences.Editor</ID>
+    <ID>MaxLineLength:CarSessionWifiTrackGuardTest.kt$CarSessionWifiTrackGuardTest.InMemoryPrefs.Editor$override fun putString(key: String?, value: String?): SharedPreferences.Editor</ID>
+    <ID>MaxLineLength:CarSessionWifiTrackGuardTest.kt$CarSessionWifiTrackGuardTest.InMemoryPrefs.Editor$override fun putStringSet(key: String?, values: MutableSet&lt;String&gt;?): SharedPreferences.Editor</ID>
+    <ID>MaxLineLength:CarShell.kt$val</ID>
+    <ID>MaxLineLength:CarShellRecompositionScopeTest.kt$CarShellRecompositionScopeTest$private val textInputOverlaySrc = sourceOf("app-server/src/main/java/com/dilinkauto/server/ui/screen/CarTextInputOverlay.kt")</ID>
+    <ID>MaxLineLength:CarThemeModeTest.kt$CarThemeModeTest$assertContrastAtLeast(4.5, CarLight.onSurfaceVariant, CarLightExtendedColors.chipUnselected, "onSurfaceVariant/chipUnselected")</ID>
+    <ID>MaxLineLength:CarTouchSender.kt$CarTouchSender$log("Touch #$count action=${event.action} ptr=${event.pointerId} x=${"%.2f".format(event.x)} y=${"%.2f".format(event.y)}", "I")</ID>
+    <ID>MaxLineLength:FirstConnectSurfaceAttributionTest.kt$FirstConnectSurfaceAttributionTest$"fun onMirrorScreenVisibilityChanged(visible: Boolean) = sessionCoordinator.onMirrorScreenVisibilityChanged(visible)"</ID>
+    <ID>MaxLineLength:HomeScreen.kt$Icon(Icons.Default.Delete, null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(28.dp))</ID>
+    <ID>MaxLineLength:HomeScreen.kt$Text(if (data.isPinned) stringResource(R.string.unpin_from_top) else stringResource(R.string.pin_to_top), color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleMedium)</ID>
+    <ID>MaxLineLength:HomeScreen.kt$Text(stringResource(R.string.action_app_info), color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleMedium)</ID>
+    <ID>MaxLineLength:HomeScreen.kt$Text(stringResource(R.string.action_uninstall), color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleMedium)</ID>
+    <ID>MaxLineLength:HomeScreenLayoutTest.kt$HomeScreenLayoutTest$val collapsed = HomeLayoutBudget.availableGridHeightDp(333, showUtilityHeader = true, showExpandedMediaBar = false)</ID>
+    <ID>MaxLineLength:HomeScreenLayoutTest.kt$HomeScreenLayoutTest$val expanded = HomeLayoutBudget.availableGridHeightDp(333, showUtilityHeader = true, showExpandedMediaBar = true)</ID>
+    <ID>MaxLineLength:MirrorScreen.kt$&lt;no name provided&gt;$service.carLogSend("[Trace] t=${android.os.SystemClock.uptimeMillis()} [SurfaceView] surfaceCreated")</ID>
+    <ID>MaxLineLength:MirrorScreen.kt$&lt;no name provided&gt;$service.carLogSend("[Trace] t=${android.os.SystemClock.uptimeMillis()} [SurfaceView] surfaceDestroyed")</ID>
+    <ID>MaxLineLength:NavBarLayout.kt$NavBarLayout$return outerVerticalPadding + chipsHeight + buttonCount * buttonHeight + (childCount - 1).coerceAtLeast(0) * railGap</ID>
+    <ID>MaxLineLength:NavDockShortcutTest.kt$NavDockShortcutTest$"width=$width input=$input slots=$slots -&gt; requiredWidth=$requiredWidth 超出 usableWidth=$usableWidth"</ID>
+    <ID>MaxLineLength:NavDockShortcutTest.kt$NavDockShortcutTest$assertTrue("CarShell 必须使用 canNavigateToRecent 保护 Recent 动作", shellSrc.contains("NavBarLayout.canNavigateToRecent("))</ID>
+    <ID>MaxLineLength:NavDockShortcutTest.kt$NavDockShortcutTest$assertTrue("CarShell 必须通过 NavBarLayout.selectShortcuts 生成快捷列表", shellSrc.contains("NavBarLayout.selectShortcuts("))</ID>
+    <ID>MaxLineLength:NavDockShortcutTest.kt$NavDockShortcutTest$assertTrue("DockShortcutButton 必须复用 ServerApp.iconCache.getPrepared", componentsSrc.contains("ServerApp.iconCache.getPrepared("))</ID>
+    <ID>MaxLineLength:NavDockShortcutTest.kt$NavDockShortcutTest$assertTrue("PersistentBottomNavBar 必须使用自适应底栏槽位计算", navBarSrc.contains("NavBarLayout.maxBottomBarShortcutSlots("))</ID>
+    <ID>MaxLineLength:NowPlayingBar.kt$tint = if (isPlaying) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant</ID>
+    <ID>MaxLineLength:NowPlayingUiStateTest.kt$NowPlayingUiStateTest$assertEquals(10_000L, interpolatePlaybackPositionMs(paused, elapsedSinceUpdateMs = 5_000L, durationMs = 60_000L))</ID>
+    <ID>MaxLineLength:NowPlayingUiStateTest.kt$NowPlayingUiStateTest$assertEquals(12_500L, interpolatePlaybackPositionMs(playing, elapsedSinceUpdateMs = 2_500L, durationMs = 60_000L))</ID>
+    <ID>MaxLineLength:NowPlayingUiStateTest.kt$NowPlayingUiStateTest$assertEquals(60_000L, interpolatePlaybackPositionMs(playing, elapsedSinceUpdateMs = 99_000L, durationMs = 60_000L))</ID>
+    <ID>MaxLineLength:ServerAccessibilityContractTest.kt$ServerAccessibilityContractTest$private val launchSettingsSrc = sourceOf("app-server/src/main/java/com/dilinkauto/server/ui/screen/CarLaunchSettings.kt")</ID>
+    <ID>MaxLineLength:UsbPendingIntentTest.kt$UsbPendingIntentTest$org.junit.Assert.assertSame("Device should be pending before service connects", dummyDevice, pendingUsbDevice)</ID>
+    <ID>MaxLineLength:VdServerDeployerPlanTest.kt$VdServerDeployerPlanTest$deployerCode.contains("val carHost = sessionCoordinator.localHost?.takeIf { it.isNotBlank() } ?: VdDeployArgs.CAR_HOST_ANY")</ID>
+    <ID>MaxLineLength:VideoDecoder.kt$VideoDecoder$log("Fed ${snap.fed} $counters queue=${frameQueue.size} skips=$skipCount resync=${resync.awaitingIdr} decodeMs=${"%.1f".format(decodeMs)}$fpsText")</ID>
+    <ID>MaxLineLength:VideoDecoder.kt$VideoDecoder$log("Fed ${snap.fed} $counters queue=${frameQueue.size} skips=$skipCount resync=${resync.awaitingIdr}$fpsText")</ID>
+    <ID>MaxLineLength:VideoDecoder.kt$VideoDecoder$log("Feeding KEYFRAME #${fedNow.keyFed} size=${frame.data.size} (fed=${fedNow.fed} rendered=$renderCount)")</ID>
+    <ID>MaxLineLength:VideoDecoder.kt$VideoDecoder$log("MediaCodec created: codec generation=$generation name=${newCodec.name} dims=${width}x${height} operatingRate=$effectiveFps")</ID>
+    <ID>MaxLineLength:VideoDecoder.kt$VideoDecoder$log("Starting decoder: ${width}x${height} @${effectiveFps}fps, cached config=${configData != null}, queued=${frameQueue.size}")</ID>
+    <ID>MaxLineLength:VideoDecoder.kt$VideoDecoder$log("Stopping decoder: fed=${stopSnap.fed} rendered=$renderCount drops=${stopSnap.dropped} inputFails=$inputFailCount codec generation=$codecGeneration")</ID>
+    <ID>MaxLineLength:VideoDecoder.kt$VideoDecoder$log("onFrameReceived #$receivedNow isConfig=$isConfig isKey=$isKey size=${data.size} running=${running.get()} queue=${frameQueue.size}")</ID>
+    <ID>MaxLineLength:VideoDecoder.kt$VideoDecoder$logDiagW("LINK GAP ${r.gapMs}ms — no render advance (renders=$renderCount recv=${tick.received} fed=${tick.fed} drops=${tick.dropped} queue=${frameQueue.size} ctrlSilent=$ctrlSilent) — pre-arming resync + one IDR request")</ID>
+    <ID>MaxLineLength:VideoDecoder.kt$VideoDecoder$logDiagW("STALLED ${r.gapMs}ms — still no render advance (renders=$renderCount recv=${tick.received} fed=${tick.fed} drops=${tick.dropped} inputFails=$inputFailCount queue=${frameQueue.size} ctrlSilent=$ctrlSilent resync=${resync.awaitingIdr})")</ID>
+    <ID>MaxLineLength:VideoDecoder.kt$VideoDecoder$logW("Feed thread still alive after 2s join — leaving codec release to the thread's finally (codec generation=$codecGeneration)")</ID>
+    <ID>MaxLineLength:VideoDecoder.kt$VideoDecoder$logW("Queue full — evicted for KEYFRAME #${droppedNow.dropped} (keys_dropped=${droppedNow.keyDropped})")</ID>
+    <ID>MaxLineLength:VideoDecoder.kt$VideoDecoder$logW("Resync: dropped P-frame at receive #$resyncSkippedFrames until next IDR (receive=$receivedNow queue=${frameQueue.size})")</ID>
+    <ID>MaxLineLength:VideoDecoder.kt$VideoDecoder$logW("STALL ${r.gapMs}ms renders=${r.fromRenders}-&gt;${r.toRenders} recv+=${r.receiveDelta} fed+=${r.fedDelta} drops+=${r.dropDelta} inputFails+=${r.inputFailDelta} keys_drop+=${r.keyDropDelta} queue=${r.queueSize} resync=${r.awaitingIdr} skips=${r.skips}")</ID>
+    <ID>MaxLineLength:VideoDecoder.kt$VideoDecoder$logW("dequeueInputBuffer failed: consecutiveDrops=$consecutiveDrops, size=${data.size}, flags=$flags")</ID>
+    <ID>MaxLineLength:WeatherProvider.kt$WeatherProvider$Log.i(TAG, "weather ok: city=${data.city} cond=${data.condition} temp=${data.temperature} updatedAt=${data.updatedAtMs}")</ID>
+    <ID>NestedBlockDepth:AudioPlayer.kt$AudioPlayer$private fun playbackLoop(buf: AudioJitterBuffer&lt;AudioPayload.Frame&gt;)</ID>
+    <ID>NestedBlockDepth:CarCrashHandler.kt$CarCrashHandler$override fun uncaughtException(thread: Thread, throwable: Throwable)</ID>
+    <ID>NestedBlockDepth:MainActivity.kt$MainActivity$override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean</ID>
+    <ID>NestedBlockDepth:NavDockShortcutTest.kt$NavDockShortcutTest$@Test fun `横屏左栏所有渲染槽位均满足 48dp 触控下限且总高不超出视口`()</ID>
+    <ID>NestedBlockDepth:VideoDecoder.kt$VideoDecoder$internal fun feedBuffer(decoder: MediaCodec, data: ByteArray, flags: Int): Boolean</ID>
+    <ID>NestedBlockDepth:VideoDecoder.kt$VideoDecoder$private fun drainOutput(decoder: MediaCodec)</ID>
+    <ID>ReturnCount:AcControlState.kt$AcControlState$fun chipLabel(state: AcUiState?): AcChipLabel</ID>
+    <ID>ReturnCount:AcSettingsProvider.kt$AcSettingsProvider$internal fun readChipNow()</ID>
+    <ID>ReturnCount:AcSettingsProvider.kt$AcSettingsProvider$private fun obtainDevice(): Any?</ID>
+    <ID>ReturnCount:AcSettingsProvider.kt$AcSettingsProvider$private fun writeAndConfirm( current: AcUiState, optimistic: AcUiState, methodName: String, args: IntArray, expected: Int, readBack: (Any) -&gt; Int?, ): Boolean</ID>
+    <ID>ReturnCount:AcSettingsProviderTest.kt$FakeAcDevice$fun getTemprature(area: Int): Int</ID>
+    <ID>ReturnCount:AltitudeProvider.kt$AltitudeProvider$@SuppressLint("MissingPermission") fun start()</ID>
+    <ID>ReturnCount:AltitudeProvider.kt$AltitudeProvider$private fun handleLocation(location: Location)</ID>
+    <ID>ReturnCount:AppIconCache.kt$AppIconCache$private fun prepareOne(packageName: String, sizePx: Int): Boolean</ID>
+    <ID>ReturnCount:AudioPlayer.kt$AudioPlayer$private fun playbackLoop(buf: AudioJitterBuffer&lt;AudioPayload.Frame&gt;)</ID>
+    <ID>ReturnCount:AudioPlayerPolicy.kt$AudioConfigWaiter$fun await(): AudioConfigWaitResult</ID>
+    <ID>ReturnCount:AudioPlayerPolicy.kt$internal fun audioPadSilenceFrames( bufferFrames: Int, pendingFrames: Int, wroteFramesThisTick: Int, lowWaterFrames: Int = AUDIO_TRACK_LOW_WATER_FRAMES, ): Int</ID>
+    <ID>ReturnCount:AudioPlayerPolicy.kt$internal fun audioTickPlan( currentNextTickNanos: Long, nowNanos: Long, frameNanos: Long, maxFramesPerTick: Int = AUDIO_MAX_FRAMES_PER_TICK, ): AudioTickPlan</ID>
+    <ID>ReturnCount:BydVehicleProbe.kt$BydVehicleProbe$fun run()</ID>
+    <ID>ReturnCount:BydVehicleProbe.kt$BydVehicleProbe$private fun abortedAt(where: String): Boolean</ID>
+    <ID>ReturnCount:BydVehicleProbe.kt$BydVehicleProbe$private fun obtainDevice(className: String, label: String): Any?</ID>
+    <ID>ReturnCount:BydVehicleProbe.kt$BydVehicleProbe$private fun probeAc(evidence: EngineEvidence): Boolean</ID>
+    <ID>ReturnCount:BydVehicleProbe.kt$BydVehicleProbe$private fun probeEnergy(): Boolean</ID>
+    <ID>ReturnCount:BydVehicleProbe.kt$BydVehicleProbe$private fun probeEngine(evidence: EngineEvidence): Boolean</ID>
+    <ID>ReturnCount:BydVehicleProbe.kt$BydVehicleProbe$private fun probeRealContextCall(): RealContextCall</ID>
+    <ID>ReturnCount:BydVehicleProbe.kt$BydVehicleProbe$private fun probeSpeed(): Boolean</ID>
+    <ID>ReturnCount:BydVehicleProbe.kt$BydVehicleProbe$private fun probeStatistic(): Boolean</ID>
+    <ID>ReturnCount:BydVehicleProbe.kt$BydVehicleProbe$private fun probeStoredContext(device: Any?): CtxStored</ID>
+    <ID>ReturnCount:BydVehicleProbe.kt$BydVehicleProbe$private fun probeSubscribe(device: Any?, evidence: EngineEvidence): ListenerState</ID>
+    <ID>ReturnCount:BydVehicleProbe.kt$BydVehicleProbe$private fun rawGetInt(device: Any?, dev: Int, fid: Int): String</ID>
+    <ID>ReturnCount:BydVehicleProbe.kt$internal fun decideSpeedVerdict(evidence: BydSpeedEvidence): String</ID>
+    <ID>ReturnCount:BydVehicleProbe.kt$internal fun decideSubscribeVerdict(evidence: BydSubscribeEvidence): String</ID>
+    <ID>ReturnCount:CarAdbTracker.kt$CarAdbTracker$fun startTcpAdbTrack(trackScope: CoroutineScope)</ID>
+    <ID>ReturnCount:CarAdbTracker.kt$CarAdbTracker$fun startUsbTrack(trackScope: CoroutineScope)</ID>
+    <ID>ReturnCount:CarAdbTracker.kt$CarAdbTracker$private suspend fun CoroutineScope.runTcpAdbBackoffAttempts( shouldAbort: () -&gt; Boolean, resolveHost: () -&gt; String?, attemptVerb: String, exhaustedPhrase: String, )</ID>
+    <ID>ReturnCount:CarAdbTracker.kt$CarAdbTracker$suspend fun connectTcpAdb(host: String)</ID>
+    <ID>ReturnCount:CarConnectionService.kt$CarConnectionService$override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int</ID>
+    <ID>ReturnCount:CarCrashHandler.kt$CarCrashHandler$fun consumePendingCrash(): String?</ID>
+    <ID>ReturnCount:CarCrashHandler.kt$CarCrashHandler$private fun pruneArchivedCrashes()</ID>
+    <ID>ReturnCount:CarLogPolicy.kt$CarLogBacklogReporter$fun onDrained(delayMs: Long, backlog: Int): String?</ID>
+    <ID>ReturnCount:CarSessionCoordinator.kt$CarSessionCoordinator$fun connectToPhone(host: String, port: Int, force: Boolean = false, manualAttempt: Boolean = false)</ID>
+    <ID>ReturnCount:CarSessionCoordinator.kt$CarSessionCoordinator$fun handleDisconnect()</ID>
+    <ID>ReturnCount:CarSessionCoordinator.kt$CarSessionCoordinator$private fun tryMarkVideoReady(): Boolean</ID>
+    <ID>ReturnCount:CarTouchSender.kt$CarTouchSender$private fun checkConn(label: String): Connection?</ID>
+    <ID>ReturnCount:CityResolver.kt$CityResolver$private fun ipCity(key: String): String?</ID>
+    <ID>ReturnCount:CityResolver.kt$CityResolver$private fun movedFar(location: Location?): Boolean</ID>
+    <ID>ReturnCount:CityResolver.kt$CityResolver$private suspend fun currentLocation(): Location?</ID>
+    <ID>ReturnCount:MainActivity.kt$MainActivity$override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean</ID>
+    <ID>ReturnCount:ResyncPolicy.kt$ResyncPolicy$@Synchronized fun shouldFeed(isKeyFrame: Boolean): Boolean</ID>
+    <ID>ReturnCount:StallEscalationPolicy.kt$StallEscalationPolicy$@Synchronized fun onTick(nowMs: Long, renders: Long): Report?</ID>
+    <ID>ReturnCount:VdDeployerDpiPolicy.kt$internal fun deployDpi( handshakeVdDpi: Int, vdWidth: Int, vdHeight: Int, carReportedDpi: Int, ): VdDeployDpi</ID>
+    <ID>ReturnCount:VdServerDeployer.kt$VdServerDeployer$fun deploy()</ID>
+    <ID>ReturnCount:VdServerDeployer.kt$VdServerDeployer$private suspend fun runSequence( executor: VdDeployExecutor, jarPath: String, expectedSha256: String, )</ID>
+    <ID>ReturnCount:VideoDecoder.kt$VideoDecoder$fun feedOne(frame: FrameData)</ID>
+    <ID>ReturnCount:VideoDecoder.kt$VideoDecoder$fun onFrameReceived(isConfig: Boolean, data: ByteArray)</ID>
+    <ID>ReturnCount:VideoDecoder.kt$VideoDecoder$fun start( surface: Surface, width: Int, height: Int, fps: Int = VideoConfig.TARGET_FPS, requestIdrOnColdStart: Boolean = true, )</ID>
+    <ID>ReturnCount:VideoDecoder.kt$VideoDecoder$fun switchSurface(newSurface: Surface): Boolean</ID>
+    <ID>ReturnCount:VideoDecoder.kt$VideoDecoder$internal fun feedBuffer(decoder: MediaCodec, data: ByteArray, flags: Int): Boolean</ID>
+    <ID>ReturnCount:ViewportRehandshakeGate.kt$ViewportRehandshakeGate$fun onViewportChanged( candidate: Target, appliedWidth: Int, appliedHeight: Int, sessionReady: Boolean, )</ID>
+    <ID>ReturnCount:WeatherProvider.kt$WeatherProvider$private fun hasNetwork(): Boolean</ID>
+    <ID>ReturnCount:WifiGatewayProbe.kt$WifiGatewayProbe$fun gatewayIp(context: Context): String?</ID>
+    <ID>SpreadOperator:AcSettingsProvider.kt$AcSettingsProvider$(dev, *boxed)</ID>
+    <ID>SpreadOperator:AcSettingsProvider.kt$AcSettingsProvider$(method, *types)</ID>
+    <ID>SpreadOperator:CarConnectionService.kt$CarConnectionService$(resId, *args)</ID>
+    <ID>SwallowedException:CarTouchSender.kt$CarTouchSender$e: IllegalArgumentException</ID>
+    <ID>TooGenericExceptionCaught:AcSettingsProvider.kt$AcSettingsProvider$t: Throwable</ID>
+    <ID>TooGenericExceptionCaught:AudioPlayer.kt$AudioPlayer$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:AudioPlayer.kt$AudioPlayer$e: Throwable</ID>
+    <ID>TooGenericExceptionCaught:BydVehicleProbe.kt$BydVehicleProbe$e: Throwable</ID>
+    <ID>TooGenericExceptionCaught:CarAppListReceiver.kt$CarAppListReceiver$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:CarAudioFocusManager.kt$CarAudioFocusManager$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:CarMediaSessionManager.kt$CarMediaSessionManager$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:CarSessionCoordinator.kt$CarSessionCoordinator$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:CarTouchSender.kt$CarTouchSender$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:CityResolver.kt$CityResolver$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:RemoteAdbController.kt$RemoteAdbController$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:VideoDecoder.kt$VideoDecoder$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:WeatherProvider.kt$WeatherProvider$e: Exception</ID>
+    <ID>TooManyFunctions:AcControlState.kt$AcControlState</ID>
+    <ID>TooManyFunctions:AcSettingsProvider.kt$AcSettingsProvider</ID>
+    <ID>TooManyFunctions:AudioPlayer.kt$AudioPlayer</ID>
+    <ID>TooManyFunctions:BydVehicleProbe.kt$BydVehicleProbe</ID>
+    <ID>TooManyFunctions:CarAdbTracker.kt$CarAdbTracker</ID>
+    <ID>TooManyFunctions:CarConnectionService.kt$CarConnectionService : Service</ID>
+    <ID>TooManyFunctions:CarLogWriter.kt$CarLogWriter</ID>
+    <ID>TooManyFunctions:CarSessionCoordinator.kt$CarSessionCoordinator</ID>
+    <ID>TooManyFunctions:CarTouchSender.kt$CarTouchSender</ID>
+    <ID>TooManyFunctions:MainActivity.kt$MainActivity : ComponentActivity</ID>
+    <ID>TooManyFunctions:NowPlayingBar.kt$com.dilinkauto.server.ui.screen.NowPlayingBar.kt</ID>
+    <ID>TooManyFunctions:VideoDecoder.kt$VideoDecoder</ID>
+    <ID>UnusedParameter:AcSettingsProviderTest.kt$ColdSentinelDevice$area: Int</ID>
+    <ID>UnusedParameter:AcSettingsProviderTest.kt$ColdSentinelDevice.Companion$context: Context</ID>
+    <ID>UnusedParameter:AcSettingsProviderTest.kt$FakeAcDevice$area: Int</ID>
+    <ID>UnusedParameter:AcSettingsProviderTest.kt$ServerDeniedDevice.Companion$context: Context</ID>
+    <ID>UnusedParameter:BydVehicleProbeTest.kt$EventValueDevice$area: Int</ID>
+    <ID>UnusedParameter:BydVehicleProbeTest.kt$EventValueDevice.Companion$context: android.content.Context</ID>
+    <ID>UnusedParameter:BydVehicleProbeTest.kt$FakeDevice$area: Int</ID>
+    <ID>UnusedParameter:BydVehicleProbeTest.kt$FakeDevice.Companion$context: android.content.Context</ID>
+    <ID>UnusedParameter:BydVehicleProbeTest.kt$ForeignEventDevice$area: Int</ID>
+    <ID>UnusedParameter:BydVehicleProbeTest.kt$ForeignEventDevice.Companion$context: android.content.Context</ID>
+    <ID>UnusedParameter:BydVehicleProbeTest.kt$HybridDevice$area: Int</ID>
+    <ID>UnusedParameter:BydVehicleProbeTest.kt$HybridDevice.Companion$context: android.content.Context</ID>
+    <ID>UnusedParameter:BydVehicleProbeTest.kt$InvalidEventValueDevice$area: Int</ID>
+    <ID>UnusedParameter:BydVehicleProbeTest.kt$InvalidEventValueDevice.Companion$context: android.content.Context</ID>
+    <ID>UnusedParameter:BydVehicleProbeTest.kt$MapBasedSubscribingDevice$area: Int</ID>
+    <ID>UnusedParameter:BydVehicleProbeTest.kt$MapBasedSubscribingDevice.Companion$context: android.content.Context</ID>
+    <ID>UnusedParameter:BydVehicleProbeTest.kt$NullDevice.Companion$context: android.content.Context</ID>
+    <ID>UnusedParameter:BydVehicleProbeTest.kt$StoredContextDevice$area: Int</ID>
+    <ID>UnusedParameter:BydVehicleProbeTest.kt$SubscribingDevice$area: Int</ID>
+    <ID>UnusedParameter:BydVehicleProbeTest.kt$SubscribingDevice.Companion$context: android.content.Context</ID>
+    <ID>UnusedParameter:BydVehicleProbeTest.kt$ThrowingDevice.Companion$context: android.content.Context</ID>
+    <ID>UnusedPrivateMember:CarAdbTrackerDetachTest.kt$CarAdbTrackerDetachTest$private fun getField(obj: Any, name: String): Any?</ID>
+    <ID>UnusedPrivateMember:CarAdbTrackerDetachTest.kt$CarAdbTrackerDetachTest$private fun setField(obj: Any, name: String, value: Any?)</ID>
+    <ID>UnusedPrivateProperty:AltitudeProvider.kt$AltitudeProvider$private val scope: CoroutineScope</ID>
+    <ID>UnusedPrivateProperty:BydVehicleProbeTest.kt$MixedContextDevice$private val mContext: android.content.Context</ID>
+    <ID>UnusedPrivateProperty:BydVehicleProbeTest.kt$MixedContextDevice$private val mOther: android.content.Context</ID>
+    <ID>UnusedPrivateProperty:BydVehicleProbeTest.kt$RealDeniedDevice$private val mContext: android.content.Context</ID>
+    <ID>UnusedPrivateProperty:BydVehicleProbeTest.kt$StoredContextDevice$private val mContext: android.content.Context</ID>
+    <ID>UnusedPrivateProperty:BydVehicleProbeTest.kt$SwappedContextDevice$private val mContext: android.content.Context</ID>
+    <ID>UnusedPrivateProperty:HomeScreen.kt$val onTogglePhoneScreen = remember(service) { { service.setPhoneScreenHidden(!service.phoneScreenHidden.value) } }</ID>
+    <ID>UseCheckOrError:AudioFocusPolicyTest.kt$AudioFocusPolicyTest.&lt;no name provided&gt;$throw IllegalStateException("simulated AudioManager failure")</ID>
+    <ID>UseCheckOrError:CodecLifecycleLedgerTest.kt$CodecLifecycleLedgerTest$throw IllegalStateException("release")</ID>
+    <ID>UseCheckOrError:CodecLifecycleLedgerTest.kt$CodecLifecycleLedgerTest$throw IllegalStateException("stop")</ID>
+    <ID>UtilityClassWithPublicConstructor:AcSettingsProviderTest.kt$ServerDeniedDevice</ID>
+    <ID>UtilityClassWithPublicConstructor:BydVehicleProbeTest.kt$NullDevice</ID>
+    <ID>UtilityClassWithPublicConstructor:BydVehicleProbeTest.kt$ThrowingDevice</ID>
+    <ID>WildcardImport:MainActivityAdversarialTest.kt$import org.junit.Assert.*</ID>
+  </CurrentIssues>
+</SmellBaseline>

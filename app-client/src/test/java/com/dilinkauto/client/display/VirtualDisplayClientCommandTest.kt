@@ -23,20 +23,24 @@ import java.nio.channels.SocketChannel
  */
 class VirtualDisplayClientCommandTest {
 
-    private fun newClient(scope: CoroutineScope): VirtualDisplayClient =
-        VirtualDisplayClient(scope, ContextWrapper(null))
+    private fun newClient(
+        scope: CoroutineScope,
+        expectedAuthToken: ByteArray = VdLifecycle.generateAuthToken(),
+    ): VirtualDisplayClient =
+        VirtualDisplayClient(scope, ContextWrapper(null), expectedAuthToken = expectedAuthToken)
 
     private fun findFreePort(): Int = ServerSocket(0).use { it.localPort }
 
     /**
-     * 建立环回生命周期连接并完成 `MSG_DISPLAY_READY` 握手，返回已连接的客户端与对端 socket。
+     * 建立环回生命周期连接并完成 `MSG_AUTH` + `MSG_DISPLAY_READY` 握手，返回已连接的客户端与对端 socket。
      */
     private fun connectOverLoopback(
         scope: CoroutineScope,
-        displayId: Int = 7
+        displayId: Int = 7,
     ): Pair<VirtualDisplayClient, SocketChannel> {
         val port = findFreePort()
-        val client = newClient(scope)
+        val authToken = VdLifecycle.generateAuthToken()
+        val client = newClient(scope, authToken)
         client.startListening(port)
 
         val peer = runBlocking {
@@ -46,8 +50,10 @@ class VirtualDisplayClientCommandTest {
             val peerChannel = SocketChannel.open(InetSocketAddress("127.0.0.1", port))
             peerChannel.socket().soTimeout = 3000
 
-            // 发送 MSG_DISPLAY_READY + 4 字节 displayId + 1 字节 flags，使 acceptConnection 成功返回
-            val handshake = ByteBuffer.allocate(6).apply {
+            // 发送 MSG_AUTH + 32 字节令牌 + MSG_DISPLAY_READY + 4 字节 displayId + 1 字节 flags
+            val handshake = ByteBuffer.allocate(1 + VdLifecycle.AUTH_TOKEN_BYTES + 1 + 4 + 1).apply {
+                put(VdLifecycle.MSG_AUTH)
+                put(authToken)
                 put(VdLifecycle.MSG_DISPLAY_READY)
                 putInt(displayId)
                 put(1.toByte())
@@ -97,14 +103,14 @@ class VirtualDisplayClientCommandTest {
             assertEquals(
                 "对端应收到 CMD_ENABLE_TEXT_IME",
                 VdLifecycle.CMD_ENABLE_TEXT_IME.toByte(),
-                readSingleByte(peer)
+                readSingleByte(peer),
             )
 
             assertTrue("已连接时 stopVdServer 应返回 true", client.stopVdServer())
             assertEquals(
                 "对端应收到 CMD_STOP",
                 VdLifecycle.CMD_STOP.toByte(),
-                readSingleByte(peer)
+                readSingleByte(peer),
             )
 
             client.disconnect()
@@ -112,7 +118,9 @@ class VirtualDisplayClientCommandTest {
             assertFalse("断开后 sendEnableTextIme 应返回 false", client.sendEnableTextIme())
         } finally {
             client?.disconnect()
-            try { peer?.close() } catch (_: Exception) {}
+            try {
+                peer?.close()
+            } catch (_: Exception) {}
             scope.cancel()
         }
     }
@@ -139,7 +147,7 @@ class VirtualDisplayClientCommandTest {
                     assertFalse("被中断时 stopVdServer 应返回 false", client.stopVdServer())
                     assertTrue(
                         "stopVdServer 捕获 InterruptedException 后必须恢复中断标记",
-                        Thread.currentThread().isInterrupted
+                        Thread.currentThread().isInterrupted,
                     )
                 } finally {
                     Thread.interrupted()
@@ -150,7 +158,7 @@ class VirtualDisplayClientCommandTest {
                     assertFalse("被中断时 sendEnableTextIme 应返回 false", client.sendEnableTextIme())
                     assertTrue(
                         "sendEnableTextIme 捕获 InterruptedException 后必须恢复中断标记",
-                        Thread.currentThread().isInterrupted
+                        Thread.currentThread().isInterrupted,
                     )
                 } finally {
                     Thread.interrupted()
@@ -159,7 +167,9 @@ class VirtualDisplayClientCommandTest {
         } finally {
             Thread.interrupted()
             client?.disconnect()
-            try { peer?.close() } catch (_: Exception) {}
+            try {
+                peer?.close()
+            } catch (_: Exception) {}
             scope.cancel()
         }
     }

@@ -2,6 +2,8 @@ package com.dilinkauto.desktop
 
 import com.dilinkauto.desktop.config.DesktopSettings
 import com.dilinkauto.desktop.config.DesktopSettingsStore
+import com.dilinkauto.desktop.deploy.AdbDeployer
+import com.dilinkauto.desktop.deploy.AdbRunner
 import com.dilinkauto.desktop.log.DesktopLog
 import com.dilinkauto.protocol.CONNECTION_METHOD_SHIZUKU
 import com.dilinkauto.protocol.CONNECTION_METHOD_USB_ADB
@@ -10,7 +12,10 @@ import com.dilinkauto.protocol.Connection
 import com.dilinkauto.protocol.ControlMsg
 import com.dilinkauto.protocol.HandshakeResponse
 import com.dilinkauto.protocol.Ports
+import com.dilinkauto.protocol.VdDeploy
 import com.dilinkauto.protocol.VdDeployArgs
+import com.dilinkauto.protocol.VdLifecycle
+import com.dilinkauto.protocol.VdSessionAuth
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -74,7 +79,7 @@ class DesktopAppTest {
             val session = awaitSession(app)
 
             // 端口无人监听 → 连接立即失败 → 会话收尾。会话必须终止且**可观测**
-            //（WIN-06：状态落 DISCONNECTED），但不得自动关窗 —— 从未到过
+            // （WIN-06：状态落 DISCONNECTED），但不得自动关窗 —— 从未到过
             // STREAMING 的会话关窗 = 双击 exe 3 秒即整窗退出（2026-10-09 真机实测），
             // 窗口要留给用户点「应用并重连」。
             awaitCondition("会话状态落到 DISCONNECTED") {
@@ -467,7 +472,12 @@ class DesktopAppTest {
         val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
         val phone = NoShizukuPhone(scope, vdWidth = -1, vdHeight = Int.MAX_VALUE)
         val logLines = Collections.synchronizedList(mutableListOf<String>())
-        val app = newApp(phone.port, logLines, settings = DesktopSettings(devMode = true))
+        val app = newApp(
+            phone.port,
+            logLines,
+            settings = DesktopSettings(devMode = true),
+            adbDeployer = AdbDeployer(runner = FakeAdbRunner(), sleep = { _ -> }),
+        )
         try {
             app.start()
             awaitSession(app)
@@ -494,6 +504,64 @@ class DesktopAppTest {
         }
     }
 
+    @Test
+    fun `未配置手机 IP 时启动保持空闲且 connect 会落盘并启动会话`() {
+        val app = newApp(freePort(), phoneHost = "")
+        try {
+            app.start()
+            Thread.sleep(150)
+
+            assertNull("未配置主机时 phoneHost 应为 null", app.phoneHost)
+            assertNull("未配置主机时不得启动会话", app.session.value)
+
+            app.connect(host = "127.0.0.1", devMode = true)
+            val session = awaitSession(app)
+            assertEquals("127.0.0.1", app.phoneHost)
+            assertTrue(app.devMode)
+            assertEquals(listOf("127.0.0.1"), app.recentHosts)
+            assertEquals(1, session.generation)
+
+            val saved = DesktopSettingsStore(configFile).load {}
+            assertEquals("127.0.0.1", saved.devPhoneIp)
+            assertTrue(saved.devMode)
+            assertEquals(listOf("127.0.0.1"), saved.recentHosts)
+        } finally {
+            app.stop()
+        }
+    }
+
+    @Test
+    fun `restart 支持同时更新手机 IP 与 dev_mode 并持久化`() {
+        val app = newApp(freePort(), settings = DesktopSettings(devPhoneIp = "127.0.0.1", devMode = false))
+        try {
+            app.start()
+            awaitSession(app)
+
+            app.restart(
+                dpiOverride = 240,
+                hwaccelEnabled = true,
+                phoneHost = "127.0.0.1",
+                devMode = true,
+            )
+            awaitCondition("重连完成") { app.session.value?.generation == 2 }
+
+            assertEquals("127.0.0.1", app.phoneHost)
+            assertTrue(app.devMode)
+            assertEquals(240, app.startupDpi)
+            assertTrue(app.startupHwaccel)
+            assertEquals(listOf("127.0.0.1"), app.recentHosts)
+
+            val saved = DesktopSettingsStore(configFile).load {}
+            assertEquals("127.0.0.1", saved.devPhoneIp)
+            assertTrue(saved.devMode)
+            assertEquals(240, saved.startupDpi)
+            assertTrue(saved.startupHwaccel)
+            assertEquals(listOf("127.0.0.1"), saved.recentHosts)
+        } finally {
+            app.stop()
+        }
+    }
+
     // ─── 辅助 ───
 
     private val configFile: File get() = File(tmp.root, "config.json")
@@ -506,6 +574,8 @@ class DesktopAppTest {
         settings: DesktopSettings = DesktopSettings(),
         logFile: File? = null,
         openFileWithOs: (File) -> Boolean = { false },
+        phoneHost: String = "127.0.0.1",
+        adbDeployer: AdbDeployer = AdbDeployer(),
     ): DesktopApp {
         val collected = logLines
         val log = DesktopLog(
@@ -519,7 +589,7 @@ class DesktopAppTest {
             settings = settings,
             log = log,
             initialConfig = DesktopConfig(
-                phoneHost = "127.0.0.1",
+                phoneHost = phoneHost,
                 controlPort = controlPort,
                 videoPort = videoPort,
                 inputPort = inputPort,
@@ -528,6 +598,7 @@ class DesktopAppTest {
                 connectTimeoutMs = 3_000,
             ),
             openFileWithOs = openFileWithOs,
+            adbDeployer = adbDeployer,
         )
     }
 
@@ -581,6 +652,8 @@ private class StreamingPhone(
         }
     }
 
+    private val sessionAuthToken = VdSessionAuth.newAuthToken()
+
     private val response = HandshakeResponse(
         accepted = true,
         deviceName = "StreamingPhone",
@@ -590,6 +663,9 @@ private class StreamingPhone(
         adbPort = Ports.ADB_PORT,
         connectionMethod = CONNECTION_METHOD_SHIZUKU,
         vdDpi = 240,
+        vdServerJarSha256 = "0123456789abcdef".repeat(4),
+        sessionAuthToken = sessionAuthToken,
+        lifecycleToken = VdLifecycle.encodeAuthTokenHex(VdLifecycle.generateAuthToken()),
     )
 
     val port: Int get() = (control.localAddress as InetSocketAddress).port
@@ -608,6 +684,7 @@ private class StreamingPhone(
                         continue
                     }
                     channel.configureBlocking(false)
+                    VdSessionAuth.readAndVerifyServerHandshake(channel, sessionAuthToken)
                     // 挂住即可：桌面端只要求连接成功，无数据交换。
                 }
             }
@@ -651,6 +728,28 @@ private class StreamingPhone(
 }
 
 /**
+ * 无真实设备的假 adb 执行器：仅让 DesktopApp 部署链路走到 argv 日志，避免依赖本机设备。
+ */
+private class FakeAdbRunner : AdbRunner {
+    override fun run(
+        args: List<String>,
+        waitForExit: Boolean,
+        timeoutMs: Long,
+        onOutput: (String) -> Unit,
+    ): Boolean {
+        val command = args.getOrNull(3)
+        return when {
+            args.firstOrNull() == "connect" -> true
+            command?.contains(VdDeploy.VERIFY_OK_MARKER) == true -> true
+            command == VdDeploy.PROBE_EXIT_CODE_COMMAND -> false
+            else -> true
+        }
+    }
+
+    override fun killAll() = Unit
+}
+
+/**
  * 无 Shizuku 的假手机：只接控制口，回一条 `connectionMethod=USB_ADB` 的接受响应，
  * **不**发 `VD_PORTS_BOUND`。驱动的正是"由本端用 adb 部署 VD"那条路径 ——
  * 部署闸门（dev_mode）拒绝后，桌面端应当立刻终止会话。
@@ -658,9 +757,11 @@ private class StreamingPhone(
 private class NoShizukuPhone(
     scope: CoroutineScope,
     private val adbPort: Int = Ports.ADB_PORT,
-    private val vdServerJarPath: String = "",
+    private val vdServerJarPath: String = VdDeploy.JAR_PATH,
+    private val vdServerJarSha256: String = "0123456789abcdef".repeat(4),
     private val vdWidth: Int = 0,
     private val vdHeight: Int = 0,
+    private val lifecycleToken: String = VdLifecycle.encodeAuthTokenHex(VdLifecycle.generateAuthToken()),
 ) : Closeable {
 
     private val server = ServerSocketChannel.open().apply {
@@ -689,10 +790,13 @@ private class NoShizukuPhone(
                     virtualDisplayId = 7,
                     adbPort = adbPort,
                     vdServerJarPath = vdServerJarPath,
+                    vdServerJarSha256 = vdServerJarSha256,
                     connectionMethod = CONNECTION_METHOD_USB_ADB,
                     vdDpi = 240,
                     vdWidth = vdWidth,
                     vdHeight = vdHeight,
+                    sessionAuthToken = VdSessionAuth.newAuthToken(),
+                    lifecycleToken = lifecycleToken,
                 ).encode(),
             )
         }

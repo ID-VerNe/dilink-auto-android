@@ -4,7 +4,7 @@ import com.dilinkauto.desktop.deploy.AdbDeploy
 import com.dilinkauto.desktop.deploy.AdbDeployer
 import com.dilinkauto.desktop.log.DesktopLog
 import com.dilinkauto.protocol.HandshakeResponse
-import com.dilinkauto.protocol.VdDeploy
+import com.dilinkauto.protocol.VdDeployArgs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -47,7 +47,7 @@ internal class ProbeRunner(
             onVideoFrame = { frameCount.incrementAndGet() }
             onLog = { log.info("session", it) }
             // 探针同样支持 ADB 部署路径，否则无 Shizuku 的手机根本走不到推流
-            onVdDeployRequired = { response -> deployVdServer(response) }
+            onVdDeployRequired = { response -> deployVdServer(response, this.localHost) }
         }
 
         // 每秒打印一次视频帧率，方便肉眼确认推流是否稳定。
@@ -84,22 +84,29 @@ internal class ProbeRunner(
      * 失败一律抛出终止会话（audit WIN-06）：手机侧只在成功时回 `VD_PORTS_BOUND`，
      * 静默返回会让探针一直挂在那里打印 `fps=0`，看不出原因。
      */
-    private suspend fun deployVdServer(response: HandshakeResponse) {
+    private suspend fun deployVdServer(response: HandshakeResponse, localHost: String?) {
         if (System.getenv("DILINK_DEV_MODE") != "1") {
             log.warn(TAG, "手机无 Shizuku，且未设 DILINK_DEV_MODE=1 —— 无法部署 VD server")
             throw IOException("未设 DILINK_DEV_MODE=1，无法部署 VD server")
         }
         // 对端可控字段的白名单校验（audit D-01，与 DesktopApp 同一套）：
-        // adbPort 只允许标准端口，vdServerJarPath 只允许为空或精确等于 VdDeploy.JAR_PATH。
+// adbPort 只允许标准端口，vdServerJarPath 必须落在 shell 私有目录 /data/local/tmp/dilink-auto/ 下，
+        // 且必须携带合法的 SHA-256 摘要。
         AdbDeploy.checkAdbPort(response.adbPort)
-        AdbDeploy.sanitizeJarPath(response.vdServerJarPath)
+        val jarPath = AdbDeploy.sanitizeJarPath(response.vdServerJarPath)
+        val jarSha256 = AdbDeploy.checkJarSha256(response.vdServerJarSha256)
         val deployed = deployer.deploy(
             config = config,
             adbPort = response.adbPort,
-            jarPath = VdDeploy.JAR_PATH,
-            log = { log.info("adb", it) },
+            jarPath = jarPath,
+            expectedSha256 = jarSha256,
             phoneVdWidth = response.vdWidth,
             phoneVdHeight = response.vdHeight,
+            carHost = localHost?.takeIf { it.isNotBlank() } ?: VdDeployArgs.CAR_HOST_ANY,
+            allowedPackages = response.allowedPackages,
+            authToken = response.sessionAuthToken,
+            lifecycleTokenHex = response.lifecycleToken.ifEmpty { null },
+            log = { log.info("adb", it) },
         )
         if (!deployed) {
             throw IOException("ADB 部署 VD server 失败 —— 详见上面的 adb 日志")

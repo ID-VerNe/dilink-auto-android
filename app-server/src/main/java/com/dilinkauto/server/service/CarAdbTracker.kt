@@ -7,14 +7,20 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbManager
-import android.os.Build
+import androidx.core.content.ContextCompat
+import androidx.core.content.IntentCompat
 import com.dilinkauto.protocol.AppTargets
 import com.dilinkauto.protocol.Ports
 import com.dilinkauto.protocol.VdDeploy
 import com.dilinkauto.protocol.adb.UsbAdbConnection
 import com.dilinkauto.server.R
 import com.dilinkauto.server.adb.RemoteAdbController
-import kotlinx.coroutines.*
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 
 /**
@@ -65,7 +71,9 @@ internal class CarAdbTracker(
     }
 
     @Volatile private var usbConnecting = false
+
     @Volatile private var tcpAdbConnecting = false
+
     @Volatile private var lastAdbHost: String? = null
     var noAdbCount: Int = 0
         internal set
@@ -78,14 +86,22 @@ internal class CarAdbTracker(
         override fun onReceive(ctx: Context, intent: Intent) {
             when (intent.action) {
                 UsbManager.ACTION_USB_DEVICE_ATTACHED -> {
-                    val device = intent.getParcelableExtra<UsbDevice>(UsbManager.EXTRA_DEVICE)
+                    val device = IntentCompat.getParcelableExtra(
+                        intent,
+                        UsbManager.EXTRA_DEVICE,
+                        UsbDevice::class.java,
+                    )
                     if (device != null) {
                         onUsbDeviceAttached(device)
                         startUsbTrack(scope)
                     }
                 }
                 UsbManager.ACTION_USB_DEVICE_DETACHED -> {
-                    val detachedDevice = intent.getParcelableExtra<UsbDevice>(UsbManager.EXTRA_DEVICE)
+                    val detachedDevice = IntentCompat.getParcelableExtra(
+                        intent,
+                        UsbManager.EXTRA_DEVICE,
+                        UsbDevice::class.java,
+                    )
                     val currentDevice = currentUsbDevice
                     if (detachedDevice != null && currentDevice != null && !isSameUsbDevice(detachedDevice, currentDevice)) {
                         log("Non-ADB USB device detached (${detachedDevice.deviceName}) — ignoring", "I")
@@ -103,7 +119,11 @@ internal class CarAdbTracker(
                 }
                 usbPermissionAction -> {
                     val granted = intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false)
-                    val device = intent.getParcelableExtra<UsbDevice>(UsbManager.EXTRA_DEVICE)
+                    val device = IntentCompat.getParcelableExtra(
+                        intent,
+                        UsbManager.EXTRA_DEVICE,
+                        UsbDevice::class.java,
+                    )
                     if (granted && device != null) {
                         log("USB permission granted", "I")
                         connectUsbAdb(device)
@@ -122,11 +142,12 @@ internal class CarAdbTracker(
             addAction(UsbManager.ACTION_USB_DEVICE_DETACHED)
             addAction(usbPermissionAction)
         }
-        if (Build.VERSION.SDK_INT >= 33) {
-            context.registerReceiver(usbReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
-        } else {
-            context.registerReceiver(usbReceiver, filter)
-        }
+        ContextCompat.registerReceiver(
+            context,
+            usbReceiver,
+            filter,
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
         receiverRegistered = true
     }
 
@@ -229,7 +250,7 @@ internal class CarAdbTracker(
             phoneHost = host,
             adbPort = Ports.ADB_PORT,
             virtualDisplayId = -1,
-            keyDir = keyDir
+            keyDir = keyDir,
         )
 
         if (!controller.connect()) {
@@ -249,7 +270,9 @@ internal class CarAdbTracker(
             log("TCP ADB ready — deploying VD server immediately", "I")
             deployVdServerDirect(controller)
         }
-        try { controller.shell("am start -n ${AppTargets.PHONE_MAIN_ACTIVITY}") } catch (_: Exception) {}
+        try {
+            controller.shell("am start -n ${AppTargets.PHONE_MAIN_ACTIVITY}")
+        } catch (_: Exception) {}
         log("Dev mode: phone app launched via TCP ADB", "I")
 
         onAdbReady()
@@ -270,8 +293,10 @@ internal class CarAdbTracker(
         } else {
             log("Requesting USB permission for: ${device.productName}", "I")
             val pi = PendingIntent.getBroadcast(
-                context, 0,
-                Intent(usbPermissionAction), PendingIntent.FLAG_IMMUTABLE
+                context,
+                0,
+                Intent(usbPermissionAction),
+                PendingIntent.FLAG_IMMUTABLE,
             )
             usbManager.requestPermission(device, pi)
         }
@@ -395,7 +420,7 @@ internal class CarAdbTracker(
             log(
                 "Dev mode: TCP ADB $exhaustedPhrase " +
                     "${TcpAdbReconnectPolicy.maxAttempts()} attempts",
-                "W"
+                "W",
             )
         }
     }
@@ -407,38 +432,43 @@ internal class CarAdbTracker(
         }
     }
 
-    fun executeAdb(command: String, noWait: Boolean): Boolean {
-        return when {
-            adbController?.isConnected == true -> {
-                if (noWait) adbController!!.shellNoWait(command)
-                else adbController!!.shell(command)
+    fun executeAdb(command: String, noWait: Boolean): Boolean = when {
+        adbController?.isConnected == true -> {
+            if (noWait) {
+                adbController!!.shellNoWait(command)
+            } else {
+                adbController!!.shell(command)
             }
-            usbAdb?.isConnected == true -> {
-                if (noWait) {
-                    usbAdb!!.shellNoWait(command) >= 0
+        }
+        usbAdb?.isConnected == true -> {
+            if (noWait) {
+                usbAdb!!.shellNoWait(command) >= 0
+            } else {
+                // ADB v1 shell 协议流并不通过数据报文回传命令退出码。
+                // 若调用方传入 PROBE_EXIT_CODE_COMMAND，映射为带回显标记的 PROBE_COMMAND，
+                // 通过输出是 "Y" 还是 "N" 判定引擎存活性（避免恒为 true 导致卡死 15 秒强杀）。
+                val isProbe = command == VdDeploy.PROBE_EXIT_CODE_COMMAND || command == VdDeploy.PROBE_COMMAND
+                val isVerify = command.contains(VdDeploy.VERIFY_OK_MARKER)
+                val isStage = command.contains(VdDeploy.STAGE_OK_MARKER)
+                val actualCommand = if (command == VdDeploy.PROBE_EXIT_CODE_COMMAND) {
+                    VdDeploy.PROBE_COMMAND
                 } else {
-                    // ADB v1 shell 协议流并不通过数据报文回传命令退出码。
-                    // 若调用方传入 probeExitCodeCommand，映射为带回显标记的 probeCommand，
-                    // 通过输出是 "Y" 还是 "N" 判定引擎存活性（避免恒为 true 导致卡死 15 秒强杀）。
-                    val isProbe = command == VdDeploy.probeExitCodeCommand || command == VdDeploy.probeCommand
-                    val actualCommand = if (command == VdDeploy.probeExitCodeCommand) {
-                        VdDeploy.probeCommand
-                    } else {
-                        command
+                    command
+                }
+                val output = usbAdb!!.shell(actualCommand)
+                when {
+                    output == null -> false
+                    isProbe -> {
+                        val trimmed = output.trim()
+                        trimmed == "Y" || trimmed.equals("ALIVE", ignoreCase = true) || trimmed == "0"
                     }
-                    val output = usbAdb!!.shell(actualCommand)
-                    when {
-                        output == null -> false
-                        isProbe -> {
-                            val trimmed = output.trim()
-                            trimmed == "Y" || trimmed.equals("ALIVE", ignoreCase = true) || trimmed == "0"
-                        }
-                        else -> true
-                    }
+                    isVerify -> output.trim().endsWith(VdDeploy.VERIFY_OK_MARKER)
+                    isStage -> output.trim().endsWith(VdDeploy.STAGE_OK_MARKER)
+                    else -> true
                 }
             }
-            else -> false
         }
+        else -> false
     }
 
     fun destroy() {

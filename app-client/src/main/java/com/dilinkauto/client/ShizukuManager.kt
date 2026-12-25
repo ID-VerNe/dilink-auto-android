@@ -177,7 +177,9 @@ object ShizukuManager {
 
             val stdout = try {
                 FileInputStream(outFd.fileDescriptor).bufferedReader().use { it.readText() }
-            } catch (_: Exception) { "" }
+            } catch (_: Exception) {
+                ""
+            }
 
             // Cap waitFor so a hung command can't block the caller indefinitely.
             // IRemoteProcess.waitForTimeout returns true if the process exited
@@ -200,19 +202,27 @@ object ShizukuManager {
             // (A-M6) — so the stderr reader can never lose its descriptor
             // mid-append. Each close is best-effort: a dead PFD must not mask
             // the command's real result.
-            try { stdoutFd?.close() } catch (_: Exception) {}
-            try { stderrFd?.close() } catch (_: Exception) {}
-            if (!completed) process?.let { p ->
-                try { p.destroy() } catch (_: Exception) {}
+            try {
+                stdoutFd?.close()
+            } catch (_: Exception) {}
+            try {
+                stderrFd?.close()
+            } catch (_: Exception) {}
+            if (!completed) {
+                process?.let { p ->
+                    try {
+                        p.destroy()
+                    } catch (_: Exception) {}
+                }
             }
         }
     }
 
     /** Wait for the remote process with a deadline. Returns true if it exited. */
-    private fun waitForWithDeadline(process: IRemoteProcess, deadlineMs: Long): Boolean {
-        return try {
-            process.waitForTimeout(deadlineMs, java.util.concurrent.TimeUnit.MILLISECONDS.name)
-        } catch (_: Exception) { false }
+    private fun waitForWithDeadline(process: IRemoteProcess, deadlineMs: Long): Boolean = try {
+        process.waitForTimeout(deadlineMs, java.util.concurrent.TimeUnit.MILLISECONDS.name)
+    } catch (_: Exception) {
+        false
     }
 
     /**
@@ -239,9 +249,13 @@ object ShizukuManager {
                 }
                 completed = waitForWithDeadline(process, 30_000L)
             } finally {
-                try { stdinFd.close() } catch (_: Exception) {}
+                try {
+                    stdinFd.close()
+                } catch (_: Exception) {}
                 if (!completed) {
-                    try { process.destroy() } catch (_: Exception) {}
+                    try {
+                        process.destroy()
+                    } catch (_: Exception) {}
                 }
             }
             completed
@@ -249,6 +263,90 @@ object ShizukuManager {
             FileLog.w(TAG, "copyToFile via Shizuku failed: ${e.message}")
             false
         }
+    }
+
+    /**
+     * 通过 Shizuku shell 的 STDIN 管道将本地可信 JAR 原子暂存到 shell 私有目录
+     * （0700 目录 / 0600 文件 / 临时文件校验 SHA-256 后原子 `mv`）。
+     *
+     * 仅在进程按时退出且 stdout 明确输出 [com.dilinkauto.protocol.VdDeploy.STAGE_OK_MARKER]
+     * 时返回 true，任意异常/超时/摘要不匹配均 fail-closed 返回 false。
+     */
+    fun stageJarFile(
+        source: File,
+        expectedSha256: String,
+        destinationPath: String = com.dilinkauto.protocol.VdDeploy.JAR_PATH,
+    ): Boolean {
+        if (!isAvailable) return false
+        val command = try {
+            com.dilinkauto.protocol.VdDeploy.stageJarFromStdinCommand(expectedSha256, destinationPath)
+        } catch (e: Exception) {
+            FileLog.e(TAG, "stageJarFile rejected invalid staging arguments: ${e.message}")
+            return false
+        }
+        var stdinFd: android.os.ParcelFileDescriptor? = null
+        var stdoutFd: android.os.ParcelFileDescriptor? = null
+        var process: IRemoteProcess? = null
+        var completed = false
+        return try {
+            val service = getService() ?: return false
+            process = service.newProcess(arrayOf("sh", "-c", command), null, null)
+            stdinFd = process.outputStream
+            stdoutFd = process.inputStream
+            val outFd = stdoutFd!!
+            val stdoutDone = LinkedBlockingQueue<String>()
+            Thread({
+                val text = try {
+                    FileInputStream(outFd.fileDescriptor).bufferedReader().use { it.readText() }
+                } catch (_: Exception) {
+                    ""
+                }
+                stdoutDone.offer(text)
+            }, "ShizukuStageStdout").apply {
+                isDaemon = true
+                start()
+            }
+
+            FileOutputStream(stdinFd!!.fileDescriptor).use { out ->
+                source.inputStream().use { it.copyTo(out) }
+            }
+            completed = waitForWithDeadline(process, 30_000L)
+            val stdout = stdoutDone.poll(2_000, TimeUnit.MILLISECONDS) ?: ""
+            completed && stdout.trim().endsWith(com.dilinkauto.protocol.VdDeploy.STAGE_OK_MARKER)
+        } catch (e: Exception) {
+            FileLog.w(TAG, "stageJarFile via Shizuku failed: ${e.message}")
+            false
+        } finally {
+            try {
+                stdinFd?.close()
+            } catch (_: Exception) {}
+            try {
+                stdoutFd?.close()
+            } catch (_: Exception) {}
+            if (!completed) {
+                try {
+                    process?.destroy()
+                } catch (_: Exception) {}
+            }
+        }
+    }
+
+    /**
+     * 在 Shizuku 特权 shell 内校验目标 JAR 的 SHA-256 摘要，不匹配或不可读时返回 false。
+     */
+    fun verifyJarSha256(
+        expectedSha256: String,
+        jarPath: String = com.dilinkauto.protocol.VdDeploy.JAR_PATH,
+    ): Boolean {
+        if (!isAvailable) return false
+        val command = try {
+            com.dilinkauto.protocol.VdDeploy.verifyJarSha256Command(expectedSha256, jarPath)
+        } catch (e: Exception) {
+            FileLog.e(TAG, "verifyJarSha256 rejected invalid arguments: ${e.message}")
+            return false
+        }
+        val result = execAndWait(command) ?: return false
+        return result.stdout.trim().endsWith(com.dilinkauto.protocol.VdDeploy.VERIFY_OK_MARKER)
     }
 
     /**
@@ -285,7 +383,7 @@ object ShizukuManager {
 
     /**
      * One liveness probe of the vd-server engine, in the output form
-     * ([com.dilinkauto.protocol.VdDeploy.probeCommand]) — Shizuku's
+     * ([com.dilinkauto.protocol.VdDeploy.PROBE_COMMAND]) — Shizuku's
      * `execAndWait` exposes stdout but not the exit code, so this is the
      * Shizuku-side counterpart of the car/desktop exit-code probe.
      *
@@ -298,7 +396,7 @@ object ShizukuManager {
     fun probeVdServer(): VdProbeResult {
         if (!isAvailable) return VdProbeResult.UNKNOWN
         val result = try {
-            execAndWait(com.dilinkauto.protocol.VdDeploy.probeCommand)
+            execAndWait(com.dilinkauto.protocol.VdDeploy.PROBE_COMMAND)
         } catch (_: Exception) {
             null
         } ?: return VdProbeResult.UNKNOWN

@@ -61,7 +61,7 @@ class CarAdbTrackerReconnectGuardTest {
         val block = src.substring(start, end)
         assertTrue(
             "必须过 autoReconnectAllowed(AUTO_ADB_READY) 闸门",
-            block.contains("autoReconnectAllowed(ConnectTrigger.AUTO_ADB_READY)")
+            block.contains("autoReconnectAllowed(ConnectTrigger.AUTO_ADB_READY)"),
         )
     }
 }

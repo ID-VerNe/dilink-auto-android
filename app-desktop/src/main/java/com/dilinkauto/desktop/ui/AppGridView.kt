@@ -2,6 +2,7 @@ package com.dilinkauto.desktop.ui
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,6 +23,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.toComposeImageBitmap
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -47,6 +53,7 @@ fun AppGridView(
             BasicText(
                 "手机上还没有可启动的应用",
                 style = TextStyle(color = Palette.TextDim, fontSize = 14.sp),
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             )
         }
         return
@@ -67,11 +74,14 @@ fun AppGridView(
 
 @Composable
 private fun AppTile(app: AppEntry, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(10.dp)
     Column(
         modifier = Modifier
-            .clip(RoundedCornerShape(10.dp))
+            .accessibleFocusRing(shape)
+            .clip(shape)
             .background(Palette.Button)
-            .clickable(onClick = onClick)
+            .border(1.dp, Palette.Border, shape)
+            .clickable(role = Role.Button, onClick = onClick)
             .padding(10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -85,7 +95,7 @@ private fun AppTile(app: AppEntry, onClick: () -> Unit) {
                 fontSize = 12.sp,
                 textAlign = TextAlign.Center,
             ),
-            maxLines = 1,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
     }
@@ -96,14 +106,19 @@ private fun AppTile(app: AppEntry, onClick: () -> Unit) {
 private fun AppIcon(app: AppEntry) {
     val bitmap = remember(app.icon) { app.icon?.toComposeImageBitmap() }
     if (bitmap != null) {
+        // 下方已有应用名文本，图标作为装饰元素避免读屏器重复播报应用名。
         Image(
             bitmap = bitmap,
-            contentDescription = app.appName,
+            contentDescription = null,
             modifier = Modifier.size(ICON_SIZE),
         )
     } else {
         Box(
-            modifier = Modifier.size(ICON_SIZE).clip(RoundedCornerShape(12.dp)).background(Palette.Rail),
+            modifier = Modifier
+                .size(ICON_SIZE)
+                .clip(RoundedCornerShape(12.dp))
+                .background(Palette.Rail)
+                .clearAndSetSemantics {},
             contentAlignment = Alignment.Center,
         ) {
             BasicText(

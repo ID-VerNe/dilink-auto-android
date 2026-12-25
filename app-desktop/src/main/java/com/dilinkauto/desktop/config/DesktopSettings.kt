@@ -20,6 +20,7 @@ import com.dilinkauto.protocol.VideoConfig
  * | `startup_hwaccel` | 是否用 D3D11VA 硬解 | 解码管线构造参数（Phase 5b） |
  * | `keep_awake` | 会话期间是否阻止本机息屏 | `KeepAwake` 的默认开关（Phase 5d） |
  * | `log_enabled` | 是否写本地日志 | 控制 `desktop.log` |
+ * | `recent_hosts` | 最近连接过的手机 IP 列表（逗号分隔扁平字符串） | 连接向导一键选择 |
  */
 data class DesktopSettings(
     val devPhoneIp: String = "",
@@ -30,6 +31,7 @@ data class DesktopSettings(
     val logEnabled: Boolean = true,
     val startupHwaccel: Boolean = false,
     val keepAwake: Boolean = true,
+    val recentHosts: List<String> = emptyList(),
 ) {
 
     fun toMap(): Map<String, Any?> = linkedMapOf(
@@ -41,7 +43,27 @@ data class DesktopSettings(
         KEY_LOG_ENABLED to logEnabled,
         KEY_STARTUP_HWACCEL to startupHwaccel,
         KEY_KEEP_AWAKE to keepAwake,
+        KEY_RECENT_HOSTS to encodeRecentHosts(recentHosts),
     )
+
+    /**
+     * 将 [host] 置顶写入最近主机列表（去重、去空白、限制上限 [MAX_RECENT_HOSTS]）。
+     * 空白字符串原样返回自身，不污染列表。
+     */
+    fun withRecentHost(host: String): DesktopSettings {
+        val trimmed = host.trim()
+        if (trimmed.isEmpty()) return this
+        val updated = buildList {
+            add(trimmed)
+            for (existing in recentHosts) {
+                val cleaned = existing.trim()
+                if (cleaned.isNotEmpty() && cleaned != trimmed && size < MAX_RECENT_HOSTS) {
+                    add(cleaned)
+                }
+            }
+        }
+        return copy(recentHosts = updated)
+    }
 
     fun toJson(): String = JsonConfig.write(toMap())
 
@@ -58,6 +80,10 @@ data class DesktopSettings(
         const val KEY_LOG_ENABLED = AppPrefs.LOG_ENABLED
         const val KEY_STARTUP_HWACCEL = "startup_hwaccel"
         const val KEY_KEEP_AWAKE = "keep_awake"
+        const val KEY_RECENT_HOSTS = "recent_hosts"
+
+        /** 最近主机列表保留上限，避免配置无限膨胀。 */
+        const val MAX_RECENT_HOSTS = 5
 
         /**
          * DPI 覆盖的合法区间**单点定义在 protocol-core**（[VdDeployArgs]）：0 = 手机
@@ -87,7 +113,28 @@ data class DesktopSettings(
                 logEnabled = (values[KEY_LOG_ENABLED] as? Boolean) ?: defaults.logEnabled,
                 startupHwaccel = (values[KEY_STARTUP_HWACCEL] as? Boolean) ?: defaults.startupHwaccel,
                 keepAwake = (values[KEY_KEEP_AWAKE] as? Boolean) ?: defaults.keepAwake,
+                recentHosts = parseRecentHosts(values[KEY_RECENT_HOSTS]),
             )
+        }
+
+        internal fun encodeRecentHosts(hosts: List<String>): String =
+            hosts.asSequence()
+                .map { it.trim() }
+                .filter { it.isNotEmpty() && !it.contains(',') }
+                .distinct()
+                .take(MAX_RECENT_HOSTS)
+                .joinToString(",")
+
+        internal fun parseRecentHosts(raw: Any?): List<String> {
+            val text = raw as? String ?: return emptyList()
+            if (text.isBlank()) return emptyList()
+            return text.split(',')
+                .asSequence()
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .distinct()
+                .take(MAX_RECENT_HOSTS)
+                .toList()
         }
 
         private fun intValue(raw: Any?, fallback: Int): Int = when (raw) {

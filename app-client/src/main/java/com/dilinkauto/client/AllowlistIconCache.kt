@@ -15,7 +15,7 @@ import kotlinx.coroutines.withContext
  */
 class AllowlistIconCache<T : Any>(
     private val maxEntries: Int = DEFAULT_MAX_ENTRIES,
-    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
     /** 同步内存查询结果：区分「尚未加载」、「已确认缺失」与「已缓存」。 */
     sealed interface LookupResult<out T> {
@@ -34,9 +34,7 @@ class AllowlistIconCache<T : Any>(
     // 使用纯 JVM LinkedHashMap（accessOrder = true）实现有界 LRU，
     // 确保 Android 运行时与 JVM 单测行为完全一致。
     private val entries = object : LinkedHashMap<String, CacheEntry<T>>(16, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, CacheEntry<T>>?): Boolean {
-            return size > maxEntries
-        }
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, CacheEntry<T>>?): Boolean = size > maxEntries
     }
 
     init {

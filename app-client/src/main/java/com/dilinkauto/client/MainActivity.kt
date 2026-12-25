@@ -32,7 +32,9 @@ class MainActivity : ComponentActivity() {
     private val prefs by lazy { getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE) }
     private var onboardingCompleted: Boolean
         get() = prefs.getBoolean(KEY_ONBOARDING_DONE, false)
-        set(value) { prefs.edit().putBoolean(KEY_ONBOARDING_DONE, value).apply() }
+        set(value) {
+            prefs.edit().putBoolean(KEY_ONBOARDING_DONE, value).apply()
+        }
 
     /**
      * Explicit "user stopped the service" flag (audit A-L21).
@@ -48,7 +50,9 @@ class MainActivity : ComponentActivity() {
      */
     private var userStopped: Boolean
         get() = prefs.getBoolean(KEY_USER_STOPPED, false)
-        set(value) { prefs.edit().putBoolean(KEY_USER_STOPPED, value).apply() }
+        set(value) {
+            prefs.edit().putBoolean(KEY_USER_STOPPED, value).apply()
+        }
 
     /**
      * Top-level screen routing (audit R3-SRP-09) — replaces the previous
@@ -119,7 +123,7 @@ class MainActivity : ComponentActivity() {
                         PhoneScreenMask(
                             onReveal = {
                                 ConnectionService.setPhoneScreenHidden(this@MainActivity, hidden = false)
-                            }
+                            },
                         )
                     } else {
                         // 子页吃系统返回；Main 不吃，保留「主界面返回 = 退出 App」的既有语义。
@@ -134,9 +138,10 @@ class MainActivity : ComponentActivity() {
                                     // 首次完成引导后立刻按偏好做一次自动检查（不阻塞 UI）。
                                     UpdateManager.checkForUpdate(force = false)
                                 },
-                                onInstallOnCar = { installOnCar(null) },
+                                onInstallOnCar = { ip -> installOnCar(ip) },
                                 installStatus = installStatus,
-                                installStatusKind = installStatusKind
+                                installStatusKind = installStatusKind,
+                                onDismissInstallStatus = { ConnectionService.clearInstallStatus() },
                             )
                             Screen.Allowlist -> AllowlistScreen(onBack = { navigation.back() })
                             Screen.Settings -> SettingsScreen(
@@ -145,7 +150,7 @@ class MainActivity : ComponentActivity() {
                                 onOpenBatteryExemption = { PermissionIntents.openBatteryExemption(this@MainActivity) },
                                 onOpenAccessibility = { PermissionIntents.openAccessibilitySettings(this@MainActivity) },
                                 onOpenDeveloperOptions = { PermissionIntents.openDeveloperOptions(this@MainActivity) },
-                                onOpenAllowlist = { navigation.navigate(Screen.Allowlist) }
+                                onOpenAllowlist = { navigation.navigate(Screen.Allowlist) },
                             )
                             Screen.Main -> MainScreen(
                                 // issue #306：手动点「开始」用更长的空闲窗口（设置页可配）；
@@ -154,10 +159,11 @@ class MainActivity : ComponentActivity() {
                                 onStopService = { stopConnectionService() },
                                 onInstallOnCar = { ip -> installOnCar(ip) },
                                 onOpenSettings = { navigation.navigate(Screen.Settings) },
+                                onDismissInstallStatus = { ConnectionService.clearInstallStatus() },
                                 onShareLogs = { LogSharer.share(this@MainActivity) },
                                 onHidePhoneScreen = {
                                     ConnectionService.setPhoneScreenHidden(this@MainActivity, hidden = true)
-                                }
+                                },
                             )
                         }
                     }

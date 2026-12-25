@@ -9,24 +9,16 @@
     <string name="notification_connected">Connected to phone</string>
 
     <!-- Launcher -->
-    <string name="search_hint">Search apps…</string>
-    <string name="not_connected">Not connected</string>
     <string name="plug_phone_usb">Plug phone into car USB</string>
-    <string name="phone_ip_label">Phone IP address</string>
-    <string name="connect_button">Connect</string>
 
     <!-- Nav Bar -->
-    <string name="nav_launcher">Launcher</string>
     <string name="nav_recent">Recent</string>
-    <string name="nav_notifications">Notifications</string>
     <string name="nav_back">Back</string>
     <string name="nav_home">Home</string>
 
     <!-- Mirror -->
-    <string name="status_please_wait">Please wait</string>
 
     <!-- Orientation note -->
-    <string name="landscape_app_note">Apps control their own orientation. Portrait-only apps may appear letterboxed.</string>
 
     <!-- How to Connect -->
     <string name="how_to_connect_title">How to connect</string>
@@ -112,6 +104,7 @@
     <string name="status_disconnected_by_user">Disconnected for this session — tap Reconnect now to connect again</string>
     <string name="reconnect_button">Reconnect</string>
     <string name="reconnect_button_after_disconnect">Reconnect now</string>
+    <string name="cancel_connect_button">Cancel connecting</string>
     <string name="status_connecting">Connecting…</string>
     <string name="status_connected">Connected</string>
     <string name="status_streaming">Streaming</string>
@@ -124,23 +117,14 @@
 
     <!-- Nav Bar -->
     <string name="nav_eject">Eject</string>
-    <string name="nav_alerts">Alerts</string>
 
     <!-- Network -->
-    <string name="network_connected">Connected</string>
-    <string name="network_offline">Offline</string>
 
     <!-- Recent Apps -->
-    <string name="recent_app_fallback">App</string>
 
     <!-- Notifications -->
-    <string name="no_notifications">No notifications</string>
-    <string name="notifications_count">Notifications (%d)</string>
-    <string name="clear_all">Clear all</string>
-    <string name="clear_notification">Clear notification</string>
 
     <!-- Connection Status Messages -->
-    <string name="status_deploying_vd">Deploying virtual display…</string>
     <string name="status_waiting_usb">Waiting for USB…</string>
     <string name="status_waiting_wifi">Waiting for WiFi…</string>
     <string name="status_tcp_adb_failed">TCP ADB connection failed</string>
@@ -157,6 +141,8 @@
     <string name="status_no_phone_ip">Could not determine phone IP address</string>
     <string name="status_blank_host">Enter a phone address first</string>
     <string name="status_bad_port">Port must be 1–65535</string>
+    <string name="status_manual_connect_failed">Failed to connect to %1$s</string>
+    <string name="status_connect_cancelled">Connection cancelled</string>
 
     <!-- App Context Actions -->
     <string name="action_uninstall">Uninstall</string>
@@ -183,8 +169,10 @@
     <string name="now_playing_play">Play</string>
     <string name="now_playing_pause">Pause</string>
     <string name="now_playing_next">Next</string>
-    <string name="now_playing_collapse">Minimize media bar</string>
-    <string name="now_playing_expand">Expand media bar</string>
+    <string name="now_playing_expand">Expand media player</string>
+    <string name="now_playing_collapse">Collapse media player</string>
+    <string name="now_playing_restore">Show media player</string>
+    <string name="now_playing_seek">Playback progress</string>
 
     <!-- Home screen copy -->
     <string name="search_apps">Search apps</string>
@@ -202,6 +190,7 @@
     <!-- AC quick control (issue #278-PA) -->
     <string name="ac_title">AC</string>
     <string name="ac_chip_off">Off</string>
+    <string name="ac_chip_a11y">Climate control, %1$s</string>
     <string name="ac_state_on">On</string>
     <string name="ac_state_off">Off</string>
     <string name="ac_write_failed">Setting not applied, please retry</string>
@@ -242,4 +231,17 @@
     <string name="phone_screen_status_hidden">Phone screen · Hidden</string>
     <string name="phone_screen_status_shown">Phone screen · On</string>
     <string name="pinned_badge_desc">Pinned</string>
+
+    <string name="theme_mode_title">Theme</string>
+    <string name="theme_mode_desc">Follow system day/night mode or force Light / Dark</string>
+    <string name="theme_mode_auto">Auto</string>
+    <string name="theme_mode_light">Light</string>
+    <string name="theme_mode_dark">Dark</string>
+
+    <!-- Accessibility semantics -->
+    <string name="app_state_pinned">Pinned</string>
+    <string name="mirror_touch_surface_desc">Mirrored phone screen</string>
+    <string name="mirror_touch_surface_role">Touch screen</string>
+<string name="status_please_wait">Please wait</string>
+    <string name="mirror_display_a11y">Mirrored phone display — tap or drag to interact</string>
 </resources>

@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -27,6 +26,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -40,10 +44,13 @@ import kotlinx.coroutines.delay
 internal enum class MirrorSurfaceMode {
     /** 启动/握手/等待 VD/等待首帧阶段：不挂载 SwingPanel，展示分阶段加载卡片。 */
     LOADING,
+
     /** 已进入 STREAMING 且已收到首帧、无自愈弹窗：挂载全屏无遮挡 SwingPanel。 */
     LIVE_VIDEO,
+
     /** 启动失败或推流中意外断开：卸载 SwingPanel，展示居中恢复卡片。 */
     RECOVERY,
+
     /** 黑屏/解码卡顿自动重连达到上限（2 次）：卸载 SwingPanel，展示自愈恢复提示。 */
     SELF_HEAL_ALERT,
 }
@@ -128,15 +135,19 @@ internal fun StagedLoadingView(
     }
 
     val currentStep = activeStepIndex(sessionState, firstFrameReceived)
+    val currentPhaseLabel = phaseLabel(sessionState, firstFrameReceived)
 
     MirrorCardBackdrop(modifier = modifier) {
         MirrorCardContainer {
+            // 仅按阶段变更以 Polite 播报，剥离每秒递增的已耗时计数，避免每秒打断屏幕阅读器（WCAG 4.1.3）。
             CardHeader(
                 badgeGlyph = "◌",
                 badgeAccent = Palette.Accent,
                 dotColor = Palette.Accent,
                 title = "正在建立镜像连接",
-                subtitle = "目标主机 $phoneHost · ${phaseLabel(sessionState, firstFrameReceived)} · 已耗时 ${formatElapsed(elapsedSeconds)}",
+                subtitle = "目标主机 $phoneHost · $currentPhaseLabel · 已耗时 ${formatElapsed(elapsedSeconds)}",
+                liveRegionMode = LiveRegionMode.Polite,
+                liveRegionDescription = "正在建立镜像连接，目标主机 $phoneHost，$currentPhaseLabel",
             )
             ConnectionStepsStrip(
                 activeStep = currentStep,
@@ -174,12 +185,14 @@ internal fun DisconnectRecoveryCard(
 
     MirrorCardBackdrop(modifier = modifier) {
         MirrorCardContainer {
+            // 仅将断连/失败标题与原因纳入 Assertive 实时区域，操作按钮留在实时区域外（WCAG ARIA19）。
             CardHeader(
                 badgeGlyph = "!",
                 badgeAccent = Palette.Warning,
                 dotColor = Palette.Warning,
                 title = title,
                 subtitle = summary,
+                liveRegionMode = LiveRegionMode.Assertive,
             )
             ConnectionStepsStrip(
                 activeStep = -1,
@@ -223,12 +236,14 @@ internal fun SelfHealRecoveryCard(
 
     MirrorCardBackdrop(modifier = modifier) {
         MirrorCardContainer {
+            // 仅将自愈上限告警标题与说明纳入 Assertive 实时区域，操作按钮留在实时区域外（WCAG ARIA19）。
             CardHeader(
                 badgeGlyph = "!",
                 badgeAccent = Palette.Warning,
                 dotColor = Palette.Warning,
                 title = "自动恢复已达上限",
                 subtitle = "$causeText\n你可以发起新一轮重连、查看 desktop.log，或在手机确为暗色界面时选择继续观看。",
+                liveRegionMode = LiveRegionMode.Assertive,
             )
             ConnectionStepsStrip(
                 activeStep = -1,
@@ -290,7 +305,19 @@ private fun CardHeader(
     dotColor: Color,
     title: String,
     subtitle: String,
+    liveRegionMode: LiveRegionMode? = null,
+    liveRegionDescription: String? = null,
 ) {
+    val textSemanticsModifier = when {
+        liveRegionMode != null && liveRegionDescription != null -> Modifier.clearAndSetSemantics {
+            liveRegion = liveRegionMode
+            contentDescription = liveRegionDescription
+        }
+        liveRegionMode != null -> Modifier.semantics(mergeDescendants = true) {
+            liveRegion = liveRegionMode
+        }
+        else -> Modifier
+    }
     Row(
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalAlignment = Alignment.Top,
@@ -313,7 +340,7 @@ private fun CardHeader(
             )
         }
         Column(
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f).then(textSemanticsModifier),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Row(
@@ -486,7 +513,8 @@ private fun LogNoticeBanner(notice: String) {
             .clip(RoundedCornerShape(8.dp))
             .background(Palette.SurfaceLow)
             .border(1.dp, Palette.Divider, RoundedCornerShape(8.dp))
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
     ) {
         BasicText(
             text = notice,

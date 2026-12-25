@@ -24,7 +24,8 @@ internal enum class OnboardingStepId {
     ACCESSIBILITY,
     NOTIFICATIONS,
     CAR_SETUP,
-    DONE;
+    DONE,
+    ;
 
     /** 是否为可自动前进的运行时/系统权限步骤。 */
     val isPermissionStep: Boolean
@@ -57,7 +58,7 @@ internal fun onboardingStepIds(sdkInt: Int = Build.VERSION.SDK_INT): List<Onboar
 internal class OnboardingState(
     initialStep: Int = 0,
     initialRefreshKey: Int = 0,
-    initialSuppressAutoAdvance: Boolean = false
+    initialSuppressAutoAdvance: Boolean = false,
 ) {
 
     var currentStep by mutableIntStateOf(initialStep.coerceAtLeast(0))
@@ -112,7 +113,9 @@ internal class OnboardingState(
         stepId.isPermissionStep && isGranted && !suppressAutoAdvance
 
     /** 在 ON_RESUME 回调中调用，立即刷新权限状态。 */
-    fun recheckPermissions() { refreshKey++ }
+    fun recheckPermissions() {
+        refreshKey++
+    }
 
     /**
      * 跳转系统设置页后轮询权限（最长约 9s），授权生效后立即递增 [refreshKey]。
@@ -148,9 +151,9 @@ internal class OnboardingState(
                 OnboardingState(
                     initialStep = restoredStep,
                     initialRefreshKey = restoredRefresh,
-                    initialSuppressAutoAdvance = restoredSuppress
+                    initialSuppressAutoAdvance = restoredSuppress,
                 )
-            }
+            },
         )
     }
 }

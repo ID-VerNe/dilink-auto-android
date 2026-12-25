@@ -1,21 +1,17 @@
 package com.dilinkauto.client.ui
 
-import android.os.Build
-import android.os.Environment
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.ArrowBack
@@ -34,13 +30,10 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -52,6 +45,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.dilinkauto.client.R
@@ -69,7 +66,7 @@ fun SettingsScreen(
     onOpenBatteryExemption: () -> Unit,
     onOpenAccessibility: () -> Unit,
     onOpenDeveloperOptions: () -> Unit,
-    onOpenAllowlist: () -> Unit
+    onOpenAllowlist: () -> Unit,
 ) {
     val context = LocalContext.current
     val pkg = context.packageName
@@ -93,8 +90,8 @@ fun SettingsScreen(
     var logEnabled by remember {
         mutableStateOf(
             com.dilinkauto.client.FileLog.isEnabledIn(
-                context.getSharedPreferences(com.dilinkauto.protocol.AppPrefs.FILE_NAME, android.content.Context.MODE_PRIVATE)
-            )
+                context.getSharedPreferences(com.dilinkauto.protocol.AppPrefs.FILE_NAME, android.content.Context.MODE_PRIVATE),
+            ),
         )
     }
 
@@ -105,8 +102,8 @@ fun SettingsScreen(
             context.getSharedPreferences(com.dilinkauto.protocol.AppPrefs.FILE_NAME, android.content.Context.MODE_PRIVATE)
                 .getInt(
                     com.dilinkauto.protocol.AppPrefs.MANUAL_IDLE_TIMEOUT_MIN,
-                    IdleExitPolicy.DEFAULT_MANUAL_TIMEOUT_MIN
-                )
+                    IdleExitPolicy.DEFAULT_MANUAL_TIMEOUT_MIN,
+                ),
         )
     }
     var showIdleTimeoutDialog by remember { mutableStateOf(false) }
@@ -121,7 +118,7 @@ fun SettingsScreen(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.background)
+            .background(MaterialTheme.colorScheme.background),
     ) {
         // Fixed header
         Row(
@@ -129,48 +126,51 @@ fun SettingsScreen(
                 .fillMaxWidth()
                 .background(MaterialTheme.colorScheme.background)
                 .padding(horizontal = 24.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(onClick = onBack) {
                 Icon(Icons.Default.ArrowBack, contentDescription = stringResource(R.string.action_back), tint = Color.White)
             }
-            Text(stringResource(R.string.settings_title), style = MaterialTheme.typography.headlineSmall, color = Color.White)
+            ScreenTitle(stringResource(R.string.settings_title), style = MaterialTheme.typography.headlineSmall, color = Color.White)
         }
 
         // Scrollable content
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp)
+        AdaptiveScrollColumn(
+            modifier = Modifier.fillMaxWidth(),
+            contentPadding = PaddingValues(horizontal = 24.dp),
         ) {
             Spacer(Modifier.height(16.dp))
 
             // Permissions
-            Text(stringResource(R.string.settings_permissions), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = Color.Gray,
-                modifier = Modifier.padding(bottom = 12.dp))
+            SectionHeading(
+                stringResource(R.string.settings_permissions),
+                modifier = Modifier.padding(bottom = 12.dp),
+            )
 
             SetupItem(
                 icon = if (hasAllFiles) Icons.Default.CheckCircle else Icons.Default.Folder,
-                title = if (hasAllFiles) "${stringResource(R.string.perm_all_files)} ✓" else stringResource(R.string.perm_all_files),
+                title = stringResource(R.string.perm_all_files),
                 description = if (hasAllFiles) stringResource(R.string.perm_granted) else stringResource(R.string.perm_all_files_granted),
-                onClick = onOpenAllFilesAccess
+                stateDescription = if (hasAllFiles) stringResource(R.string.perm_granted) else null,
+                onClick = onOpenAllFilesAccess,
             )
             Spacer(Modifier.height(8.dp))
 
             SetupItem(
                 icon = if (hasBattery) Icons.Default.CheckCircle else Icons.Default.BatterySaver,
-                title = if (hasBattery) "${stringResource(R.string.perm_battery)} ✓" else stringResource(R.string.perm_battery),
+                title = stringResource(R.string.perm_battery),
                 description = if (hasBattery) stringResource(R.string.perm_granted) else stringResource(R.string.perm_battery_granted),
-                onClick = onOpenBatteryExemption
+                stateDescription = if (hasBattery) stringResource(R.string.perm_granted) else null,
+                onClick = onOpenBatteryExemption,
             )
             Spacer(Modifier.height(8.dp))
 
             SetupItem(
                 icon = if (hasAccessibility) Icons.Default.CheckCircle else Icons.Default.TouchApp,
-                title = if (hasAccessibility) "${stringResource(R.string.perm_accessibility)} ✓" else stringResource(R.string.perm_accessibility),
+                title = stringResource(R.string.perm_accessibility),
                 description = if (hasAccessibility) stringResource(R.string.perm_granted) else stringResource(R.string.perm_accessibility_granted),
-                onClick = onOpenAccessibility
+                stateDescription = if (hasAccessibility) stringResource(R.string.perm_granted) else null,
+                onClick = onOpenAccessibility,
             )
             Spacer(Modifier.height(8.dp))
 
@@ -178,7 +178,7 @@ fun SettingsScreen(
                 icon = Icons.Default.Usb,
                 title = stringResource(R.string.perm_usb_debugging),
                 description = stringResource(R.string.perm_usb_desc),
-                onClick = onOpenDeveloperOptions
+                onClick = onOpenDeveloperOptions,
             )
 
             Spacer(Modifier.height(8.dp))
@@ -187,7 +187,7 @@ fun SettingsScreen(
                 icon = Icons.Default.Apps,
                 title = stringResource(R.string.allowlist_title),
                 description = stringResource(R.string.allowlist_desc),
-                onClick = onOpenAllowlist
+                onClick = onOpenAllowlist,
             )
 
             Spacer(Modifier.height(8.dp))
@@ -227,32 +227,34 @@ fun SettingsScreen(
                         }
                         else -> ShizukuNav.openShizukuStorePage(context)
                     }
-                }
+                },
             )
 
             Spacer(Modifier.height(32.dp))
 
             // Service behavior (issue #306)
-            Text(stringResource(R.string.settings_service), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = Color.Gray,
-                modifier = Modifier.padding(bottom = 12.dp))
+            SectionHeading(
+                stringResource(R.string.settings_service),
+                modifier = Modifier.padding(bottom = 12.dp),
+            )
 
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth()
-                        .clickable { showIdleTimeoutDialog = true }
+                        .clickable(role = Role.Button) { showIdleTimeoutDialog = true }
                         .padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(stringResource(R.string.idle_timeout_title), fontWeight = FontWeight.Medium)
                         Text(
                             stringResource(R.string.idle_timeout_desc, idleTimeoutMin),
                             style = MaterialTheme.typography.bodySmall,
-                            color = Color.Gray
+                            color = Color.Gray,
                         )
                     }
                     Icon(Icons.Default.ChevronRight, contentDescription = null, tint = Color.Gray)
@@ -262,43 +264,42 @@ fun SettingsScreen(
             Spacer(Modifier.height(32.dp))
 
             // Debug
-            Text(stringResource(R.string.settings_debug), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = Color.Gray,
-                modifier = Modifier.padding(bottom = 12.dp))
+            SectionHeading(
+                stringResource(R.string.settings_debug),
+                modifier = Modifier.padding(bottom = 12.dp),
+            )
 
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(stringResource(R.string.log_enabled), fontWeight = FontWeight.Medium)
-                        Text(stringResource(R.string.log_enabled_desc), style = MaterialTheme.typography.bodySmall, color = Color.Gray)
-                    }
-                    Switch(
-                        checked = logEnabled,
-                        onCheckedChange = { enabled ->
-                            logEnabled = enabled
-                            ConnectionService.setLogEnabled(context, enabled)
-                        }
-                    )
-                }
+                LabeledSwitchRow(
+                    checked = logEnabled,
+                    onCheckedChange = { enabled ->
+                        logEnabled = enabled
+                        ConnectionService.setLogEnabled(context, enabled)
+                    },
+                    title = stringResource(R.string.log_enabled),
+                    description = stringResource(R.string.log_enabled_desc),
+                    contentPadding = PaddingValues(16.dp),
+                    titleFontWeight = FontWeight.Medium,
+                    descriptionColor = Color.Gray,
+                )
             }
 
             Spacer(Modifier.height(32.dp))
 
             // About
-            Text(stringResource(R.string.about_title), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = Color.Gray,
-                modifier = Modifier.padding(bottom = 12.dp))
+            SectionHeading(
+                stringResource(R.string.about_title),
+                modifier = Modifier.padding(bottom = 12.dp),
+            )
 
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     val versionName = com.dilinkauto.client.service.AppVersion.nameOrEmpty(context)
@@ -325,27 +326,16 @@ fun SettingsScreen(
             onDismissRequest = { showIdleTimeoutDialog = false },
             title = { Text(stringResource(R.string.idle_timeout_title)) },
             text = {
-                Column {
+                Column(modifier = Modifier.selectableGroup()) {
                     listOf(5, 10, 15).forEach { minutes ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth()
-                                .clickable {
-                                    saveIdleTimeout(minutes)
-                                    showIdleTimeoutDialog = false
-                                }
-                                .padding(vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            RadioButton(
-                                selected = idleTimeoutMin == minutes,
-                                onClick = {
-                                    saveIdleTimeout(minutes)
-                                    showIdleTimeoutDialog = false
-                                }
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Text(stringResource(R.string.idle_timeout_minutes, minutes))
-                        }
+                        LabeledRadioRow(
+                            selected = idleTimeoutMin == minutes,
+                            onClick = {
+                                saveIdleTimeout(minutes)
+                                showIdleTimeoutDialog = false
+                            },
+                            label = stringResource(R.string.idle_timeout_minutes, minutes),
+                        )
                     }
                 }
             },
@@ -354,7 +344,7 @@ fun SettingsScreen(
                 TextButton(onClick = { showIdleTimeoutDialog = false }) {
                     Text(stringResource(R.string.action_cancel))
                 }
-            }
+            },
         )
     }
 }
@@ -364,19 +354,27 @@ fun SetupItem(
     icon: ImageVector,
     title: String,
     description: String,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    stateDescription: String? = null,
 ) {
     Card(
         onClick = onClick,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics {
+                role = Role.Button
+                if (stateDescription != null) {
+                    this.stateDescription = stateDescription
+                }
+            },
         shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
             Spacer(Modifier.width(16.dp))

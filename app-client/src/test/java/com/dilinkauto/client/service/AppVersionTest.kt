@@ -12,7 +12,7 @@ class AppVersionTest {
 
     private class FakePackageInfo(
         name: String?,
-        private val longCode: Long
+        private val longCode: Long,
     ) : PackageInfo() {
         init {
             versionName = name

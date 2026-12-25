@@ -19,7 +19,7 @@ class PhoneScreenMaskTest {
             Key.Enter,
             Key.NumPadEnter,
             Key.Spacebar,
-            Key.DirectionCenter
+            Key.DirectionCenter,
         )
         for (key in revealKeys) {
             assertTrue("key=$key", isPhoneScreenMaskRevealKey(key, KeyEventType.KeyUp))
@@ -32,7 +32,7 @@ class PhoneScreenMaskTest {
             Key.Enter,
             Key.NumPadEnter,
             Key.Spacebar,
-            Key.DirectionCenter
+            Key.DirectionCenter,
         )
         for (key in revealKeys) {
             assertFalse("KeyDown key=$key", isPhoneScreenMaskRevealKey(key, KeyEventType.KeyDown))
@@ -48,7 +48,7 @@ class PhoneScreenMaskTest {
             Key.Tab,
             Key.DirectionUp,
             Key.DirectionDown,
-            Key.A
+            Key.A,
         )
         for (key in unrelatedKeys) {
             assertFalse("key=$key", isPhoneScreenMaskRevealKey(key, KeyEventType.KeyUp))

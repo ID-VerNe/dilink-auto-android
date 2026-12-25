@@ -323,7 +323,7 @@ Track info. Three length-prefixed strings (title, artist, album) followed by `du
 
 ### MEDIA_ACTION (0x12) -- Car -> Phone
 
-1-byte enum: 0=PLAY, 1=PAUSE, 2=NEXT, 3=PREVIOUS, 4=SEEK. Reserved (not yet wired to MediaSession).
+1-byte enum: 0=PLAY, 1=PAUSE, 2=NEXT, 3=PREVIOUS, 4=SEEK. For `SEEK(4)`, the action ID byte is followed by an 8-byte big-endian `positionMs` (int64, `>= 0`), for a total of 9 bytes (`MediaActionMessage`). Phone-side MediaSession wiring is reserved.
 
 ### NAVIGATION_STATE (0x20) -- Phone -> Car
 

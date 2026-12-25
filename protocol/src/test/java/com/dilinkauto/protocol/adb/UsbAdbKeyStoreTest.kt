@@ -12,10 +12,8 @@ import java.io.File
 import java.nio.file.FileSystems
 import java.nio.file.Files
 import java.nio.file.attribute.PosixFilePermission
-import java.security.KeyPair
 
 class UsbAdbKeyStoreTest {
-
     @get:Rule
     val tempFolder = TemporaryFolder()
 
@@ -27,7 +25,7 @@ class UsbAdbKeyStoreTest {
             val perms = Files.getPosixFilePermissions(file.toPath())
             assertEquals(
                 setOf(PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE),
-                perms
+                perms,
             )
         }
     }
@@ -73,10 +71,11 @@ class UsbAdbKeyStoreTest {
         UsbAdbKeyStore.writeFile(privFile, generated.private.encoded)
         UsbAdbKeyStore.writeFile(pubFile, generated.public.encoded)
 
-        val loaded = AdbCrypto.loadKeyPair(
-            UsbAdbKeyStore.readFile(privFile),
-            UsbAdbKeyStore.readFile(pubFile)
-        )
+        val loaded =
+            AdbCrypto.loadKeyPair(
+                UsbAdbKeyStore.readFile(privFile),
+                UsbAdbKeyStore.readFile(pubFile),
+            )
         assertNotNull(loaded)
         assertArrayEquals(generated.private.encoded, loaded.private.encoded)
         assertArrayEquals(generated.public.encoded, loaded.public.encoded)
@@ -102,11 +101,11 @@ class UsbAdbKeyStoreTest {
         assertTrue("Expected GENERATED diag info, got: ${result.diagInfo}", result.diagInfo.startsWith("GENERATED "))
         assertFalse(
             "Generated private key must not match pre-planted shared key",
-            planted.private.encoded.contentEquals(result.keyPair.private.encoded)
+            planted.private.encoded.contentEquals(result.keyPair.private.encoded),
         )
         assertFalse(
             "Generated public key must not match pre-planted shared key",
-            planted.public.encoded.contentEquals(result.keyPair.public.encoded)
+            planted.public.encoded.contentEquals(result.keyPair.public.encoded),
         )
         assertOwnerOnlyPermissions(File(filesDir, UsbAdbKeyStore.KEY_FILE))
         assertTrue("Shared directory files should remain untouched", sharedPriv.exists() && sharedPub.exists())
@@ -167,7 +166,7 @@ class UsbAdbKeyStoreTest {
         assertTrue(result.diagInfo.startsWith("GENERATED "))
         assertTrue(
             "Fallback to externalFilesDir should emit a warning",
-            warns.any { it.contains("externalFilesDir") }
+            warns.any { it.contains("externalFilesDir") },
         )
         assertOwnerOnlyPermissions(privFile)
     }

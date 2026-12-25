@@ -31,7 +31,13 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # 阻塞式发布前置门禁：只读权限、不注入任何 RELEASE_* 签名 secret，
+  # 任一失败都会阻断后续 build/publish，避免坏包写入 update.json。
+  verify:
+    uses: ./.github/workflows/verify-reusable.yml
+
   build:
+    needs: verify
     # 本仓库没有 self-hosted runner，必须走 ubuntu-latest。
     runs-on: ubuntu-latest
     outputs:
@@ -60,20 +66,20 @@ jobs:
 
       - name: Set up Android SDK
         run: |
-          export ANDROID_HOME=$HOME/android-sdk
-          export ANDROID_SDK_ROOT=$ANDROID_HOME
-          echo "ANDROID_HOME=$ANDROID_HOME" >> $GITHUB_ENV
-          echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT" >> $GITHUB_ENV
+          MISSING=()
           if [ ! -f "$ANDROID_HOME/platforms/android-34/build.prop" ]; then
-            wget -q https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -O /tmp/cmdline-tools.zip
-            mkdir -p $ANDROID_HOME/cmdline-tools/latest
-            unzip -q /tmp/cmdline-tools.zip -d $ANDROID_HOME/cmdline-tools/latest
-            mv $ANDROID_HOME/cmdline-tools/latest/cmdline-tools/* $ANDROID_HOME/cmdline-tools/latest/ 2>/dev/null || true
-            yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null
-            $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager \
-              "platforms;android-34" \
-              "build-tools;34.0.0" \
-              > /dev/null
+            MISSING+=("platforms;android-34")
+          fi
+          if [ ! -d "$ANDROID_HOME/build-tools/34.0.0" ]; then
+            MISSING+=("build-tools;34.0.0")
+          fi
+          if [ "${#MISSING[@]}" -gt 0 ]; then
+            SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+            if [ ! -x "$SDKMANAGER" ]; then
+              SDKMANAGER="$(command -v sdkmanager)"
+            fi
+            (yes || true) | "$SDKMANAGER" --licenses > /dev/null
+            "$SDKMANAGER" "${MISSING[@]}" > /dev/null
           fi
 
       # 正式 keystore 只存在于 secret（base64 单行），构建前落到 runner 临时目录。
@@ -104,7 +110,7 @@ jobs:
       # 比对的是两份产物本身的证书摘要，换 keystore 不需要改这里。
       - name: Verify embedded car APK signature
         run: |
-          APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | head -1)
+          APKSIGNER="$ANDROID_HOME/build-tools/34.0.0/apksigner"
           embedded=$("$APKSIGNER" verify --print-certs app-client/src/main/assets/app-server.apk | grep 'SHA-256 digest')
           car=$("$APKSIGNER" verify --print-certs app-server/build/outputs/apk/release/app-server-release.apk | grep 'SHA-256 digest')
           echo "embedded: $embedded"
@@ -118,7 +124,7 @@ jobs:
       # 任何一把别的 keystore（比如误配成 debug 或旧证书）都直接拦在发布之前。
       - name: Verify release APK certificate fingerprint
         run: |
-          APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | head -1)
+          APKSIGNER="$ANDROID_HOME/build-tools/34.0.0/apksigner"
           EXPECTED="84417b25a0ef960efcaa7e787c4779aa38ff1ffb265c345d95135a540e34f36a"
           for apk in app-client/build/outputs/apk/release/app-client-release.apk app-server/build/outputs/apk/release/app-server-release.apk; do
             digest=$("$APKSIGNER" verify --print-certs "$apk" | grep 'Signer #1 certificate SHA-256 digest' | awk '{print $NF}')

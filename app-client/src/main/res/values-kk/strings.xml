@@ -8,26 +8,14 @@
     <string name="notification_title">DiLink Auto</string>
     <string name="notification_connected">Автокөлікке қосылды</string>
     <string name="notification_waiting">Автокөлік қосылуы күтілуде…</string>
-    <string name="notification_streaming">Автокөлік дисплейіне трансляция жасалуда</string>
     <string name="accessibility_description">DiLink Auto автокөлік дисплейіндегі түртулерді телефонға жіберу үшін арнайы мүмкіндіктерді пайдаланады.</string>
 
     <!-- Негізгі экран -->
     <string name="main_title">DiLink Auto</string>
     <string name="main_subtitle">Телефон клиенті</string>
-    <string name="how_to_connect_title">Қалай қосылуға болады</string>
-    <string name="how_to_step_1">1.  Телефондағы WiFi хотспотын қосыңыз</string>
-    <string name="how_to_step_2">2.  Автокөлікті телефонның WiFi хотспотына қосыңыз</string>
-    <string name="how_to_step_3">3.  Телефонды автокөліктің USB портына жалғаңыз</string>
-    <string name="how_to_step_4">4.  Төмендегі Қызметті бастау түймесін басыңыз</string>
-    <string name="how_to_footer">Автокөлік бірінші қолданғанда қолданбаны автоматты түрде орнатып, WiFi арқылы қосылады.</string>
     <string name="start_service">Қызметті бастау</string>
     <string name="stop_service">Қызметті тоқтату</string>
-    <string name="manual_ip">IP қолмен</string>
-    <string name="install_btn">Орнату</string>
-    <string name="auto_detect_install">Автоматты анықтау және орнату</string>
     <string name="install_on_car">Автокөлікке орнату</string>
-    <string name="car_ip_hint">мысалы, 192.168.43.100</string>
-    <string name="car_ip_label">Автокөлік IP мекенжайы</string>
 
     <!-- Күй -->
     <string name="status_stopped">Қызмет тоқтатылды</string>
@@ -91,12 +79,9 @@
     <string name="onboarding_car_prereq_connected">Автокөлік хотспотқа қосылған</string>
     <string name="onboarding_car_prereq_installed">Автокөлік қолданбасы орнатылған</string>
     <string name="onboarding_car_install_btn">Автокөлікке орнату</string>
-    <string name="onboarding_car_installing">Автокөлік қолданбасы орнатылуда…</string>
-    <string name="onboarding_car_installed">Автокөлік қолданбасы орнатылды!</string>
     <string name="onboarding_done_title">Барлығы дайын</string>
     <string name="onboarding_done_desc">Барлығы дайын. Бастау үшін төменде түртіңіз.</string>
     <string name="onboarding_grant">Рұқсат беру</string>
-    <string name="onboarding_skip">Өткізіп жіберу</string>
     <string name="onboarding_continue">Жалғастыру</string>
     <string name="onboarding_start">DiLink-Auto пайдалануды бастау</string>
     <string name="onboarding_skip_btn">Әзірге өткізіп жіберу</string>
@@ -106,22 +91,14 @@
     <string name="share_logs_title">Логтармен бөлісу</string>
     <string name="share_logs_desc">Логтарды ZIP-ке орап, мәселелерді хабарлау үшін GitHub-та тапсырма ашу</string>
     <string name="share_logs_button">Бөлісу</string>
-    <string name="share_logs_zipped">Логтар %s ішіне оралды</string>
     <string name="share_logs_no_logs">Лог файлдары табылмады</string>
 
     <!-- Автокөлікке орнату (Баптаулар) -->
-    <string name="car_install_title">Автокөлікке орнату</string>
-    <string name="car_install_desc">Автокөлік ADB қосулы болуы керек (5555-порт)</string>
-    <string name="car_install_ip_label">Автокөлік IP мекенжайы</string>
-    <string name="car_install_ip_hint">Автоматты анықтау үшін бос қалдырыңыз</string>
-    <string name="car_install_button">Автокөлікке орнату</string>
 
     <!-- Car App -->
     <string name="car_app_title">Автокөлік қолданбасы</string>
     <string name="car_app_desc">Автокөлік қолданбасын WiFi ADB арқылы орнату немесе жаңарту</string>
-    <string name="car_app_install">Орнату</string>
     <string name="car_app_retry">Қайталау</string>
-    <string name="car_app_installed">Автокөлік қолданбасы орнатылды</string>
 
     <!-- Samsung-Specific Warnings -->
     <string name="samsung_warning_title">Samsung құрылғысы анықталды</string>
@@ -144,9 +121,6 @@
     <string name="car_install_status_pushing">APK жіберілуде</string>
     <string name="car_install_status_installing_stage">Орнатылуда</string>
     <string name="car_install_status_launching">Іске қосылуда</string>
-    <string name="car_install_title_installed">Автокөлік қолданбасы орнатылды</string>
-    <string name="car_install_title_failed">Орнату сәтсіз аяқталды</string>
-    <string name="car_install_title_installing">Автокөлікке орнатылуда</string>
     <string name="car_install_status_connecting_to">%s-ке қосылуда…</string>
     <string name="car_install_status_not_reachable">%s 5555-портында қолжетімсіз</string>
     <string name="car_install_status_car_not_found">Автокөлік табылмады. USB арқылы қосыңыз немесе WiFi ADB тексеріңіз.</string>
@@ -159,6 +133,8 @@
     <string name="car_install_status_error">Қате: %s</string>
     <string name="car_install_status_car_apk_not_found">Автокөлік APK табылмады</string>
     <string name="car_install_status_auth_needed">Авторизация қажет — Автокөлік экранындағы USB жөндеу диалогын қабылдаңыз, содан кейін Қайталау үшін Жалғастыру түймесін басыңыз</string>
+    <string name="car_install_status_invalid_ip">Жарамсыз IP мекенжайы: %1$s</string>
+    <string name="car_install_status_already_in_progress">Орнату әлдеқашан орындалуда</string>
 
     <!-- Auto-Update Status -->
 
@@ -166,7 +142,6 @@
     <string name="notification_action_stop">Тоқтату</string>
 
     <!-- Update Manager Errors -->
-    <string name="update_no_release">Релиз табылмады</string>
     <string name="update_no_version">Ағымдағы нұсқаны анықтау мүмкін болмады</string>
     <string name="update_download_http_error">Жүктеу сәтсіз: HTTP %d</string>
     <string name="update_invalid_apk">Жүктелген APK жарамсыз</string>
@@ -229,4 +204,9 @@
     <string name="update_check_failed">Жаңартуларды тексеру сәтсіз: %1$s</string>
     <string name="update_install_failed">Орнату сәтсіз: %1$s</string>
     <string name="update_unknown_sources_required">Алдымен белгісіз қолданбаларды орнатуға рұқсат беріңіз — рұқсат беті ашық; дайын болғанда «Қайталау» түймесін басыңыз</string>
+    <string name="onboarding_car_installing">Автокөлік қолданбасы орнатылуда…</string>
+    <string name="manual_ip">IP қолмен</string>
+    <string name="car_install_ip_label">Автокөлік IP мекенжайы</string>
+    <string name="car_install_ip_hint">Автоматты анықтау үшін бос қалдырыңыз</string>
+    <string name="car_ip_hint">мысалы, 192.168.43.100</string>
 </resources>

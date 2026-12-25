@@ -3,11 +3,11 @@ package com.dilinkauto.server.service
 import android.content.Context
 import android.content.Intent
 import android.media.session.MediaSession
-import android.media.session.PlaybackState as FrameworkPlaybackState
 import android.os.Build
 import android.view.KeyEvent
 import com.dilinkauto.protocol.MediaAction
 import com.dilinkauto.protocol.PlaybackState
+import android.media.session.PlaybackState as FrameworkPlaybackState
 
 /**
  * 车机端框架层 `android.media.session.MediaSession` 生命周期管理器。

@@ -19,6 +19,19 @@ internal object Palette {
     val Text = Color(0xFFE2E2E8)
     val TextDim = Color(0xFFC3C6D7)
     val Accent = Color(0xFF4C8DFF)
+    val Border = Color(0xFF7E7E8C)
+
+    /** 高对比度焦点环颜色（#FFFFFF）：满足 WCAG 2.2 SC 1.4.11。 */
+    val FocusRing = Color(0xFFFFFFFF)
+
+    // 兼容早期命名/语义化别名
+    val CardSurface = Card
+    val ListSurface = Card
+    val InputSurface = Button
+    val TextMuted = TextDim
+    val AccentText = Accent
+    val OnAccent = Backdrop
+    val Error = Color(0xFFFFB4AB)
     val PrimaryContainer = Color(0xFF2563EB)
     val OnPrimaryContainer = Color(0xFFEEEFFF)
     val Warning = Color(0xFFFFB95F)

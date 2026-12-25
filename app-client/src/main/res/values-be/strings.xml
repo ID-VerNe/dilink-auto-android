@@ -8,26 +8,14 @@
     <string name="notification_title">DiLink Auto</string>
     <string name="notification_connected">Падключана да аўтамабіля</string>
     <string name="notification_waiting">Чаканне падключэння аўтамабіля…</string>
-    <string name="notification_streaming">Трансляцыя на дысплей аўтамабіля</string>
     <string name="accessibility_description">DiLink Auto выкарыстоўвае спецыяльныя магчымасці для перадачы дотыкаў з дысплея аўтамабіля на тэлефон.</string>
 
     <!-- Галоўны экран -->
     <string name="main_title">DiLink Auto</string>
     <string name="main_subtitle">Кліент тэлефона</string>
-    <string name="how_to_connect_title">Як падключыцца</string>
-    <string name="how_to_step_1">1.  Уключыце кропку доступу WiFi на тэлефоне</string>
-    <string name="how_to_step_2">2.  Падключыце аўтамабіль да WiFi кропкі доступу тэлефона</string>
-    <string name="how_to_step_3">3.  Падключыце тэлефон да USB-порта аўтамабіля</string>
-    <string name="how_to_step_4">4.  Націсніце «Запусціць службу» ніжэй</string>
-    <string name="how_to_footer">Аўтамабіль аўтаматычна ўсталюе праграму пры першым выкарыстанні і падключыцца праз WiFi.</string>
     <string name="start_service">Запусціць службу</string>
     <string name="stop_service">Спыніць службу</string>
-    <string name="manual_ip">IP уручную</string>
-    <string name="install_btn">Усталяваць</string>
-    <string name="auto_detect_install">Аўтавызначэнне і ўсталяванне</string>
     <string name="install_on_car">Усталяваць у аўто</string>
-    <string name="car_ip_hint">напрыклад, 192.168.43.100</string>
-    <string name="car_ip_label">IP аўтамабіля</string>
 
     <!-- Стан -->
     <string name="status_stopped">Служба спынена</string>
@@ -91,12 +79,9 @@
     <string name="onboarding_car_prereq_connected">Аўто падключана да кропкі доступу</string>
     <string name="onboarding_car_prereq_installed">Праграма аўто ўсталявана</string>
     <string name="onboarding_car_install_btn">Усталяваць у аўто</string>
-    <string name="onboarding_car_installing">Усталяванне праграмы аўто…</string>
-    <string name="onboarding_car_installed">Праграма аўто ўсталявана!</string>
     <string name="onboarding_done_title">Усё гатова</string>
     <string name="onboarding_done_desc">Усё наладжана. Націсніце ніжэй, каб пачаць.</string>
     <string name="onboarding_grant">Даць дазвол</string>
-    <string name="onboarding_skip">Прапусціць</string>
     <string name="onboarding_continue">Працягнуць</string>
     <string name="onboarding_start">Пачаць карыстацца DiLink-Auto</string>
     <string name="onboarding_skip_btn">Пакуль прапусціць</string>
@@ -106,22 +91,14 @@
     <string name="share_logs_title">Падзяліцца логамі</string>
     <string name="share_logs_desc">Спакаваць логі ў ZIP і адкрыць задачу на GitHub для справаздачы аб праблемах</string>
     <string name="share_logs_button">Падзяліцца</string>
-    <string name="share_logs_zipped">Логі спакаваны ў %s</string>
     <string name="share_logs_no_logs">Файлы логаў не знойдзены</string>
 
     <!-- Усталяванне ў аўто (Налады) -->
-    <string name="car_install_title">Усталяванне ў аўтамабіль</string>
-    <string name="car_install_desc">ADB аўтамабіля павінен быць уключаны (порт 5555)</string>
-    <string name="car_install_ip_label">IP-адрас аўтамабіля</string>
-    <string name="car_install_ip_hint">Пакіньце пустым для аўтавызначэння</string>
-    <string name="car_install_button">Усталяваць у аўтамабіль</string>
 
     <!-- Car App -->
     <string name="car_app_title">Праграма аўто</string>
     <string name="car_app_desc">Усталяваць або абнавіць праграму аўто праз WiFi ADB</string>
-    <string name="car_app_install">Усталяваць</string>
     <string name="car_app_retry">Паўтарыць</string>
-    <string name="car_app_installed">Праграма аўто ўсталявана</string>
 
     <!-- Samsung-Specific Warnings -->
     <string name="samsung_warning_title">Знойдзена прылада Samsung</string>
@@ -144,9 +121,6 @@
     <string name="car_install_status_pushing">Адпраўка APK</string>
     <string name="car_install_status_installing_stage">Усталяванне</string>
     <string name="car_install_status_launching">Запуск</string>
-    <string name="car_install_title_installed">Праграма аўто ўсталявана</string>
-    <string name="car_install_title_failed">Усталяванне не атрымалася</string>
-    <string name="car_install_title_installing">Усталяванне ў аўтамабіль</string>
     <string name="car_install_status_connecting_to">Падключэнне да %s…</string>
     <string name="car_install_status_not_reachable">%s недаступны на порце 5555</string>
     <string name="car_install_status_car_not_found">Аўтамабіль не знойдзены. Падключыце праз USB або праверце WiFi ADB.</string>
@@ -159,6 +133,8 @@
     <string name="car_install_status_error">Памылка: %s</string>
     <string name="car_install_status_car_apk_not_found">APK аўтамабіля не знойдзены</string>
     <string name="car_install_status_auth_needed">Патрабуецца аўтарызацыя — Прыміце дыялог адладкі USB на экране аўто, затым націсніце Працягнуць для паўтору</string>
+    <string name="car_install_status_invalid_ip">Няправільны IP-адрас: %1$s</string>
+    <string name="car_install_status_already_in_progress">Усталяванне ўжо выконваецца</string>
 
     <!-- Auto-Update Status -->
 
@@ -166,7 +142,6 @@
     <string name="notification_action_stop">Стоп</string>
 
     <!-- Update Manager Errors -->
-    <string name="update_no_release">Рэліз не знойдзены</string>
     <string name="update_no_version">Не ўдалося вызначыць бягучую версію</string>
     <string name="update_download_http_error">Памылка загрузкі: HTTP %d</string>
     <string name="update_invalid_apk">Загружаны APK несапраўдны</string>
@@ -229,4 +204,9 @@
     <string name="update_check_failed">Памылка праверкі абнаўленняў: %1$s</string>
     <string name="update_install_failed">Памылка ўсталявання: %1$s</string>
     <string name="update_unknown_sources_required">Спачатку дазвольце ўсталяванне невядомых праграм — старонка дазволу ўжо адкрыта; пасля націсніце «Паўтарыць»</string>
+    <string name="onboarding_car_installing">Усталяванне праграмы аўто…</string>
+    <string name="manual_ip">IP уручную</string>
+    <string name="car_install_ip_label">IP-адрас аўтамабіля</string>
+    <string name="car_install_ip_hint">Пакіньце пустым для аўтавызначэння</string>
+    <string name="car_ip_hint">напрыклад, 192.168.43.100</string>
 </resources>

@@ -11,98 +11,144 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.dilinkauto.client.R
 import com.dilinkauto.client.service.InstallStatus
 
 /**
  * 车机安装步骤的实时安装状态展示区（audit R3-SRP-05）。
  *
  * 仅展示来自 [com.dilinkauto.client.service.ConnectionService.installStatusFlow]
- * 的进度/成功/授权提示/错误反馈；主操作按钮（安装/重试/继续）与次操作按钮（暂时跳过）
- * 统一由 [OnboardingScreen] 底部固定操作栏承载，避免出现重复按钮或小屏裁切。
+ * 的进度/成功/授权提示/错误反馈，以及可展开的手动车机 IP 输入；主操作按钮
+ * （安装/重试/继续）与次操作按钮（暂时跳过）统一由 [OnboardingScreen] 底部
+ * 固定操作栏承载，避免出现重复按钮或小屏裁切。
  *
  * 状态色复用 [InstallStatusVisuals]（audit R3-DRY-10）。
  */
 @Composable
 internal fun CarSetupInstallSection(
     installStatus: String,
-    installStatusKind: InstallStatus?
+    installStatusKind: InstallStatus?,
+    manualIp: String = "",
+    onManualIpChange: (String) -> Unit = {},
+    showManualIp: Boolean = false,
+    onToggleManualIp: () -> Unit = {},
+    ipValidationError: String? = null,
+    onDismissError: () -> Unit = {},
+    onInstallOnCar: () -> Unit = {},
+    onSkip: () -> Unit = {},
+    carInstallBtn: String = "",
+    carSkipBtn: String = "",
 ) {
     // C-6：优先结构化枚举；无枚举信号时回落旧串 parse 兜底（兼容旧 producer / 历史串）。
     val status = installStatusKind ?: InstallStatus.parse(installStatus)
-    val stageIndex = InstallStatus.stageIndex(installStatus)
 
     when (status) {
         InstallStatus.DONE -> {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
             ) {
                 Icon(
                     Icons.Default.CheckCircle,
                     contentDescription = null,
                     tint = InstallStatusVisuals.DoneColor,
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier.size(20.dp),
                 )
                 Spacer(Modifier.width(8.dp))
                 Text(
                     installStatus,
                     style = MaterialTheme.typography.labelLarge,
-                    color = InstallStatusVisuals.DoneColor
+                    color = InstallStatusVisuals.DoneColor,
                 )
             }
         }
         InstallStatus.AUTH_NEEDED -> {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Assertive },
             ) {
                 Icon(
                     Icons.Default.Warning,
                     contentDescription = null,
                     tint = InstallStatusVisuals.AttentionColor,
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier.size(20.dp),
                 )
                 Spacer(Modifier.width(8.dp))
                 Text(
                     installStatus,
                     style = MaterialTheme.typography.bodySmall,
-                    color = InstallStatusVisuals.AttentionColor
+                    color = InstallStatusVisuals.AttentionColor,
+                    modifier = Modifier.weight(1f),
                 )
+                TextButton(onClick = onDismissError) {
+                    Text(stringResource(R.string.updates_dismiss_btn))
+                }
             }
         }
         InstallStatus.ERROR -> {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Assertive },
             ) {
                 Icon(
                     Icons.Default.Warning,
                     contentDescription = null,
                     tint = InstallStatusVisuals.ErrorColor,
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier.size(20.dp),
                 )
                 Spacer(Modifier.width(8.dp))
                 Text(
                     installStatus,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = InstallStatusVisuals.ErrorColor
+                    color = InstallStatusVisuals.ErrorColor,
+                    modifier = Modifier.weight(1f),
                 )
+                TextButton(onClick = onDismissError) {
+                    Text(stringResource(R.string.updates_dismiss_btn))
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            AdaptiveActionButton(
+                onClick = onInstallOnCar,
+                modifier = Modifier.fillMaxWidth(),
+                minHeight = 48.dp,
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1A73E8)),
+            ) {
+                Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(R.string.car_app_retry), style = MaterialTheme.typography.labelLarge)
             }
         }
         else -> {
@@ -110,13 +156,63 @@ internal fun CarSetupInstallSection(
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 ) {
-                    InstallStageProgress(installStatus, stageIndex)
+                    InstallStageProgress(status = installStatus, statusKind = status)
                 }
             }
         }
     }
+
+    // 手动车机 IP：空闲 / 授权等待 / 错误态可编辑，进行中与完成态隐藏。
+    if (!status.isInProgress && status != InstallStatus.DONE) {
+        if (showManualIp) {
+            Spacer(Modifier.height(12.dp))
+            ManualCarIpField(
+                value = manualIp,
+                onValueChange = onManualIpChange,
+                errorText = ipValidationError,
+            )
+            Spacer(Modifier.height(4.dp))
+        }
+        TextButton(onClick = onToggleManualIp) {
+            Text(
+                stringResource(R.string.manual_ip),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
+    }
+}
+
+/**
+ * 可复用的内联车机 IP 输入框（引导页与主页车机安装卡片共用）。
+ */
+@Composable
+internal fun ManualCarIpField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    errorText: String?,
+    modifier: Modifier = Modifier,
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = modifier.fillMaxWidth(),
+        singleLine = true,
+        isError = errorText != null,
+        label = { Text(stringResource(R.string.car_install_ip_label)) },
+        placeholder = { Text(stringResource(R.string.car_ip_hint), color = Color.Gray) },
+        supportingText = {
+            Text(
+                text = errorText ?: stringResource(R.string.car_install_ip_hint),
+                color = if (errorText != null) InstallStatusVisuals.ErrorColor else Color.Gray,
+                style = MaterialTheme.typography.bodySmall,
+            )
+        },
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+        shape = RoundedCornerShape(10.dp),
+    )
 }
 
 /**
@@ -125,12 +221,23 @@ internal fun CarSetupInstallSection(
  * it has been removed); the onboarding step is the only current caller.
  */
 @Composable
-fun InstallStageProgress(status: String, stageIndex: Int = InstallStatus.stageIndex(status)) {
+fun InstallStageProgress(
+    status: String,
+    statusKind: InstallStatus = InstallStatus.parse(status),
+) {
+    val stageIndex = statusKind.stageIndex()
     Column(modifier = Modifier.padding(12.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.semantics(mergeDescendants = true) {
+                liveRegion = LiveRegionMode.Polite
+            },
+        ) {
             CircularProgressIndicator(
-                modifier = Modifier.size(16.dp), strokeWidth = 2.dp,
-                color = MaterialTheme.colorScheme.primary)
+                modifier = Modifier.size(16.dp),
+                strokeWidth = 2.dp,
+                color = MaterialTheme.colorScheme.primary,
+            )
             Spacer(Modifier.width(10.dp))
             Text(status, style = MaterialTheme.typography.bodySmall, color = Color.White, fontWeight = FontWeight.Medium)
         }
@@ -144,18 +251,26 @@ fun InstallStageProgress(status: String, stageIndex: Int = InstallStatus.stageIn
                 }
                 Row(
                     modifier = Modifier.padding(vertical = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box(modifier = Modifier.size(18.dp), contentAlignment = Alignment.Center) {
                         when (stageState) {
-                            "done" -> Icon(Icons.Default.CheckCircle, contentDescription = null,
-                                tint = InstallStatusVisuals.DoneColor, modifier = Modifier.size(12.dp))
+                            "done" -> Icon(
+                                Icons.Default.CheckCircle,
+                                contentDescription = null,
+                                tint = InstallStatusVisuals.DoneColor,
+                                modifier = Modifier.size(12.dp),
+                            )
                             "active" -> CircularProgressIndicator(
-                                modifier = Modifier.size(12.dp), strokeWidth = 2.dp,
-                                color = MaterialTheme.colorScheme.primary)
-                            "pending" -> Box(modifier = Modifier
-                                .size(6.dp)
-                                .background(Color(0xFF30363D), RoundedCornerShape(3.dp)))
+                                modifier = Modifier.size(12.dp),
+                                strokeWidth = 2.dp,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                            "pending" -> Box(
+                                modifier = Modifier
+                                    .size(6.dp)
+                                    .background(MaterialTheme.colorScheme.outline, RoundedCornerShape(3.dp)),
+                            )
                         }
                     }
                     Spacer(Modifier.width(8.dp))
@@ -168,7 +283,7 @@ fun InstallStageProgress(status: String, stageIndex: Int = InstallStatus.stageIn
                             // #757575 on the #1A2332 stage card measured 3.43:1 at
                             // 12sp; onSurfaceVariant measures 7.45:1 (audit UX-05).
                             else -> MaterialTheme.colorScheme.onSurfaceVariant
-                        }
+                        },
                     )
                 }
             }

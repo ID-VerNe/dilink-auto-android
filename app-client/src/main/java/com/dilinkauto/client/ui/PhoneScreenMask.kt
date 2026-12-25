@@ -36,6 +36,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import com.dilinkauto.client.R
+import com.dilinkauto.protocol.UiPalette
 import kotlinx.coroutines.delay
 
 /**
@@ -94,7 +95,7 @@ fun PhoneScreenMask(onReveal: () -> Unit) {
                     onDoubleTap = {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         onReveal()
-                    }
+                    },
                 )
             }
             .semantics {
@@ -105,14 +106,14 @@ fun PhoneScreenMask(onReveal: () -> Unit) {
                     true
                 }
             },
-        contentAlignment = Alignment.Center
+        contentAlignment = Alignment.Center,
     ) {
         if (showHint) {
             Text(
                 text = hint,
-                color = MASK_HINT_COLOR,
+                color = Color(UiPalette.MASK_HINT),
                 style = MaterialTheme.typography.bodyLarge,
-                textAlign = TextAlign.Center
+                textAlign = TextAlign.Center,
             )
         }
     }

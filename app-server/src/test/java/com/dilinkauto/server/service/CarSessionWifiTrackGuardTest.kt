@@ -4,7 +4,9 @@ import android.content.ContextWrapper
 import android.content.SharedPreferences
 import com.dilinkauto.protocol.Connection
 import com.dilinkauto.protocol.Discovery
+import com.dilinkauto.protocol.MediaMetadata
 import com.dilinkauto.protocol.PhoneStatus
+import com.dilinkauto.protocol.PlaybackState
 import com.dilinkauto.protocol.Ports
 import com.dilinkauto.server.AppIconCache
 import com.dilinkauto.server.ServerApp
@@ -27,7 +29,6 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
@@ -56,6 +57,7 @@ class CarSessionWifiTrackGuardTest {
 
         override fun getAll(): MutableMap<String, *> = store
         override fun getString(key: String?, defValue: String?): String? = (store[key] as? String) ?: defValue
+
         @Suppress("UNCHECKED_CAST")
         override fun getStringSet(key: String?, defValues: MutableSet<String>?): MutableSet<String>? =
             (store[key] as? MutableSet<String>) ?: defValues
@@ -80,7 +82,10 @@ class CarSessionWifiTrackGuardTest {
             override fun putBoolean(key: String?, value: Boolean): SharedPreferences.Editor = also { pending[key!!] = value }
             override fun remove(key: String?): SharedPreferences.Editor = also { removals.add(key!!) }
             override fun clear(): SharedPreferences.Editor = also { removals.addAll(store.keys) }
-            override fun commit(): Boolean { flush(); return true }
+            override fun commit(): Boolean {
+                flush()
+                return true
+            }
             override fun apply() = flush()
 
             private fun flush() {
@@ -200,6 +205,8 @@ class CarSessionWifiTrackGuardTest {
         setField(coordinator, "_textInputState", MutableStateFlow(0))
         setField(coordinator, "_videoReady", MutableStateFlow(false))
         setField(coordinator, "_statusMessage", MutableStateFlow(""))
+        setField(coordinator, "_mediaMetadata", MutableStateFlow<MediaMetadata?>(null))
+        setField(coordinator, "_playbackState", MutableStateFlow<PlaybackState?>(null))
         setField(coordinator, "teardownGuard", AtomicBoolean(false))
         setField(coordinator, "surfaceWait", SurfaceWaitLogger())
         setField(

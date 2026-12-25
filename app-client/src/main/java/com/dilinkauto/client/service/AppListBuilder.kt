@@ -29,7 +29,7 @@ internal class AppListBuilder(
     private val appInfoProvider: AppInfoProvider = AppInfoProvider(context),
     private val allowlistRepo: AllowlistRepository = AllowlistRepository(context),
     private val iconGate: IconHashGate = IconHashGate(),
-    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
 
     /** Re-send the app list to the car. No-op if [conn] is null. */
@@ -43,7 +43,7 @@ internal class AppListBuilder(
 
                 conn.sendData(DataMsg.APP_LIST, AppListMessage(apps).encode())
                 val skipped = apps.count { it.iconPng.isEmpty() }
-                FileLog.i(TAG, "App list sent: ${apps.size} apps (${skipped} icons skipped/unchanged)")
+                FileLog.i(TAG, "App list sent: ${apps.size} apps ($skipped icons skipped/unchanged)")
             } catch (e: Exception) {
                 FileLog.e(TAG, "Failed to send app list", e)
             }
@@ -58,9 +58,7 @@ internal class AppListBuilder(
      * 让建屏恢复（`ensureContent`）只在车机 App 列表内挑选目标。与 [sendAppList]
      * 共用同一份读取/首启播种逻辑，保证「引擎看到的集合」= 「发给车机的集合」。
      */
-    internal fun allowedPackages(): Set<String>? {
-        return allowlistRepo.getAllowedPackages(context.packageManager, seedIfUnconfigured = true)
-    }
+    internal fun allowedPackages(): Set<String>? = allowlistRepo.getAllowedPackages(context.packageManager, seedIfUnconfigured = true)
 
     /** Clear the icon-hash cache so the next [sendAppList] re-sends every icon. */
     fun resetIconHashes() {

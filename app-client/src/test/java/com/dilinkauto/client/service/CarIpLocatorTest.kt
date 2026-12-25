@@ -46,8 +46,10 @@ class CarIpLocatorTest {
         val elapsed = System.currentTimeMillis() - start
         assertFalse("Probe to closed port 1 must fail", result)
         // 500ms timeout + small slack; must not hang
-        assertTrue("Probe must respect the 500ms deadline (took ${elapsed}ms)",
-            elapsed < 1500)
+        assertTrue(
+            "Probe must respect the 500ms deadline (took ${elapsed}ms)",
+            elapsed < 1500,
+        )
     }
 
     @Test
@@ -58,15 +60,15 @@ class CarIpLocatorTest {
         // listening on 5555", which is a property of the test host, not of
         // CarIpLocator, and fails on any developer machine with a real car or
         // another ADB device on the same network.
-        val savedWifi = CarIpLocator.wifiManager
+        val savedConnectivity = CarIpLocator.connectivityManager
         val savedProbe = CarIpLocator.portProbeOverride
         try {
-            CarIpLocator.wifiManager = null
+            CarIpLocator.connectivityManager = null
             CarIpLocator.portProbeOverride = { _, _ -> false }
             val result = CarIpLocator.findCarAdb(controlConnectionRemoteIp = null)
             assertNull("findCarAdb must return null when no car is reachable", result)
         } finally {
-            CarIpLocator.wifiManager = savedWifi
+            CarIpLocator.connectivityManager = savedConnectivity
             CarIpLocator.portProbeOverride = savedProbe
         }
     }
@@ -75,15 +77,15 @@ class CarIpLocatorTest {
     fun findCarAdb_prefersTheControlConnectionRemoteIpWhenItsPortIsOpen() = runTest {
         // With a reachable control connection the first strategy must win,
         // before any subnet scanning happens.
-        val savedWifi = CarIpLocator.wifiManager
+        val savedConnectivity = CarIpLocator.connectivityManager
         val savedProbe = CarIpLocator.portProbeOverride
         try {
-            CarIpLocator.wifiManager = null
+            CarIpLocator.connectivityManager = null
             CarIpLocator.portProbeOverride = { ip, port -> ip == "10.0.0.7" && port == 5555 }
             val result = CarIpLocator.findCarAdb(controlConnectionRemoteIp = "10.0.0.7")
             assertEquals("10.0.0.7", result)
         } finally {
-            CarIpLocator.wifiManager = savedWifi
+            CarIpLocator.connectivityManager = savedConnectivity
             CarIpLocator.portProbeOverride = savedProbe
         }
     }
@@ -92,17 +94,17 @@ class CarIpLocatorTest {
     fun findCarAdb_ignoresAClosedControlConnectionAndKeepsSearching() = runTest {
         // A control connection whose ADB port is closed must not end the search —
         // the car may be reachable on another strategy.
-        val savedWifi = CarIpLocator.wifiManager
+        val savedConnectivity = CarIpLocator.connectivityManager
         val savedProbe = CarIpLocator.portProbeOverride
         try {
-            CarIpLocator.wifiManager = null
+            CarIpLocator.connectivityManager = null
             // Nothing is reachable, so this asserts the closed control IP is
             // discarded and the scan completes with null rather than short-circuit.
             CarIpLocator.portProbeOverride = { _, _ -> false }
             val result = CarIpLocator.findCarAdb(controlConnectionRemoteIp = "10.0.0.7")
             assertNull(result)
         } finally {
-            CarIpLocator.wifiManager = savedWifi
+            CarIpLocator.connectivityManager = savedConnectivity
             CarIpLocator.portProbeOverride = savedProbe
         }
     }
@@ -114,10 +116,10 @@ class CarIpLocatorTest {
         // whole scan behind a mutex; the observable contract is that the
         // second caller cannot make ANY progress — not even its first probe
         // — while the first is still scanning.
-        val savedWifi = CarIpLocator.wifiManager
+        val savedConnectivity = CarIpLocator.connectivityManager
         val savedProbe = CarIpLocator.portProbeOverride
         try {
-            CarIpLocator.wifiManager = null
+            CarIpLocator.connectivityManager = null
             // One published prefix keeps the sweep small and deterministic.
             CarIpLocator.setLocalSubnetSnapshot(listOf("10.99.99.5"))
 
@@ -157,7 +159,7 @@ class CarIpLocatorTest {
             assertTrue(markerProbes.contains(aMarker))
             assertFalse(
                 "the second scan must not probe anything until the first finishes",
-                markerProbes.contains(bMarker)
+                markerProbes.contains(bMarker),
             )
 
             releaseA.countDown()
@@ -166,7 +168,7 @@ class CarIpLocatorTest {
             assertNull(results[1])
             assertTrue("B must run only after A finished", markerProbes.contains(bMarker))
         } finally {
-            CarIpLocator.wifiManager = savedWifi
+            CarIpLocator.connectivityManager = savedConnectivity
             CarIpLocator.portProbeOverride = savedProbe
             CarIpLocator.clearLocalSubnetSnapshot()
         }
@@ -178,16 +180,16 @@ class CarIpLocatorTest {
         // the /24 sweep must run against that snapshot rather than a fresh
         // per-call interface walk. Prove it by publishing a prefix no test
         // host plausibly owns and answering only for one IP inside it.
-        val savedWifi = CarIpLocator.wifiManager
+        val savedConnectivity = CarIpLocator.connectivityManager
         val savedProbe = CarIpLocator.portProbeOverride
         try {
-            CarIpLocator.wifiManager = null
+            CarIpLocator.connectivityManager = null
             CarIpLocator.setLocalSubnetSnapshot(listOf("10.99.99.5"))
             CarIpLocator.portProbeOverride = { ip, port -> ip == "10.99.99.7" && port == 5555 }
             val result = CarIpLocator.findCarAdb(controlConnectionRemoteIp = null)
             assertEquals("the sweep must follow the published snapshot", "10.99.99.7", result)
         } finally {
-            CarIpLocator.wifiManager = savedWifi
+            CarIpLocator.connectivityManager = savedConnectivity
             CarIpLocator.portProbeOverride = savedProbe
             CarIpLocator.clearLocalSubnetSnapshot()
         }
@@ -199,10 +201,10 @@ class CarIpLocatorTest {
         // none published the locator must still enumerate interfaces itself.
         // Prove it by answering only for an IP derived from this host's own
         // live address — only a real per-call walk produces that prefix.
-        val savedWifi = CarIpLocator.wifiManager
+        val savedConnectivity = CarIpLocator.connectivityManager
         val savedProbe = CarIpLocator.portProbeOverride
         try {
-            CarIpLocator.wifiManager = null
+            CarIpLocator.connectivityManager = null
             CarIpLocator.clearLocalSubnetSnapshot()
             val hostIp = NetUtil.localIpv4Addresses().firstOrNull() ?: return@runTest
             val prefix = hostIp.substringBeforeLast(".")
@@ -215,7 +217,7 @@ class CarIpLocatorTest {
             val result = CarIpLocator.findCarAdb(controlConnectionRemoteIp = null)
             assertEquals("the sweep must follow the live interface walk", candidate, result)
         } finally {
-            CarIpLocator.wifiManager = savedWifi
+            CarIpLocator.connectivityManager = savedConnectivity
             CarIpLocator.portProbeOverride = savedProbe
             CarIpLocator.clearLocalSubnetSnapshot()
         }
@@ -224,13 +226,13 @@ class CarIpLocatorTest {
     @Test
     fun findCarAdb_deduplicatesIpsAcrossAllStrategies() = runTest {
         // 验证跨策略（控制连接、本机子网、ARP、ip neigh、/24 扫描、网关）不会重复探测同一 IP
-        val savedWifi = CarIpLocator.wifiManager
+        val savedConnectivity = CarIpLocator.connectivityManager
         val savedProbe = CarIpLocator.portProbeOverride
         val savedArp = CarIpLocator.arpLinesOverride
         val savedNeigh = CarIpLocator.neighOutputOverride
         val savedGateway = CarIpLocator.gatewayIpOverride
         try {
-            CarIpLocator.wifiManager = null
+            CarIpLocator.connectivityManager = null
             CarIpLocator.setLocalSubnetSnapshot(listOf("10.99.99.5"))
             CarIpLocator.arpLinesOverride = {
                 listOf(
@@ -239,7 +241,7 @@ class CarIpLocatorTest {
                     "10.99.99.10 0x1 0x2 aa:bb:cc:dd:ee:10 * wlan0",
                     "10.99.99.20 0x1 0x2 aa:bb:cc:dd:ee:20 * wlan0",
                     "10.99.99.20 0x1 0x2 aa:bb:cc:dd:ee:20 * wlan0",
-                    "10.99.99.21 0x1 0x2 aa:bb:cc:dd:ee:21 * wlan0"
+                    "10.99.99.21 0x1 0x2 aa:bb:cc:dd:ee:21 * wlan0",
                 )
             }
             CarIpLocator.neighOutputOverride = {
@@ -271,7 +273,7 @@ class CarIpLocatorTest {
             assertTrue("任何 IP 都不应被重复探测，实际重复: $duplicates", duplicates.isEmpty())
             assertEquals("10.99.99.1..254 排除本机 .5 共 253 个唯一 IP", 253, probeCounts.size)
         } finally {
-            CarIpLocator.wifiManager = savedWifi
+            CarIpLocator.connectivityManager = savedConnectivity
             CarIpLocator.portProbeOverride = savedProbe
             CarIpLocator.arpLinesOverride = savedArp
             CarIpLocator.neighOutputOverride = savedNeigh
@@ -283,13 +285,13 @@ class CarIpLocatorTest {
     @Test
     fun findCarAdb_preservesStrategyPriorityOrder() = runTest {
         // 验证策略优先级严格保持：控制连接 > ARP > ip neigh > /24 子网 > 网关
-        val savedWifi = CarIpLocator.wifiManager
+        val savedConnectivity = CarIpLocator.connectivityManager
         val savedProbe = CarIpLocator.portProbeOverride
         val savedArp = CarIpLocator.arpLinesOverride
         val savedNeigh = CarIpLocator.neighOutputOverride
         val savedGateway = CarIpLocator.gatewayIpOverride
         try {
-            CarIpLocator.wifiManager = null
+            CarIpLocator.connectivityManager = null
             CarIpLocator.setLocalSubnetSnapshot(listOf("10.99.99.5"))
             CarIpLocator.arpLinesOverride = {
                 listOf("10.99.99.20 0x1 0x2 aa:bb:cc:dd:ee:20 * wlan0")
@@ -320,7 +322,7 @@ class CarIpLocatorTest {
             reachable = setOf("10.88.0.1")
             assertEquals("10.88.0.1", CarIpLocator.findCarAdb("10.99.99.10"))
         } finally {
-            CarIpLocator.wifiManager = savedWifi
+            CarIpLocator.connectivityManager = savedConnectivity
             CarIpLocator.portProbeOverride = savedProbe
             CarIpLocator.arpLinesOverride = savedArp
             CarIpLocator.neighOutputOverride = savedNeigh
@@ -332,13 +334,13 @@ class CarIpLocatorTest {
     @Test
     fun findCarAdb_cancelsSiblingProbesEarlyOnFirstMatch() = runTest {
         // 首个目标命中后应立即取消尚未获取并发许可的兄弟探测，而不是扫完整个 /24
-        val savedWifi = CarIpLocator.wifiManager
+        val savedConnectivity = CarIpLocator.connectivityManager
         val savedProbe = CarIpLocator.portProbeOverride
         val savedArp = CarIpLocator.arpLinesOverride
         val savedNeigh = CarIpLocator.neighOutputOverride
         val savedGateway = CarIpLocator.gatewayIpOverride
         try {
-            CarIpLocator.wifiManager = null
+            CarIpLocator.connectivityManager = null
             CarIpLocator.setLocalSubnetSnapshot(listOf("10.99.99.5"))
             CarIpLocator.arpLinesOverride = { emptyList() }
             CarIpLocator.neighOutputOverride = { "" }
@@ -359,10 +361,10 @@ class CarIpLocatorTest {
             assertEquals("10.99.99.1", result)
             assertTrue(
                 "命中后应取消后续排队探测（实际探测数=${probedCount.get()}）",
-                probedCount.get() < 100
+                probedCount.get() < 100,
             )
         } finally {
-            CarIpLocator.wifiManager = savedWifi
+            CarIpLocator.connectivityManager = savedConnectivity
             CarIpLocator.portProbeOverride = savedProbe
             CarIpLocator.arpLinesOverride = savedArp
             CarIpLocator.neighOutputOverride = savedNeigh
@@ -399,7 +401,7 @@ class CarIpLocatorTest {
                 ip = "192.0.2.1",
                 port = 5555,
                 timeoutMs = 5000L,
-                socketFactory = { blockingSocket }
+                socketFactory = { blockingSocket },
             )
         }
 
@@ -418,13 +420,13 @@ class CarIpLocatorTest {
     @Test
     fun findCarAdb_concurrentSubnetScanCompletesFasterThanSequential() = runTest {
         // 模拟 253 台主机每台 20ms 探测延迟：顺序探测需 ~5060ms，32 并发滑动窗口应远小于 1500ms
-        val savedWifi = CarIpLocator.wifiManager
+        val savedConnectivity = CarIpLocator.connectivityManager
         val savedProbe = CarIpLocator.portProbeOverride
         val savedArp = CarIpLocator.arpLinesOverride
         val savedNeigh = CarIpLocator.neighOutputOverride
         val savedGateway = CarIpLocator.gatewayIpOverride
         try {
-            CarIpLocator.wifiManager = null
+            CarIpLocator.connectivityManager = null
             CarIpLocator.setLocalSubnetSnapshot(listOf("10.99.99.5"))
             CarIpLocator.arpLinesOverride = { emptyList() }
             CarIpLocator.neighOutputOverride = { "" }
@@ -455,10 +457,10 @@ class CarIpLocatorTest {
             assertTrue("应当真正并发探测（实际峰值=${maxInFlight.get()}）", maxInFlight.get() >= 4)
             assertTrue(
                 "32 并发扫描 253 主机（每主机 20ms）应远快于顺序扫描 ~5060ms（实际=${elapsedMs}ms）",
-                elapsedMs < 1500
+                elapsedMs < 1500,
             )
         } finally {
-            CarIpLocator.wifiManager = savedWifi
+            CarIpLocator.connectivityManager = savedConnectivity
             CarIpLocator.portProbeOverride = savedProbe
             CarIpLocator.arpLinesOverride = savedArp
             CarIpLocator.neighOutputOverride = savedNeigh

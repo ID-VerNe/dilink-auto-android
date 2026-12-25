@@ -1,7 +1,6 @@
 package com.dilinkauto.desktop.log
 
 import com.dilinkauto.protocol.LogLine
-
 import java.io.Closeable
 import java.io.File
 import java.time.LocalDateTime

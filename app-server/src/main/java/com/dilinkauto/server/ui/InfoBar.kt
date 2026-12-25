@@ -9,8 +9,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -19,12 +22,16 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.dilinkauto.server.ui.theme.NavBarBackgroundColor
+import com.dilinkauto.server.ui.theme.carColors
 
 /**
  * 顶部信息条（issue #39 落地脚手架）。
@@ -35,7 +42,7 @@ import com.dilinkauto.server.ui.theme.NavBarBackgroundColor
  *
  * - `chips` 为空时不渲染（也不占位）。镜像页不再传空：横屏走 [InfoChipColumn] 常驻左栏（issue #54）。
  * - 非交互：不抢焦点、不响应点击（issue #39 验收标准「非交互」）。
- * - 背景与导航条同色 [NavBarBackgroundColor]，视觉上是顶部 chrome 的一部分。
+ * - 背景与导航条同色（`MaterialTheme.carColors.navBarBackground`），视觉上是顶部 chrome 的一部分。
  *
  * 落位见 `CarShell` / `CarLaunchScreen`：竖屏顶部；横屏自 issue #54 起移入左侧常驻栏
  *（[InfoChipColumn]），不再占内容区高度，镜像页也常驻。
@@ -48,9 +55,28 @@ import com.dilinkauto.server.ui.theme.NavBarBackgroundColor
  *   传 `null`（含默认值）时渲染与扩展前**逐字节一致**——老 chip（时间/天气/电量）的非交互
  *   契约继续成立；非 null 时加胶囊描边 + `clickable`（可点语义与展示 chip 视觉区分），
  *   点击由 CarShell 接弹出设置块（`AcControlSheet`）。
+ * - [contentDescription]：可选无障碍播报名称（如空调 chip 补充「空调控制」上下文）；
+ *   为 `null` 时回退使用 [text]，不改变左栏 76dp 视觉文本长度。
  */
 @Immutable
-data class InfoChip(val text: String, val onClick: (() -> Unit)? = null)
+data class InfoChip(
+    val text: String,
+    val onClick: (() -> Unit)? = null,
+    val contentDescription: String? = null,
+)
+
+/**
+ * [InfoChip] 列表的不可变包装容器，用于在 Compose Compiler 1.5.8（未开启 Strong Skipping）
+ * 下为 [InfoChipColumn]、[InfoBar]、[com.dilinkauto.server.ui.nav.PersistentNavBar] 提供稳定参数。
+ */
+@Immutable
+data class InfoChipList(val items: List<InfoChip> = emptyList()) {
+    val isEmpty: Boolean get() = items.isEmpty()
+
+    companion object {
+        val Empty = InfoChipList()
+    }
+}
 
 /**
  * 左栏竖排信息 chip（issue #54）。
@@ -63,87 +89,109 @@ data class InfoChip(val text: String, val onClick: (() -> Unit)? = null)
  * `onClick == null` 的 chip 走原有纯 `Text` 渲染分支，形态不变。
  */
 @Composable
-fun InfoChipColumn(chips: List<InfoChip>, modifier: Modifier = Modifier) {
-    if (chips.isEmpty()) return
+fun InfoChipColumn(chips: InfoChipList, modifier: Modifier = Modifier) {
+    if (chips.isEmpty) return
+    val railTextStyle = MaterialTheme.typography.labelMedium.copy(
+        fontSize = 12.sp,
+        fontFeatureSettings = "tnum",
+    )
     Column(
         modifier = modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(2.dp)
+        verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        chips.forEach { chip ->
+        chips.items.forEach { chip ->
             if (chip.onClick == null) {
                 Text(
                     text = chip.text,
-                    color = Color.White,
-                    style = MaterialTheme.typography.labelMedium.copy(
-                        fontSize = 12.sp,
-                        fontFeatureSettings = "tnum"
-                    ),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    style = railTextStyle,
                     textAlign = TextAlign.Center,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
                 )
             } else {
-                ClickableInfoChip(chip)
+                ClickableInfoChip(
+                    chip = chip,
+                    textStyle = railTextStyle,
+                    minHeight = 44.dp,
+                )
             }
         }
     }
 }
 
 /**
- * 可点 chip 的统一形态（issue #278-PA）：胶囊描边 + `clickable`。
- * 描边与既有展示 chip 视觉区分（可点语义可发现性）；文本样式与展示 chip 完全一致，
- * 栏内高度不跳变。左栏 76dp 定宽内水平 padding 收敛（4dp），撑不破栏宽。
+ * 可点 chip 的统一形态（issue #278-PA + #447）：外层 48dp 触控容器（Role.Button），
+ * 内层胶囊描边保留紧凑视觉以适配左栏宽度。
  */
 @Composable
-private fun ClickableInfoChip(chip: InfoChip) {
+private fun ClickableInfoChip(
+    chip: InfoChip,
+    textStyle: TextStyle,
+    minHeight: Dp,
+) {
+    val shape = RoundedCornerShape(50)
+    val a11yDescription = chip.contentDescription ?: chip.text
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
-            .clip(RoundedCornerShape(50))
-            .border(1.dp, Color.White.copy(alpha = 0.5f), RoundedCornerShape(50))
-            .clickable(onClickLabel = chip.text) { chip.onClick?.invoke() }
-            .padding(horizontal = 4.dp, vertical = 2.dp)
+            .semantics(mergeDescendants = true) {
+                contentDescription = a11yDescription
+            }
+            .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+            .widthIn(min = 48.dp)
+            .heightIn(min = minHeight)
+            .clickable(role = Role.Button, onClickLabel = chip.text) { chip.onClick?.invoke() },
     ) {
-        Text(
-            text = chip.text,
-            color = Color.White,
-            style = MaterialTheme.typography.labelMedium.copy(
-                fontSize = 12.sp,
-                fontFeatureSettings = "tnum"
-            ),
-            textAlign = TextAlign.Center,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .clip(shape)
+                .border(1.dp, MaterialTheme.colorScheme.primary, shape)
+                .padding(horizontal = 4.dp, vertical = 2.dp),
+        ) {
+            Text(
+                text = chip.text,
+                color = MaterialTheme.colorScheme.onSurface,
+                style = textStyle,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 
 @Composable
-fun InfoBar(chips: List<InfoChip>, modifier: Modifier = Modifier) {
-    if (chips.isEmpty()) return
+fun InfoBar(chips: InfoChipList, modifier: Modifier = Modifier) {
+    if (chips.isEmpty) return
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .background(NavBarBackgroundColor)
+            .background(MaterialTheme.carColors.navBarBackground)
             .padding(horizontal = 16.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.End,
-        verticalAlignment = Alignment.CenterVertically
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        chips.forEachIndexed { index, chip ->
+        chips.items.forEachIndexed { index, chip ->
             if (index > 0) Spacer(Modifier.width(16.dp))
             if (chip.onClick == null) {
                 Text(
                     text = chip.text,
-                    color = Color.White,
+                    color = MaterialTheme.colorScheme.onSurface,
                     style = MaterialTheme.typography.titleMedium,
                     textAlign = TextAlign.End,
                     // issue #245-F：竖屏行内与 [InfoChipColumn] 对齐，超长时省略而不是硬撑破栏。
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
                 )
             } else {
-                ClickableInfoChip(chip)
+                ClickableInfoChip(
+                    chip = chip,
+                    textStyle = MaterialTheme.typography.titleMedium,
+                    minHeight = 48.dp,
+                )
             }
         }
     }

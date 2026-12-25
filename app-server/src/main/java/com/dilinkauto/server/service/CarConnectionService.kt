@@ -2,7 +2,6 @@ package com.dilinkauto.server.service
 
 import android.app.Notification
 import android.app.Service
-import android.content.Context
 import android.content.Intent
 import android.hardware.usb.UsbDevice
 import android.net.ConnectivityManager
@@ -12,18 +11,35 @@ import android.net.NetworkRequest
 import android.os.Binder
 import android.os.IBinder
 import android.view.Surface
-import com.dilinkauto.protocol.*
+import com.dilinkauto.protocol.AppInfo
+import com.dilinkauto.protocol.AppInfoDataMessage
+import com.dilinkauto.protocol.BackoffPolicy
+import com.dilinkauto.protocol.ControlMsg
+import com.dilinkauto.protocol.ForegroundNotifier
+import com.dilinkauto.protocol.MediaAction
+import com.dilinkauto.protocol.MediaMetadata
+import com.dilinkauto.protocol.PlaybackState
+import com.dilinkauto.protocol.Ports
+import com.dilinkauto.protocol.TouchEvent
 import com.dilinkauto.server.CarCrashHandler
 import com.dilinkauto.server.CarCrashReport
 import com.dilinkauto.server.R
 import com.dilinkauto.server.ServerApp
-import com.dilinkauto.server.adb.RemoteAdbController
 import com.dilinkauto.server.decoder.AudioPlayer
 import com.dilinkauto.server.decoder.CarAudioFocusManager
 import com.dilinkauto.server.decoder.VideoDecoder
-import kotlinx.coroutines.*
-import kotlinx.coroutines.flow.*
-
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.launch
 /**
  * 车机端核心前台 Service 与依赖注入根（SRP：纯粹作为宿主与协调中心）。
  *
@@ -93,7 +109,7 @@ class CarConnectionService : Service() {
         CarTouchSender(
             inputConnectionProvider = { sessionCoordinator.inputConnection },
             stateProvider = { sessionCoordinator.state.value },
-            log = { msg, level -> carLogSend(msg, level) }
+            log = { msg, level -> carLogSend(msg, level) },
         )
     }
 
@@ -133,8 +149,10 @@ class CarConnectionService : Service() {
     val state: StateFlow<State> get() = sessionCoordinator.state
     val phoneName: StateFlow<String> get() = sessionCoordinator.phoneName
     val phoneAudioSupported: StateFlow<Boolean> get() = sessionCoordinator.phoneAudioSupported
+
     /** issue #337：手机端是否支持文本输入桥（握手响应 FEATURE_TEXT_INPUT）。 */
     val phoneTextInputSupported: StateFlow<Boolean> get() = sessionCoordinator.phoneTextInputSupported
+
     /** issue #337：文本输入桥状态（0 未协商/不支持，1 就绪，2 失败）。 */
     val textInputState: StateFlow<Int> get() = sessionCoordinator.textInputState
     val appList: StateFlow<List<AppInfo>> get() = appListReceiver.appList
@@ -142,8 +160,10 @@ class CarConnectionService : Service() {
     val playbackState: StateFlow<PlaybackState?> get() = sessionCoordinator.playbackState
     val vdStackEmpty: SharedFlow<Unit> get() = sessionCoordinator.vdStackEmpty
     val videoReady: StateFlow<Boolean> get() = sessionCoordinator.videoReady
+
     /** issue #203：解码器实测入帧帧率（0 = 无样本），设置页展示用。 */
     val measuredFps: StateFlow<Double> get() = sessionCoordinator.measuredFps
+
     /** issue #202：手机端回传的实际生效 VD 密度 / 对应视口上限（0 = 尚未握手）。 */
     val effectiveVdDpi: StateFlow<Int> get() = sessionCoordinator.effectiveVdDpi
     val effectiveVdSafeMaxDpi: StateFlow<Int> get() = sessionCoordinator.effectiveVdSafeMaxDpi
@@ -180,6 +200,7 @@ class CarConnectionService : Service() {
     private var acSettingsProvider: AcSettingsProvider? = null
 
     private val _acWriteFailed = MutableSharedFlow<Unit>(extraBufferCapacity = 8)
+
     /** issue #278-PA：写失败事件（已回滚显示）——CarShell collect 后 toast「设置未生效，请重试」。 */
     val acWriteFailed: SharedFlow<Unit> = _acWriteFailed.asSharedFlow()
 
@@ -206,14 +227,17 @@ class CarConnectionService : Service() {
     // ─── External UI Facade Methods ───
     fun setStartupFps(value: Int) = sessionCoordinator.setStartupFps(value)
     fun connectManual(host: String, port: Int = Ports.DEFAULT_PORT) = sessionCoordinator.connectManual(host, port)
+    fun cancelConnect() = sessionCoordinator.cancelConnect()
     fun onUsbDeviceFromActivity(device: UsbDevice) = adbTracker.onUsbDeviceFromActivity(device)
 
     fun onMirrorSurfaceCreated(surface: Surface) = sessionCoordinator.onMirrorSurfaceCreated(surface)
     fun onMirrorSurfaceDestroyed() = sessionCoordinator.onMirrorSurfaceDestroyed()
+
     /** issue #229：壳层镜像页可见性上报（归因插桩），转发给会话编排层记状态与日志。 */
     fun onMirrorScreenVisibilityChanged(visible: Boolean) = sessionCoordinator.onMirrorScreenVisibilityChanged(visible)
     fun sendTouchEvent(event: TouchEvent) = touchSender.sendTouchEvent(event)
     fun sendTouchBatch(pointers: List<TouchEvent>) = touchSender.sendTouchBatch(pointers)
+
     /** issue #337：车机输入条 → 9639 文本帧（返回是否已入队）。 */
     fun sendTextCommit(text: String): Boolean = touchSender.sendTextCommit(text)
     fun sendTextDelete(count: Int): Boolean = touchSender.sendTextDelete(count)
@@ -222,6 +246,7 @@ class CarConnectionService : Service() {
     fun goRecent() = sessionCoordinator.goRecent()
     fun goHome() = sessionCoordinator.goHome()
     fun goBack() = sessionCoordinator.goBack()
+
     /**
      * issue #338/#349：控制端切换手机屏幕遮罩；仅在已连接会话内生效。
      * 命令送达才乐观翻转本地开关；未送达（input 连接为空 / 发送异常 / 入队失败）
@@ -248,23 +273,30 @@ class CarConnectionService : Service() {
     // issue #278-PA：空调弹出块的数据出入口（IO 由 provider 内部调度）。
     /** 弹出块打开前全量读一次初始状态（车况助手 initAutoData 模式）。 */
     fun refreshAcState() = acSettingsProvider?.refresh()
+
     /** 空调轮询档位：弹窗打开 → 全量 1s；关闭 → 只刷 chip 温度/开关 5s（省掉不可见项的空转）。 */
     fun setAcPollMode(sheetVisible: Boolean) =
         acSettingsProvider?.setPollMode(if (sheetVisible) AcPollMode.SHEET else AcPollMode.IDLE)
+
     /** 温度步进 ±1：乐观更新 → 反射写 → 回读确认，失败回滚 + [acWriteFailed] 事件。 */
     fun adjustAcTemperature(delta: Int) = acSettingsProvider?.adjustTemperature(delta)
 
     // issue #278-PB：全量控制入口（写链路同上，全部由 provider 内部串行 + 回读确认）。
     /** 风量步进 ±1（0–7）。 */
     fun adjustAcWindLevel(delta: Int) = acSettingsProvider?.stepWindLevel(delta)
+
     /** 出风方向循环切换。 */
     fun cycleAcWindMode() = acSettingsProvider?.cycleWindMode()
+
     /** 内外循环切换。 */
     fun toggleAcCycleMode() = acSettingsProvider?.toggleCycleMode()
+
     /** 通风开/关。 */
     fun toggleAcVentilation() = acSettingsProvider?.toggleVentilation()
+
     /** A/C 压缩机开/关。 */
     fun toggleAcCompressor() = acSettingsProvider?.toggleCompressor()
+
     /** 空调开/关。 */
     fun toggleAcPower() = acSettingsProvider?.togglePower()
 
@@ -279,6 +311,8 @@ class CarConnectionService : Service() {
         if (state.value != State.STREAMING) return false
         return mediaSessionManager?.handleMediaKeyCode(keyCode, source = "MainActivity.onKeyDown") ?: false
     }
+
+    fun seekMedia(positionMs: Long) = sessionCoordinator.seekMedia(positionMs)
     internal fun carLogSend(msg: String, level: String = "I") = logWriter.send(msg, level)
     internal fun setStatusMessage(resId: Int, vararg formatArgs: Any) = sessionCoordinator.setStatusMessage(resId, *formatArgs)
 
@@ -295,7 +329,7 @@ class CarConnectionService : Service() {
             notificationId = NOTIFICATION_ID,
             wakeLockTag = "DiLinkAuto::CarConnectionService",
             title = getString(R.string.notification_title),
-            text = { ctx, res -> ctx.getString(res) }
+            text = { ctx, res -> ctx.getString(res) },
         )
         sessionCoordinator.targetFps = carPrefs.startupFps
         logWriter.setEnabled(com.dilinkauto.server.BuildConfig.DEBUG)
@@ -520,8 +554,9 @@ class CarConnectionService : Service() {
         acSettingsProvider?.stop()
         acSettingsProvider = null
         networkCallback?.let {
-            try { (getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager).unregisterNetworkCallback(it) }
-            catch (_: Exception) {}
+            try {
+                (getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager).unregisterNetworkCallback(it)
+            } catch (_: Exception) {}
         }
         networkCallback = null
         notifier.releaseWakeLock()

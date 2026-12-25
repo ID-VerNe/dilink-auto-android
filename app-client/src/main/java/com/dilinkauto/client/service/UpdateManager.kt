@@ -36,6 +36,7 @@ import java.net.URL
 object UpdateManager {
     private const val TAG = "UpdateManager"
     private const val KEY_LAST_CHECK_MS = "update_last_check_ms"
+
     // 待安装包元数据（issue #396 OBS-1）：与 filesDir/update.apk 配套落盘，进程重启后据此恢复 ReadyToInstall。
     // 与插件偏好不同，这三个键只描述「磁盘上那个包」，不登记 docs/FLAGS.md。
     private const val KEY_PENDING_VERSION = "update_pending_version"
@@ -88,14 +89,18 @@ object UpdateManager {
         val p = app.getSharedPreferences(AppPrefs.FILE_NAME, Context.MODE_PRIVATE)
         prefs = p
         synchronized(stateLock) {
-            try { File(app.filesDir, APK_TMP_NAME).delete() } catch (_: Exception) {}
+            try {
+                File(app.filesDir, APK_TMP_NAME).delete()
+            } catch (_: Exception) {}
             val apk = File(app.filesDir, APK_NAME)
             val restored = restorePendingPackage(p, apk)
             latestManifest = null
             downloadedFile = if (restored != null) apk else null
             _updateState.value = restored ?: UpdateState.Idle
             if (restored == null) {
-                try { apk.delete() } catch (_: Exception) {}
+                try {
+                    apk.delete()
+                } catch (_: Exception) {}
                 clearPendingMeta(p)
             }
         }
@@ -115,7 +120,9 @@ object UpdateManager {
         }
         val exists = apk.exists()
         val actualSha = if (meta != null && exists) {
-            try { sha256Hex(apk) } catch (e: Exception) {
+            try {
+                sha256Hex(apk)
+            } catch (e: Exception) {
                 FileLog.w(TAG, "Hashing pending update failed: ${e.message}")
                 null
             }
@@ -123,7 +130,11 @@ object UpdateManager {
             null
         }
         val restored = UpdatePendingPolicy.restore(
-            meta, exists, apk.length(), actualSha, BuildConfig.VERSION_NAME
+            meta,
+            exists,
+            apk.length(),
+            actualSha,
+            BuildConfig.VERSION_NAME,
         ) as? UpdateState.ReadyToInstall
         if (restored != null) {
             FileLog.i(TAG, "Restored pending update ${restored.version}: ${apk.absolutePath} (${apk.length()} bytes)")
@@ -195,7 +206,7 @@ object UpdateManager {
                 enabled = isAutoCheckEnabled(),
                 lastCheckMs = p.getLong(KEY_LAST_CHECK_MS, 0L),
                 nowMs = System.currentTimeMillis(),
-                cooldownMs = UpdatePolicy.CHECK_COOLDOWN_MS
+                cooldownMs = UpdatePolicy.CHECK_COOLDOWN_MS,
             )
         ) {
             return
@@ -246,8 +257,11 @@ object UpdateManager {
 
     private fun checkErrorMessage(e: Exception, app: Context): String = when (e) {
         is UpdateFailure.Http ->
-            if (e.code == 403 || e.code == 429) app.getString(R.string.update_rate_limit)
-            else app.getString(R.string.update_check_failed, "HTTP ${e.code}")
+            if (e.code == 403 || e.code == 429) {
+                app.getString(R.string.update_rate_limit)
+            } else {
+                app.getString(R.string.update_check_failed, "HTTP ${e.code}")
+            }
         is UpdateFailure.InvalidManifest -> app.getString(R.string.update_invalid_manifest)
         else -> app.getString(R.string.update_check_failed, e.message ?: "unknown")
     }
@@ -263,7 +277,9 @@ object UpdateManager {
             conn.connect()
             val code = conn.responseCode
             if (code != HttpURLConnection.HTTP_OK) {
-                try { conn.errorStream?.close() } catch (_: Exception) {}
+                try {
+                    conn.errorStream?.close()
+                } catch (_: Exception) {}
                 throw UpdateFailure.Http(code)
             }
             val raw = conn.inputStream.use { input ->
@@ -320,16 +336,23 @@ object UpdateManager {
                 transition { UpdateStateMachine.downloadReady(it) }
                 FileLog.i(TAG, "Update ${manifest.version} verified: ${apk.absolutePath} (${apk.length()} bytes)")
             } catch (e: CancellationException) {
-                try { tmp.delete() } catch (_: Exception) {}
+                try {
+                    tmp.delete()
+                } catch (_: Exception) {}
                 throw e
             } catch (e: Exception) {
                 FileLog.e(TAG, "Update download failed", e)
-                try { tmp.delete() } catch (_: Exception) {}
+                try {
+                    tmp.delete()
+                } catch (_: Exception) {}
                 val message = when (e) {
                     is UpdateFailure.UserVisible -> e.message ?: app.getString(R.string.update_download_failed, "unknown")
                     is UpdateFailure.Http ->
-                        if (e.code == 403 || e.code == 429) app.getString(R.string.update_rate_limit)
-                        else app.getString(R.string.update_download_http_error, e.code)
+                        if (e.code == 403 || e.code == 429) {
+                            app.getString(R.string.update_rate_limit)
+                        } else {
+                            app.getString(R.string.update_download_http_error, e.code)
+                        }
                     else -> app.getString(R.string.update_download_failed, e.message ?: "unknown")
                 }
                 transition { UpdateStateMachine.downloadFailed(it, message) }
@@ -348,7 +371,9 @@ object UpdateManager {
             conn.connect()
             val code = conn.responseCode
             if (code != HttpURLConnection.HTTP_OK) {
-                try { conn.errorStream?.close() } catch (_: Exception) {}
+                try {
+                    conn.errorStream?.close()
+                } catch (_: Exception) {}
                 throw UpdateFailure.Http(code)
             }
             BufferedInputStream(conn.inputStream).use { input ->
@@ -400,7 +425,7 @@ object UpdateManager {
         if (candidate == null || installed == null ||
             !signerDigestsMatch(
                 installed.map { it.toByteArray() },
-                candidate.map { it.toByteArray() }
+                candidate.map { it.toByteArray() },
             )
         ) {
             throw UpdateFailure.UserVisible(app.getString(R.string.update_signature_mismatch))
@@ -432,7 +457,7 @@ object UpdateManager {
                 UpdateStateMachine.installFailed(
                     it,
                     app.getString(R.string.update_file_not_found),
-                    UpdateRetry.RECHECK
+                    UpdateRetry.RECHECK,
                 )
             }
             return
@@ -478,7 +503,7 @@ object UpdateManager {
                 transition {
                     UpdateStateMachine.installFailed(
                         it,
-                        app.getString(R.string.update_install_failed, e.message ?: "unknown")
+                        app.getString(R.string.update_install_failed, e.message ?: "unknown"),
                     )
                 }
             }
@@ -512,7 +537,9 @@ object UpdateManager {
         downloadedFile?.delete()
         downloadedFile = null
         latestManifest = null
-        try { File(app.filesDir, APK_NAME).delete() } catch (_: Exception) {}
+        try {
+            File(app.filesDir, APK_NAME).delete()
+        } catch (_: Exception) {}
         clearPendingMeta(prefs)
         transition { UpdateStateMachine.installFinished(it) }
     }

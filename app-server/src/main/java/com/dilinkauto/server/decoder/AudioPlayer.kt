@@ -52,7 +52,7 @@ class AudioPlayer(
      * 不挂到 `CarPrefs`：S4 只落地了 `audioEnabled`，本节不新增持久化项，故用
      * 构造参数 + 常量默认值。
      */
-    private val bufferMs: Int = AUDIO_JITTER_BUFFER_DEFAULT_MS
+    private val bufferMs: Int = AUDIO_JITTER_BUFFER_DEFAULT_MS,
 ) {
 
     /** 日志回调 —— 由 CarConnectionService 接到 `carLogSend`（同 `VideoDecoder.logSink`）。 */
@@ -319,7 +319,9 @@ class AudioPlayer(
             val t = playbackThread
             playbackThread = null
             t?.interrupt()
-            try { t?.join(STOP_JOIN_TIMEOUT_MS) } catch (_: InterruptedException) {}
+            try {
+                t?.join(STOP_JOIN_TIMEOUT_MS)
+            } catch (_: InterruptedException) {}
             if (t != null && t.isAlive) {
                 // 播放线程卡在 native 调用里；它捕获的 track/decoder 由它自己的 finally
                 // 释放。此处 release 会把实例从活着的 native 调用下抽走 —— 那正是本仓库
@@ -422,8 +424,12 @@ class AudioPlayer(
                     if (c != null) {
                         val freshly = buildDecoder(c)
                         if (freshly != null) {
-                            try { codec?.stop() } catch (_: Exception) {}
-                            try { codec?.release() } catch (_: Exception) {}
+                            try {
+                                codec?.stop()
+                            } catch (_: Exception) {}
+                            try {
+                                codec?.release()
+                            } catch (_: Exception) {}
                             codec = freshly
                             appliedGeneration = configGeneration
                             log("Decoder reconfigured for new CONFIG")
@@ -507,10 +513,18 @@ class AudioPlayer(
             activeTrack = null
             abandonFocusSafe()
             // 线程是它捕获的 codec/track 的唯一释放属主（无论正常退出还是抛异常）。
-            try { codec?.stop() } catch (_: Exception) {}
-            try { codec?.release() } catch (_: Exception) {}
-            try { track?.stop() } catch (_: Exception) {}
-            try { track?.release() } catch (_: Exception) {}
+            try {
+                codec?.stop()
+            } catch (_: Exception) {}
+            try {
+                codec?.release()
+            } catch (_: Exception) {}
+            try {
+                track?.stop()
+            } catch (_: Exception) {}
+            try {
+                track?.release()
+            } catch (_: Exception) {}
         }
     }
 
@@ -540,7 +554,7 @@ class AudioPlayer(
             onStillWaiting = { waited ->
                 logW(
                     "No CONFIG within ${waited}ms — still waiting up to ${hardTimeoutMs}ms " +
-                        "(playback stays silent until CONFIG arrives)"
+                        "(playback stays silent until CONFIG arrives)",
                 )
             },
             onTimeout = { waited ->
@@ -586,7 +600,9 @@ class AudioPlayer(
 
     private fun buildDecoder(config: AudioPayload.Config): MediaCodec? = try {
         val format = MediaFormat.createAudioFormat(
-            MediaFormat.MIMETYPE_AUDIO_AAC, config.sampleRate, config.channelCount
+            MediaFormat.MIMETYPE_AUDIO_AAC,
+            config.sampleRate,
+            config.channelCount,
         ).apply {
             setByteBuffer("csd-0", ByteBuffer.wrap(config.csd))
         }
@@ -607,7 +623,9 @@ class AudioPlayer(
         }
         val frameBytes = PCM_SAMPLES_PER_FRAME * config.channelCount * BYTES_PER_SAMPLE
         val minBytes = AudioTrack.getMinBufferSize(
-            config.sampleRate, channelMask, AudioFormat.ENCODING_PCM_16BIT
+            config.sampleRate,
+            channelMask,
+            AudioFormat.ENCODING_PCM_16BIT,
         )
         val bufferBytes = maxOf(minBytes, frameBytes * TRACK_BUFFER_FRAMES)
         val t = AudioTrack.Builder()
@@ -615,14 +633,14 @@ class AudioPlayer(
                 AudioAttributes.Builder()
                     .setUsage(AudioAttributes.USAGE_MEDIA)
                     .setContentType(AudioAttributes.CONTENT_TYPE_MOVIE)
-                    .build()
+                    .build(),
             )
             .setAudioFormat(
                 AudioFormat.Builder()
                     .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
                     .setSampleRate(config.sampleRate)
                     .setChannelMask(channelMask)
-                    .build()
+                    .build(),
             )
             .setBufferSizeInBytes(bufferBytes)
             .setTransferMode(AudioTrack.MODE_STREAM)
@@ -643,7 +661,7 @@ class AudioPlayer(
                     channelCount = config.channelCount,
                     requestedBytes = bufferBytes,
                     minBytes = minBytes,
-                )
+                ),
             )
             t
         }
@@ -684,7 +702,11 @@ class AudioPlayer(
                 return wrote
             }
             if (outId >= 0) {
-                val outBuf = try { codec.getOutputBuffer(outId) } catch (_: Exception) { null }
+                val outBuf = try {
+                    codec.getOutputBuffer(outId)
+                } catch (_: Exception) {
+                    null
+                }
                 if (outBuf != null && info.size > 0) {
                     outBuf.position(info.offset)
                     outBuf.limit(info.offset + info.size)
@@ -694,7 +716,9 @@ class AudioPlayer(
                     diag.onOutput(pcm)
                     wrote += writePcm(track, pcm)
                 }
-                try { codec.releaseOutputBuffer(outId, false) } catch (_: Exception) {}
+                try {
+                    codec.releaseOutputBuffer(outId, false)
+                } catch (_: Exception) {}
             } else if (outId == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
                 log("Output format changed: ${codec.outputFormat}")
             } else {
@@ -745,7 +769,7 @@ class AudioPlayer(
                 inMin = diag.inMinBytes,
                 inMax = diag.inMaxBytes,
                 outRmsMax = rmsMax,
-            )
+            ),
         )
         // 单独一行便于 `grep AudioDiag` 同时抓发送侧与接收侧，不依赖上面那行是否被改动。
         emitDiag(
@@ -756,7 +780,7 @@ class AudioPlayer(
                 inMax = diag.inMaxBytes,
                 outZero = diag.outZero,
                 outRmsMax = rmsMax,
-            )
+            ),
         )
     }
 

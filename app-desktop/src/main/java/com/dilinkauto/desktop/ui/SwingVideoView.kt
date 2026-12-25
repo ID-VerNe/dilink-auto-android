@@ -1,24 +1,32 @@
 package com.dilinkauto.desktop.ui
 
 import java.awt.AlphaComposite
+import java.awt.BasicStroke
 import java.awt.Color
 import java.awt.Graphics
 import java.awt.Graphics2D
 import java.awt.RenderingHints
+import java.awt.event.FocusAdapter
+import java.awt.event.FocusEvent
+import java.awt.event.KeyAdapter
+import java.awt.event.KeyEvent
 import java.awt.event.MouseAdapter
 import java.awt.event.MouseEvent
 import java.awt.event.MouseMotionAdapter
 import java.awt.image.BufferedImage
 import java.awt.image.DataBufferByte
 import java.awt.image.DataBufferInt
+import javax.accessibility.AccessibleContext
+import javax.accessibility.AccessibleRole
 import javax.swing.JComponent
+import kotlin.math.roundToInt
 
 /**
- * 视频画面组件：等比缩放（letterbox）绘制"最近一帧"解码图像，并把鼠标手势换算成
- * 归一化触摸坐标回调给上层。
+ * 视频画面组件：等比缩放（letterbox）绘制"最近一帧"解码图像，并把鼠标手势与键盘操控
+ * 换算成归一化触摸坐标或导航回调上报给上层。
  *
- * 职责边界（SRP）：只做"绘制 + 坐标换算"，不碰解码、网络与输入协议；
- * 帧由解码线程通过 [setFrame] 投递，手势通过构造参数的三个回调上报归一化坐标。
+ * 职责边界（SRP）：只做"绘制 + 坐标换算 + 键鼠输入桥接"，不碰解码、网络与输入协议；
+ * 帧由解码线程通过 [setFrame] 投递，手势与快捷键通过构造参数回调上报。
  * 放在 Compose `SwingPanel` 里使用——不每帧重建 Compose ImageBitmap（计划 6.3）。
  *
  * 帧交接（audit WIN-05）：解码线程交给我们的那张 `BufferedImage` 是**复用的**
@@ -27,11 +35,20 @@ import javax.swing.JComponent
  * 指针交换发布到 [readyBuffer]；EDT 在 [frameForPainting] 中于 [frameLock] 内将
  * [readyBuffer] 与 EDT 独占的 [paintBuffer] 互换，绘制全程在锁外进行 ——
  * 解码线程、中转槽、EDT 绘制缓冲三者互不共享可变像素。
+ *
+ * 键盘无障碍（WCAG 2.2 SC 2.1.1 / 2.1.2 / 2.4.7 / 1.4.11）：
+ *  - 开启 `isFocusable` 与 `focusTraversalKeysEnabled`，保证 `Tab` / `Shift+Tab` 可顺畅进出 AWT 组件；
+ *  - 持有键盘焦点时绘制 2px `#FFFFFF` 焦点边框与归一化准星（鼠标用户未聚焦时不遮挡画面）；
+ *  - 方向键（`Shift+方向键` 精细步进）移动准星，`Enter`/`Space` 发送点击，
+ *    `PageUp`/`PageDown` 发送纵向滑动，`Escape` 触发返回，`Alt+Home` 触发主页，`F11` 切换全屏。
  */
 class SwingVideoView(
     private val onTouchDown: (Float, Float) -> Unit = { _, _ -> },
     private val onTouchMove: (Float, Float) -> Unit = { _, _ -> },
     private val onTouchUp: (Float, Float) -> Unit = { _, _ -> },
+    private val onGoBack: () -> Unit = {},
+    private val onGoHome: () -> Unit = {},
+    @Volatile var onToggleFullscreen: () -> Unit = {},
 ) : JComponent() {
 
     /**
@@ -65,9 +82,42 @@ class SwingVideoView(
     /** 手势是否已开始（左键在内容区内按下）。 */
     private var dragging = false
 
+    /** 键盘准星的归一化坐标（0..1，相对视频内容区），默认居中。 */
+    internal var reticleX: Float = 0.5f
+        private set
+    internal var reticleY: Float = 0.5f
+        private set
+
+    /** 测试专用：无头环境下无法获取真实 AWT 窗口焦点时，用于验证焦点边框与准星绘制。 */
+    internal var forceFocusOverlayForTest: Boolean = false
+
     init {
         isOpaque = true
         background = Color.BLACK
+        // 通过 Swing AccessibleContext 向 Windows 读屏器（NVDA / 讲述人）暴露镜像画面名称与交互说明（WCAG 2.2 SC 1.1.1 / 4.1.2）。
+        getAccessibleContext().apply {
+            accessibleName = ACCESSIBLE_NAME
+            accessibleDescription = ACCESSIBLE_DESCRIPTION
+        }
+        isFocusable = true
+        focusTraversalKeysEnabled = true
+
+        addFocusListener(object : FocusAdapter() {
+            override fun focusGained(e: FocusEvent) {
+                repaint()
+            }
+
+            override fun focusLost(e: FocusEvent) {
+                repaint()
+            }
+        })
+
+        addKeyListener(object : KeyAdapter() {
+            override fun keyPressed(e: KeyEvent) {
+                handleKeyPressed(e)
+            }
+        })
+
         addMouseListener(object : MouseAdapter() {
             override fun mousePressed(e: MouseEvent) {
                 if (e.button != MouseEvent.BUTTON1) return
@@ -91,6 +141,96 @@ class SwingVideoView(
                 onTouchMove(n.x, n.y)
             }
         })
+    }
+
+    /**
+     * 处理键盘按下事件；与 `KeyListener` 分离以便单测直接触发并校验消费状态。
+     */
+    internal fun handleKeyPressed(e: KeyEvent) {
+        val step = if (e.isShiftDown) RETICLE_STEP_FINE else RETICLE_STEP_COARSE
+        when (e.keyCode) {
+            KeyEvent.VK_LEFT -> {
+                moveReticle(-step, 0f)
+                e.consume()
+            }
+
+            KeyEvent.VK_RIGHT -> {
+                moveReticle(step, 0f)
+                e.consume()
+            }
+
+            KeyEvent.VK_UP -> {
+                moveReticle(0f, -step)
+                e.consume()
+            }
+
+            KeyEvent.VK_DOWN -> {
+                moveReticle(0f, step)
+                e.consume()
+            }
+
+            KeyEvent.VK_ENTER, KeyEvent.VK_SPACE -> {
+                onTouchDown(reticleX, reticleY)
+                onTouchUp(reticleX, reticleY)
+                e.consume()
+            }
+
+            KeyEvent.VK_PAGE_UP -> {
+                // PageUp = 向上翻页（内容向下滚，手指从上往下滑）
+                performVerticalSwipe(scrollDown = false)
+                e.consume()
+            }
+
+            KeyEvent.VK_PAGE_DOWN -> {
+                // PageDown = 向下翻页（内容向上滚，手指从下往上滑）
+                performVerticalSwipe(scrollDown = true)
+                e.consume()
+            }
+
+            KeyEvent.VK_ESCAPE -> {
+                onGoBack()
+                e.consume()
+            }
+
+            KeyEvent.VK_HOME -> {
+                if (e.isAltDown) {
+                    onGoHome()
+                    e.consume()
+                }
+            }
+
+            KeyEvent.VK_F11 -> {
+                onToggleFullscreen()
+                e.consume()
+            }
+        }
+    }
+
+    private fun moveReticle(dx: Float, dy: Float) {
+        reticleX = (reticleX + dx).coerceIn(0f, 1f)
+        reticleY = (reticleY + dy).coerceIn(0f, 1f)
+        repaint()
+    }
+
+    /** 在当前准星横坐标处执行纵向触摸滑动（含中间 MOVE 步进，确保 Android 手势识别生效）。 */
+    private fun performVerticalSwipe(scrollDown: Boolean) {
+        val x = reticleX
+        val startY: Float
+        val endY: Float
+        if (scrollDown) {
+            startY = (reticleY + SWIPE_HALF_SPAN).coerceIn(0.25f, 0.90f)
+            endY = (startY - SWIPE_SPAN).coerceIn(0.10f, 0.75f)
+        } else {
+            startY = (reticleY - SWIPE_HALF_SPAN).coerceIn(0.10f, 0.75f)
+            endY = (startY + SWIPE_SPAN).coerceIn(0.25f, 0.90f)
+        }
+        onTouchDown(x, startY)
+        for (step in 1..SWIPE_MOVE_STEPS) {
+            val fraction = step.toFloat() / (SWIPE_MOVE_STEPS + 1)
+            val y = startY + (endY - startY) * fraction
+            onTouchMove(x, y)
+        }
+        onTouchUp(x, endY)
     }
 
     /**
@@ -121,15 +261,61 @@ class SwingVideoView(
 
     override fun paintComponent(g: Graphics) {
         super.paintComponent(g)
-        val image = frameForPainting() ?: return
+        val image = frameForPainting()
         val g2 = g.create() as Graphics2D
         try {
-            g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR)
-            val f = Letterbox.fit(width, height, image.width, image.height)
-            g2.drawImage(image, f.x, f.y, f.width, f.height, null)
+            val fitted = if (image != null) {
+                g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR)
+                val f = Letterbox.fit(width, height, image.width, image.height)
+                g2.drawImage(image, f.x, f.y, f.width, f.height, null)
+                f
+            } else {
+                null
+            }
+            if (isFocusOwner || forceFocusOverlayForTest) {
+                paintFocusBorder(g2)
+                paintReticle(g2, fitted)
+            }
         } finally {
             g2.dispose()
         }
+    }
+
+    /** 绘制 2px 纯白焦点边框（相对 Color.BLACK 达到 21.0:1 对比度）。 */
+    private fun paintFocusBorder(g2: Graphics2D) {
+        val w = width
+        val h = height
+        if (w < FOCUS_BORDER_PX || h < FOCUS_BORDER_PX) return
+        g2.color = Color.WHITE
+        g2.fillRect(0, 0, w, FOCUS_BORDER_PX)
+        g2.fillRect(0, h - FOCUS_BORDER_PX, w, FOCUS_BORDER_PX)
+        g2.fillRect(0, 0, FOCUS_BORDER_PX, h)
+        g2.fillRect(w - FOCUS_BORDER_PX, 0, FOCUS_BORDER_PX, h)
+    }
+
+    /** 在等比缩放后的视频内容区内绘制高对比度键盘准星（黑底描边 + 白前景，深浅画面均清晰可见）。 */
+    private fun paintReticle(g2: Graphics2D, fitted: Letterbox.Fitted?) {
+        val area = fitted ?: if (width > 0 && height > 0) Letterbox.Fitted(0, 0, width, height) else return
+        val cx = (area.x + reticleX * area.width).roundToInt().coerceIn(area.x, area.x + area.width - 1)
+        val cy = (area.y + reticleY * area.height).roundToInt().coerceIn(area.y, area.y + area.height - 1)
+        val r = RETICLE_RADIUS_PX
+        val arm = RETICLE_ARM_PX
+
+        g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
+
+        // 先画黑色外轮廓，保证在亮色手机画面上也有清晰对比度
+        g2.color = Color.BLACK
+        g2.stroke = BasicStroke(4f)
+        g2.drawOval(cx - r, cy - r, r * 2, r * 2)
+        g2.drawLine(cx - arm, cy, cx + arm, cy)
+        g2.drawLine(cx, cy - arm, cx, cy + arm)
+
+        // 再画纯白前景准星
+        g2.color = Color.WHITE
+        g2.stroke = BasicStroke(2f)
+        g2.drawOval(cx - r, cy - r, r * 2, r * 2)
+        g2.drawLine(cx - arm, cy, cx + arm, cy)
+        g2.drawLine(cx, cy - arm, cx, cy + arm)
     }
 
     /**
@@ -245,5 +431,31 @@ class SwingVideoView(
             }
             else -> false
         }
+    }
+
+    override fun getAccessibleContext(): AccessibleContext {
+        if (accessibleContext == null) {
+            accessibleContext = object : AccessibleJComponent() {
+                override fun getAccessibleRole(): AccessibleRole = AccessibleRole.CANVAS
+            }
+        }
+        return accessibleContext
+    }
+
+    companion object {
+        /** 镜像视频视图的无障碍名称（同时供宿主 Compose `SwingPanel` 复用）。 */
+        internal const val ACCESSIBLE_NAME = "手机镜像画面"
+
+        /** 镜像视频视图的无障碍交互说明。 */
+        internal const val ACCESSIBLE_DESCRIPTION = "可交互的手机投屏显示区域，支持鼠标点击和拖拽操作手机"
+
+        private const val RETICLE_STEP_COARSE = 0.05f
+        private const val RETICLE_STEP_FINE = 0.01f
+        private const val SWIPE_SPAN = 0.35f
+        private const val SWIPE_HALF_SPAN = SWIPE_SPAN / 2f
+        private const val SWIPE_MOVE_STEPS = 4
+        private const val FOCUS_BORDER_PX = 2
+        private const val RETICLE_RADIUS_PX = 8
+        private const val RETICLE_ARM_PX = 14
     }
 }

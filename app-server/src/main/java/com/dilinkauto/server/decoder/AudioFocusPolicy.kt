@@ -16,12 +16,16 @@ internal const val AUDIO_FOCUS_GAIN_MUTED = 0.0f
 internal enum class AudioFocusState {
     /** 未申请或已释放。 */
     NONE,
+
     /** 已获得焦点，满音量播放。 */
     GRANTED,
+
     /** 临时避让压低音量（如车机导航播报）。 */
     DUCKED,
+
     /** 临时失去焦点并静音/暂停（如蓝牙来电），恢复时自动恢复播放。 */
     PAUSED_TRANSIENT,
+
     /** 永久失去焦点（如切回车机收音机）或申请被拒，保持静音。 */
     LOST,
 }

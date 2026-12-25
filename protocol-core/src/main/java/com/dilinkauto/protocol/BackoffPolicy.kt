@@ -35,7 +35,7 @@ data class BackoffPolicy(
         baseMs = baseMs,
         maxMs = maxMs,
         maxDoublings = maxDoublings,
-        escalateAfter = escalateAfter
+        escalateAfter = escalateAfter,
     )
 
     fun compute(attempts: Int): Long = compute(attempts.toLong())

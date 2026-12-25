@@ -1,12 +1,18 @@
 package com.dilinkauto.protocol
 
-import kotlinx.coroutines.*
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.io.IOException
 import java.net.InetSocketAddress
 import java.nio.ByteBuffer
-import java.nio.channels.ServerSocketChannel
 import java.nio.channels.SocketChannel
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
@@ -22,7 +28,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 class Connection(
     private val channel: SocketChannel,
     private val scope: CoroutineScope,
-    private val writeTimeoutMs: Long = DEFAULT_WRITE_TIMEOUT_MS
+    private val writeTimeoutMs: Long = DEFAULT_WRITE_TIMEOUT_MS,
 ) {
     private val actualSendBuf: Int
     private val actualRecvBuf: Int
@@ -30,11 +36,11 @@ class Connection(
     init {
         channel.configureBlocking(false)
         val sock = channel.socket()
-        sock.sendBufferSize = SOCKET_BUF_BYTES    // request 512KB（issue #70：显式设置即内核不再自动调大，故这值就是硬上限）
+        sock.sendBufferSize = SOCKET_BUF_BYTES // request 512KB（issue #70：显式设置即内核不再自动调大，故这值就是硬上限）
         sock.receiveBufferSize = SOCKET_BUF_BYTES
         sock.tcpNoDelay = true
         sock.keepAlive = true
-        actualSendBuf = sock.sendBufferSize   // what the kernel actually gave us
+        actualSendBuf = sock.sendBufferSize // what the kernel actually gave us
         actualRecvBuf = sock.receiveBufferSize
     }
 
@@ -44,7 +50,7 @@ class Connection(
     // (touch link with no user input) is deliberately not timed out.
     private val reader = NioReader(
         channel = channel,
-        readStallTimeoutMs = HEARTBEAT_TIMEOUT_MS
+        readStallTimeoutMs = HEARTBEAT_TIMEOUT_MS,
     )
     private val connected = AtomicBoolean(true)
 
@@ -52,7 +58,8 @@ class Connection(
     // Bounded (not UNLIMITED) so a slow TCP consumer applies backpressure to the
     // reader instead of growing the queue unbounded and OOMing on a slow car link.
     private val writeQueue = kotlinx.coroutines.channels.Channel<FrameCodec.Frame>(
-        QUEUE_CAPACITY, kotlinx.coroutines.channels.BufferOverflow.SUSPEND
+        QUEUE_CAPACITY,
+        kotlinx.coroutines.channels.BufferOverflow.SUSPEND,
     )
     private val pendingSendCount = java.util.concurrent.atomic.AtomicInteger(0)
     val pendingSends: Int get() = pendingSendCount.get()
@@ -90,9 +97,13 @@ class Connection(
     internal val fallbackDispatchCount = java.util.concurrent.atomic.AtomicLong(0)
 
     private val frameListeners = ConcurrentHashMap<Byte, (FrameCodec.Frame) -> Unit>()
+
     @Volatile private var disconnectListener: (() -> Unit)? = null
+
     @Volatile private var logListener: ((String) -> Unit)? = null
+
     @Volatile private var disconnectReason: String = "unknown"
+
     @Volatile private var activeWriteTimeoutMs: Long = writeTimeoutMs
 
     private var readerJob: Job? = null
@@ -117,13 +128,13 @@ class Connection(
         isConnected = { connected.get() },
         getLastFrameReceivedAt = { lastFrameReceivedAt },
         sendHeartbeat = {
-            enqueueFrame(FrameCodec.Frame(Channel.CONTROL, ControlMsg.HEARTBEAT, ByteArray(0)))
+            enqueueAccountedFrame(FrameCodec.Frame(Channel.CONTROL, ControlMsg.HEARTBEAT, ByteArray(0)))
         },
         onDisconnect = { reason ->
             disconnectReason = reason
             disconnect()
         },
-        log = { msg -> log(msg) }
+        log = { msg -> log(msg) },
     )
 
     val isConnected: Boolean get() = connected.get() && channel.isOpen
@@ -138,13 +149,25 @@ class Connection(
      * @return 未收到过任何帧时返回 **-1**（构造/启动时刻不是「收到帧」的证据）
      */
     fun msSinceLastFrameReceived(): Long =
-        if (!hasReceivedFrame) -1L
-        else (System.currentTimeMillis() - lastFrameReceivedAt).coerceAtLeast(0L)
+        if (!hasReceivedFrame) {
+            -1L
+        } else {
+            (System.currentTimeMillis() - lastFrameReceivedAt).coerceAtLeast(0L)
+        }
 
     /** Remote peer's IP address (e.g. for ADB connection to the car) */
     val remoteAddress: String? get() = try {
         (channel.remoteAddress as? InetSocketAddress)?.address?.hostAddress
-    } catch (_: Exception) { null }
+    } catch (_: Exception) {
+        null
+    }
+
+    /** Local IP address of this socket (used by car/desktop receivers to pin CAR_HOST). */
+    val localAddress: String? get() = try {
+        (channel.localAddress as? InetSocketAddress)?.address?.hostAddress
+    } catch (_: Exception) {
+        null
+    }
 
     /**
      * Starts reading frames, writing queued frames, heartbeats, and watchdog.
@@ -153,7 +176,7 @@ class Connection(
         enableHeartbeat: Boolean = true,
         heartbeatIntervalMs: Long = HEARTBEAT_INTERVAL_MS,
         heartbeatTimeoutMs: Long = HEARTBEAT_TIMEOUT_MS,
-        writeTimeoutMs: Long = this.writeTimeoutMs
+        writeTimeoutMs: Long = this.writeTimeoutMs,
     ) {
         this.activeWriteTimeoutMs = writeTimeoutMs
         log("Connection started: sendBuf=$actualSendBuf recvBuf=$actualRecvBuf tcpNoDelay=${channel.socket().tcpNoDelay} heartbeat=$enableHeartbeat writeTimeout=${activeWriteTimeoutMs}ms")
@@ -183,7 +206,7 @@ class Connection(
                         frame.messageType == ControlMsg.HEARTBEAT
                     ) {
                         // Heartbeat ack is a control frame — suspend-enqueue is safe on the reader.
-                        enqueueFrame(FrameCodec.Frame(Channel.CONTROL, ControlMsg.HEARTBEAT_ACK, ByteArray(0)))
+                        enqueueAccountedFrame(FrameCodec.Frame(Channel.CONTROL, ControlMsg.HEARTBEAT_ACK, ByteArray(0)))
                         continue
                     }
 
@@ -320,7 +343,7 @@ class Connection(
             if (activeWriteTimeoutMs > 0 && now - lastProgressAt > activeWriteTimeoutMs) {
                 val remaining = bufs.sumOf { it.remaining().toLong() }
                 throw IOException(
-                    "Write timed out: $remaining bytes remaining, send buffer full for ${now - lastProgressAt}ms (timeout=${activeWriteTimeoutMs}ms)"
+                    "Write timed out: $remaining bytes remaining, send buffer full for ${now - lastProgressAt}ms (timeout=${activeWriteTimeoutMs}ms)",
                 )
             }
             writeStallCount++
@@ -416,10 +439,37 @@ class Connection(
         return true
     }
 
+    /**
+     * 入队并维护 [pendingSendCount] 计数，保证与 writerJob / performTeardown 的扣减一一对应，
+     * 避免挂起路径导致 [pendingSends] 下溢。
+     */
+    private suspend fun enqueueAccountedFrame(frame: FrameCodec.Frame) {
+        if (!connected.get()) throw IOException("Not connected")
+        pendingSendCount.incrementAndGet()
+        var enqueued = false
+        try {
+            enqueueFrame(frame)
+            enqueued = true
+        } finally {
+            if (!enqueued) {
+                pendingSendCount.decrementAndGet()
+            }
+        }
+    }
+
     suspend fun sendFrameSuspending(frame: FrameCodec.Frame) {
         if (!connected.get()) throw IOException("Not connected")
-        sendMutex.withLock {
-            enqueueFrame(frame)
+        pendingSendCount.incrementAndGet()
+        var enqueued = false
+        try {
+            sendMutex.withLock {
+                enqueueFrame(frame)
+                enqueued = true
+            }
+        } finally {
+            if (!enqueued) {
+                pendingSendCount.decrementAndGet()
+            }
         }
     }
 
@@ -483,7 +533,9 @@ class Connection(
                 val trace = Thread.currentThread().stackTrace
                 val relevant = trace.drop(2).take(5).joinToString(" <- ") { "${it.className.substringAfterLast('.')}:${it.methodName}:${it.lineNumber}" }
                 "external call: $relevant"
-            } else disconnectReason
+            } else {
+                disconnectReason
+            }
             log("disconnect() reason=$caller")
             readerJob?.cancel()
             keepAlive.stop()
@@ -510,8 +562,12 @@ class Connection(
             pendingSendCount.decrementAndGet()
         }
         reader.close()
-        try { channel.close() } catch (_: Exception) {}
-        try { disconnectListener?.invoke() } catch (_: Exception) {}
+        try {
+            channel.close()
+        } catch (_: Exception) {}
+        try {
+            disconnectListener?.invoke()
+        } catch (_: Exception) {}
     }
 
     companion object {
@@ -548,13 +604,26 @@ class Connection(
             host: String,
             port: Int,
             scope: CoroutineScope,
-            timeoutMs: Long = CONNECT_TIMEOUT_MS
+            timeoutMs: Long = CONNECT_TIMEOUT_MS,
         ): Connection =
             ConnectionFactory.connect(host, port, scope, timeoutMs)
 
+        /**
+         * 连接 vd-server 端口（9638/9639/9640）并立即完成每会话密钥握手认证。
+         * 未提供合法密钥或服务端拒绝时直接抛 IOException（fail-closed）。
+         */
+        suspend fun connectAuthenticated(
+            host: String,
+            port: Int,
+            authToken: String,
+            scope: CoroutineScope,
+            timeoutMs: Long = CONNECT_TIMEOUT_MS,
+        ): Connection =
+            ConnectionFactory.connectAuthenticated(host, port, authToken, scope, timeoutMs)
+
         suspend fun accept(
             port: Int,
-            scope: CoroutineScope
+            scope: CoroutineScope,
         ): Connection =
             ConnectionFactory.accept(port, scope)
     }

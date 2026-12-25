@@ -174,7 +174,7 @@ data class HandshakeRequest(
      * 握手单程，毫秒级）；**延迟一律用单调时钟算**，不拿两端墙钟相减。
      * 尾字段，缺省 `0`。
      */
-    val carWallAtHandshakeMs: Long = 0
+    val carWallAtHandshakeMs: Long = 0,
 ) {
     fun encode(): ByteArray {
         val nameBytes = deviceName.toByteArray(Charsets.UTF_8)
@@ -224,7 +224,7 @@ data class HandshakeRequest(
                 vdAreaTier = if (buf.remaining() >= 4) buf.getInt() else VdAreaTier.AUTO,
                 // issue #276：老车机没有这两条尾字段 → 0，手机不做跨端换算。
                 carMonoAtHandshakeMs = if (buf.remaining() >= 8) buf.getLong() else 0,
-                carWallAtHandshakeMs = if (buf.remaining() >= 8) buf.getLong() else 0
+                carWallAtHandshakeMs = if (buf.remaining() >= 8) buf.getLong() else 0,
             )
             return request
         }
@@ -265,18 +265,25 @@ data class HandshakeRequest(
             private var carWallAtHandshakeMs: Long = 0
 
             fun deviceName(value: String) = apply { deviceName = value }
-            fun screenSize(width: Int, height: Int) = apply { screenWidth = width; screenHeight = height }
+            fun screenSize(width: Int, height: Int) = apply {
+                screenWidth = width
+                screenHeight = height
+            }
             fun screenDpi(value: Int) = apply { screenDpi = value }
             fun appVersionCode(value: Int) = apply { appVersionCode = value }
+
             /** 显式开启：只有接收端确实能播放音频时才置 [FEATURE_AUDIO]。 */
             fun supportedFeatures(value: Int) = apply { supportedFeatures = value }
             fun targetFps(value: Int) = apply { targetFps = value }
+
             /** Car only; the desktop config has no version *name*. */
             fun appVersionName(value: String) = apply { appVersionName = value }
             fun dpiOverride(value: Int) = apply { dpiOverride = value }
             fun bitrate(value: Int) = apply { bitrate = value }
+
             /** Car-only VD area tier; the desktop keeps [VdAreaTier.AUTO] unless configured. */
             fun vdAreaTier(value: Int) = apply { vdAreaTier = value }
+
             /** issue #276：车机握手时刻的单调时钟与墙钟，缺省 0 = 不提供基准。 */
             fun clockAtHandshake(monoMs: Long, wallClockMs: Long) = apply {
                 carMonoAtHandshakeMs = monoMs
@@ -296,7 +303,7 @@ data class HandshakeRequest(
                 bitrate = bitrate,
                 vdAreaTier = vdAreaTier,
                 carMonoAtHandshakeMs = carMonoAtHandshakeMs,
-                carWallAtHandshakeMs = carWallAtHandshakeMs
+                carWallAtHandshakeMs = carWallAtHandshakeMs,
             )
         }
     }
@@ -356,16 +363,60 @@ data class HandshakeResponse(
      * 校验与哨兵（`-`）。尾字段：老手机不带这 2+N 字节时解码为空集合 =
      * 引擎不做白名单过滤（与引入该字段前一致）。
      */
-    val allowedPackages: Set<String> = emptySet()
+    val allowedPackages: Set<String> = emptySet(),
+    /**
+     * 手机端打包的 `vd-server.jar` SHA-256 小写十六进制摘要（可选尾字段，向后兼容）。
+     * 接收端（车机/桌面 ADB 部署器）启动 `app_process` 前必须在特权 shell 内核验此摘要，
+     * 缺失或不匹配时 fail-closed 拒绝启动。
+     */
+    val vdServerJarSha256: String = "",
+    /**
+     * 本次会话用于 vd-server 9638/9639/9640 连接握手认证的高熵随机密钥（128-bit+ 十六进制）。
+     * 仅在非空时作为可选尾字段编码，不破坏旧布局断言；绝不写入日志或 `/sdcard/`。
+     */
+    val sessionAuthToken: String = "",
+    /**
+     * 每次会话 256-bit 生命周期通道鉴权令牌（64 字符小写十六进制，32 字节）。
+     *
+     * 手机端在 `ConnectionService.handleHandshake` 生成并传给 `VirtualDisplayClient`；
+     * ADB 部署路径（车机端 `VdServerDeployer` / 桌面端 `AdbDeployer`）通过本字段拿到
+     * 令牌后经环境变量 [VdLifecycle.ENV_LIFECYCLE_TOKEN] 注入 `vd-server` 进程。
+     * 尾字段：空字符串表示未携带（兼容旧对端与既有截断测试，编码时省略尾字节）。
+     * 严禁将本字段写入日志或 `/sdcard/DiLinkAuto/`。
+     */
+    val lifecycleToken: String = "",
 ) {
     fun encode(): ByteArray {
         val nameBytes = deviceName.toByteArray(Charsets.UTF_8)
         val jarPathBytes = vdServerJarPath.toByteArray(Charsets.UTF_8)
         val allowedCsv = VdDeployArgs.formatAllowedPackages(allowedPackages)
         val allowedBytes = allowedCsv.toByteArray(Charsets.UTF_8)
+        val jarShaBytes = if (vdServerJarSha256.isNotEmpty()) {
+            vdServerJarSha256.toByteArray(Charsets.UTF_8)
+        } else {
+            ByteArray(0)
+        }
+        val authBytes = if (sessionAuthToken.isNotEmpty()) {
+            sessionAuthToken.toByteArray(Charsets.UTF_8)
+        } else {
+            ByteArray(0)
+        }
+        val normalizedLifecycleToken = VdLifecycle.decodeAuthTokenHex(lifecycleToken)
+            ?.let { VdLifecycle.encodeAuthTokenHex(it) }
+            .orEmpty()
+        val lifecycleBytes = normalizedLifecycleToken.toByteArray(Charsets.UTF_8)
+        // 所有尾字段均为空时完全不写尾字节（保持旧布局与截断测试）；只要任一非空就按固定顺序
+        // 写出占位空串，避免前序字段缺失导致后续字段错位。
+        val tailExtra = when {
+            lifecycleBytes.isNotEmpty() ->
+                2 + jarShaBytes.size + 2 + authBytes.size + 2 + lifecycleBytes.size
+            authBytes.isNotEmpty() -> 2 + jarShaBytes.size + 2 + authBytes.size
+            jarShaBytes.isNotEmpty() -> 2 + jarShaBytes.size
+            else -> 0
+        }
         val buf = ByteBuffer.allocate(
             4 + 1 + 2 + nameBytes.size + 4 + 4 + 4 + 4 + 2 + jarPathBytes.size + 1 + 4 + 4 + 4 + 4 +
-                2 + allowedBytes.size
+                2 + allowedBytes.size + tailExtra,
         ).order(ByteOrder.BIG_ENDIAN)
         buf.putInt(protocolVersion)
         buf.put(if (accepted) 1.toByte() else 0.toByte())
@@ -381,7 +432,26 @@ data class HandshakeResponse(
         buf.putInt(vdHeight)
         buf.putInt(supportedFeatures)
         buf.putUtf8(allowedCsv)
+        if (tailExtra > 0) {
+            buf.putUtf8(vdServerJarSha256)
+            if (authBytes.isNotEmpty() || lifecycleBytes.isNotEmpty()) {
+                buf.putUtf8(sessionAuthToken)
+            }
+            if (lifecycleBytes.isNotEmpty()) {
+                buf.putUtf8(normalizedLifecycleToken)
+            }
+        }
         return buf.array()
+    }
+
+    override fun toString(): String {
+        val tokenState = if (lifecycleToken.isNotEmpty()) "<redacted>" else "<empty>"
+        return "HandshakeResponse(protocolVersion=$protocolVersion, accepted=$accepted, " +
+            "deviceName=$deviceName, displayWidth=$displayWidth, displayHeight=$displayHeight, " +
+            "virtualDisplayId=$virtualDisplayId, adbPort=$adbPort, vdServerJarPath=$vdServerJarPath, " +
+            "connectionMethod=$connectionMethod, vdDpi=$vdDpi, vdWidth=$vdWidth, vdHeight=$vdHeight, " +
+            "supportedFeatures=$supportedFeatures, allowedPackages=$allowedPackages, " +
+            "lifecycleToken=$tokenState)"
     }
 
     companion object {
@@ -404,6 +474,12 @@ data class HandshakeResponse(
             val features = if (buf.remaining() >= 4) buf.getInt() else 0
             // issue #21：`-` / 缺省 / 全部非法 → 空集合 = 不做白名单过滤。
             val allowed = VdDeployArgs.parseAllowedPackages(buf.readShortLengthPrefixedOrEmpty())
+            val jarSha256 = buf.readShortLengthPrefixedOrEmpty()
+            val authToken = buf.readShortLengthPrefixedOrEmpty()
+            val rawLifecycleToken = buf.readShortLengthPrefixedOrEmpty()
+            val lifecycleTokenValue = VdLifecycle.decodeAuthTokenHex(rawLifecycleToken)
+                ?.let { VdLifecycle.encodeAuthTokenHex(it) }
+                .orEmpty()
             return HandshakeResponse(
                 protocolVersion = version,
                 accepted = accepted,
@@ -418,7 +494,10 @@ data class HandshakeResponse(
                 vdWidth = vdW,
                 vdHeight = vdH,
                 supportedFeatures = features,
-                allowedPackages = allowed
+                allowedPackages = allowed,
+                vdServerJarSha256 = jarSha256,
+                sessionAuthToken = authToken,
+                lifecycleToken = lifecycleTokenValue,
             )
         }
     }
@@ -427,12 +506,12 @@ data class HandshakeResponse(
 // ─── Touch Input ───
 
 data class TouchEvent(
-    val action: Byte,  // TOUCH_DOWN, TOUCH_MOVE, TOUCH_UP
+    val action: Byte, // TOUCH_DOWN, TOUCH_MOVE, TOUCH_UP
     val pointerId: Int,
-    val x: Float,      // Normalized 0.0-1.0 (relative to display)
-    val y: Float,      // Normalized 0.0-1.0
+    val x: Float, // Normalized 0.0-1.0 (relative to display)
+    val y: Float, // Normalized 0.0-1.0
     val pressure: Float,
-    val timestamp: Long
+    val timestamp: Long,
 ) {
     fun encode(): ByteArray {
         val buf = ByteBuffer.allocate(25).order(ByteOrder.BIG_ENDIAN)
@@ -455,7 +534,7 @@ data class TouchEvent(
                 x = buf.getFloat(),
                 y = buf.getFloat(),
                 pressure = buf.getFloat(),
-                timestamp = buf.getLong()
+                timestamp = buf.getLong(),
             )
         }
     }
@@ -490,7 +569,7 @@ data class TouchMoveBatch(val pointers: List<TouchEvent>) {
                     x = buf.getFloat(),
                     y = buf.getFloat(),
                     pressure = buf.getFloat(),
-                    timestamp = buf.getLong()
+                    timestamp = buf.getLong(),
                 )
             }
             return TouchMoveBatch(pointers)
@@ -505,7 +584,7 @@ data class AppInfo(
     val appName: String,
     val category: AppCategory,
     val iconPng: ByteArray = ByteArray(0),
-    val iconHash: String = ""
+    val iconHash: String = "",
 ) {
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
@@ -520,7 +599,8 @@ enum class AppCategory(val id: Byte) {
     NAVIGATION(0),
     MUSIC(1),
     COMMUNICATION(2),
-    OTHER(3);
+    OTHER(3),
+    ;
 
     companion object {
         /**
@@ -584,7 +664,7 @@ data class AppListMessage(val apps: List<AppInfo>) {
                     appName = name,
                     category = category,
                     iconPng = iconPng,
-                    iconHash = iconHash
+                    iconHash = iconHash,
                 )
             }
             return AppListMessage(apps)
@@ -598,7 +678,7 @@ data class MediaMetadata(
     val title: String,
     val artist: String,
     val album: String,
-    val durationMs: Long
+    val durationMs: Long,
 ) {
     fun encode(): ByteArray {
         val titleBytes = title.toByteArray(Charsets.UTF_8)
@@ -624,7 +704,7 @@ data class MediaMetadata(
                 title = title,
                 artist = artist,
                 album = album,
-                durationMs = buf.getLong()
+                durationMs = buf.getLong(),
             )
         }
     }
@@ -632,14 +712,12 @@ data class MediaMetadata(
 
 data class PlaybackState(
     val state: Byte, // 0=stopped, 1=playing, 2=paused
-    val positionMs: Long
+    val positionMs: Long,
 ) {
-    fun encode(): ByteArray {
-        return ByteBuffer.allocate(9).order(ByteOrder.BIG_ENDIAN)
-            .put(state)
-            .putLong(positionMs)
-            .array()
-    }
+    fun encode(): ByteArray = ByteBuffer.allocate(9).order(ByteOrder.BIG_ENDIAN)
+        .put(state)
+        .putLong(positionMs)
+        .array()
 
     companion object {
         const val STOPPED: Byte = 0
@@ -657,12 +735,77 @@ data class PlaybackState(
 // ─── Media Actions (car → phone) ───
 
 enum class MediaAction(val id: Byte) {
-    PLAY(0), PAUSE(1), NEXT(2), PREVIOUS(3), SEEK(4);
+    PLAY(0),
+    PAUSE(1),
+    NEXT(2),
+    PREVIOUS(3),
+    SEEK(4),
+    ;
 
     companion object {
         /** Unknown ids are corruption — the old `?: PLAY` started playback on a typo. */
         fun fromId(id: Byte): MediaAction = entries.find { it.id == id }
             ?: throw ProtocolDecodeException("Unknown MediaAction id: $id")
+    }
+}
+
+/**
+ * 车机 → 手机的媒体控制命令载荷（[DataMsg.MEDIA_ACTION]）。
+ *
+ * 线格式：
+ * - 非 SEEK 命令（PLAY / PAUSE / NEXT / PREVIOUS）：1 字节 `[action.id]`；
+ * - [MediaAction.SEEK]：9 字节 `[action.id (1B)] + [positionMs (int64, big-endian, 8B)]`。
+ */
+data class MediaActionMessage(
+    val action: MediaAction,
+    val positionMs: Long? = null,
+) {
+    init {
+        if (action == MediaAction.SEEK) {
+            val pos = positionMs
+                ?: throw IllegalArgumentException("MediaAction.SEEK requires non-null positionMs")
+            if (pos < 0L) {
+                throw IllegalArgumentException("MediaAction.SEEK positionMs must be >= 0, got $pos")
+            }
+        } else if (positionMs != null) {
+            throw IllegalArgumentException("positionMs is only valid for MediaAction.SEEK, got $action")
+        }
+    }
+
+    fun encode(): ByteArray = if (action == MediaAction.SEEK) {
+        ByteBuffer.allocate(1 + 8).order(ByteOrder.BIG_ENDIAN)
+            .put(action.id)
+            .putLong(positionMs!!)
+            .array()
+    } else {
+        byteArrayOf(action.id)
+    }
+
+    companion object {
+        fun decode(data: ByteArray): MediaActionMessage {
+            val buf = ByteBuffer.wrap(data).order(ByteOrder.BIG_ENDIAN)
+            buf.require(1)
+            val action = MediaAction.fromId(buf.get())
+            return if (action == MediaAction.SEEK) {
+                if (buf.remaining() != 8) {
+                    throw ProtocolDecodeException(
+                        "MediaAction.SEEK payload must be 9 bytes (1B action + 8B positionMs), got ${data.size}",
+                    )
+                }
+                val positionMs = buf.getLong()
+                if (positionMs < 0L) {
+                    throw ProtocolDecodeException("MediaAction.SEEK positionMs must be >= 0, got $positionMs")
+                }
+                MediaActionMessage(action = MediaAction.SEEK, positionMs = positionMs)
+            } else {
+                if (buf.remaining() != 0) {
+                    throw ProtocolDecodeException(
+                        "MediaAction.$action payload must be 1 byte, got ${data.size}",
+                    )
+                }
+                MediaActionMessage(action = action)
+            }
+        }
     }
 }
 
@@ -720,7 +863,7 @@ data class AppUninstalledMessage(val packageName: String) {
 data class PhoneStatus(
     val level: Int,
     val charging: Boolean,
-    val temperatureC: Int? = null
+    val temperatureC: Int? = null,
 ) {
     fun encode(): ByteArray {
         require(level in 0..100) { "Battery level out of range 0-100: $level" }
@@ -752,7 +895,7 @@ data class PhoneStatus(
         fun decode(data: ByteArray): PhoneStatus {
             if (data.size != PAYLOAD_SIZE) {
                 throw ProtocolDecodeException(
-                    "PhoneStatus payload must be $PAYLOAD_SIZE bytes, got ${data.size}"
+                    "PhoneStatus payload must be $PAYLOAD_SIZE bytes, got ${data.size}",
                 )
             }
             val level = data[0].toInt() and 0xFF
@@ -767,7 +910,7 @@ data class PhoneStatus(
             return PhoneStatus(
                 level = level,
                 charging = flags and FLAG_CHARGING != 0,
-                temperatureC = temperatureC
+                temperatureC = temperatureC,
             )
         }
     }
@@ -780,14 +923,14 @@ data class AppInfoDataMessage(
     val versionName: String,
     val versionCode: Long,
     val installTime: Long,
-    val targetSdk: Int
+    val targetSdk: Int,
 ) {
     fun encode(): ByteArray {
         val pkgBytes = packageName.toByteArray(Charsets.UTF_8)
         val nameBytes = appName.toByteArray(Charsets.UTF_8)
         val verBytes = versionName.toByteArray(Charsets.UTF_8)
         val buf = ByteBuffer.allocate(
-            2 + pkgBytes.size + 2 + nameBytes.size + 2 + verBytes.size + 8 + 8 + 4
+            2 + pkgBytes.size + 2 + nameBytes.size + 2 + verBytes.size + 8 + 8 + 4,
         ).order(ByteOrder.BIG_ENDIAN)
         buf.putUtf8(packageName)
         buf.putUtf8(appName)
@@ -811,7 +954,7 @@ data class AppInfoDataMessage(
                 versionName = versionName,
                 versionCode = buf.long,
                 installTime = buf.long,
-                targetSdk = buf.int
+                targetSdk = buf.int,
             )
         }
     }

@@ -1,8 +1,5 @@
 package com.dilinkauto.client
 
-import java.util.concurrent.Executors
-import java.util.concurrent.atomic.AtomicInteger
-import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -16,6 +13,9 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * [AllowlistIconCache] 单元测试：验证异步 IO 线程加载、内存命中复用、
@@ -36,7 +36,7 @@ class AllowlistIconCacheTest {
         try {
             val cache = AllowlistIconCache<String>(
                 maxEntries = 16,
-                ioDispatcher = ioExecutor.asCoroutineDispatcher()
+                ioDispatcher = ioExecutor.asCoroutineDispatcher(),
             )
 
             val loaded = cache.getOrLoad("com.example.maps") {

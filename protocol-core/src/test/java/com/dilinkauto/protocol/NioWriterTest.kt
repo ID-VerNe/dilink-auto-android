@@ -123,7 +123,7 @@ class NioWriterTest {
         NioWriter.writeAll(
             channel,
             arrayOf(ByteBuffer.allocate(0), ByteBuffer.wrap(header), ByteBuffer.allocate(0)),
-            DEADLINE_NS
+            DEADLINE_NS,
         )
         assertArrayEquals(header, channel.writtenBytes())
         assertEquals(listOf(1 to 2), channel.recordedRanges)
@@ -173,7 +173,7 @@ class NioWriterTest {
      * 列表耗尽后返回 0（模拟 send buffer 满、零进展）。
      */
     private class ScriptedGatheringChannel(
-        private val limits: List<Int>
+        private val limits: List<Int>,
     ) : SocketChannel(SelectorProvider.provider()) {
 
         private var callIndex = 0

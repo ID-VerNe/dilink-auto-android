@@ -1,0 +1,444 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<issues format="6" by="lint 8.2.2" type="baseline" client="gradle" dependencies="false" name="AGP (8.2.2)" variant="all" version="8.2.2">
+
+    <issue
+        id="BlockedPrivateApi"
+        message="Reflective access to setDisplayId is forbidden when targeting API 29 and above"
+        errorLine1="            try { setDisplayIdMethod = MotionEvent::class.java.getDeclaredMethod(&quot;setDisplayId&quot;, Int::class.javaPrimitiveType) } catch (_: Exception) {}"
+        errorLine2="                                       ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/com/dilinkauto/vdserver/TouchInjector.kt"
+            line="67"
+            column="40"/>
+    </issue>
+
+    <issue
+        id="BlockedPrivateApi"
+        message="Reflective access to setSurface is forbidden when targeting API 29 and above"
+        errorLine1="            bldClass.getDeclaredMethod(&quot;setSurface&quot;, Surface::class.java).apply { isAccessible = true; invoke(bld, surface) }"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/com/dilinkauto/vdserver/VirtualDisplayCreator.kt"
+            line="132"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="BlockedPrivateApi"
+        message="Reflective access to setFlags is forbidden when targeting API 29 and above"
+        errorLine1="            bldClass.getDeclaredMethod(&quot;setFlags&quot;, Int::class.javaPrimitiveType).apply { isAccessible = true; invoke(bld, VD_FLAGS) }"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/com/dilinkauto/vdserver/VirtualDisplayCreator.kt"
+            line="133"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="BlockedPrivateApi"
+        message="Reflective access to build is forbidden when targeting API 29 and above"
+        errorLine1="            val cfg = bldClass.getDeclaredMethod(&quot;build&quot;).apply { isAccessible = true }.invoke(bld)"
+        errorLine2="                      ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/com/dilinkauto/vdserver/VirtualDisplayCreator.kt"
+            line="143"
+            column="23"/>
+    </issue>
+
+    <issue
+        id="DiscouragedPrivateApi"
+        message="Reflective access to asInterface, which is not part of the public SDK and therefore likely to change in future Android releases"
+        errorLine1="        try { val wm = Class.forName(&quot;android.view.IWindowManager\$Stub&quot;).getDeclaredMethod(&quot;asInterface&quot;, android.os.IBinder::class.java).invoke(null, Class.forName(&quot;android.os.ServiceManager&quot;).getDeclaredMethod(&quot;getService&quot;, String::class.java).invoke(null, &quot;window&quot;)); wm.javaClass.getDeclaredMethod(&quot;setDisplayImePolicy&quot;, Int::class.javaPrimitiveType, Int::class.javaPrimitiveType).invoke(wm, id, 0) } catch (_: Exception) {}"
+        errorLine2="                       ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/com/dilinkauto/vdserver/DisplayPowerController.kt"
+            line="158"
+            column="24"/>
+    </issue>
+
+    <issue
+        id="DiscouragedPrivateApi"
+        message="Reflective access to getService, which is not part of the public SDK and therefore likely to change in future Android releases"
+        errorLine1="        try { val wm = Class.forName(&quot;android.view.IWindowManager\$Stub&quot;).getDeclaredMethod(&quot;asInterface&quot;, android.os.IBinder::class.java).invoke(null, Class.forName(&quot;android.os.ServiceManager&quot;).getDeclaredMethod(&quot;getService&quot;, String::class.java).invoke(null, &quot;window&quot;)); wm.javaClass.getDeclaredMethod(&quot;setDisplayImePolicy&quot;, Int::class.javaPrimitiveType, Int::class.javaPrimitiveType).invoke(wm, id, 0) } catch (_: Exception) {}"
+        errorLine2="                                                                                                                                                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/com/dilinkauto/vdserver/DisplayPowerController.kt"
+            line="158"
+            column="153"/>
+    </issue>
+
+    <issue
+        id="DiscouragedPrivateApi"
+        message="Reflective access to appInfo, which is not part of the public SDK and therefore likely to change in future Android releases"
+        errorLine1="                appBindDataClass"
+        errorLine2="                ^">
+        <location
+            file="src/main/java/com/dilinkauto/vdserver/FakeContext.kt"
+            line="98"
+            column="17"/>
+    </issue>
+
+    <issue
+        id="DiscouragedPrivateApi"
+        message="Reflective access to getService, which is not part of the public SDK and therefore likely to change in future Android releases"
+        errorLine1="            val getService = sm.getDeclaredMethod(&quot;getService&quot;, String::class.java)"
+        errorLine2="                             ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/com/dilinkauto/vdserver/TouchInjector.kt"
+            line="62"
+            column="30"/>
+    </issue>
+
+    <issue
+        id="DiscouragedPrivateApi"
+        message="Reflective access to asInterface, which is not part of the public SDK and therefore likely to change in future Android releases"
+        errorLine1="            inputManager = stub.getDeclaredMethod(&quot;asInterface&quot;, android.os.IBinder::class.java).invoke(null, binder)"
+        errorLine2="                           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/com/dilinkauto/vdserver/TouchInjector.kt"
+            line="65"
+            column="28"/>
+    </issue>
+
+    <issue
+        id="DiscouragedPrivateApi"
+        message="Reflective access to getInstance, which is not part of the public SDK and therefore likely to change in future Android releases"
+        errorLine1="            val dmg = dmgClass.getDeclaredMethod(&quot;getInstance&quot;).apply { isAccessible = true }.invoke(null)"
+        errorLine2="                      ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/com/dilinkauto/vdserver/VirtualDisplayCreator.kt"
+            line="126"
+            column="23"/>
+    </issue>
+
+    <issue
+        id="PrivateApi"
+        message="Accessing internal APIs via reflection is not supported and may not work on all devices or in the future"
+        errorLine1="        try { val wm = Class.forName(&quot;android.view.IWindowManager\$Stub&quot;).getDeclaredMethod(&quot;asInterface&quot;, android.os.IBinder::class.java).invoke(null, Class.forName(&quot;android.os.ServiceManager&quot;).getDeclaredMethod(&quot;getService&quot;, String::class.java).invoke(null, &quot;window&quot;)); wm.javaClass.getDeclaredMethod(&quot;setDisplayImePolicy&quot;, Int::class.javaPrimitiveType, Int::class.javaPrimitiveType).invoke(wm, id, 0) } catch (_: Exception) {}"
+        errorLine2="                       ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/com/dilinkauto/vdserver/DisplayPowerController.kt"
+            line="158"
+            column="24"/>
+    </issue>
+
+    <issue
+        id="PrivateApi"
+        message="Accessing internal APIs via reflection is not supported and may not work on all devices or in the future"
+        errorLine1="        try { val wm = Class.forName(&quot;android.view.IWindowManager\$Stub&quot;).getDeclaredMethod(&quot;asInterface&quot;, android.os.IBinder::class.java).invoke(null, Class.forName(&quot;android.os.ServiceManager&quot;).getDeclaredMethod(&quot;getService&quot;, String::class.java).invoke(null, &quot;window&quot;)); wm.javaClass.getDeclaredMethod(&quot;setDisplayImePolicy&quot;, Int::class.javaPrimitiveType, Int::class.javaPrimitiveType).invoke(wm, id, 0) } catch (_: Exception) {}"
+        errorLine2="                                                                                                                                                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/com/dilinkauto/vdserver/DisplayPowerController.kt"
+            line="158"
+            column="153"/>
+    </issue>
+
+    <issue
+        id="PrivateApi"
+        message="Accessing internal APIs via reflection is not supported and may not work on all devices or in the future"
+        errorLine1="            if (!displayControlLoaded) { try { displayControlClass = Class.forName(&quot;com.android.server.display.DisplayControl&quot;); displayControlLoaded = true } catch (_: Exception) { try { val clf = Class.forName(&quot;dalvik.system.DelegateLastClassLoader&quot;).getDeclaredConstructor(String::class.java, String::class.java, ClassLoader::class.java); clf.isAccessible = true; displayControlClass = (clf.newInstance(&quot;/system/framework/services.jar&quot;, null, ClassLoader.getSystemClassLoader()) as ClassLoader).loadClass(&quot;com.android.server.display.DisplayControl&quot;); displayControlLoaded = true } catch (_: Exception) { logErr(&quot;DisplayControl load failed&quot;) } } }"
+        errorLine2="                                                                     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/com/dilinkauto/vdserver/DisplayPowerController.kt"
+            line="236"
+            column="70"/>
+    </issue>
+
+    <issue
+        id="PrivateApi"
+        message="Accessing internal APIs via reflection is not supported and may not work on all devices or in the future"
+        errorLine1="            if (!displayControlLoaded) { try { displayControlClass = Class.forName(&quot;com.android.server.display.DisplayControl&quot;); displayControlLoaded = true } catch (_: Exception) { try { val clf = Class.forName(&quot;dalvik.system.DelegateLastClassLoader&quot;).getDeclaredConstructor(String::class.java, String::class.java, ClassLoader::class.java); clf.isAccessible = true; displayControlClass = (clf.newInstance(&quot;/system/framework/services.jar&quot;, null, ClassLoader.getSystemClassLoader()) as ClassLoader).loadClass(&quot;com.android.server.display.DisplayControl&quot;); displayControlLoaded = true } catch (_: Exception) { logErr(&quot;DisplayControl load failed&quot;) } } }"
+        errorLine2="                                                                                                                                                                                                                                                                                                                                                                                                     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/com/dilinkauto/vdserver/DisplayPowerController.kt"
+            line="236"
+            column="390"/>
+    </issue>
+
+    <issue
+        id="PrivateApi"
+        message="Accessing internal APIs via reflection is not supported and may not work on all devices or in the future"
+        errorLine1="                ACTIVITY_THREAD_CLASS = Class.forName(&quot;android.app.ActivityThread&quot;)"
+        errorLine2="                                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/com/dilinkauto/vdserver/FakeContext.kt"
+            line="46"
+            column="41"/>
+    </issue>
+
+    <issue
+        id="PrivateApi"
+        message="Accessing internal APIs via reflection is not supported and may not work on all devices or in the future"
+        errorLine1="                val configControllerClass = Class.forName(&quot;android.app.ConfigurationController&quot;)"
+        errorLine2="                                            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/com/dilinkauto/vdserver/FakeContext.kt"
+            line="74"
+            column="45"/>
+    </issue>
+
+    <issue
+        id="PrivateApi"
+        message="Accessing internal APIs via reflection is not supported and may not work on all devices or in the future"
+        errorLine1="                val activityThreadInternalClass = Class.forName(&quot;android.app.ActivityThreadInternal&quot;)"
+        errorLine2="                                                  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/com/dilinkauto/vdserver/FakeContext.kt"
+            line="75"
+            column="51"/>
+    </issue>
+
+    <issue
+        id="PrivateApi"
+        message="Accessing internal APIs via reflection is not supported and may not work on all devices or in the future"
+        errorLine1="                val appBindDataClass = Class.forName(&quot;android.app.ActivityThread\$AppBindData&quot;)"
+        errorLine2="                                       ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/com/dilinkauto/vdserver/FakeContext.kt"
+            line="91"
+            column="40"/>
+    </issue>
+
+    <issue
+        id="PrivateApi"
+        message="Accessing internal APIs via reflection is not supported and may not work on all devices or in the future"
+        errorLine1="            val sm = Class.forName(&quot;android.os.ServiceManager&quot;)"
+        errorLine2="                     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/com/dilinkauto/vdserver/TouchInjector.kt"
+            line="61"
+            column="22"/>
+    </issue>
+
+    <issue
+        id="PrivateApi"
+        message="Accessing internal APIs via reflection is not supported and may not work on all devices or in the future"
+        errorLine1="            val stub = Class.forName(&quot;android.hardware.input.IInputManager\$Stub&quot;)"
+        errorLine2="                       ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/com/dilinkauto/vdserver/TouchInjector.kt"
+            line="64"
+            column="24"/>
+    </issue>
+
+    <issue
+        id="PrivateApi"
+        message="Accessing internal APIs via reflection is not supported and may not work on all devices or in the future"
+        errorLine1="            val dmgClass = Class.forName(&quot;android.hardware.display.DisplayManagerGlobal&quot;)"
+        errorLine2="                           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/com/dilinkauto/vdserver/VirtualDisplayCreator.kt"
+            line="125"
+            column="28"/>
+    </issue>
+
+    <issue
+        id="PrivateApi"
+        message="Accessing internal APIs via reflection is not supported and may not work on all devices or in the future"
+        errorLine1="            val cbClass = Class.forName(&quot;android.hardware.display.IVirtualDisplayCallback&quot;)"
+        errorLine2="                          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/com/dilinkauto/vdserver/VirtualDisplayCreator.kt"
+            line="144"
+            column="27"/>
+    </issue>
+
+    <issue
+        id="SdCardPath"
+        message="Do not hardcode &quot;/sdcard/&quot;; use `Environment.getExternalStorageDirectory().getPath()` instead"
+        errorLine1="    const val MARKER_PATH = &quot;/sdcard/DiLinkAuto/diag_pts&quot;"
+        errorLine2="                             ~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/com/dilinkauto/vdserver/PtsDiagFlag.kt"
+            line="13"
+            column="30"/>
+    </issue>
+
+    <issue
+        id="WrongConstant"
+        message="Must be one of: AudioSource.DEFAULT, AudioSource.MIC, AudioSource.VOICE_UPLINK, AudioSource.VOICE_DOWNLINK, AudioSource.VOICE_CALL, AudioSource.CAMCORDER, AudioSource.VOICE_RECOGNITION, AudioSource.VOICE_COMMUNICATION, AudioSource.UNPROCESSED, AudioSource.VOICE_PERFORMANCE"
+        errorLine1="            .setAudioSource(MediaRecorder.AudioSource.REMOTE_SUBMIX)"
+        errorLine2="                            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/com/dilinkauto/vdserver/AudioPipeline.kt"
+            line="251"
+            column="29"/>
+    </issue>
+
+    <issue
+        id="WrongConstant"
+        message="Must be one or more of: DisplayManager.VIRTUAL_DISPLAY_FLAG_PUBLIC, DisplayManager.VIRTUAL_DISPLAY_FLAG_PRESENTATION, DisplayManager.VIRTUAL_DISPLAY_FLAG_SECURE, DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY, DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR"
+        errorLine1="            val vd = dm.createVirtualDisplay(&quot;DiLinkAutoVD&quot;, displayWidth, displayHeight, dpi, surface, VD_FLAGS)"
+        errorLine2="                                                                                                        ~~~~~~~~">
+        <location
+            file="src/main/java/com/dilinkauto/vdserver/VirtualDisplayCreator.kt"
+            line="166"
+            column="105"/>
+    </issue>
+
+    <issue
+        id="WrongConstant"
+        message="Must be one or more of: DisplayManager.VIRTUAL_DISPLAY_FLAG_PUBLIC, DisplayManager.VIRTUAL_DISPLAY_FLAG_PRESENTATION, DisplayManager.VIRTUAL_DISPLAY_FLAG_SECURE, DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY, DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR"
+        errorLine1="            val vd = dm.createVirtualDisplay(&quot;DiLinkAutoVD&quot;, displayWidth, displayHeight, dpi, surface, VD_FLAGS)"
+        errorLine2="                                                                                                        ~~~~~~~~">
+        <location
+            file="src/main/java/com/dilinkauto/vdserver/VirtualDisplayCreator.kt"
+            line="166"
+            column="105"/>
+    </issue>
+
+    <issue
+        id="WrongConstant"
+        message="Must be one or more of: DisplayManager.VIRTUAL_DISPLAY_FLAG_PUBLIC, DisplayManager.VIRTUAL_DISPLAY_FLAG_PRESENTATION, DisplayManager.VIRTUAL_DISPLAY_FLAG_SECURE, DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY, DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR"
+        errorLine1="            val vd = dm.createVirtualDisplay(&quot;DiLinkAutoVD&quot;, displayWidth, displayHeight, dpi, surface, VD_FLAGS)"
+        errorLine2="                                                                                                        ~~~~~~~~">
+        <location
+            file="src/main/java/com/dilinkauto/vdserver/VirtualDisplayCreator.kt"
+            line="166"
+            column="105"/>
+    </issue>
+
+    <issue
+        id="WrongConstant"
+        message="Must be one or more of: DisplayManager.VIRTUAL_DISPLAY_FLAG_PUBLIC, DisplayManager.VIRTUAL_DISPLAY_FLAG_PRESENTATION, DisplayManager.VIRTUAL_DISPLAY_FLAG_SECURE, DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY, DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR"
+        errorLine1="            val vd = dm.createVirtualDisplay(&quot;DiLinkAutoVD&quot;, displayWidth, displayHeight, dpi, surface, VD_FLAGS)"
+        errorLine2="                                                                                                        ~~~~~~~~">
+        <location
+            file="src/main/java/com/dilinkauto/vdserver/VirtualDisplayCreator.kt"
+            line="166"
+            column="105"/>
+    </issue>
+
+    <issue
+        id="WrongConstant"
+        message="Must be one or more of: DisplayManager.VIRTUAL_DISPLAY_FLAG_PUBLIC, DisplayManager.VIRTUAL_DISPLAY_FLAG_PRESENTATION, DisplayManager.VIRTUAL_DISPLAY_FLAG_SECURE, DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY, DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR"
+        errorLine1="            val vd = dm.createVirtualDisplay(&quot;DiLinkAutoVD&quot;, displayWidth, displayHeight, dpi, surface, VD_FLAGS)"
+        errorLine2="                                                                                                        ~~~~~~~~">
+        <location
+            file="src/main/java/com/dilinkauto/vdserver/VirtualDisplayCreator.kt"
+            line="166"
+            column="105"/>
+    </issue>
+
+    <issue
+        id="WrongConstant"
+        message="Must be one or more of: DisplayManager.VIRTUAL_DISPLAY_FLAG_PUBLIC, DisplayManager.VIRTUAL_DISPLAY_FLAG_PRESENTATION, DisplayManager.VIRTUAL_DISPLAY_FLAG_SECURE, DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY, DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR"
+        errorLine1="            val vd = dm.createVirtualDisplay(&quot;DiLinkAutoVD&quot;, displayWidth, displayHeight, dpi, surface, VD_FLAGS)"
+        errorLine2="                                                                                                        ~~~~~~~~">
+        <location
+            file="src/main/java/com/dilinkauto/vdserver/VirtualDisplayCreator.kt"
+            line="166"
+            column="105"/>
+    </issue>
+
+    <issue
+        id="WrongConstant"
+        message="Must be one or more of: DisplayManager.VIRTUAL_DISPLAY_FLAG_PUBLIC, DisplayManager.VIRTUAL_DISPLAY_FLAG_PRESENTATION, DisplayManager.VIRTUAL_DISPLAY_FLAG_SECURE, DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY, DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR"
+        errorLine1="            val vd = dm.createVirtualDisplay(&quot;DiLinkAutoVD&quot;, displayWidth, displayHeight, dpi, surface, VD_FLAGS)"
+        errorLine2="                                                                                                        ~~~~~~~~">
+        <location
+            file="src/main/java/com/dilinkauto/vdserver/VirtualDisplayCreator.kt"
+            line="166"
+            column="105"/>
+    </issue>
+
+    <issue
+        id="WrongConstant"
+        message="Must be one or more of: DisplayManager.VIRTUAL_DISPLAY_FLAG_PUBLIC, DisplayManager.VIRTUAL_DISPLAY_FLAG_PRESENTATION, DisplayManager.VIRTUAL_DISPLAY_FLAG_SECURE, DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY, DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR"
+        errorLine1="            val vd = dm.createVirtualDisplay(&quot;DiLinkAutoVD&quot;, displayWidth, displayHeight, dpi, surface, VD_FLAGS)"
+        errorLine2="                                                                                                        ~~~~~~~~">
+        <location
+            file="src/main/java/com/dilinkauto/vdserver/VirtualDisplayCreator.kt"
+            line="166"
+            column="105"/>
+    </issue>
+
+    <issue
+        id="WrongConstant"
+        message="Must be one or more of: DisplayManager.VIRTUAL_DISPLAY_FLAG_PUBLIC, DisplayManager.VIRTUAL_DISPLAY_FLAG_PRESENTATION, DisplayManager.VIRTUAL_DISPLAY_FLAG_SECURE, DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY, DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR"
+        errorLine1="            val vd = dm.createVirtualDisplay(&quot;DiLinkAutoVD&quot;, displayWidth, displayHeight, dpi, surface, VD_FLAGS)"
+        errorLine2="                                                                                                        ~~~~~~~~">
+        <location
+            file="src/main/java/com/dilinkauto/vdserver/VirtualDisplayCreator.kt"
+            line="166"
+            column="105"/>
+    </issue>
+
+    <issue
+        id="WrongConstant"
+        message="Must be one or more of: DisplayManager.VIRTUAL_DISPLAY_FLAG_PUBLIC, DisplayManager.VIRTUAL_DISPLAY_FLAG_PRESENTATION, DisplayManager.VIRTUAL_DISPLAY_FLAG_SECURE, DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY, DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR"
+        errorLine1="            val vd = dm.createVirtualDisplay(&quot;DiLinkAutoVD&quot;, displayWidth, displayHeight, dpi, surface, VD_FLAGS)"
+        errorLine2="                                                                                                        ~~~~~~~~">
+        <location
+            file="src/main/java/com/dilinkauto/vdserver/VirtualDisplayCreator.kt"
+            line="166"
+            column="105"/>
+    </issue>
+
+    <issue
+        id="WrongConstant"
+        message="Must be one or more of: DisplayManager.VIRTUAL_DISPLAY_FLAG_PUBLIC, DisplayManager.VIRTUAL_DISPLAY_FLAG_PRESENTATION, DisplayManager.VIRTUAL_DISPLAY_FLAG_SECURE, DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY, DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR"
+        errorLine1="            val vd = dm.createVirtualDisplay(&quot;DiLinkAutoVD&quot;, displayWidth, displayHeight, dpi, surface, VD_FLAGS)"
+        errorLine2="                                                                                                        ~~~~~~~~">
+        <location
+            file="src/main/java/com/dilinkauto/vdserver/VirtualDisplayCreator.kt"
+            line="166"
+            column="105"/>
+    </issue>
+
+    <issue
+        id="WrongConstant"
+        message="Must be one or more of: DisplayManager.VIRTUAL_DISPLAY_FLAG_PUBLIC, DisplayManager.VIRTUAL_DISPLAY_FLAG_PRESENTATION, DisplayManager.VIRTUAL_DISPLAY_FLAG_SECURE, DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY, DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR"
+        errorLine1="            val vd = dm.createVirtualDisplay(&quot;DiLinkAutoVD&quot;, displayWidth, displayHeight, dpi, surface, VD_FLAGS)"
+        errorLine2="                                                                                                        ~~~~~~~~">
+        <location
+            file="src/main/java/com/dilinkauto/vdserver/VirtualDisplayCreator.kt"
+            line="166"
+            column="105"/>
+    </issue>
+
+    <issue
+        id="WrongConstant"
+        message="Must be one or more of: DisplayManager.VIRTUAL_DISPLAY_FLAG_PUBLIC, DisplayManager.VIRTUAL_DISPLAY_FLAG_PRESENTATION, DisplayManager.VIRTUAL_DISPLAY_FLAG_SECURE, DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY, DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR"
+        errorLine1="            val vd = dm.createVirtualDisplay(&quot;DiLinkAutoVD&quot;, displayWidth, displayHeight, dpi, surface, VD_FLAGS)"
+        errorLine2="                                                                                                        ~~~~~~~~">
+        <location
+            file="src/main/java/com/dilinkauto/vdserver/VirtualDisplayCreator.kt"
+            line="166"
+            column="105"/>
+    </issue>
+
+    <issue
+        id="WrongConstant"
+        message="Must be one or more of: DisplayManager.VIRTUAL_DISPLAY_FLAG_PUBLIC, DisplayManager.VIRTUAL_DISPLAY_FLAG_PRESENTATION, DisplayManager.VIRTUAL_DISPLAY_FLAG_SECURE, DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY, DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR"
+        errorLine1="            val vd = dm.createVirtualDisplay(&quot;DiLinkAutoVD&quot;, displayWidth, displayHeight, dpi, surface, VD_FLAGS)"
+        errorLine2="                                                                                                        ~~~~~~~~">
+        <location
+            file="src/main/java/com/dilinkauto/vdserver/VirtualDisplayCreator.kt"
+            line="166"
+            column="105"/>
+    </issue>
+
+    <issue
+        id="ObsoleteSdkInt"
+        message="Unnecessary; SDK_INT is never &lt; 29"
+        errorLine1="        if (android.os.Build.VERSION.SDK_INT &lt; 29) {"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/com/dilinkauto/vdserver/DisplayPowerController.kt"
+            line="276"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="ObsoleteSdkInt"
+        message="Unnecessary; SDK_INT is never &lt; 29"
+        errorLine1="        if (android.os.Build.VERSION.SDK_INT &lt; 29) {"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/com/dilinkauto/vdserver/DisplayPowerController.kt"
+            line="293"
+            column="13"/>
+    </issue>
+
+</issues>

@@ -6,6 +6,7 @@ import com.dilinkauto.protocol.DimAlign
 import com.dilinkauto.protocol.Ports
 import com.dilinkauto.protocol.VdDeploy
 import com.dilinkauto.protocol.VdDeployArgs
+import com.dilinkauto.protocol.VdSessionAuth
 import com.dilinkauto.protocol.VideoConfig
 import java.io.IOException
 
@@ -59,35 +60,51 @@ object AdbDeploy {
     }
 
     /**
-     * 校验手机握手响应里下发的 VD server jar 路径（audit D-01）。
+     * 校验手机握手响应里下发的 VD server jar 路径（audit D-01 / CWE-732）。
      *
-     * 这个字符串会进入设备侧 `CLASSPATH=<path> exec app_process ...`，执行身份是
-     * shell —— 等于"对端点哪段代码就跑哪段代码"。[VdDeploy.shellQuote] 只保证它
-     * **逃不出这条命令**（不会注入额外命令），防不住"选择跑什么"或通过 ART 的
-     * 冒号分隔符追加外部 DEX/APK，所以只允许固定常量路径：
-     *  - 空 / 纯空白 → 退回 [VdDeploy.JAR_PATH]（本端约定的固定路径）；
-     *  - 去除首尾空白后与 [VdDeploy.JAR_PATH] 精确相等。
+* 只允许 shell 私有目录 [VdDeploy.JAR_DIR_PATH]（`/data/local/tmp/dilink-auto/`）下的
+     * `.jar` 文件；明确拒绝 `/sdcard/` 及任何外部共享存储路径、目录穿越或子目录：
+     *  - 空 / 纯空白 → 退回 [VdDeploy.JAR_PATH]；
+     *  - 其它路径必须通过 [VdDeploy.isValidJarPath]。
      *
-     * 其它任何值（包括同目录下的其它文件名或带 `:` 的 classpath 串）一律拒绝。
-     *
-     * @return 固定返回 [VdDeploy.JAR_PATH]
+     * @return 可直接使用的 shell 私有 jar 路径（空输入时是 [VdDeploy.JAR_PATH]）
      * @throws IOException 路径不在白名单内
      */
     fun sanitizeJarPath(raw: String): String {
         val path = raw.trim()
         if (path.isEmpty()) return VdDeploy.JAR_PATH
-        if (path != VdDeploy.JAR_PATH) {
+        if (!VdDeploy.isValidJarPath(path)) {
             throw IOException(
-                "手机下发的 VD server 路径不在白名单内：\"$path\"（只允许 " +
-                    "${VdDeploy.JAR_PATH}）—— 会话已终止以防在设备上执行非预期的代码",
+                "手机下发的 VD server 路径不在白名单内：\"$path\"（只允许 shell 私有目录 " +
+                    "${VdDeploy.JAR_DIR_PATH}/ 下的 .jar 文件，拒绝共享存储路径）—— " +
+                    "会话已终止以防在设备上执行非预期的代码",
             )
         }
-        return VdDeploy.JAR_PATH
+        return path
+    }
+
+    /**
+     * 校验手机握手响应里下发的 `vd-server.jar` SHA-256 摘要。
+     * 缺失或格式非法时 fail-closed 抛出 [IOException]。
+     */
+    fun checkJarSha256(raw: String): String {
+        val trimmed = raw.trim()
+        if (!VdDeploy.isValidSha256(trimmed)) {
+            throw IOException(
+                "手机下发的 VD server JAR SHA-256 摘要缺失或非法：\"$trimmed\" —— " +
+                    "会话已终止以防执行未经校验的代码",
+            )
+        }
+        return VdDeploy.normalizeSha256(trimmed)
     }
 
     /** `adb connect <host>:<port>`。 */
     fun connectArgs(phoneHost: String, adbPort: Int = Ports.ADB_PORT): List<String> =
         listOf("connect", serial(phoneHost, adbPort))
+
+    /** `adb -s <serial> push <localPath> <remotePath>`。 */
+    fun pushArgs(serial: String, localPath: String, remotePath: String): List<String> =
+        listOf("-s", serial, "push", localPath, remotePath)
 
     /** 在指定设备上跑一条 shell 命令（整条命令作为单个 argv，交给设备侧 shell 解析）。 */
     fun shellArgs(serial: String, command: String): List<String> =
@@ -132,7 +149,16 @@ object AdbDeploy {
         jarPath: String = VdDeploy.JAR_PATH,
         phoneVdWidth: Int = 0,
         phoneVdHeight: Int = 0,
+        expectedSha256: String? = null,
+        carHost: String = VdDeployArgs.CAR_HOST_ANY,
+        allowedPackages: Collection<String> = emptyList(),
+        authToken: String? = null,
+        lifecycleTokenHex: String? = null,
     ): VdDeploy.DeployPlan {
+        val safeJarPath = sanitizeJarPath(jarPath)
+        require(VdSessionAuth.isValidAuthToken(authToken)) {
+            "Session auth token is missing or invalid — refusing to build vd-server deploy plan (fail-closed)"
+        }
         val encodeWidth = HandshakeFactory.evenAlign(config.viewportWidth)
         val encodeHeight = HandshakeFactory.evenAlign(config.viewportHeight)
         // 手机下发的 VD 尺寸优先（防 IME 裁切）；0/负值时退回视口。
@@ -141,7 +167,7 @@ object AdbDeploy {
         val vdWidth = if (phoneVdWidth > 0) clampVdDimension(phoneVdWidth) else encodeWidth
         val vdHeight = if (phoneVdHeight > 0) clampVdDimension(phoneVdHeight) else encodeHeight
         return VdDeploy.buildDeployPlan(
-            jarPath = jarPath.ifBlank { VdDeploy.JAR_PATH },
+            jarPath = safeJarPath,
             logPath = VdDeploy.LOG_PATH,
             vdWidth = vdWidth,
             vdHeight = vdHeight,
@@ -151,7 +177,12 @@ object AdbDeploy {
             phoneHost = "127.0.0.1",
             fps = config.targetFps,
             bitrate = config.bitrate,
+            carHost = carHost,
+            allowedPackages = allowedPackages,
             background = false,
+            expectedSha256 = expectedSha256,
+            authToken = authToken,
+            lifecycleTokenHex = lifecycleTokenHex,
         )
     }
 

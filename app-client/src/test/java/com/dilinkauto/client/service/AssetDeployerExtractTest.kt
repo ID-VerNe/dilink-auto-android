@@ -1,8 +1,11 @@
 package com.dilinkauto.client.service
 
+import com.dilinkauto.protocol.VdDeploy
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -12,7 +15,7 @@ import java.util.zip.CRC32
 
 /**
  * AssetDeployer.extract / ensureCurrent 单测（通过 AssetSource seam，无需真 AssetManager）。
- * 这是手机上 vd-server.jar 的 CRC 新鲜度门；此前因 AssetManager 是 final 无法子类而完全不可测。
+ * 覆盖 SHA-256 摘要校验、CRC32 碰撞篡改拦截与失败时 fail-closed（绝不回退未校验旧文件）。
  */
 class AssetDeployerExtractTest {
 
@@ -21,7 +24,7 @@ class AssetDeployerExtractTest {
 
     private class FakeAssetSource(
         private val data: ByteArray,
-        private val fail: Boolean = false
+        private val fail: Boolean = false,
     ) : AssetSource {
         override fun read(assetName: String): ByteArray {
             if (fail) throw java.io.IOException("asset gone")
@@ -29,7 +32,9 @@ class AssetDeployerExtractTest {
         }
     }
 
-    private fun crc(bytes: ByteArray): Long = CRC32().apply { update(bytes) }.value
+    private fun sha256(bytes: ByteArray): String = VdDeploy.sha256Hex(bytes)
+
+    private fun crc32(bytes: ByteArray): Long = CRC32().apply { update(bytes) }.value
 
     private fun deployer(data: ByteArray, fail: Boolean = false) =
         AssetDeployer(FakeAssetSource(data, fail))
@@ -41,21 +46,21 @@ class AssetDeployerExtractTest {
         val r = deployer(data).extract("vd-server.jar", target)
         assertTrue(r is AssetDeployer.Result.Written)
         r as AssetDeployer.Result.Written
-        assertEquals(crc(data), r.crc)
+        assertEquals(sha256(data), r.sha256)
         assertEquals(data.size, r.bytes)
         assertArrayEquals(data, target.readBytes())
     }
 
     @Test
-    fun `extract skips the write when the crc matches`() {
+    fun `extract skips the write when the sha256 matches`() {
         val data = "engine-v2".toByteArray()
         val target = File(tmp.newFolder(), "vd-server.jar")
         target.writeBytes(data) // 预先落一份完全相同的
         val before = target.lastModified()
         val r = deployer(data).extract("vd-server.jar", target)
         assertTrue(r is AssetDeployer.Result.Current)
-        assertEquals(crc(data), (r as AssetDeployer.Result.Current).crc)
-        assertEquals("命中 CRC 不应重写", before, target.lastModified())
+        assertEquals(sha256(data), (r as AssetDeployer.Result.Current).sha256)
+        assertEquals("命中 SHA-256 不应重写", before, target.lastModified())
     }
 
     @Test
@@ -70,9 +75,25 @@ class AssetDeployerExtractTest {
     }
 
     @Test
+    fun `extract rejects and overwrites crc32-colliding tampered bytes`() {
+        // "plumless" 与 "buckeroo" 拥有完全相同的 IEEE CRC32（0x4ddb0c25），但 SHA-256 不同。
+        val trusted = "plumless".toByteArray()
+        val tampered = "buckeroo".toByteArray()
+        assertEquals("前置条件：两者 CRC32 必须碰撞", crc32(trusted), crc32(tampered))
+        assertNotEquals("前置条件：两者 SHA-256 必须不同", sha256(trusted), sha256(tampered))
+
+        val target = File(tmp.newFolder(), "vd-server.jar")
+        target.writeBytes(tampered)
+        val r = deployer(trusted).extract("vd-server.jar", target)
+        assertTrue("CRC32 碰撞篡改不得被当作 Current 跳过", r is AssetDeployer.Result.Written)
+        assertEquals(sha256(trusted), (r as AssetDeployer.Result.Written).sha256)
+        assertArrayEquals(trusted, target.readBytes())
+    }
+
+    @Test
     fun `extract creates missing parent directories`() {
         val data = "payload".toByteArray()
-        val dir = File(tmp.newFolder(), "sdcard/DiLinkAuto") // 不存在
+        val dir = File(tmp.newFolder(), "private/staging") // 不存在
         val target = File(dir, "vd-server.jar")
         val r = deployer(data).extract("vd-server.jar", target)
         assertTrue(r is AssetDeployer.Result.Written)
@@ -100,42 +121,44 @@ class AssetDeployerExtractTest {
     }
 
     @Test
-    fun `ensure current returns the crc of a fresh write`() {
+    fun `ensure current returns the sha256 of a fresh write`() {
         val data = "brand-new".toByteArray()
         val target = File(tmp.newFolder(), "vd-server.jar")
-        assertEquals(crc(data), deployer(data).ensureCurrent("vd-server.jar", target))
+        assertEquals(sha256(data), deployer(data).ensureCurrent("vd-server.jar", target))
     }
 
     @Test
-    fun `ensure current returns crc without writing when already current`() {
+    fun `ensure current returns sha256 without writing when already current`() {
         val data = "already-here".toByteArray()
         val target = File(tmp.newFolder(), "vd-server.jar")
         target.writeBytes(data)
         val before = target.lastModified()
-        assertEquals(crc(data), deployer(data, fail = true).ensureCurrent("vd-server.jar", target)) // 读失败也无需重写
+        assertEquals(sha256(data), deployer(data).ensureCurrent("vd-server.jar", target))
         assertEquals(before, target.lastModified())
     }
 
     @Test
-    fun `ensure current falls back to the usable jar crc when the refresh fails`() {
-        // A-L15：刷新失败但磁盘上已有可用 jar → 返回其 CRC，而不是 -1
-        val data = "on-disk-usable".toByteArray()
+    fun `ensure current fails closed and never falls back to stale on-disk jar when refresh fails`() {
+        val stale = "on-disk-unverified".toByteArray()
         val target = File(tmp.newFolder(), "vd-server.jar")
-        target.writeBytes(data)
-        assertEquals(crc(data), deployer(ByteArray(0), fail = true).ensureCurrent("vd-server.jar", target))
+        target.writeBytes(stale)
+        assertNull(
+            "刷新失败必须 fail-closed 返回 null，不得回退到磁盘上的旧文件",
+            deployer(ByteArray(0), fail = true).ensureCurrent("vd-server.jar", target),
+        )
     }
 
     @Test
-    fun `ensure current returns minus one when nothing usable exists`() {
+    fun `ensure current returns null when nothing exists and read fails`() {
         val missing = File(tmp.newFolder(), "vd-server.jar")
-        assertEquals(-1L, deployer(ByteArray(0), fail = true).ensureCurrent("vd-server.jar", missing))
+        assertNull(deployer(ByteArray(0), fail = true).ensureCurrent("vd-server.jar", missing))
     }
 
     @Test
-    fun `ensure current returns minus one for an empty target`() {
+    fun `ensure current returns null for an empty target when read fails`() {
         val empty = File(tmp.newFolder(), "vd-server.jar")
         empty.writeBytes(ByteArray(0))
-        assertEquals(-1L, deployer(ByteArray(0), fail = true).ensureCurrent("vd-server.jar", empty))
+        assertNull(deployer(ByteArray(0), fail = true).ensureCurrent("vd-server.jar", empty))
     }
 
     @Test
@@ -148,7 +171,8 @@ class AssetDeployerExtractTest {
         assertFalse(File("${t1.absolutePath}.tmp").exists())
 
         // Current
-        val t2 = File(tmp.newFolder(), "j.jar"); t2.writeBytes(data)
+        val t2 = File(tmp.newFolder(), "j.jar")
+        t2.writeBytes(data)
         deployer(data).extract("j.jar", t2)
         assertFalse(File("${t2.absolutePath}.tmp").exists())
 

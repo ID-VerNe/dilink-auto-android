@@ -1,0 +1,10 @@
+# Detekt 共享配置（全 6 个模块共用，基于 Detekt 默认规则集）。
+# 存量问题由各模块的 detekt-baseline.xml 锁定，不在此处批量关闭规则；
+# 新增代码触犯默认规则将直接导致 CI 失败，存量债按独立 issue 逐步清理。
+build:
+  maxIssues: 0
+  excludeCorrectable: false
+
+config:
+  validation: true
+  warningsAsErrors: false

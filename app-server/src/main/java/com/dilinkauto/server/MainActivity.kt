@@ -7,6 +7,8 @@ import android.content.Intent
 import android.content.ServiceConnection
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.hardware.usb.UsbDevice
+import android.hardware.usb.UsbManager
 import android.os.Bundle
 import android.os.Handler
 import android.os.IBinder
@@ -15,19 +17,24 @@ import android.os.SystemClock
 import android.util.Log
 import android.view.Choreographer
 import android.view.KeyEvent
-import android.view.View
 import android.view.ViewTreeObserver
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.core.content.ContextCompat
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.core.content.ContextCompat
+import androidx.core.content.IntentCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import com.dilinkauto.server.service.CarConnectionService
 import com.dilinkauto.server.service.isHandledMediaKeyCode
 import com.dilinkauto.server.ui.screen.CarShell
 import com.dilinkauto.server.ui.theme.CarTheme
+import com.dilinkauto.server.ui.theme.CarThemeMode
 
 /**
  * Car-side launcher Activity. Owns only process-level concerns:
@@ -58,6 +65,7 @@ class MainActivity : ComponentActivity() {
     private var firstFrameSeen = false
 
     @Volatile private var watchdogRunning = false
+
     @Volatile private var lastMainTickMs = 0L
     private var watchdogThread: Thread? = null
 
@@ -138,7 +146,7 @@ class MainActivity : ComponentActivity() {
      * 不阻塞启动、不影响其他功能（验收标准 2）。授权后通知 provider 恢复采样。
      */
     private val locationPermissionLauncher = registerForActivityResult(
-        ActivityResultContracts.RequestPermission()
+        ActivityResultContracts.RequestPermission(),
     ) { granted ->
         if (granted) {
             carService?.let { svc ->
@@ -190,11 +198,13 @@ class MainActivity : ComponentActivity() {
         }
 
         setContent {
-            CarTheme {
-                if (serviceBound) {
-                    carService?.let { service ->
-                        CarShell(service)
-                    }
+            val service = if (serviceBound) carService else null
+            val themeMode = service?.let {
+                it.carPrefs.themeModeFlow.collectAsState().value
+            } ?: CarThemeMode.AUTO
+            CarTheme(themeMode = themeMode) {
+                if (service != null) {
+                    CarShell(service)
                 }
             }
         }
@@ -210,7 +220,7 @@ class MainActivity : ComponentActivity() {
                         trace("[FirstFrame]", "decor first draw")
                     }
                 }
-            }
+            },
         )
         Choreographer.getInstance().postFrameCallback {
             if (!firstFrameSeen) {
@@ -227,9 +237,11 @@ class MainActivity : ComponentActivity() {
     }
 
     internal fun handleUsbIntent(intent: Intent?) {
-        if (intent?.action == android.hardware.usb.UsbManager.ACTION_USB_DEVICE_ATTACHED) {
-            val device = intent.getParcelableExtra<android.hardware.usb.UsbDevice>(
-                android.hardware.usb.UsbManager.EXTRA_DEVICE
+        if (intent?.action == UsbManager.ACTION_USB_DEVICE_ATTACHED) {
+            val device = IntentCompat.getParcelableExtra(
+                intent,
+                UsbManager.EXTRA_DEVICE,
+                UsbDevice::class.java,
             )
             if (device != null) {
                 android.util.Log.i("MainActivity", "USB device from intent: ${device.productName}")
@@ -284,16 +296,13 @@ class MainActivity : ComponentActivity() {
         carService?.onCarViewportChanged(dm.widthPixels, dm.heightPixels, dm.densityDpi)
     }
 
-    @Suppress("DEPRECATION")
     private fun enableImmersiveMode() {
-        window.decorView.systemUiVisibility = (
-                View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
-                        or View.SYSTEM_UI_FLAG_FULLSCREEN
-                        or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
-                        or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
-                        or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
-                        or View.SYSTEM_UI_FLAG_LAYOUT_STABLE
-                )
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            systemBarsBehavior =
+                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            hide(WindowInsetsCompat.Type.systemBars())
+        }
     }
 
     override fun onDestroy() {

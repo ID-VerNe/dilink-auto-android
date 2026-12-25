@@ -12,8 +12,8 @@ import androidx.core.content.ContextCompat
 import com.dilinkauto.protocol.CityFormat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
@@ -39,7 +39,7 @@ import kotlin.coroutines.resume
 internal class CityResolver(
     private val context: Context,
     private val carPrefs: CarPrefs,
-    private val log: (String) -> Unit = { Log.i(TAG, it) }
+    private val log: (String) -> Unit = { Log.i(TAG, it) },
 ) {
 
     /** 解析当前城市；失败返回 null（调用方不应阻断天气刷新）。 */
@@ -127,7 +127,7 @@ internal class CityResolver(
                     0L,
                     0f,
                     listener,
-                    android.os.Looper.getMainLooper()
+                    android.os.Looper.getMainLooper(),
                 )
             } catch (e: Exception) {
                 Log.w(TAG, "requestLocationUpdates failed: ${e.javaClass.simpleName}", e)

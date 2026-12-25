@@ -1,5 +1,8 @@
 package com.dilinkauto.protocol
 
+import java.security.MessageDigest
+import java.security.SecureRandom
+
 /**
  * Wire protocol for the phone ↔ VD-server *lifecycle channel*
  * (localhost TCP, see [Ports.LIFECYCLE_PORT]).
@@ -13,10 +16,22 @@ package com.dilinkauto.protocol
  *
  * Both ends of the channel live off these constants so a change can never land
  * on only one side:
- *  - server (vd-server `PipelineServer`): sends READY / STACK_EMPTY, reads STOP
- *  - phone (app-client `VirtualDisplayClient`): reads READY / STACK_EMPTY, sends STOP
+ *  - server (vd-server `PipelineServer`): sends AUTH + READY / STACK_EMPTY, reads STOP
+ *  - phone (app-client `VirtualDisplayClient`): verifies AUTH, reads READY / STACK_EMPTY, sends STOP
  */
 object VdLifecycle {
+
+    /** 传递每次会话 256-bit 生命周期鉴权令牌的进程环境变量名（绝不写入日志或共享存储）。 */
+    const val ENV_LIFECYCLE_TOKEN: String = "DILINK_LIFECYCLE_TOKEN"
+
+    /** 每次会话生命周期鉴权令牌字节长度（256-bit）。 */
+    const val AUTH_TOKEN_BYTES: Int = 32
+
+    /**
+     * VD server → phone: 生命周期通道首帧鉴权消息（必须在 [MSG_DISPLAY_READY] 之前发送）。
+     * Payload: 紧跟 32 字节原始随机令牌（由 [ENV_LIFECYCLE_TOKEN] 十六进制环境变量解码）。
+     */
+    const val MSG_AUTH: Byte = 0x01
 
     /**
      * VD server → phone: the virtual display is up.
@@ -57,6 +72,14 @@ object VdLifecycle {
      */
     const val MSG_DISPLAY_POWER: Byte = 0x16
 
+    /**
+     * VD server → phone: 请求卸载白名单内的应用。
+     * 不再由 vd-server 以 shell UID 2000 静默执行 `pm uninstall`，而是转发给手机端 App
+     * 调起 Android 系统卸载确认框。
+     * payload = UTF-8 包名（经 [requirePackageName] 校验），帧格式 type(1) + length(4, 大端) + payload。
+     */
+    const val MSG_APP_UNINSTALL_REQUEST: Byte = 0x17
+
     /** Phone → VD server: graceful shutdown request (triggers running=false → cleanup()). */
     const val CMD_STOP: Int = 0xFF
 
@@ -77,5 +100,71 @@ object VdLifecycle {
         payload[0].toInt() == 1 -> true
         payload[0].toInt() == 0 -> false
         else -> null
+    }
+
+    /** 编码 [MSG_APP_UNINSTALL_REQUEST] 的包名 payload（严格校验包名格式）。 */
+    fun encodeAppUninstallRequest(packageName: String): ByteArray =
+        requirePackageName(packageName).toByteArray(Charsets.UTF_8)
+
+    /** 解码 [MSG_APP_UNINSTALL_REQUEST] 的包名 payload；长度越界或非法包名返回 null。 */
+    fun decodeAppUninstallRequest(payload: ByteArray): String? {
+        if (payload.isEmpty() || payload.size > 255) return null
+        return try {
+            requirePackageName(String(payload, Charsets.UTF_8))
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private val secureRandom = SecureRandom()
+    private val HEX_CHARS = "0123456789abcdef".toCharArray()
+
+    /** 使用 [SecureRandom] 生成 32 字节（256-bit）每次会话随机鉴权令牌。 */
+    fun generateAuthToken(): ByteArray = ByteArray(AUTH_TOKEN_BYTES).also { secureRandom.nextBytes(it) }
+
+    /**
+     * 常量时间比对生命周期鉴权令牌（[MessageDigest.isEqual]）。
+     * 任一侧长度不是 [AUTH_TOKEN_BYTES] 直接返回 false。
+     */
+    fun verifyAuthToken(expected: ByteArray, received: ByteArray): Boolean {
+        if (expected.size != AUTH_TOKEN_BYTES || received.size != AUTH_TOKEN_BYTES) return false
+        return MessageDigest.isEqual(expected, received)
+    }
+
+    /** 将 32 字节原始令牌编码为 64 字符小写十六进制串（用于环境变量与握手响应传输）。 */
+    fun encodeAuthTokenHex(token: ByteArray): String {
+        require(token.size == AUTH_TOKEN_BYTES) {
+            "Expected $AUTH_TOKEN_BYTES-byte auth token, got ${token.size}"
+        }
+        val out = CharArray(AUTH_TOKEN_BYTES * 2)
+        for (i in 0 until AUTH_TOKEN_BYTES) {
+            val v = token[i].toInt() and 0xFF
+            out[i * 2] = HEX_CHARS[v ushr 4]
+            out[i * 2 + 1] = HEX_CHARS[v and 0x0F]
+        }
+        return String(out)
+    }
+
+    /**
+     * 解码 64 字符十六进制令牌为 32 字节原始数组；空、长度不符或包含非十六进制字符返回 null。
+     */
+    fun decodeAuthTokenHex(hex: String?): ByteArray? {
+        val trimmed = hex?.trim() ?: return null
+        if (trimmed.length != AUTH_TOKEN_BYTES * 2) return null
+        val out = ByteArray(AUTH_TOKEN_BYTES)
+        for (i in 0 until AUTH_TOKEN_BYTES) {
+            val hi = hexNibble(trimmed[i * 2])
+            val lo = hexNibble(trimmed[i * 2 + 1])
+            if (hi < 0 || lo < 0) return null
+            out[i] = ((hi shl 4) or lo).toByte()
+        }
+        return out
+    }
+
+    private fun hexNibble(c: Char): Int = when (c) {
+        in '0'..'9' -> c - '0'
+        in 'a'..'f' -> c - 'a' + 10
+        in 'A'..'F' -> c - 'A' + 10
+        else -> -1
     }
 }

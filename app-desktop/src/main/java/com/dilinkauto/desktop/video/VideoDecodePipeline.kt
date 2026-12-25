@@ -312,8 +312,8 @@ class VideoDecodePipeline(
                 // start() 会永久阻塞并把喂入的数据全部吞掉（真机第 1 轮踩坑）。
                 // maximumSize=0 表示禁用 seek（JavaCV 源码注释：disable seek and minimize startup time）。
                 grabber = FFmpegFrameGrabber(currentPipe.inputStream, 0).apply {
-                    setFormat("h264")                        // 原始 Annex B 码流模式
-                    setPixelFormat(avutil.AV_PIX_FMT_BGR24)  // 直接出 BGR24，便于转 BufferedImage
+                    setFormat("h264") // 原始 Annex B 码流模式
+                    setPixelFormat(avutil.AV_PIX_FMT_BGR24) // 直接出 BGR24，便于转 BufferedImage
                     // 直播流不需要默认 5s 的流信息探测，压小以免首帧延迟过大
                     setOption("analyzeduration", "1000000")
                     setOption("probesize", "500000")
@@ -334,7 +334,7 @@ class VideoDecodePipeline(
                 }
                 log(
                     "decoder started: ${grabber.imageWidth}x${grabber.imageHeight} " +
-                        "codec=${grabber.videoCodecName} hwaccel=${if (useHardware) hwaccel else "none"}"
+                        "codec=${grabber.videoCodecName} hwaccel=${if (useHardware) hwaccel else "none"}",
                 )
 
                 while (running) {
@@ -363,7 +363,7 @@ class VideoDecodePipeline(
                 val g = currentGate
                 log(
                     "decoder rebuild #${decoderRebuilds.get()}：重放 CONFIG 并等下一个 IDR " +
-                        "(droppedPreConfig=${g.droppedPreConfig} skippedP=${g.skippedPFrames})"
+                        "(droppedPreConfig=${g.droppedPreConfig} skippedP=${g.skippedPFrames})",
                 )
                 // 指数退避（audit D-M3）：持续失败时固定 500ms 的紧凑重试会以
                 // ~2 次/秒无限转下去（坏 CONFIG 重放让 grab() 立刻抛），既烧 CPU

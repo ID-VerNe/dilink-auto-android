@@ -24,7 +24,7 @@ class FrameCodecGatheringWriteTest {
      * 并记录实际写出的字节序列。
      */
     private class CountingChannel(
-        private val maxBytesPerCall: Int = Int.MAX_VALUE
+        private val maxBytesPerCall: Int = Int.MAX_VALUE,
     ) : SocketChannel(SelectorProvider.provider()) {
 
         var singleWriteCalls = 0
@@ -122,7 +122,7 @@ class FrameCodecGatheringWriteTest {
         val wire = channel.writtenBytes()
         assertArrayEquals(
             byteArrayOf(0x00, 0x00, 0x00, 0x02, Channel.AUDIO, 0x01),
-            wire
+            wire,
         )
     }
 
@@ -148,7 +148,7 @@ class FrameCodecGatheringWriteTest {
         val oversized = FrameCodec.Frame(
             Channel.VIDEO,
             VideoMsg.FRAME,
-            ByteArray(FrameCodec.MAX_PAYLOAD_SIZE + 1)
+            ByteArray(FrameCodec.MAX_PAYLOAD_SIZE + 1),
         )
 
         var threw = false

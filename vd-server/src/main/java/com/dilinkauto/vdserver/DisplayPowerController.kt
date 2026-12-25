@@ -155,7 +155,10 @@ internal class DisplayPowerController(
 
     /** Set the IME policy on display [id] to fall back to the physical IME (0). */
     fun setDisplayImePolicy(id: Int) {
-        try { val wm = Class.forName("android.view.IWindowManager\$Stub").getDeclaredMethod("asInterface", android.os.IBinder::class.java).invoke(null, Class.forName("android.os.ServiceManager").getDeclaredMethod("getService", String::class.java).invoke(null, "window")); wm.javaClass.getDeclaredMethod("setDisplayImePolicy", Int::class.javaPrimitiveType, Int::class.javaPrimitiveType).invoke(wm, id, 0) } catch (_: Exception) {}
+        try {
+            val wm = Class.forName("android.view.IWindowManager\$Stub").getDeclaredMethod("asInterface", android.os.IBinder::class.java).invoke(null, Class.forName("android.os.ServiceManager").getDeclaredMethod("getService", String::class.java).invoke(null, "window"))
+            wm.javaClass.getDeclaredMethod("setDisplayImePolicy", Int::class.javaPrimitiveType, Int::class.javaPrimitiveType).invoke(wm, id, 0)
+        } catch (_: Exception) {}
     }
 
     /**
@@ -187,7 +190,7 @@ internal class DisplayPowerController(
         if (!canDeepPowerOff()) {
             logErr(
                 "skip deep power-off: no recoverable path on this ROM " +
-                    "(DisplayControl unusable and `cmd display help` has no power-reset) — leaving the panel on"
+                    "(DisplayControl unusable and `cmd display help` has no power-reset) — leaving the panel on",
             )
             return
         }
@@ -233,7 +236,21 @@ internal class DisplayPowerController(
     /** 反射路径：完全成功返回 true；任何一步失败（含类加载）返回 false。 */
     private fun applyDisplayControlPower(on: Boolean): Boolean {
         try {
-            if (!displayControlLoaded) { try { displayControlClass = Class.forName("com.android.server.display.DisplayControl"); displayControlLoaded = true } catch (_: Exception) { try { val clf = Class.forName("dalvik.system.DelegateLastClassLoader").getDeclaredConstructor(String::class.java, String::class.java, ClassLoader::class.java); clf.isAccessible = true; displayControlClass = (clf.newInstance("/system/framework/services.jar", null, ClassLoader.getSystemClassLoader()) as ClassLoader).loadClass("com.android.server.display.DisplayControl"); displayControlLoaded = true } catch (_: Exception) { logErr("DisplayControl load failed") } } }
+            if (!displayControlLoaded) {
+                try {
+                    displayControlClass = Class.forName("com.android.server.display.DisplayControl")
+                    displayControlLoaded = true
+                } catch (_: Exception) {
+                    try {
+                        val clf = Class.forName("dalvik.system.DelegateLastClassLoader").getDeclaredConstructor(String::class.java, String::class.java, ClassLoader::class.java)
+                        clf.isAccessible = true
+                        displayControlClass = (clf.newInstance("/system/framework/services.jar", null, ClassLoader.getSystemClassLoader()) as ClassLoader).loadClass("com.android.server.display.DisplayControl")
+                        displayControlLoaded = true
+                    } catch (_: Exception) {
+                        logErr("DisplayControl load failed")
+                    }
+                }
+            }
         } catch (_: Exception) {
             logErr("DisplayControl load failed: unexpected error")
         }
@@ -250,7 +267,7 @@ internal class DisplayPowerController(
                 sp.invoke(
                     null,
                     cls.getDeclaredMethod("getPhysicalDisplayToken", Long::class.javaPrimitiveType).apply { isAccessible = true }.invoke(null, id),
-                    if (on) 2 else 0
+                    if (on) 2 else 0,
                 )
             }
             true
@@ -293,7 +310,9 @@ internal class DisplayPowerController(
         if (android.os.Build.VERSION.SDK_INT < 29) {
             logErr("DisplayControl reflection failed on API < 29; shell fallback (cmd display power) is API 29+ and will NOT power the panel off")
         }
-        try { execShell("cmd display power-off 0") } catch (_: Exception) {}
+        try {
+            execShell("cmd display power-off 0")
+        } catch (_: Exception) {}
     }
 
     /**
@@ -378,7 +397,9 @@ internal class DisplayPowerController(
         val v = value?.trim()
         val numeric = v?.toLongOrNull() ?: return
         if (if (allowZero) numeric < 0L else numeric <= 0L) return
-        try { execShell("settings put system $key $numeric") } catch (_: Exception) {}
+        try {
+            execShell("settings put system $key $numeric")
+        } catch (_: Exception) {}
     }
 
     private fun execShell(cmd: String) = ShellExec.execShell(shellProvider(), cmd)
@@ -390,8 +411,10 @@ internal class DisplayPowerController(
             "lift_wakeup_enabled",
             "proximity_wakeup_enabled",
         )
+
         /** 点亮物理屏的子命令；退出码由 [ShellVerdict] 判定。 */
         const val POWER_RESET_COMMAND = "cmd display power-reset 0"
+
         /** issue #337：Headless IME 切换后回读轮询次数与间隔（Flyme Settings 写入异步）。 */
         const val HEADLESS_IME_READBACK_ATTEMPTS = 10
         const val HEADLESS_IME_READBACK_INTERVAL_MS = 150L

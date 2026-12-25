@@ -37,7 +37,7 @@ class AppListFilteringTest {
         pkg: String,
         activityName: String,
         private val labelText: String,
-        private val onLoadLabel: (String) -> Unit = {}
+        private val onLoadLabel: (String) -> Unit = {},
     ) : ResolveInfo() {
         init {
             activityInfo = ActivityInfo().apply {
@@ -56,7 +56,7 @@ class AppListFilteringTest {
     private class FakePackageManager(
         private val resolveInfos: List<ResolveInfo>,
         private val updateTimes: Map<String, Long> = emptyMap(),
-        private val componentStateByCallIndex: (Int) -> Int = { PackageManager.COMPONENT_ENABLED_STATE_DEFAULT }
+        private val componentStateByCallIndex: (Int) -> Int = { PackageManager.COMPONENT_ENABLED_STATE_DEFAULT },
     ) : StubPackageManager() {
         var queryIntentActivitiesCalls = 0
         var getComponentEnabledSettingCalls = 0
@@ -94,6 +94,7 @@ class AppListFilteringTest {
 
         override fun getAll(): MutableMap<String, *> = map
         override fun getString(key: String?, defValue: String?): String? = map[key] as? String ?: defValue
+
         @Suppress("UNCHECKED_CAST")
         override fun getStringSet(key: String?, defValues: MutableSet<String>?): MutableSet<String>? =
             (map[key] as? Set<String>)?.toMutableSet() ?: defValues
@@ -110,15 +111,42 @@ class AppListFilteringTest {
             private val temp = mutableMapOf<String, Any?>()
             private var clear = false
 
-            override fun putString(key: String?, value: String?): SharedPreferences.Editor { temp[key!!] = value; return this }
-            override fun putStringSet(key: String?, values: MutableSet<String>?): SharedPreferences.Editor { temp[key!!] = values?.toSet(); return this }
-            override fun putInt(key: String?, value: Int): SharedPreferences.Editor { temp[key!!] = value; return this }
-            override fun putLong(key: String?, value: Long): SharedPreferences.Editor { temp[key!!] = value; return this }
-            override fun putFloat(key: String?, value: Float): SharedPreferences.Editor { temp[key!!] = value; return this }
-            override fun putBoolean(key: String?, value: Boolean): SharedPreferences.Editor { temp[key!!] = value; return this }
-            override fun remove(key: String?): SharedPreferences.Editor { temp[key!!] = null; return this }
-            override fun clear(): SharedPreferences.Editor { clear = true; return this }
-            override fun commit(): Boolean { apply(); return true }
+            override fun putString(key: String?, value: String?): SharedPreferences.Editor {
+                temp[key!!] = value
+                return this
+            }
+            override fun putStringSet(key: String?, values: MutableSet<String>?): SharedPreferences.Editor {
+                temp[key!!] = values?.toSet()
+                return this
+            }
+            override fun putInt(key: String?, value: Int): SharedPreferences.Editor {
+                temp[key!!] = value
+                return this
+            }
+            override fun putLong(key: String?, value: Long): SharedPreferences.Editor {
+                temp[key!!] = value
+                return this
+            }
+            override fun putFloat(key: String?, value: Float): SharedPreferences.Editor {
+                temp[key!!] = value
+                return this
+            }
+            override fun putBoolean(key: String?, value: Boolean): SharedPreferences.Editor {
+                temp[key!!] = value
+                return this
+            }
+            override fun remove(key: String?): SharedPreferences.Editor {
+                temp[key!!] = null
+                return this
+            }
+            override fun clear(): SharedPreferences.Editor {
+                clear = true
+                return this
+            }
+            override fun commit(): Boolean {
+                apply()
+                return true
+            }
             override fun apply() {
                 if (clear) prefs.map.clear()
                 temp.forEach { (k, v) ->
@@ -146,11 +174,11 @@ class AppListFilteringTest {
             FakeResolveInfo("com.example.blocked1", ".Main", "Blocked 1") { labelLoads.add(it) },
             FakeResolveInfo("com.autonavi.minimap", ".Main", "AMap") { labelLoads.add(it) },
             FakeResolveInfo("com.example.blocked2", ".Main", "Blocked 2") { labelLoads.add(it) },
-            FakeResolveInfo("com.tencent.qqmusic", ".Main", "QQ Music") { labelLoads.add(it) }
+            FakeResolveInfo("com.tencent.qqmusic", ".Main", "QQ Music") { labelLoads.add(it) },
         )
         val pm = FakePackageManager(
             resolveInfos = infos,
-            updateTimes = mapOf("com.autonavi.minimap" to 101L, "com.tencent.qqmusic" to 202L)
+            updateTimes = mapOf("com.autonavi.minimap" to 101L, "com.tencent.qqmusic" to 202L),
         )
         val provider = AppInfoProvider(FakeContext(pm)) { _, pkg, _, _ ->
             iconLoads.add(pkg)
@@ -174,7 +202,7 @@ class AppListFilteringTest {
         val iconLoads = mutableListOf<String>()
         val infos = listOf(
             FakeResolveInfo("com.autonavi.minimap", ".Main", "AMap") { labelLoads.add(it) },
-            FakeResolveInfo("com.tencent.qqmusic", ".Main", "QQ Music") { labelLoads.add(it) }
+            FakeResolveInfo("com.tencent.qqmusic", ".Main", "QQ Music") { labelLoads.add(it) },
         )
         val pm = FakePackageManager(resolveInfos = infos)
         val ctx = FakeContext(pm)
@@ -218,7 +246,7 @@ class AppListFilteringTest {
                 context = ctx,
                 scope = scope,
                 appInfoProvider = provider,
-                allowlistRepo = repo
+                allowlistRepo = repo,
             )
             builder.sendAppList(clientConn)
 
@@ -240,7 +268,7 @@ class AppListFilteringTest {
         val infos = listOf(
             FakeResolveInfo("com.example.other", ".Main", "Other"),
             FakeResolveInfo("com.autonavi.minimap", ".Main", "AMap"),
-            FakeResolveInfo("com.tencent.qqmusic", ".Main", "QQ Music")
+            FakeResolveInfo("com.tencent.qqmusic", ".Main", "QQ Music"),
         )
         val pm = FakePackageManager(resolveInfos = infos)
         val provider = AppInfoProvider(FakeContext(pm)) { _, pkg, _, _ ->
@@ -262,16 +290,19 @@ class AppListFilteringTest {
         val infos = listOf(
             FakeResolveInfo("com.example.notallowed", ".Main", "Not Allowed"),
             FakeResolveInfo("com.example.disabled", ".Main", "Disabled"),
-            FakeResolveInfo("com.example.enabled", ".Main", "Enabled")
+            FakeResolveInfo("com.example.enabled", ".Main", "Enabled"),
         )
         // Only the two allowlisted apps reach getComponentEnabledSetting:
         // call #0 is com.example.disabled -> DISABLED; call #1 is com.example.enabled -> ENABLED.
         val pm = FakePackageManager(
             resolveInfos = infos,
             componentStateByCallIndex = { idx ->
-                if (idx == 0) PackageManager.COMPONENT_ENABLED_STATE_DISABLED
-                else PackageManager.COMPONENT_ENABLED_STATE_ENABLED
-            }
+                if (idx == 0) {
+                    PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+                } else {
+                    PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+                }
+            },
         )
         val provider = AppInfoProvider(FakeContext(pm)) { _, pkg, _, _ ->
             iconLoads.add(pkg)
@@ -291,14 +322,14 @@ class AppListFilteringTest {
             FakeResolveInfo("com.example.misc", ".Main", "Misc"),
             FakeResolveInfo("com.tencent.mm", ".Main", "WeChat"),
             FakeResolveInfo("com.tencent.qqmusic", ".Main", "QQ Music"),
-            FakeResolveInfo("com.autonavi.minimap", ".Main", "AMap")
+            FakeResolveInfo("com.autonavi.minimap", ".Main", "AMap"),
         )
         val pm = FakePackageManager(resolveInfos = infos)
         val provider = AppInfoProvider(FakeContext(pm)) { _, _, _, _ -> byteArrayOf(1) }
 
         val apps = provider.build(
             IconHashGate(),
-            setOf("com.example.misc", "com.tencent.mm", "com.tencent.qqmusic", "com.autonavi.minimap")
+            setOf("com.example.misc", "com.tencent.mm", "com.tencent.qqmusic", "com.autonavi.minimap"),
         )
 
         assertEquals(
@@ -306,13 +337,13 @@ class AppListFilteringTest {
                 AppCategory.NAVIGATION,
                 AppCategory.MUSIC,
                 AppCategory.COMMUNICATION,
-                AppCategory.OTHER
+                AppCategory.OTHER,
             ),
-            apps.map { it.category }
+            apps.map { it.category },
         )
         assertEquals(
             listOf("com.autonavi.minimap", "com.tencent.qqmusic", "com.tencent.mm", "com.example.misc"),
-            apps.map { it.packageName }
+            apps.map { it.packageName },
         )
     }
 
@@ -321,11 +352,11 @@ class AppListFilteringTest {
         val iconLoads = mutableListOf<String>()
         val infos = listOf(
             FakeResolveInfo("com.autonavi.minimap", ".Main", "AMap"),
-            FakeResolveInfo("com.tencent.qqmusic", ".Main", "QQ Music")
+            FakeResolveInfo("com.tencent.qqmusic", ".Main", "QQ Music"),
         )
         val pm = FakePackageManager(
             resolveInfos = infos,
-            updateTimes = mapOf("com.autonavi.minimap" to 500L, "com.tencent.qqmusic" to 600L)
+            updateTimes = mapOf("com.autonavi.minimap" to 500L, "com.tencent.qqmusic" to 600L),
         )
         val gate = IconHashGate()
         val provider = AppInfoProvider(FakeContext(pm)) { _, pkg, _, _ ->
@@ -356,7 +387,7 @@ class AppListFilteringTest {
             FakeResolveInfo("com.forbidden.app", ".Main", "Forbidden"),
             FakeResolveInfo("com.allowed.one", ".Main", "Allowed 1"),
             FakeResolveInfo("com.forbidden.another", ".Main", "Forbidden 2"),
-            FakeResolveInfo("com.allowed.two", ".Main", "Allowed 2")
+            FakeResolveInfo("com.allowed.two", ".Main", "Allowed 2"),
         )
         val pm = FakePackageManager(resolveInfos = infos)
         val provider = AppInfoProvider(FakeContext(pm)) { _, pkg, _, _ ->
@@ -425,7 +456,7 @@ class AppListFilteringTest {
         println(
             "[AppListFilteringBenchmark] 200 installed / 10 allowlisted: " +
                 "BEFORE(pmIpcs=$beforeTotalIpcs, iconEncodes=$beforeIconEncodes, elapsedUs=$beforeElapsedUs) -> " +
-                "AFTER(pmIpcs=$afterTotalIpcs, iconEncodes=$afterIconEncodes, elapsedUs=$afterElapsedUs)"
+                "AFTER(pmIpcs=$afterTotalIpcs, iconEncodes=$afterIconEncodes, elapsedUs=$afterElapsedUs)",
         )
 
         assertEquals(allowCount, beforeResult.size)

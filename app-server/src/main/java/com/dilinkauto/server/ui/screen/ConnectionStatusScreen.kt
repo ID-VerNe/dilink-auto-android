@@ -1,6 +1,5 @@
 package com.dilinkauto.server.ui.screen
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,16 +30,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.dilinkauto.server.R
 import com.dilinkauto.server.data.ManualConnectState
 import com.dilinkauto.server.service.CarConnectionService
-import com.dilinkauto.server.ui.theme.SuccessColor
-import com.dilinkauto.server.ui.theme.WarningColor
+import com.dilinkauto.server.ui.ScreenTitle
+import com.dilinkauto.server.ui.SectionHeading
+import com.dilinkauto.server.ui.theme.carColors
 
 /**
  * Connection-status panel shown inside [HomeContent] when the link is not yet
@@ -51,35 +53,42 @@ import com.dilinkauto.server.ui.theme.WarningColor
 fun ConnectionStatus(
     state: CarConnectionService.State,
     modifier: Modifier,
-    onManualConnect: (String) -> Unit = {}
+    onManualConnect: (String) -> Unit = {},
 ) {
     Box(
         modifier = modifier.fillMaxSize(),
-        contentAlignment = Alignment.Center
+        contentAlignment = Alignment.Center,
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.widthIn(max = 500.dp)
+            modifier = Modifier.widthIn(max = 500.dp),
         ) {
             when (state) {
                 CarConnectionService.State.IDLE -> {
                     CircularProgressIndicator(
                         color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(48.dp)
+                        modifier = Modifier.size(48.dp),
                     )
                     Spacer(Modifier.height(24.dp))
-                    Text(
-                        stringResource(R.string.searching_for_phone),
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = Color.White
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        stringResource(R.string.phone_hint),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center
-                    )
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.semantics(mergeDescendants = true) {
+                            liveRegion = LiveRegionMode.Polite
+                        },
+                    ) {
+                        ScreenTitle(
+                            stringResource(R.string.searching_for_phone),
+                            style = MaterialTheme.typography.headlineMedium,
+                            color = MaterialTheme.colorScheme.onBackground,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            stringResource(R.string.phone_hint),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
 
                     // Manual connect option
                     Spacer(Modifier.height(32.dp))
@@ -87,28 +96,30 @@ fun ConnectionStatus(
                 }
                 CarConnectionService.State.CONNECTING -> {
                     CircularProgressIndicator(
-                        color = WarningColor,
-                        modifier = Modifier.size(48.dp)
+                        color = MaterialTheme.carColors.warning,
+                        modifier = Modifier.size(48.dp),
                     )
                     Spacer(Modifier.height(24.dp))
-                    Text(
+                    ScreenTitle(
                         stringResource(R.string.connecting),
                         style = MaterialTheme.typography.headlineMedium,
-                        color = Color.White
+                        color = MaterialTheme.colorScheme.onBackground,
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                     )
                 }
                 CarConnectionService.State.CONNECTED -> {
                     Icon(
                         Icons.Default.PhoneAndroid,
                         contentDescription = null,
-                        tint = SuccessColor,
-                        modifier = Modifier.size(48.dp)
+                        tint = MaterialTheme.carColors.success,
+                        modifier = Modifier.size(48.dp),
                     )
                     Spacer(Modifier.height(24.dp))
-                    Text(
+                    ScreenTitle(
                         stringResource(R.string.connected_waiting_for_data),
                         style = MaterialTheme.typography.headlineMedium,
-                        color = Color.White
+                        color = MaterialTheme.colorScheme.onBackground,
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                     )
                 }
                 CarConnectionService.State.STREAMING -> {
@@ -135,18 +146,18 @@ fun ManualConnectBox(onConnect: (String) -> Unit, compact: Boolean = false) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
     ) {
         Column(modifier = Modifier.padding(if (compact) 12.dp else 20.dp)) {
-            Text(
+            SectionHeading(
                 stringResource(R.string.manual_connect_label),
                 style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.height(if (compact) 6.dp else 12.dp))
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 12.dp)
+                horizontalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 12.dp),
             ) {
                 OutlinedTextField(
                     value = ipAddress,
@@ -155,11 +166,11 @@ fun ManualConnectBox(onConnect: (String) -> Unit, compact: Boolean = false) {
                     singleLine = true,
                     modifier = Modifier.weight(1f),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = Color.White,
-                        unfocusedTextColor = Color.White,
+                        focusedTextColor = MaterialTheme.colorScheme.onSurface,
+                        unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
                         focusedBorderColor = MaterialTheme.colorScheme.primary,
-                        unfocusedBorderColor = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                        unfocusedBorderColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    ),
                 )
                 Button(
                     onClick = {
@@ -170,7 +181,7 @@ fun ManualConnectBox(onConnect: (String) -> Unit, compact: Boolean = false) {
                         }
                     },
                     modifier = Modifier.height(if (compact) 48.dp else 56.dp),
-                    shape = RoundedCornerShape(12.dp)
+                    shape = RoundedCornerShape(12.dp),
                 ) {
                     Text(stringResource(R.string.manual_connect_button))
                 }

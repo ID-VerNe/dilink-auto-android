@@ -29,6 +29,11 @@ android {
         // com.dilinkauto.protocol.adb stay unit-testable on the JVM.
         unitTests.isReturnDefaultValues = true
     }
+
+    // L2 门禁：protocol 当前 0 条 lint error，不配置 baseline，任何新增 error 均直接失败。
+    lint {
+        abortOnError = true
+    }
 }
 
 dependencies {
