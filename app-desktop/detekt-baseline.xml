@@ -119,6 +119,7 @@
     <ID>MaxLineLength:AdbDeployTest.kt$AdbDeployTest$val plan = AdbDeploy.plan(config(width = 1280, height = 720), phoneVdWidth = 99999, phoneVdHeight = Int.MAX_VALUE, authToken = testAuthToken)</ID>
     <ID>MaxLineLength:AdbDeployerTest.kt$AdbDeployerTest$assertTrue("启动命令必须在 shell 内核验 SHA-256: ${shells.last()}", shells.last().contains("sha256sum '${VdDeploy.JAR_PATH}'"))</ID>
     <ID>MaxLineLength:AdbDeployerTest.kt$AdbDeployerTest$assertTrue("应补发 killCommandForce: ${runner.shellCommands()}", runner.shellCommands().contains(VdDeploy.killCommandForce))</ID>
+    <ID>MaxLineLength:AdbDeployerTest.kt$AdbDeployerTest$listOf(VdDeploy.gracefulStopCommand(token), VdDeploy.PROBE_EXIT_CODE_COMMAND, VdDeploy.PROBE_EXIT_CODE_COMMAND)</ID>
     <ID>MaxLineLength:AdbDeployerTest.kt$AdbDeployerTest$val mismatchOk = deployer(runnerMismatch).deploy(config(), 5555, VdDeploy.JAR_PATH, validSha, authToken = testAuthToken) {}</ID>
     <ID>MaxLineLength:DesktopConnectionService.kt$DesktopConnectionService$log("handshake accepted: ${response.deviceName} vd=${response.displayWidth}x${response.displayHeight} method=${response.connectionMethod} vdDpi=${response.vdDpi}")</ID>
     <ID>MaxLineLength:DesktopConnectionService.kt$DesktopConnectionService$log("handshake sent: ${request.deviceName} ${request.screenWidth}x${request.screenHeight} @${request.screenDpi}dpi fps=${request.targetFps} bitrate=${request.bitrate}")</ID>
@@ -134,13 +135,9 @@
     <ID>NestedBlockDepth:VideoDecodePipeline.kt$VideoDecodePipeline$private fun decodeLoop()</ID>
     <ID>NewLineAtEndOfFile:AdbRunner.kt$com.dilinkauto.desktop.deploy.AdbRunner.kt</ID>
     <ID>NewLineAtEndOfFile:DesktopConfig.kt$com.dilinkauto.desktop.DesktopConfig.kt</ID>
-    <ID>NewLineAtEndOfFile:DesktopConnectionService.kt$com.dilinkauto.desktop.DesktopConnectionService.kt</ID>
-    <ID>NewLineAtEndOfFile:DesktopConnectionServiceTest.kt$com.dilinkauto.desktop.DesktopConnectionServiceTest.kt</ID>
-    <ID>NewLineAtEndOfFile:DesktopWindow.kt$com.dilinkauto.desktop.ui.DesktopWindow.kt</ID>
     <ID>NewLineAtEndOfFile:FeedGate.kt$com.dilinkauto.desktop.video.FeedGate.kt</ID>
     <ID>NewLineAtEndOfFile:FeedGateTest.kt$com.dilinkauto.desktop.video.FeedGateTest.kt</ID>
     <ID>NewLineAtEndOfFile:HandshakeFactory.kt$com.dilinkauto.desktop.HandshakeFactory.kt</ID>
-    <ID>NewLineAtEndOfFile:VideoDecodePipeline.kt$com.dilinkauto.desktop.video.VideoDecodePipeline.kt</ID>
     <ID>NewLineAtEndOfFile:VideoStreamPipe.kt$com.dilinkauto.desktop.video.VideoStreamPipe.kt</ID>
     <ID>NewLineAtEndOfFile:VideoStreamPipeTest.kt$com.dilinkauto.desktop.video.VideoStreamPipeTest.kt</ID>
     <ID>ReturnCount:AdbDeployer.kt$AdbDeployer$suspend fun deploy( config: DesktopConfig, adbPort: Int, jarPath: String, expectedSha256: String, localJarFile: java.io.File? = null, phoneVdWidth: Int = 0, phoneVdHeight: Int = 0, carHost: String = VdDeployArgs.CAR_HOST_ANY, allowedPackages: Collection&lt;String&gt; = emptyList(), authToken: String = "", lifecycleTokenHex: String? = null, log: (String) -&gt; Unit, ): Boolean</ID>

@@ -3,13 +3,13 @@
   <ManuallySuppressedIssues></ManuallySuppressedIssues>
   <CurrentIssues>
     <ID>ComplexCondition:VdDeploy.kt$VdDeploy$trimmed.contains("..") || trimmed.contains('\u0000') || trimmed.contains('\n') || trimmed.contains('\r')</ID>
-    <ID>CyclomaticComplexMethod:Connection.kt$Connection$fun start( enableHeartbeat: Boolean = true, heartbeatIntervalMs: Long = HEARTBEAT_INTERVAL_MS, heartbeatTimeoutMs: Long = HEARTBEAT_TIMEOUT_MS, writeTimeoutMs: Long = this.writeTimeoutMs )</ID>
+    <ID>CyclomaticComplexMethod:Connection.kt$Connection$fun start( enableHeartbeat: Boolean = true, heartbeatIntervalMs: Long = HEARTBEAT_INTERVAL_MS, heartbeatTimeoutMs: Long = HEARTBEAT_TIMEOUT_MS, writeTimeoutMs: Long = this.writeTimeoutMs, )</ID>
     <ID>CyclomaticComplexMethod:TouchSequenceTest.kt$TouchSequenceTest.PipelineServerTouchStateMachine$fun injectTouch(action: Int, ptr: Int, x: Int, y: Int, pressure: Float, now: Long): Boolean</ID>
     <ID>ImplicitDefaultLocale:WifiGatewayIp.kt$WifiGatewayIp$String.format( "%d.%d.%d.%d", gw and 0xFF, (gw shr 8) and 0xFF, (gw shr 16) and 0xFF, (gw shr 24) and 0xFF )</ID>
-    <ID>LongMethod:Connection.kt$Connection$fun start( enableHeartbeat: Boolean = true, heartbeatIntervalMs: Long = HEARTBEAT_INTERVAL_MS, heartbeatTimeoutMs: Long = HEARTBEAT_TIMEOUT_MS, writeTimeoutMs: Long = this.writeTimeoutMs )</ID>
+    <ID>LongMethod:Connection.kt$Connection$fun start( enableHeartbeat: Boolean = true, heartbeatIntervalMs: Long = HEARTBEAT_INTERVAL_MS, heartbeatTimeoutMs: Long = HEARTBEAT_TIMEOUT_MS, writeTimeoutMs: Long = this.writeTimeoutMs, )</ID>
     <ID>LongParameterList:TouchSequenceTest.kt$TouchSequenceTest.PipelineServerTouchStateMachine$(action: Int, ptr: Int, x: Int, y: Int, pressure: Float, now: Long)</ID>
     <ID>LongParameterList:VdDeploy.kt$VdDeploy$( jarPath: String, logPath: String, args: String, background: Boolean, expectedSha256: String? = null, authToken: String? = null, lifecycleTokenHex: String? = null, )</ID>
-    <ID>LongParameterList:VdDeploy.kt$VdDeploy$( jarPath: String, logPath: String, vdWidth: Int, vdHeight: Int, dpi: Int, encodeWidth: Int, encodeHeight: Int, phoneHost: String, fps: Int, bitrate: Int = VideoConfig.DEFAULT_BITRATE, background: Boolean, carHost: String = VdDeployArgs.CAR_HOST_ANY, allowedPackages: Collection&lt;String&gt; = emptyList(), sessionToken: String? = null, /** issue #202 A：DPI 来源令牌，只用于引擎启动行取证（`-` = 不上报）。 */ dpiSource: String = VdDpiResolver.SOURCE_UNKNOWN, /** 期望的 vd-server.jar SHA-256 摘要；非空时在特权 shell 内启动 app_process 前强制核验。 */ expectedSha256: String? = null, authToken: String? = null, /** 每次会话 256-bit 生命周期通道鉴权令牌（64 字符十六进制），经环境变量注入引擎进程。 */ lifecycleTokenHex: String? = null )</ID>
+    <ID>LongParameterList:VdDeploy.kt$VdDeploy$( jarPath: String, logPath: String, vdWidth: Int, vdHeight: Int, dpi: Int, encodeWidth: Int, encodeHeight: Int, phoneHost: String, fps: Int, bitrate: Int = VideoConfig.DEFAULT_BITRATE, background: Boolean, carHost: String = VdDeployArgs.CAR_HOST_ANY, allowedPackages: Collection&lt;String&gt; = emptyList(), sessionToken: String? = null, /** issue #202 A：DPI 来源令牌，只用于引擎启动行取证（`-` = 不上报）。 */ dpiSource: String = VdDpiResolver.SOURCE_UNKNOWN, /** 期望的 vd-server.jar SHA-256 摘要；非空时在特权 shell 内启动 app_process 前强制核验。 */ expectedSha256: String? = null, authToken: String? = null, /** 每次会话 256-bit 生命周期通道鉴权令牌（64 字符十六进制），经环境变量注入引擎进程。 */ lifecycleTokenHex: String? = null, )</ID>
     <ID>LongParameterList:VdDeployArgs.kt$VdDeployArgs$( vdWidth: Int, vdHeight: Int, dpi: Int, phoneHost: String, encodeWidth: Int, encodeHeight: Int, fps: Int, bitrate: Int = VideoConfig.DEFAULT_BITRATE, carHost: String = CAR_HOST_ANY, allowedPackages: Collection&lt;String&gt; = emptyList(), sessionToken: String? = null, /** * issue #202 A：DPI 来源令牌（[VdDpiResolver.sanitizeToken] 的输出）。 * 只用于引擎 `Starting:` 行打印"最终生效值是谁定的"；`-` = 旧部署端未上报。 */ dpiSource: String = VdDpiResolver.SOURCE_UNKNOWN )</ID>
     <ID>LongParameterList:VdDeploySequence.kt$( executor: VdDeployExecutor, /** * 本会话的 token（issue #180 第三版）。**必须**是部署时记住的那一个：停止 * 请求要写进本会话专属的哨兵，回读设备状态只会读到下一代引擎。 * null = 旧格式（固定名 + mtime），供没有 token 的老路径使用。 */ sessionToken: String? = null, gracefulTimeoutMs: Long = VdDeploySequence.GRACEFUL_EXIT_TIMEOUT_MS, timeoutMs: Long = VdDeploySequence.EXIT_WAIT_TIMEOUT_MS, pollMs: Long = VdDeploySequence.EXIT_WAIT_POLL_MS, now: () -&gt; Long = System::currentTimeMillis, sleep: suspend (Long) -&gt; Unit = { delay(it) }, )</ID>
     <ID>LongParameterList:VdDeploySequence.kt$( executor: VdDeployExecutor, gracefulTimeoutMs: Long, timeoutMs: Long, pollMs: Long, now: () -&gt; Long, sleep: suspend (Long) -&gt; Unit, )</ID>
@@ -143,7 +143,6 @@
     <ID>MagicNumber:WifiGatewayIp.kt$WifiGatewayIp$24</ID>
     <ID>MagicNumber:WifiGatewayIp.kt$WifiGatewayIp$8</ID>
     <ID>MaxLineLength:AudioPayloadTest.kt$AudioPayloadTest$assertEquals(aac.size, AudioPayload.decodeFrame(AudioPayload.encodeFrame(AudioPayload.Frame(0L, aac))).data.size)</ID>
-    <ID>MaxLineLength:AuditProtocolFixesTest.kt$AuditProtocolFixesTest$try</ID>
     <ID>MaxLineLength:Connection.kt$Connection$"Write timed out: $remaining bytes remaining, send buffer full for ${now - lastProgressAt}ms (timeout=${activeWriteTimeoutMs}ms)"</ID>
     <ID>MaxLineLength:Connection.kt$Connection$disconnectReason = "frame handler (ch=${frame.channel}, type=0x${Integer.toHexString(frame.messageType.toInt() and 0xFF)}): ${e.javaClass.simpleName}: ${e.message}"</ID>
     <ID>MaxLineLength:Connection.kt$Connection$log("Connection started: sendBuf=$actualSendBuf recvBuf=$actualRecvBuf tcpNoDelay=${channel.socket().tcpNoDelay} heartbeat=$enableHeartbeat writeTimeout=${activeWriteTimeoutMs}ms")</ID>
@@ -235,7 +234,7 @@
     <ID>SwallowedException:MessagesTest.kt$MessagesTest$e: ProtocolDecodeException</ID>
     <ID>ThrowsCount:AudioPayload.kt$AudioPayload$fun decodeConfig(data: ByteArray): Config</ID>
     <ID>ThrowsCount:Connection.kt$Connection$fun sendFrame(frame: FrameCodec.Frame): Boolean</ID>
-    <ID>ThrowsCount:Connection.kt$Connection$fun start( enableHeartbeat: Boolean = true, heartbeatIntervalMs: Long = HEARTBEAT_INTERVAL_MS, heartbeatTimeoutMs: Long = HEARTBEAT_TIMEOUT_MS, writeTimeoutMs: Long = this.writeTimeoutMs )</ID>
+    <ID>ThrowsCount:Connection.kt$Connection$fun start( enableHeartbeat: Boolean = true, heartbeatIntervalMs: Long = HEARTBEAT_INTERVAL_MS, heartbeatTimeoutMs: Long = HEARTBEAT_TIMEOUT_MS, writeTimeoutMs: Long = this.writeTimeoutMs, )</ID>
     <ID>ThrowsCount:Messages.kt$MediaActionMessage.Companion$fun decode(data: ByteArray): MediaActionMessage</ID>
     <ID>ThrowsCount:VdSessionAuth.kt$VdSessionAuth$suspend fun writeClientHandshakeAndAwaitAck( channel: SocketChannel, token: String, timeoutMs: Long = DEFAULT_HANDSHAKE_TIMEOUT_MS, )</ID>
     <ID>TooGenericExceptionCaught:Connection.kt$Connection$e: Throwable</ID>
@@ -255,8 +254,6 @@
     <ID>WildcardImport:AdversarialDecodingTest.kt$import org.junit.Assert.*</ID>
     <ID>WildcardImport:AdversarialM1ChallengeTest.kt$import kotlinx.coroutines.*</ID>
     <ID>WildcardImport:AdversarialM1ChallengeTest.kt$import org.junit.Assert.*</ID>
-    <ID>WildcardImport:Connection.kt$import kotlinx.coroutines.*</ID>
-    <ID>WildcardImport:ConnectionFactory.kt$import kotlinx.coroutines.*</ID>
     <ID>WildcardImport:ConnectionKeepAlive.kt$import kotlinx.coroutines.*</ID>
     <ID>WildcardImport:ConnectionKeepAliveTest.kt$import kotlinx.coroutines.*</ID>
     <ID>WildcardImport:ConnectionStressTest.kt$import kotlinx.coroutines.*</ID>
