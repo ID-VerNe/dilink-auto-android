@@ -4,140 +4,30 @@ import java.util.zip.ZipOutputStream
 import java.util.zip.ZipEntry
 
 plugins {
-    id("com.android.application")
-    id("org.jetbrains.kotlin.android")
+    id("dilink.android.app")
 }
 
-// 变体判据：本次构建是否请求了 release 变体。签名配置与内嵌车机包都用它，
-// 保证「release 客户端装 release 车机包」这一对签名关系不会分叉（issue #37）。
-val wantsReleaseBuild = gradle.startParameter.taskNames.any {
-    it.contains("release", ignoreCase = true)
+// 正式签名环境变量齐全时，手机端 debug 变体同样使用正式签名，
+// 保证用户可在不同构建间直接覆盖安装而不触发签名冲突。
+dilinkAndroidApp {
+    signDebugWithReleaseKey = true
 }
 
 android {
     namespace = "com.dilinkauto.client"
-    compileSdk = 34
 
     defaultConfig {
         applicationId = "com.dilinkauto.client"
         minSdk = 29
-        targetSdk = 34
-        // 版本号由根 build.gradle.kts 单点算出（issue #224）：
-        // versionName 是日期-时间，versionCode 从它派生，两个模块保证同源。
-        versionCode = rootProject.extra["appVersionCode"] as Int
-        versionName = rootProject.extra["appVersionName"] as String
         // issue #8: 日志可读版本号。BUILD_REVISION 由根 build.gradle.kts 单点算出，
         // app-client 与 vd-server 同源；VERSION_NAME/VERSION_CODE 已由 AGP 自动生成。
         buildConfigField("String", "BUILD_REVISION",
             "\"${rootProject.extra["buildRevision"]}\"")
     }
-
-    signingConfigs {
-        getByName("debug") {
-            enableV1Signing = true
-            enableV2Signing = true
-        }
-    }
-
-    val releaseKeystorePassword = System.getenv("RELEASE_KEYSTORE_PASSWORD")
-    val releaseKeyPassword = System.getenv("RELEASE_KEY_PASSWORD")
-    val wantsRelease = gradle.startParameter.taskNames.any {
-        it.contains("release", ignoreCase = true)
-    }
-    // 显式放行「release 变体 + debug 签名」：只在本地想拿混淆后的安装包、又拿不到
-    // 正式 keystore 口令时使用。必须显式设 ALLOW_DEBUG_SIGNED_RELEASE=1 才生效，
-    // 默认行为仍是缺口令即失败（audit B-12），不会静默产出 unsigned 包。
-    val allowDebugSignedRelease = System.getenv("ALLOW_DEBUG_SIGNED_RELEASE") == "1"
-    if (releaseKeystorePassword != null && releaseKeyPassword != null) {
-        signingConfigs {
-            create("release") {
-                storeFile = file(System.getenv("RELEASE_KEYSTORE_FILE") ?: "dilink-auto-release.keystore")
-                storePassword = releaseKeystorePassword
-                keyAlias = System.getenv("RELEASE_KEY_ALIAS") ?: "dilinkauto"
-                keyPassword = releaseKeyPassword
-            }
-        }
-    } else if (wantsRelease && !allowDebugSignedRelease) {
-        // Audit B-12: without this the release build silently produced an
-        // UNSIGNED APK (uninstallable over a properly signed build, and
-        // publishable to a release channel by accident). A release build with
-        // no signing configuration is always a mistake — fail at configuration
-        // time with the exact variables that are missing.
-        throw GradleException(
-            "Release build requested but RELEASE_KEYSTORE_PASSWORD / " +
-                "RELEASE_KEY_PASSWORD are not set. Set both (the keystore " +
-                "itself is never committed — see docs/release.md)."
-        )
-    } else {
-        logger.lifecycle(
-            "[signing] release signing env vars not set — debug builds use the default " +
-                "debug key; release builds would fail fast (audit B-12)."
-        )
-    }
-
-    buildTypes {
-        release {
-            isMinifyEnabled = true
-            isShrinkResources = true
-            proguardFiles(
-                getDefaultProguardFile("proguard-android-optimize.txt"),
-                "proguard-rules.pro"
-            )
-        }
-    }
-
-    // Apply release signing to both debug and release when env vars are available.
-    // This ensures users can install any build over another without signature conflicts.
-    signingConfigs.findByName("release")?.let { releaseConfig ->
-        buildTypes.getByName("release").signingConfig = releaseConfig
-        buildTypes.getByName("debug").signingConfig = releaseConfig
-    }
-    // 没有正式 keystore、但显式放行了 debug 签名：release 变体改用 debug key 签，
-    // 否则 AGP 会产出装不上的 -unsigned.apk。
-    if (signingConfigs.findByName("release") == null && allowDebugSignedRelease && wantsRelease) {
-        buildTypes.getByName("release").signingConfig = signingConfigs.getByName("debug")
-        logger.lifecycle("[signing] ALLOW_DEBUG_SIGNED_RELEASE=1 — release 变体使用 debug key 签名")
-    }
-
-    buildFeatures {
-        compose = true
-        buildConfig = true
-    }
-
-    composeOptions {
-        kotlinCompilerExtensionVersion = "1.5.8"
-    }
-
-    compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_17
-        targetCompatibility = JavaVersion.VERSION_17
-    }
-
-    kotlinOptions {
-        jvmTarget = "17"
-        freeCompilerArgs += listOf(
-            "-opt-in=androidx.compose.material3.ExperimentalMaterial3Api"
-        )
-    }
-    testOptions {
-        unitTests.isReturnDefaultValues = true
-    }
 }
 
 dependencies {
-    implementation(project(":protocol"))
-
-    implementation("androidx.core:core-ktx:1.12.0")
-    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.7.0")
-    implementation("androidx.activity:activity-compose:1.8.2")
-
-    implementation(platform("androidx.compose:compose-bom:2023.10.01"))
-    implementation("androidx.compose.ui:ui")
-    implementation("androidx.compose.ui:ui-graphics")
-    implementation("androidx.compose.material3:material3")
-    implementation("androidx.compose.material:material-icons-extended")
-
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3")
+    // 公共 AndroidX / Compose / 协程 / 单元测试依赖及 :protocol 由 dilink.android.app 统一注入。
     // issue #391：自更新清单 update.json 解析（只用 JsonParser 树 API，不走反射）。
     // 与 :protocol-core 的天气解析同版本，本机 Gradle 缓存已有。
     implementation("com.google.code.gson:gson:2.10.1")
@@ -145,9 +35,6 @@ dependencies {
     implementation("dev.rikka.shizuku:api:13.1.5")
     implementation("dev.rikka.shizuku:aidl:13.1.5")
     implementation("dev.rikka.shizuku:provider:13.1.5")
-
-    testImplementation("junit:junit:4.13.2")
-    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.7.3")
 }
 
 // Build the VD server JAR and copy to assets before the client APK is assembled.
@@ -238,7 +125,7 @@ tasks.register("buildVdServer") {
 // app-server-release.apk（正式签名），debug 客户端内嵌 app-server-debug.apk，
 // 否则手机把 debug 签名的车机包装到已装正式签名包的车上会被 PM 以
 // INSTALL_FAILED_UPDATE_INCOMPATIBLE 拒绝。
-val serverVariant = if (wantsReleaseBuild) "release" else "debug"
+val serverVariant = if (dilinkAndroidApp.isReleaseBuildRequested()) "release" else "debug"
 val serverVariantTask = "assemble" + serverVariant.replaceFirstChar { it.uppercase() }
 tasks.register("embedServerApk") {
     dependsOn(":app-server:$serverVariantTask")
