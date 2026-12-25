@@ -380,6 +380,8 @@ fun DesktopWindow(app: DesktopApp, onClose: () -> Unit) {
     }
 }
 
+}
+
 /**
  * 连接失败面板（2026-10-10）。
  *
