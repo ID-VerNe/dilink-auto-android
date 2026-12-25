@@ -227,4 +227,13 @@
     <string name="update_check_failed">Yangilanishlarni tekshirish muvaffaqiyatsiz: %1$s</string>
     <string name="update_install_failed">O‘rnatish muvaffaqiyatsiz: %1$s</string>
     <string name="update_unknown_sources_required">Avval noma’lum ilovalarni o‘rnatishga ruxsat bering — ruxsat sahifasi ochiq; so‘ng «Qayta urinish» tugmasini bosing</string>
+
+    <!-- Onboarding notifications & Android 13+ restricted settings -->
+    <string name="perm_notifications">Bildirishnomalar</string>
+    <string name="perm_notifications_desc">Ulanish holati va ekran niqobi boshqaruvini ko‘rsatadi</string>
+    <string name="onboarding_notifications_title">Bildirishnomalar</string>
+    <string name="onboarding_notifications_desc">Doimiy ulanish holatini hamda translatsiya vaqtida telefon ekranini yashirish yoki ko‘rsatish tezkor tugmalarini ko‘rsatadi.</string>
+    <string name="onboarding_restricted_settings_title">Android 13+ cheklangan sozlamalar</string>
+    <string name="onboarding_restricted_settings_desc">Qo‘lda o‘rnatilgan APK uchun Maxsus imkoniyatlar faol bo‘lmasa, «Ilova haqida» sahifasini oching, yuqori o‘ng burchakdagi ⋮ menyusini bosing va «Cheklangan sozlamalarga ruxsat berish»ni tanlang.</string>
+    <string name="onboarding_open_app_info">Ilova haqida ochish</string>
 </resources>

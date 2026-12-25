@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -23,6 +24,7 @@ import com.dilinkauto.client.ui.BackStack
 import com.dilinkauto.client.ui.DiLinkAutoTheme
 import com.dilinkauto.client.ui.MainScreen
 import com.dilinkauto.client.ui.OnboardingScreen
+import com.dilinkauto.client.ui.OnboardingState
 import com.dilinkauto.client.ui.PermissionIntents
 import com.dilinkauto.client.ui.PhoneScreenMask
 import com.dilinkauto.client.ui.SettingsScreen
@@ -111,10 +113,20 @@ class MainActivity : ComponentActivity() {
                     onDispose { }
                 }
 
+                val onboardingState = rememberSaveable(saver = OnboardingState.Saver) { OnboardingState() }
+
                 Box(modifier = Modifier.fillMaxSize()) {
-                    // 子页吃系统返回；Main 不吃，保留「主界面返回 = 退出 App」的既有语义。
-                    BackHandler(enabled = screen == Screen.Settings || screen == Screen.Allowlist) {
-                        navigation.back()
+                    // 子页及引导页第 1 步以后消费系统返回；Main 与引导页欢迎步不拦截，保留退出 App 语义。
+                    BackHandler(
+                        enabled = screen == Screen.Settings ||
+                            screen == Screen.Allowlist ||
+                            (screen == Screen.Onboarding && onboardingState.canGoBack)
+                    ) {
+                        if (screen == Screen.Onboarding) {
+                            onboardingState.previous()
+                        } else {
+                            navigation.back()
+                        }
                     }
                     when (screen) {
                         Screen.Onboarding -> OnboardingScreen(
@@ -126,13 +138,15 @@ class MainActivity : ComponentActivity() {
                             },
                             onInstallOnCar = { installOnCar(null) },
                             installStatus = installStatus,
-                            installStatusKind = installStatusKind
+                            installStatusKind = installStatusKind,
+                            state = onboardingState
                         )
                         Screen.Allowlist -> AllowlistScreen(onBack = { navigation.back() })
                         Screen.Settings -> SettingsScreen(
                             onBack = { navigation.back() },
                             onOpenAllFilesAccess = { PermissionIntents.openAllFilesAccess(this@MainActivity) },
                             onOpenBatteryExemption = { PermissionIntents.openBatteryExemption(this@MainActivity) },
+                            onOpenNotifications = { PermissionIntents.openNotificationSettings(this@MainActivity) },
                             onOpenAccessibility = { PermissionIntents.openAccessibilitySettings(this@MainActivity) },
                             onOpenDeveloperOptions = { PermissionIntents.openDeveloperOptions(this@MainActivity) },
                             onOpenAllowlist = { navigation.navigate(Screen.Allowlist) }

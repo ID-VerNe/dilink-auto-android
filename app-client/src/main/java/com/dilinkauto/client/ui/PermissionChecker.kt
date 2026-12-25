@@ -1,11 +1,14 @@
 package com.dilinkauto.client.ui
 
+import android.Manifest
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.content.Context
+import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Environment
 import android.os.PowerManager
 import android.view.accessibility.AccessibilityManager
+import androidx.core.content.ContextCompat
 
 /**
  * Runtime permission checks for the phone UI's onboarding and settings screens.
@@ -28,6 +31,17 @@ object PermissionChecker {
         val pm = context.getSystemService(Context.POWER_SERVICE) as PowerManager
         return pm.isIgnoringBatteryOptimizations(pkg)
     }
+
+    /** Android 13+ 通知权限；API 33 以下无需运行时授权，直接返回 true。 */
+    fun hasNotifications(context: Context): Boolean =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+        } else {
+            true
+        }
 
     /**
      * Whether our accessibility service is enabled. SettingsScreen and

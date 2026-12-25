@@ -16,15 +16,55 @@ import com.dilinkauto.client.FileLog
  */
 object PermissionIntents {
 
-    /** Open "All files access" (API 30+). Returns false when not applicable. */
+    /**
+     * 打开「所有文件访问权限」（API 30+）：优先跳转本应用专属页，定制 ROM 不支持时回落到通用列表。
+     */
     fun openAllFilesAccess(context: Context): Boolean {
         if (Build.VERSION.SDK_INT < 30) return false
         return try {
-            context.startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
+            context.startActivity(
+                Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION).apply {
+                    data = android.net.Uri.parse("package:${context.packageName}")
+                }
+            )
+            true
+        } catch (_: Exception) {
+            try {
+                context.startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
+                true
+            } catch (e: Exception) {
+                FileLog.w("PermissionIntents", "All-files access request failed: ${e.message}")
+                false
+            }
+        }
+    }
+
+    /** 打开本应用的「应用信息」页（如 Android 13+ 侧载包开启受限设置）。 */
+    fun openAppDetailsSettings(context: Context): Boolean {
+        return try {
+            context.startActivity(
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                    data = android.net.Uri.parse("package:${context.packageName}")
+                }
+            )
             true
         } catch (e: Exception) {
-            FileLog.w("PermissionIntents", "All-files access request failed: ${e.message}")
+            FileLog.w("PermissionIntents", "App details settings request failed: ${e.message}")
             false
+        }
+    }
+
+    /** 打开本应用的通知设置页，失败时回落到应用信息页。 */
+    fun openNotificationSettings(context: Context): Boolean {
+        return try {
+            context.startActivity(
+                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                    putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                }
+            )
+            true
+        } catch (_: Exception) {
+            openAppDetailsSettings(context)
         }
     }
 

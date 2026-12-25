@@ -50,13 +50,14 @@ internal fun CarSetupInstallSection(
     installStatus: String,
     installStatusKind: InstallStatus?,
     onInstallOnCar: () -> Unit,
+    onContinue: () -> Unit,
     onSkip: () -> Unit,
     carInstallBtn: String,
     carSkipBtn: String
 ) {
     // C-6：优先结构化枚举；无枚举信号时回落旧串 parse 兜底（兼容旧 producer / 历史串）。
     val status = installStatusKind ?: InstallStatus.parse(installStatus)
-    val stageIndex = InstallStatus.stageIndex(installStatus)
+    val stageIndex = InstallStatus.stageIndex(status)
 
     when (status) {
         InstallStatus.DONE -> {
@@ -68,7 +69,17 @@ internal fun CarSetupInstallSection(
                 Spacer(Modifier.width(8.dp))
                 Text(installStatus, style = MaterialTheme.typography.labelLarge, color = InstallStatusVisuals.DoneColor)
             }
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(16.dp))
+            Button(
+                onClick = onContinue,
+                modifier = Modifier.fillMaxWidth().height(56.dp),
+                shape = RoundedCornerShape(16.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = InstallStatusVisuals.DoneColor)
+            ) {
+                Icon(Icons.Default.CheckCircle, contentDescription = null, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(R.string.onboarding_continue), style = MaterialTheme.typography.titleSmall)
+            }
         }
         InstallStatus.AUTH_NEEDED -> {
             Row(
@@ -95,7 +106,7 @@ internal fun CarSetupInstallSection(
             InstallRetryButton(onInstallOnCar, stringResource(R.string.car_app_retry))
         }
         else -> {
-            // In-progress (searching/connecting/pushing/installing/launching) or idle.
+            // In-progress (searching/connecting/checking/pushing/installing/launching) or idle.
             if (status.isInProgress) {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
@@ -104,8 +115,6 @@ internal fun CarSetupInstallSection(
                 ) {
                     InstallStageProgress(installStatus, stageIndex)
                 }
-                Spacer(Modifier.height(8.dp))
-                Text(carSkipBtn, style = MaterialTheme.typography.bodySmall, color = Color.Gray)
             } else {
                 // Idle — offer the initial install button.
                 Button(
@@ -122,7 +131,8 @@ internal fun CarSetupInstallSection(
         }
     }
 
-    if (!status.isInProgress) {
+    // 所有非完成态（空闲、安装中、需授权、失败）均提供可点击的跳过按钮
+    if (status != InstallStatus.DONE) {
         Spacer(Modifier.height(8.dp))
         TextButton(onClick = onSkip) {
             Text(carSkipBtn, color = Color.Gray)
@@ -150,7 +160,10 @@ private fun InstallRetryButton(onInstallOnCar: () -> Unit, label: String) {
  * it has been removed); the onboarding step is the only current caller.
  */
 @Composable
-fun InstallStageProgress(status: String, stageIndex: Int = InstallStatus.stageIndex(status)) {
+fun InstallStageProgress(
+    status: String,
+    stageIndex: Int = InstallStatus.stageIndex(InstallStatus.parse(status))
+) {
     Column(modifier = Modifier.padding(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             CircularProgressIndicator(
@@ -161,7 +174,7 @@ fun InstallStageProgress(status: String, stageIndex: Int = InstallStatus.stageIn
         }
         if (stageIndex >= 0) {
             Spacer(Modifier.height(10.dp))
-            InstallStatus.stageKeywords.forEachIndexed { index, (_, labelRes) ->
+            InstallStatus.stages.forEachIndexed { index, (_, labelRes) ->
                 val stageState = when {
                     index < stageIndex -> "done"
                     index == stageIndex -> "active"

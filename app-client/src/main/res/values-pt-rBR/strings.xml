@@ -225,4 +225,13 @@
     <string name="update_check_failed">Falha ao verificar atualizações: %1$s</string>
     <string name="update_install_failed">Falha na instalação: %1$s</string>
     <string name="update_unknown_sources_required">Permita primeiro a instalação de apps desconhecidos — a página de permissão está aberta; toque em «Repetir» ao concluir</string>
+
+    <!-- Onboarding notifications & Android 13+ restricted settings -->
+    <string name="perm_notifications">Notificações</string>
+    <string name="perm_notifications_desc">Exibe o status da conexão e controles da máscara de tela</string>
+    <string name="onboarding_notifications_title">Notificações</string>
+    <string name="onboarding_notifications_desc">Exibe o status persistente da conexão e controles rápidos para ocultar ou mostrar a tela do celular durante o espelhamento.</string>
+    <string name="onboarding_restricted_settings_title">Configurações restritas do Android 13+</string>
+    <string name="onboarding_restricted_settings_desc">Se a Acessibilidade estiver desativada para um APK instalado manualmente, abra Informações do app, toque no menu ⋮ no canto superior direito e escolha «Permitir configurações restritas».</string>
+    <string name="onboarding_open_app_info">Abrir informações do app</string>
 </resources>

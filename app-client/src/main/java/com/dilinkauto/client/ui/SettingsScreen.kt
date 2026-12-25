@@ -24,6 +24,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.TouchApp
@@ -67,6 +68,7 @@ fun SettingsScreen(
     onBack: () -> Unit,
     onOpenAllFilesAccess: () -> Unit,
     onOpenBatteryExemption: () -> Unit,
+    onOpenNotifications: () -> Unit,
     onOpenAccessibility: () -> Unit,
     onOpenDeveloperOptions: () -> Unit,
     onOpenAllowlist: () -> Unit
@@ -86,6 +88,7 @@ fun SettingsScreen(
     // Permission checks
     val hasAllFiles = remember(permissionsKey) { PermissionChecker.hasAllFilesAccess() }
     val hasBattery = remember(permissionsKey) { PermissionChecker.hasBatteryExemption(context, pkg) }
+    val hasNotifications = remember(permissionsKey) { PermissionChecker.hasNotifications(context) }
     val hasAccessibility = remember(permissionsKey) { PermissionChecker.hasAccessibility(context, pkg) }
     // 初值必须反映「真的会不会落盘」，而不是「偏好里存了什么」（issue #72）：
     // release 下用户没设过开关时，旧写法显示「开」，运行时却按 BuildConfig.DEBUG
@@ -165,6 +168,16 @@ fun SettingsScreen(
                 onClick = onOpenBatteryExemption
             )
             Spacer(Modifier.height(8.dp))
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                SetupItem(
+                    icon = if (hasNotifications) Icons.Default.CheckCircle else Icons.Default.Notifications,
+                    title = if (hasNotifications) "${stringResource(R.string.perm_notifications)} ✓" else stringResource(R.string.perm_notifications),
+                    description = if (hasNotifications) stringResource(R.string.perm_granted) else stringResource(R.string.perm_notifications_desc),
+                    onClick = onOpenNotifications
+                )
+                Spacer(Modifier.height(8.dp))
+            }
 
             SetupItem(
                 icon = if (hasAccessibility) Icons.Default.CheckCircle else Icons.Default.TouchApp,

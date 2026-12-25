@@ -227,4 +227,13 @@
     <string name="update_check_failed">Échec de la recherche de mise à jour : %1$s</string>
     <string name="update_install_failed">Échec de l’installation : %1$s</string>
     <string name="update_unknown_sources_required">Autorisez d’abord l’installation d’applications inconnues — la page d’autorisation est ouverte ; touchez « Réessayer » ensuite</string>
+
+    <!-- Onboarding notifications & Android 13+ restricted settings -->
+    <string name="perm_notifications">Notifications</string>
+    <string name="perm_notifications_desc">Affiche l’état de la connexion et les commandes de masquage d’écran</string>
+    <string name="onboarding_notifications_title">Notifications</string>
+    <string name="onboarding_notifications_desc">Affiche l’état de connexion permanent et les commandes rapides pour masquer ou afficher l’écran du téléphone pendant la diffusion.</string>
+    <string name="onboarding_restricted_settings_title">Paramètres restreints Android 13+</string>
+    <string name="onboarding_restricted_settings_desc">Si l’Accessibilité est grisée pour un APK installé manuellement, ouvrez Infos sur l’application, touchez le menu ⋮ en haut à droite et choisissez « Autoriser les paramètres restreints ».</string>
+    <string name="onboarding_open_app_info">Ouvrir Infos sur l’application</string>
 </resources>

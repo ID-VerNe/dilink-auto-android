@@ -117,4 +117,52 @@ class InstallStatusTest {
         assertTrue(s.isTerminal)
         assertFalse(s.isInProgress)
     }
+
+    @Test
+    fun `enum stageIndex maps in-progress states to 0 through 5 and non-stage states to -1`() {
+        assertEquals(0, InstallStatus.stageIndex(InstallStatus.SEARCHING))
+        assertEquals(1, InstallStatus.stageIndex(InstallStatus.CONNECTING))
+        assertEquals(2, InstallStatus.stageIndex(InstallStatus.CHECKING))
+        assertEquals(3, InstallStatus.stageIndex(InstallStatus.PUSHING))
+        assertEquals(4, InstallStatus.stageIndex(InstallStatus.INSTALLING))
+        assertEquals(5, InstallStatus.stageIndex(InstallStatus.LAUNCHING))
+
+        assertEquals(-1, InstallStatus.stageIndex(InstallStatus.IDLE))
+        assertEquals(-1, InstallStatus.stageIndex(InstallStatus.AUTH_NEEDED))
+        assertEquals(-1, InstallStatus.stageIndex(InstallStatus.DONE))
+        assertEquals(-1, InstallStatus.stageIndex(InstallStatus.ERROR))
+    }
+
+    @Test
+    fun `enum stageIndex is independent of localized chinese display strings`() {
+        val localizedPairs = listOf(
+            InstallStatus.SEARCHING to "正在搜索车机",
+            InstallStatus.CONNECTING to "正在连接至 192.168.43.100…",
+            InstallStatus.CHECKING to "正在校验版本",
+            InstallStatus.PUSHING to "正在推送 APK (12MB)…",
+            InstallStatus.INSTALLING to "正在安装 v1.0.0…",
+            InstallStatus.LAUNCHING to "正在启动车机端应用…"
+        )
+        localizedPairs.forEachIndexed { expectedIndex, (statusKind, localizedText) ->
+            // 旧串解析对中文返回 -1，结构化枚举不受文案语言影响，稳定返回 0..5
+            assertEquals(-1, InstallStatus.stageIndex(localizedText))
+            assertEquals(expectedIndex, InstallStatus.stageIndex(statusKind))
+            assertEquals(expectedIndex, statusKind.stageIndex)
+        }
+    }
+
+    @Test
+    fun `stages list matches the 6 in-progress enum values in execution order`() {
+        assertEquals(
+            listOf(
+                InstallStatus.SEARCHING,
+                InstallStatus.CONNECTING,
+                InstallStatus.CHECKING,
+                InstallStatus.PUSHING,
+                InstallStatus.INSTALLING,
+                InstallStatus.LAUNCHING
+            ),
+            InstallStatus.stages.map { it.first }
+        )
+    }
 }

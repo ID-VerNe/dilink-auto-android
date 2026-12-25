@@ -227,4 +227,13 @@
     <string name="update_check_failed">Помилка перевірки оновлень: %1$s</string>
     <string name="update_install_failed">Помилка встановлення: %1$s</string>
     <string name="update_unknown_sources_required">Спершу дозвольте встановлення невідомих програм — сторінка дозволу вже відкрита; потім натисніть «Повторити»</string>
+
+    <!-- Onboarding notifications & Android 13+ restricted settings -->
+    <string name="perm_notifications">Сповіщення</string>
+    <string name="perm_notifications_desc">Показує стан підключення та керування маскою екрана</string>
+    <string name="onboarding_notifications_title">Сповіщення</string>
+    <string name="onboarding_notifications_desc">Показує постійний стан підключення та швидке керування приховуванням або показом екрана телефону під час трансляції.</string>
+    <string name="onboarding_restricted_settings_title">Обмежені налаштування Android 13+</string>
+    <string name="onboarding_restricted_settings_desc">Якщо Спеціальні можливості недоступні для встановленого вручну APK, відкрийте «Про застосунок», натисніть меню ⋮ угорі праворуч і виберіть «Дозволити обмежені налаштування».</string>
+    <string name="onboarding_open_app_info">Відкрити «Про застосунок»</string>
 </resources>

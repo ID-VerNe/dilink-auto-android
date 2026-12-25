@@ -56,6 +56,8 @@
     <string name="perm_battery_granted">Keeps streaming alive when screen is off</string>
     <string name="perm_accessibility">Accessibility Service</string>
     <string name="perm_accessibility_granted">Enables car touchscreen control</string>
+    <string name="perm_notifications">Notifications</string>
+    <string name="perm_notifications_desc">Shows connection status and screen-mask controls</string>
     <string name="perm_granted">Granted</string>
     <string name="perm_usb_debugging">USB Debugging</string>
     <string name="perm_usb_desc">Required on both phone and car</string>
@@ -86,8 +88,13 @@
     <string name="onboarding_files_desc">Deploys the virtual display server to your phone\'s storage. Without this, the car can\'t start screen mirroring.</string>
     <string name="onboarding_battery_title">Battery Optimization</string>
     <string name="onboarding_battery_desc">Keeps the connection alive when your screen is off. Without this, streaming stops whenever your phone sleeps.</string>
+    <string name="onboarding_notifications_title">Notifications</string>
+    <string name="onboarding_notifications_desc">Shows the persistent connection status and quick controls to hide or show your phone screen while streaming.</string>
     <string name="onboarding_accessibility_title">Accessibility Service</string>
     <string name="onboarding_accessibility_desc">Lets the car\'s touchscreen control your phone. Without this, you\'ll see the screen but can\'t tap anything.</string>
+    <string name="onboarding_restricted_settings_title">Android 13+ Restricted Settings</string>
+    <string name="onboarding_restricted_settings_desc">If Accessibility is grayed out for a sideloaded APK, open App Info, tap the top-right ⋮ menu, and choose "Allow restricted settings" first.</string>
+    <string name="onboarding_open_app_info">Open App Info</string>
     <string name="onboarding_car_setup_title">Before You Connect</string>
     <string name="onboarding_car_setup_desc">Make sure everything is ready before connecting:</string>
     <string name="onboarding_car_prereq_wifi_adb">Wi-Fi ADB enabled on car</string>

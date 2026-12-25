@@ -36,10 +36,34 @@ enum class InstallStatus {
     val isTerminal: Boolean
         get() = this == DONE || this == ERROR || this == AUTH_NEEDED
 
+    /** 当前枚举对应的 6 阶段序号（0..5），非安装中阶段返回 -1，不依赖本地化文案。 */
+    val stageIndex: Int
+        get() = when (this) {
+            SEARCHING -> 0
+            CONNECTING -> 1
+            CHECKING -> 2
+            PUSHING -> 3
+            INSTALLING -> 4
+            LAUNCHING -> 5
+            else -> -1
+        }
+
     companion object {
         /**
-         * Install stages in execution order, paired with their display string
-         * resource. Used by the stage-progress UIs to render the checklist.
+         * 6 个安装阶段按执行顺序排列，由结构化枚举直接映射到本地化文案资源 ID，
+         * 供阶段进度清单使用（不再依赖英文子串匹配）。
+         */
+        val stages: List<Pair<InstallStatus, Int>> = listOf(
+            SEARCHING to R.string.car_install_status_searching,
+            CONNECTING to R.string.car_install_status_connecting,
+            CHECKING to R.string.car_install_status_checking_version,
+            PUSHING to R.string.car_install_status_pushing,
+            INSTALLING to R.string.car_install_status_installing_stage,
+            LAUNCHING to R.string.car_install_status_launching
+        )
+
+        /**
+         * 旧版英文关键词表（兜底兼容历史串与既有测试，主路径请使用 [stages] 与 [stageIndex(InstallStatus)]）。
          */
         val stageKeywords: List<Pair<String, Int>> = listOf(
             "Searching" to R.string.car_install_status_searching,
@@ -67,7 +91,10 @@ enum class InstallStatus {
             }
         }
 
-        /** Index into [stageKeywords] for the current stage, or -1 if no stage matches. */
+        /** 按结构化枚举计算阶段序号（0..5），非安装中状态返回 -1。 */
+        fun stageIndex(status: InstallStatus): Int = status.stageIndex
+
+        /** 兜底旧串接口：按英文关键词匹配阶段序号，仅在无结构化枚举时使用。 */
         fun stageIndex(status: String): Int =
             stageKeywords.indexOfLast { status.contains(it.first, ignoreCase = true) }
     }

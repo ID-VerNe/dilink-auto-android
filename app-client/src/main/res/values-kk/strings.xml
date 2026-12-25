@@ -227,4 +227,13 @@
     <string name="update_check_failed">Жаңартуларды тексеру сәтсіз: %1$s</string>
     <string name="update_install_failed">Орнату сәтсіз: %1$s</string>
     <string name="update_unknown_sources_required">Алдымен белгісіз қолданбаларды орнатуға рұқсат беріңіз — рұқсат беті ашық; дайын болғанда «Қайталау» түймесін басыңыз</string>
+
+    <!-- Onboarding notifications & Android 13+ restricted settings -->
+    <string name="perm_notifications">Хабарландырулар</string>
+    <string name="perm_notifications_desc">Қосылу күйін және экранды жасыру басқаруын көрсетеді</string>
+    <string name="onboarding_notifications_title">Хабарландырулар</string>
+    <string name="onboarding_notifications_desc">Тұрақты қосылу күйін және трансляция кезінде телефон экранын жасыру не көрсету жылдам басқаруын көрсетеді.</string>
+    <string name="onboarding_restricted_settings_title">Android 13+ шектелген параметрлері</string>
+    <string name="onboarding_restricted_settings_desc">Қолмен орнатылған APK үшін Арнайы мүмкіндіктер белсенді болмаса, «Қолданба туралы» бетін ашып, жоғарғы оң жақтағы ⋮ мәзірінен «Шектелген параметрлерге рұқсат беру» тармағын таңдаңыз.</string>
+    <string name="onboarding_open_app_info">Қолданба туралы ашу</string>
 </resources>

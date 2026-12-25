@@ -54,6 +54,8 @@
     <string name="perm_battery_granted">熄屏时保持投屏后台常驻</string>
     <string name="perm_accessibility">无障碍服务</string>
     <string name="perm_accessibility_granted">支持车机屏幕反向触控操作手机</string>
+    <string name="perm_notifications">通知权限</string>
+    <string name="perm_notifications_desc">用于显示连接状态与手机遮罩控制通知</string>
     <string name="perm_granted">已授权</string>
     <string name="perm_usb_debugging">USB 调试</string>
     <string name="perm_usb_desc">手机与车机端均需开启</string>
@@ -84,8 +86,13 @@
     <string name="onboarding_files_desc">用于在手机存储中部署虚拟显示器服务端。若缺少该权限，车机将无法启动屏幕投屏。</string>
     <string name="onboarding_battery_title">电池优化白名单</string>
     <string name="onboarding_battery_desc">确保手机在熄屏休眠时依然维持网络串流。若缺少该权限，手机锁屏时投屏将中断。</string>
+    <string name="onboarding_notifications_title">通知权限</string>
+    <string name="onboarding_notifications_desc">用于显示常驻连接状态，以及投屏期间隐藏或恢复手机屏幕的快捷控制。</string>
     <string name="onboarding_accessibility_title">无障碍服务</string>
     <string name="onboarding_accessibility_desc">允许车机触摸屏反向控制手机。若缺少该权限，车机上只能看画面而无法点击交互。</string>
+    <string name="onboarding_restricted_settings_title">Android 13+ 受限设置提示</string>
+    <string name="onboarding_restricted_settings_desc">如果侧载安装后无障碍开关呈灰色无法开启，请先打开「应用信息」，点击右上角「⋮」菜单并选择「允许受限设置」。</string>
+    <string name="onboarding_open_app_info">打开应用信息</string>
     <string name="onboarding_car_setup_title">连接前准备</string>
     <string name="onboarding_car_setup_desc">连接前请确认以下事项已就绪：</string>
     <string name="onboarding_car_prereq_wifi_adb">车机已开启网络 ADB 调试</string>
