@@ -84,7 +84,6 @@
     <string name="onboarding_start">Começar a Usar o DiLink-Auto</string>
     <string name="onboarding_skip_btn">Pular por enquanto</string>
     <string name="onboarding_granted_label">Concedido</string>
-    <string name="onboarding_step_progress">Etapa %1$d de %2$d</string>
 
     <!-- Share Logs -->
     <string name="share_logs_title">Compartilhar Logs</string>
