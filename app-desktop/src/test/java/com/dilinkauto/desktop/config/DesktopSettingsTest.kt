@@ -262,4 +262,40 @@ class DesktopSettingsTest {
         assertEquals(defaults.startupHwaccel, s.startupHwaccel)
         assertEquals(defaults.keepAwake, s.keepAwake)
     }
+
+    @Test
+    fun recentHosts_roundTripsAsFlatString() {
+        val file = temp.newFile("config.json")
+        val original = DesktopSettings(
+            devPhoneIp = "192.168.43.1",
+            recentHosts = listOf("192.168.43.1", "192.168.1.104"),
+        )
+
+        assertTrue(DesktopSettingsStore(file).save(original))
+        val rawJson = file.readText()
+        assertTrue("recent_hosts 应存为扁平字符串", rawJson.contains("\"recent_hosts\": \"192.168.43.1,192.168.1.104\""))
+        assertEquals(original, DesktopSettingsStore(file).load())
+    }
+
+    @Test
+    fun withRecentHost_deduplicatesPromotesAndCaps() {
+        var s = DesktopSettings()
+        for (i in 1..7) {
+            s = s.withRecentHost("192.168.1.$i")
+        }
+        assertEquals(DesktopSettings.MAX_RECENT_HOSTS, s.recentHosts.size)
+        assertEquals(listOf("192.168.1.7", "192.168.1.6", "192.168.1.5", "192.168.1.4", "192.168.1.3"), s.recentHosts)
+
+        // 已有主机再次连接应置顶且不重复
+        val promoted = s.withRecentHost(" 192.168.1.4 ")
+        assertEquals(listOf("192.168.1.4", "192.168.1.7", "192.168.1.6", "192.168.1.5", "192.168.1.3"), promoted.recentHosts)
+        // 空白不污染列表
+        assertEquals(promoted, promoted.withRecentHost("   "))
+    }
+
+    @Test
+    fun from_recentHostsWrongTypeFallsBackToEmptyList() {
+        val s = DesktopSettings.from(mapOf(DesktopSettings.KEY_RECENT_HOSTS to 12345L))
+        assertTrue(s.recentHosts.isEmpty())
+    }
 }

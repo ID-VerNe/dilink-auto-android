@@ -48,8 +48,8 @@ import com.dilinkauto.desktop.SessionState
 import com.dilinkauto.desktop.display.Screens
 import javax.swing.SwingUtilities
 
-/** 主视图：镜像（手机画面）/ 应用启动器 / 显示设置。 */
-enum class DesktopView { MIRROR, APPS, DISPLAY }
+/** 主视图：连接向导 / 镜像（手机画面）/ 应用启动器 / 显示设置。 */
+enum class DesktopView { SETUP, MIRROR, APPS, DISPLAY }
 
 /**
  * 桌面窗口外壳：左侧导航栏 + 主视图。
@@ -59,13 +59,13 @@ enum class DesktopView { MIRROR, APPS, DISPLAY }
  * 视频组件按 generation 重建。
  *
  * **视频面板只在"镜像"页组合**（audit WIN-01）：AWT 组件恒在 Compose 内容之上，
- * 常驻组合会让「应用」「显示」两页被它盖住。
+ * 常驻组合会让「连接向导」「应用」「显示」等页面被它盖住。
  *
  * [DesktopApp.Session.sessionEnded] 变为 true 时自动关窗退出（手机断开/会话出错时
  * 不留一个空窗口）。这个信号只由**没有被下一代顶替**的会话发出，所以"应用并重连"
  * 不会误关窗口（audit WIN-04，判据在 [DesktopApp]）；且只由**到过 STREAMING** 的
  * 会话发出 —— 启动失败（手机端未启动、连接被拒）时窗口保留，用户可点
- * 「应用并重连」重试（2026-10-09：否则双击 exe 3 秒即整窗退出，形同闪退）。
+ * 「连接设置」或「重试连接」（2026-10-09：否则双击 exe 3 秒即整窗退出，形同闪退）。
  *
  * 导航三键与车机端 `PersistentNavBar` 语义一致，但走输入口发
  * [com.dilinkauto.protocol.ControlMsg]：主页 = GO_HOME、返回 = GO_BACK、最近 = GO_RECENT。
@@ -73,6 +73,11 @@ enum class DesktopView { MIRROR, APPS, DISPLAY }
 @Composable
 fun DesktopWindow(app: DesktopApp, onClose: () -> Unit) {
     val session by app.session.collectAsState()
+    val phoneHost by app.phoneHostFlow.collectAsState()
+    val devMode by app.devModeFlow.collectAsState()
+    val recentHosts by app.recentHostsFlow.collectAsState()
+    val startupDpi by app.startupDpiFlow.collectAsState()
+    val startupHwaccel by app.startupHwaccelFlow.collectAsState()
     val ended by (session?.sessionEnded ?: NoSessionEnded).collectAsState()
     val keepAwake by app.keepAwakeOn.collectAsState()
     val hardwareInUse by (session?.hardwareDecode ?: NoHardwareDecode).collectAsState()
@@ -83,7 +88,9 @@ fun DesktopWindow(app: DesktopApp, onClose: () -> Unit) {
     val lastError by (session?.lastError ?: NoLastError).collectAsState()
     val sessionState by (session?.state ?: NoState).collectAsState()
 
-    var view by remember { mutableStateOf(DesktopView.MIRROR) }
+    var view by remember {
+        mutableStateOf(if (app.phoneHost == null) DesktopView.SETUP else DesktopView.MIRROR)
+    }
     // 窗口宽度额外加上导航栏（audit WIN-14）：视频面板占的是"窗口宽 − 导航栏宽"，
     // 只有把导航栏算进去，这块区域才与握手视口同比例，画面不出现上下黑边。
     val windowState = rememberWindowState(
@@ -158,9 +165,11 @@ fun DesktopWindow(app: DesktopApp, onClose: () -> Unit) {
         }
     }
 
+    val windowTitle = if (phoneHost != null) "DiLink Desktop — $phoneHost" else "DiLink Desktop"
+
     Window(
         onCloseRequest = onClose,
-        title = "DiLink Desktop — ${app.phoneHost}",
+        title = windowTitle,
         state = windowState,
         // F11 切全屏：窗口类应用的标准快捷键，不占导航栏。
         onKeyEvent = { event ->
@@ -177,60 +186,88 @@ fun DesktopWindow(app: DesktopApp, onClose: () -> Unit) {
         Row(Modifier.fillMaxSize().background(Palette.Backdrop)) {
             NavRail(
                 view = view,
-                onSelectView = { view = it },
+                phoneNavEnabled = session != null,
+                onSelectView = { selected ->
+                    view = if (selected == DesktopView.MIRROR && phoneHost == null) {
+                        DesktopView.SETUP
+                    } else {
+                        selected
+                    }
+                },
                 onGoHome = { session?.goHome() },
                 onGoBack = { session?.goBack() },
                 onGoRecent = { session?.goRecent() },
             )
             Box(Modifier.fillMaxSize()) {
                 val current = session
-                if (current == null) {
-                    BasicText(
-                        "正在连接 ${app.phoneHost} …",
-                        style = TextStyle(color = Palette.TextDim, fontSize = 14.sp),
-                        modifier = Modifier.align(Alignment.Center),
+                when (view) {
+                    DesktopView.SETUP -> ConnectionSetupView(
+                        initialHost = phoneHost.orEmpty(),
+                        initialDevMode = devMode,
+                        recentHosts = recentHosts,
+                        onConnect = { host, nextDevMode ->
+                            app.connect(host = host, devMode = nextDevMode)
+                            view = DesktopView.MIRROR
+                        },
+                        onOpenDisplaySettings = { view = DesktopView.DISPLAY },
+                        modifier = Modifier.fillMaxSize(),
                     )
-                } else if (view == DesktopView.MIRROR) {
-                    // 只在"镜像"页组合视频面板（audit WIN-01）。
-                    //
-                    // AWT 组件恒在 Compose 内容之上，而 `SwingPanel` 的 background
-                    // 是画在它自己那层 JPanel 上的（容器不透明，`setBackground` 见
-                    // 1.6.2 的 `SwingPanel$5`），所以"把 videoView.isVisible 置 false"
-                    // 治不了遮挡 —— 黑 JPanel 还在。唯一可靠的做法是这一页之外
-                    // **根本不组合** SwingPanel。
-                    //
-                    // 摘挂是安全的：AWT 的 `Container.addImpl` 在 add 时会把组件从
-                    // 旧父容器移走（自动 reparent），`FocusSwitcher` 也不注册全局
-                    // 监听器（均以字节码核对过），因此不存在"失去父容器"或泄漏。
-                    // 不组合期间 `videoView.setFrame` 只是 repaint 空转，回到本页
-                    // 立刻显示最近一帧。
-                    //
-                    // 失败面板（2026-10-10）：会话异常终止（连接被拒/部署失败/等待
-                    // VD 超时）时视频不会再有新帧 —— 整块换成提示 + 重试。必须
-                    // "不组合 SwingPanel"而不是叠加（AWT 恒在 Compose 之上，WIN-01）。
-                    // `!ended`：到过 STREAMING 的正常结束会随即自动关窗，不进入此
-                    // 分支，避免正常断连瞬间闪一下面板。
-                    val windowFailed = sessionState == SessionState.DISCONNECTED && !ended
-                    if (windowFailed) {
-                        VideoFailurePanel(
-                            error = lastError,
-                            onRetry = { app.restart(dpiOverride = null, hwaccelEnabled = null) },
-                            onReconfigure = { view = DesktopView.DISPLAY },
-                            modifier = Modifier.fillMaxSize().background(Palette.Backdrop),
-                        )
-                    } else {
-                        // key(generation)：重连后换的是新的 videoView，必须让 SwingPanel 重建。
-                        key(current.generation) {
-                            SwingPanel(
-                                background = Color.Black,
-                                factory = { current.videoView },
+
+                    DesktopView.MIRROR -> {
+                        if (phoneHost == null) {
+                            ConnectionSetupView(
+                                initialHost = "",
+                                initialDevMode = devMode,
+                                recentHosts = recentHosts,
+                                onConnect = { host, nextDevMode ->
+                                    app.connect(host = host, devMode = nextDevMode)
+                                    view = DesktopView.MIRROR
+                                },
+                                onOpenDisplaySettings = { view = DesktopView.DISPLAY },
                                 modifier = Modifier.fillMaxSize(),
                             )
+                        } else if (current == null) {
+                            BasicText(
+                                "正在连接 $phoneHost …",
+                                style = TextStyle(color = Palette.TextDim, fontSize = 14.sp),
+                                modifier = Modifier.align(Alignment.Center),
+                            )
+                        } else {
+                            // 只在"镜像"页组合视频面板（audit WIN-01）。
+                            //
+                            // AWT 组件恒在 Compose 内容之上，而 `SwingPanel` 的 background
+                            // 是画在它自己那层 JPanel 上的（容器不透明，`setBackground` 见
+                            // 1.6.2 的 `SwingPanel$5`），所以"把 videoView.isVisible 置 false"
+                            // 治不了遮挡 —— 黑 JPanel 还在。唯一可靠的做法是这一页之外
+                            // **根本不组合** SwingPanel。
+                            //
+                            // 失败面板（2026-10-10）：会话异常终止（连接被拒/部署失败/等待
+                            // VD 超时）时视频不会再有新帧 —— 整块换成提示 + 重试。必须
+                            // "不组合 SwingPanel"而不是叠加（AWT 恒在 Compose 之上，WIN-01）。
+                            // `!ended`：到过 STREAMING 的正常结束会随即自动关窗，不进入此
+                            // 分支，避免正常断连瞬间闪一下面板。
+                            val windowFailed = sessionState == SessionState.DISCONNECTED && !ended
+                            if (windowFailed) {
+                                VideoFailurePanel(
+                                    error = lastError,
+                                    onRetry = { app.restart(dpiOverride = null, hwaccelEnabled = null) },
+                                    onOpenSetup = { view = DesktopView.SETUP },
+                                    onReconfigure = { view = DesktopView.DISPLAY },
+                                    modifier = Modifier.fillMaxSize().background(Palette.Backdrop),
+                                )
+                            } else {
+                                // key(generation)：重连后换的是新的 videoView，必须让 SwingPanel 重建。
+                                key(current.generation) {
+                                    SwingPanel(
+                                        background = Color.Black,
+                                        factory = { current.videoView },
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+                                }
+                            }
                         }
                     }
-                }
 
-                when (view) {
                     DesktopView.APPS -> AppGridView(
                         apps = appList,
                         onLaunch = { pkg ->
@@ -246,10 +283,12 @@ fun DesktopWindow(app: DesktopApp, onClose: () -> Unit) {
 
                     DesktopView.DISPLAY -> DisplaySettingsView(
                         state = DisplayPanelState(
+                            phoneHost = phoneHost.orEmpty(),
+                            devMode = devMode,
                             screens = screens,
                             fullscreen = fullscreen,
-                            dpi = app.startupDpi,
-                            hwaccel = app.startupHwaccel,
+                            dpi = startupDpi,
+                            hwaccel = startupHwaccel,
                             hardwareInUse = hardwareInUse,
                             keepAwake = keepAwake,
                             keepAwakeSupported = app.keepAwakeSupported,
@@ -288,13 +327,18 @@ fun DesktopWindow(app: DesktopApp, onClose: () -> Unit) {
                                 phoneScreenHint = "开关未变：输入口尚未连上，请稍后重试"
                             }
                         },
-                        onApplyAndReconnect = { dpi, hwaccel ->
-                            app.restart(dpiOverride = dpi, hwaccelEnabled = hwaccel)
+                        onOpenConnectionSetup = { view = DesktopView.SETUP },
+                        onApplyAndReconnect = { nextHost, nextDevMode, dpi, hwaccel ->
+                            app.restart(
+                                dpiOverride = dpi,
+                                hwaccelEnabled = hwaccel,
+                                phoneHost = nextHost,
+                                devMode = nextDevMode,
+                            )
+                            view = DesktopView.MIRROR
                         },
                         modifier = Modifier.fillMaxSize(),
                     )
-
-                    DesktopView.MIRROR -> Unit
                 }
             }
         }
@@ -305,15 +349,14 @@ fun DesktopWindow(app: DesktopApp, onClose: () -> Unit) {
  * 连接失败面板（2026-10-10）。
  *
  * 启动失败（连接被拒 / 握手被拒 / VD 部署失败 / 等待 VD 超时）不关窗
- * （WIN-06）—— 此前用户看到的是一片空白视频区，既不知道发生了什么，也没
- * 有就地重试的入口（只能去「显示」页点「应用并重连」）。这里显示
- * [error]（来自 `DesktopApp.Session.lastError`，由 `runSession` 的 catch
- * 汇聚）并提供「重试连接」，等价于「应用并重连」但不改任何参数。
+ * （WIN-06）—— 这里显示 [error]（来自 `DesktopApp.Session.lastError`，由 `runSession`
+ * 的 catch 汇聚）并提供「重试连接」「连接设置」「打开显示设置」。
  */
 @Composable
 private fun VideoFailurePanel(
     error: String?,
     onRetry: () -> Unit,
+    onOpenSetup: () -> Unit,
     onReconfigure: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -332,6 +375,7 @@ private fun VideoFailurePanel(
         Spacer(Modifier.height(16.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ActionButton("重试连接", onClick = onRetry, primary = true)
+            ActionButton("连接设置", onClick = onOpenSetup)
             ActionButton("打开显示设置", onClick = onReconfigure)
         }
     }
@@ -339,8 +383,9 @@ private fun VideoFailurePanel(
 
 /** 左侧竖向导航栏：上方是视图切换，下方是发给手机的导航键。 */
 @Composable
-private fun NavRail(
+internal fun NavRail(
     view: DesktopView,
+    phoneNavEnabled: Boolean,
     onSelectView: (DesktopView) -> Unit,
     onGoHome: () -> Unit,
     onGoBack: () -> Unit,
@@ -354,17 +399,29 @@ private fun NavRail(
             .padding(8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        RailButton("镜像", onClick = { onSelectView(DesktopView.MIRROR) }, selected = view == DesktopView.MIRROR)
-        RailButton("应用", onClick = { onSelectView(DesktopView.APPS) }, selected = view == DesktopView.APPS)
-        RailButton("显示", onClick = { onSelectView(DesktopView.DISPLAY) }, selected = view == DesktopView.DISPLAY)
+        RailButton(
+            label = "镜像",
+            onClick = { onSelectView(DesktopView.MIRROR) },
+            selected = view == DesktopView.MIRROR || view == DesktopView.SETUP,
+        )
+        RailButton(
+            label = "应用",
+            onClick = { onSelectView(DesktopView.APPS) },
+            selected = view == DesktopView.APPS,
+        )
+        RailButton(
+            label = "显示",
+            onClick = { onSelectView(DesktopView.DISPLAY) },
+            selected = view == DesktopView.DISPLAY,
+        )
 
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.weight(1f))
         Box(Modifier.fillMaxWidth().height(1.dp).background(Palette.Divider))
         Spacer(Modifier.height(4.dp))
 
-        RailButton("主页", onGoHome)
-        RailButton("返回", onGoBack)
-        RailButton("最近", onGoRecent)
+        RailButton("主页", onGoHome, enabled = phoneNavEnabled)
+        RailButton("返回", onGoBack, enabled = phoneNavEnabled)
+        RailButton("最近", onGoRecent, enabled = phoneNavEnabled)
     }
 }
 
@@ -373,17 +430,28 @@ private fun RailButton(
     label: String,
     onClick: () -> Unit,
     selected: Boolean = false,
+    enabled: Boolean = true,
 ) {
+    val bgColor = when {
+        selected -> Palette.ButtonActive
+        enabled -> Palette.Button
+        else -> Palette.Rail
+    }
+    val textColor = when {
+        selected -> Palette.AccentText
+        enabled -> Palette.Text
+        else -> Palette.TextMuted
+    }
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(8.dp))
-            .background(if (selected) Palette.ButtonActive else Palette.Button)
-            .clickable(onClick = onClick)
+            .background(bgColor)
+            .clickable(enabled = enabled, onClick = onClick)
             .padding(vertical = 10.dp),
         contentAlignment = Alignment.Center,
     ) {
-        BasicText(label, style = TextStyle(color = Palette.Text, fontSize = 13.sp))
+        BasicText(label, style = TextStyle(color = textColor, fontSize = 13.sp))
     }
 }
 

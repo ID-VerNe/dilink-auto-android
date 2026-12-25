@@ -107,16 +107,39 @@ class DesktopApp(
     /** 本机能否阻止息屏（非 Windows / JNA 不可用时为 false，UI 据此禁用开关）。 */
     val keepAwakeSupported: Boolean = keepAwake.isSupported
 
-    /** 连接目标（窗口标题用）。 */
-    val phoneHost: String get() = config.phoneHost
+    private val _phoneHost = MutableStateFlow(initialConfig.phoneHost.trim().ifEmpty { null })
+
+    /** 当前连接目标主机（未配置时为 null，窗口停在连接向导）。 */
+    val phoneHostFlow: StateFlow<String?> = _phoneHost.asStateFlow()
+
+    /** 连接目标（窗口标题与兼容读取用；未配置时为 null）。 */
+    val phoneHost: String? get() = _phoneHost.value
+
+    private val _devMode = MutableStateFlow(settings.devMode)
+
+    /** 是否已显式开启 ADB 开发者模式（默认 false）。 */
+    val devModeFlow: StateFlow<Boolean> = _devMode.asStateFlow()
+    val devMode: Boolean get() = _devMode.value
+
+    private val _recentHosts = MutableStateFlow(settings.recentHosts)
+
+    /** 最近保存的手机主机列表（用于连接向导一键选择）。 */
+    val recentHostsFlow: StateFlow<List<String>> = _recentHosts.asStateFlow()
+    val recentHosts: List<String> get() = _recentHosts.value
+
+    private val _startupDpi = MutableStateFlow(settings.startupDpi)
+    val startupDpiFlow: StateFlow<Int> = _startupDpi.asStateFlow()
+
+    private val _startupHwaccel = MutableStateFlow(settings.startupHwaccel)
+    val startupHwaccelFlow: StateFlow<Boolean> = _startupHwaccel.asStateFlow()
 
     /** 握手视口尺寸（窗口初始尺寸用）。 */
     val viewportWidth: Int get() = config.viewportWidth
     val viewportHeight: Int get() = config.viewportHeight
 
     /** 显示面板的初值；改这两个值需要走 [restart]（握手参数只在建连时发一次）。 */
-    val startupDpi: Int get() = settings.startupDpi
-    val startupHwaccel: Boolean get() = settings.startupHwaccel
+    val startupDpi: Int get() = _startupDpi.value
+    val startupHwaccel: Boolean get() = _startupHwaccel.value
 
     private val adbDeployer = AdbDeployer()
     private val lifecycle = Executors.newSingleThreadExecutor { runnable ->
@@ -137,28 +160,84 @@ class DesktopApp(
     private var pipeline: VideoDecodePipeline? = null
     private var generation = 0
 
-    /** 建第一代会话。 */
-    fun start() = lifecycle.execute { openSession() }
+    /** 建第一代会话；未配置手机 IP 时保持空闲，等待用户在连接向导中输入。 */
+    fun start() = lifecycle.execute {
+        if (config.phoneHost.isBlank()) {
+            log.info(TAG, "未配置手机 IP，保持空闲并等待连接向导输入")
+            return@execute
+        }
+        openSession()
+    }
+
+    /**
+     * 从连接向导发起连接：在 [lifecycle] 线程持久化 `dev_phone_ip`、`dev_mode` 与 `recent_hosts`
+     * 后启动新会话。
+     */
+    fun connect(host: String, devMode: Boolean? = null) = lifecycle.execute {
+        val trimmed = host.trim()
+        if (trimmed.isEmpty()) {
+            log.warn(TAG, "忽略空主机连接请求")
+            return@execute
+        }
+        val next = settings.copy(
+            devPhoneIp = trimmed,
+            devMode = devMode ?: settings.devMode,
+        ).withRecentHost(trimmed)
+        persistAndApply(next, targetHost = trimmed)
+        log.info(TAG, "连接向导发起连接：host=$trimmed devMode=${next.devMode}")
+        openSession()
+    }
 
     /**
      * 改"需要重新握手才能生效"的参数并重连。
      *
      * @param dpiOverride 新的 DPI 覆盖（0=自动）；null 表示不改
      * @param hwaccelEnabled 是否启用 D3D11VA 硬解；null 表示不改
+     * @param phoneHost 新的手机 IP/主机名；null 表示不改
+     * @param devMode 是否开启 ADB 开发者模式；null 表示不改
      */
-    fun restart(dpiOverride: Int?, hwaccelEnabled: Boolean?) = lifecycle.execute {
-        val next = settings.copy(
+    fun restart(
+        dpiOverride: Int?,
+        hwaccelEnabled: Boolean?,
+        phoneHost: String? = null,
+        devMode: Boolean? = null,
+    ) = lifecycle.execute {
+        val trimmedHost = phoneHost?.trim()?.takeIf { it.isNotEmpty() }
+        val base = settings.copy(
+            devPhoneIp = trimmedHost ?: settings.devPhoneIp,
+            devMode = devMode ?: settings.devMode,
             // DPI 按协议区间夹紧（audit WIN-08）：区间单点定义在 VdDeployArgs，
             // 桌面端此前自己夹 0..640，与手机侧 120..480 不一致。
             startupDpi = dpiOverride?.let(VdDeployArgs::coerceDpiOverride) ?: settings.startupDpi,
             startupHwaccel = hwaccelEnabled ?: settings.startupHwaccel,
         )
+        val next = if (trimmedHost != null) base.withRecentHost(trimmedHost) else base
+        val effectiveHost = trimmedHost ?: config.phoneHost
+        persistAndApply(next, targetHost = effectiveHost)
+        log.info(
+            TAG,
+            "重连：host=${config.phoneHost.ifBlank { "(未配置)" }} devMode=${next.devMode} " +
+                "dpiOverride=${config.dpiOverride} hwaccel=$hwaccel",
+        )
+        if (config.phoneHost.isNotBlank()) {
+            openSession()
+        }
+    }
+
+    /** 必须在 [lifecycle] 线程调用：统一写入 settings、落盘并刷新状态流。 */
+    private fun persistAndApply(next: DesktopSettings, targetHost: String) {
         settings = next
         settingsStore.save(next) { log.warn("config", it) }
-        config = config.copy(dpiOverride = next.startupDpi)
+        config = config.copy(
+            phoneHost = targetHost,
+            dpiOverride = next.startupDpi,
+        )
         hwaccel = next.startupHwaccel
-        log.info(TAG, "重连：dpiOverride=${config.dpiOverride} hwaccel=$hwaccel")
-        openSession()
+        _phoneHost.value = targetHost.ifBlank { null }
+        _devMode.value = next.devMode
+        _recentHosts.value = next.recentHosts
+        _startupDpi.value = next.startupDpi
+        _startupHwaccel.value = next.startupHwaccel
     }
 
     /** 切换"会话期间保持本机常亮"（Phase 5d）。 */
@@ -195,7 +274,7 @@ class DesktopApp(
     // ─── 会话代管理 ───
 
     private fun openSession() {
-        if (stopped.get()) return
+        if (stopped.get() || config.phoneHost.isBlank()) return
         closeSession()
 
         val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
@@ -353,9 +432,12 @@ class DesktopApp(
             log.warn(
                 TAG,
                 "手机无 Shizuku（method=${response.connectionMethod}）且未开启 dev_mode —— " +
-                    "无法部署 VD server。请在 ${configFile.name} 里设 \"dev_mode\": true",
+                    "无法部署 VD server。请在「连接设置」或「显示」页开启 ADB 开发者模式后重试",
             )
-            throw IOException("未开启 dev_mode，无法部署 VD server（无 Shizuku）")
+            throw IOException(
+                "未开启 ADB 开发者模式（dev_mode），无法部署 VD server（手机无 Shizuku）。" +
+                    "请点击「连接设置」开启后重试。",
+            )
         }
         // 对端可控字段的白名单校验（audit D-01，CRITICAL）：adbPort 与
         // vdServerJarPath 都来自握手响应，会原样进入 `adb -s host:port shell
