@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -45,10 +44,13 @@ import kotlinx.coroutines.delay
 internal enum class MirrorSurfaceMode {
     /** 启动/握手/等待 VD/等待首帧阶段：不挂载 SwingPanel，展示分阶段加载卡片。 */
     LOADING,
+
     /** 已进入 STREAMING 且已收到首帧、无自愈弹窗：挂载全屏无遮挡 SwingPanel。 */
     LIVE_VIDEO,
+
     /** 启动失败或推流中意外断开：卸载 SwingPanel，展示居中恢复卡片。 */
     RECOVERY,
+
     /** 黑屏/解码卡顿自动重连达到上限（2 次）：卸载 SwingPanel，展示自愈恢复提示。 */
     SELF_HEAL_ALERT,
 }

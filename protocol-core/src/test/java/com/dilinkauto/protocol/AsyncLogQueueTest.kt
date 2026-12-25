@@ -19,7 +19,9 @@ class AsyncLogQueueTest {
     @Test
     fun `bounded capacity drops the newest`() = runTest {
         val q = AsyncLogQueue<String>(capacity = 2)
-        q.offer("a"); q.offer("b"); q.offer("c") // c 撞上容量上限，被丢弃
+        q.offer("a")
+        q.offer("b")
+        q.offer("c") // c 撞上容量上限，被丢弃
         q.close()
         val got = mutableListOf<String>()
         q.consume { got.add(it) }
@@ -56,7 +58,8 @@ class AsyncLogQueueTest {
     @Test
     fun `consume returns when closed after draining`() = runTest {
         val q = AsyncLogQueue<String>()
-        q.offer("a"); q.offer("b")
+        q.offer("a")
+        q.offer("b")
         q.close()
         val got = mutableListOf<String>()
         q.consume { got.add(it) }

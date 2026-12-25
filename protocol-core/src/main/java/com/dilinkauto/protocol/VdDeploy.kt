@@ -220,7 +220,7 @@ object VdDeploy {
                 !trimmedTmp.contains('\u0000') &&
                 !trimmedTmp.contains('\n') &&
                 !trimmedTmp.contains('\r') &&
-                !trimmedTmp.removePrefix("$JAR_DIR_PATH/").contains('/')
+                !trimmedTmp.removePrefix("$JAR_DIR_PATH/").contains('/'),
         ) {
             "临时暂存路径不在 $JAR_DIR_PATH/ 下：\"$tmpPath\""
         }
@@ -467,7 +467,7 @@ object VdDeploy {
             jarPath.isNotBlank() &&
                 !jarPath.contains(':') &&
                 !jarPath.contains("..") &&
-                jarPath.none { it.isISOControl() }
+                jarPath.none { it.isISOControl() },
         ) {
             "非法的 vd-server jarPath：禁止为空或包含 ':'、'..' 及控制字符"
         }
@@ -536,7 +536,7 @@ object VdDeploy {
         val launchCommand: String,
         val sessionToken: String = "",
         val stopCommand: String = VdDeploy.gracefulStopCommand(),
-        val authToken: String = ""
+        val authToken: String = "",
     )
 
     /**
@@ -585,23 +585,29 @@ object VdDeploy {
         expectedSha256: String? = null,
         authToken: String? = null,
         /** 每次会话 256-bit 生命周期通道鉴权令牌（64 字符十六进制），经环境变量注入引擎进程。 */
-        lifecycleTokenHex: String? = null
+        lifecycleTokenHex: String? = null,
     ): DeployPlan {
         val safeJarPath = requireValidJarPath(jarPath)
         val token = sessionToken?.trim()?.takeIf { isValidSessionToken(it) } ?: newSessionToken()
         val validAuthToken = authToken?.trim()?.takeIf { VdSessionAuth.isValidAuthToken(it) }
         val args = VdDeployArgs.format(
             vdWidth, vdHeight, dpi, phoneHost, encodeWidth, encodeHeight, fps, bitrate, carHost,
-            allowedPackages, token, dpiSource
+            allowedPackages, token, dpiSource,
         )
         return DeployPlan(
             args = args,
             launchCommand = commandLine(
-                safeJarPath, logPath, args, background, expectedSha256, validAuthToken, lifecycleTokenHex
+                safeJarPath,
+                logPath,
+                args,
+                background,
+                expectedSha256,
+                validAuthToken,
+                lifecycleTokenHex,
             ),
             sessionToken = token,
             stopCommand = gracefulStopCommand(token),
-            authToken = validAuthToken.orEmpty()
+            authToken = validAuthToken.orEmpty(),
         )
     }
 }

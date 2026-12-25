@@ -34,12 +34,17 @@ internal class CarInstallCoordinator<S>(
     /** Resolves the car IP to install against. Injected for tests; defaults to the real probe/scan. */
     private val resolveCarIp: suspend (String?) -> String? = { explicitIp ->
         if (!explicitIp.isNullOrBlank()) {
-            if (CarIpLocator.probePortSync(explicitIp, Ports.ADB_PORT)) explicitIp
-            else null
-        } else CarIpLocator.findCarAdb(connectedCarIp())
+            if (CarIpLocator.probePortSync(explicitIp, Ports.ADB_PORT)) {
+                explicitIp
+            } else {
+                null
+            }
+        } else {
+            CarIpLocator.findCarAdb(connectedCarIp())
+        }
     },
     /** The phone's embedded version label. Injected for tests; defaults to AppVersion.label(context). */
-    private val myVersionName: () -> String = { AppVersion.label(context) }
+    private val myVersionName: () -> String = { AppVersion.label(context) },
 ) {
 
     /**
@@ -56,10 +61,16 @@ internal class CarInstallCoordinator<S>(
             }
 
             emitStatus(
-                if (!explicitIp.isNullOrBlank()) InstallStatus.CONNECTING
-                else InstallStatus.SEARCHING,
-                if (!explicitIp.isNullOrBlank()) statusString(R.string.car_install_status_connecting_to, explicitIp)
-                else statusString(R.string.car_install_status_searching)
+                if (!explicitIp.isNullOrBlank()) {
+                    InstallStatus.CONNECTING
+                } else {
+                    InstallStatus.SEARCHING
+                },
+                if (!explicitIp.isNullOrBlank()) {
+                    statusString(R.string.car_install_status_connecting_to, explicitIp)
+                } else {
+                    statusString(R.string.car_install_status_searching)
+                },
             )
             val carIp = resolveCarIp(explicitIp) ?: run {
                 val msg = if (!explicitIp.isNullOrBlank()) {

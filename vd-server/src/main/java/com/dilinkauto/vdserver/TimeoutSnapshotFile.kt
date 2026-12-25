@@ -31,7 +31,7 @@ import java.nio.file.attribute.PosixFilePermissions
  * 否则跨测试互相污染（2026-10-17 实测：healthy 测试写入的值被 sentinel 测试读到）。
  */
 internal class TimeoutSnapshotFile(
-    private val path: String = DEFAULT_PATH
+    private val path: String = DEFAULT_PATH,
 ) {
     /** 读取存档值；缺失 / 空 / 非正整数 / 读失败均返回 null，合法时返回规范整数串。 */
     fun read(): String? = try {
@@ -75,7 +75,7 @@ internal class TimeoutSnapshotFile(
         try {
             Files.setPosixFilePermissions(
                 target.toPath(),
-                if (isDirectory) DIR_PERMISSIONS else FILE_PERMISSIONS
+                if (isDirectory) DIR_PERMISSIONS else FILE_PERMISSIONS,
             )
         } catch (_: UnsupportedOperationException) {
             target.setReadable(false, false)

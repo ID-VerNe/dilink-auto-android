@@ -97,7 +97,7 @@ class AssetCrcPolicyTest {
             }
             assertTrue(
                 "no temp file may survive a total write failure",
-                !File("${target.absolutePath}.tmp").exists()
+                !File("${target.absolutePath}.tmp").exists(),
             )
         } finally {
             dir.deleteRecursively()
@@ -111,13 +111,11 @@ class AssetCrcPolicyTest {
             val target = File(dir, "vd-server.jar")
             AssetDeployer.writeViaTempFile(target, ByteArray(2048) { 7 })
             val failingDeployer = AssetDeployer(object : AssetSource {
-                override fun read(assetName: String): ByteArray {
-                    throw java.io.IOException("simulated asset failure")
-                }
+                override fun read(assetName: String): ByteArray = throw java.io.IOException("simulated asset failure")
             })
             assertNull(
                 "刷新失败必须 fail-closed 返回 null，不得回退使用磁盘上的旧文件",
-                failingDeployer.ensureCurrent("vd-server.jar", target)
+                failingDeployer.ensureCurrent("vd-server.jar", target),
             )
         } finally {
             dir.deleteRecursively()

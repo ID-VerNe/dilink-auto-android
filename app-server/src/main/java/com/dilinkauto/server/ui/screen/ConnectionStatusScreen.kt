@@ -1,6 +1,5 @@
 package com.dilinkauto.server.ui.screen
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -43,9 +42,6 @@ import com.dilinkauto.server.data.ManualConnectState
 import com.dilinkauto.server.service.CarConnectionService
 import com.dilinkauto.server.ui.ScreenTitle
 import com.dilinkauto.server.ui.SectionHeading
-import com.dilinkauto.server.ui.adaptiveMinHeight
-import com.dilinkauto.server.ui.theme.SuccessColor
-import com.dilinkauto.server.ui.theme.WarningColor
 import com.dilinkauto.server.ui.theme.carColors
 
 /**
@@ -57,40 +53,40 @@ import com.dilinkauto.server.ui.theme.carColors
 fun ConnectionStatus(
     state: CarConnectionService.State,
     modifier: Modifier,
-    onManualConnect: (String) -> Unit = {}
+    onManualConnect: (String) -> Unit = {},
 ) {
     Box(
         modifier = modifier.fillMaxSize(),
-        contentAlignment = Alignment.Center
+        contentAlignment = Alignment.Center,
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.widthIn(max = 500.dp)
+            modifier = Modifier.widthIn(max = 500.dp),
         ) {
             when (state) {
                 CarConnectionService.State.IDLE -> {
                     CircularProgressIndicator(
                         color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(48.dp)
+                        modifier = Modifier.size(48.dp),
                     )
                     Spacer(Modifier.height(24.dp))
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier.semantics(mergeDescendants = true) {
                             liveRegion = LiveRegionMode.Polite
-                        }
+                        },
                     ) {
                         ScreenTitle(
                             stringResource(R.string.searching_for_phone),
                             style = MaterialTheme.typography.headlineMedium,
-                            color = MaterialTheme.colorScheme.onBackground
+                            color = MaterialTheme.colorScheme.onBackground,
                         )
                         Spacer(Modifier.height(8.dp))
                         Text(
                             stringResource(R.string.phone_hint),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center
+                            textAlign = TextAlign.Center,
                         )
                     }
 
@@ -101,14 +97,14 @@ fun ConnectionStatus(
                 CarConnectionService.State.CONNECTING -> {
                     CircularProgressIndicator(
                         color = MaterialTheme.carColors.warning,
-                        modifier = Modifier.size(48.dp)
+                        modifier = Modifier.size(48.dp),
                     )
                     Spacer(Modifier.height(24.dp))
                     ScreenTitle(
                         stringResource(R.string.connecting),
                         style = MaterialTheme.typography.headlineMedium,
                         color = MaterialTheme.colorScheme.onBackground,
-                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                     )
                 }
                 CarConnectionService.State.CONNECTED -> {
@@ -116,14 +112,14 @@ fun ConnectionStatus(
                         Icons.Default.PhoneAndroid,
                         contentDescription = null,
                         tint = MaterialTheme.carColors.success,
-                        modifier = Modifier.size(48.dp)
+                        modifier = Modifier.size(48.dp),
                     )
                     Spacer(Modifier.height(24.dp))
                     ScreenTitle(
                         stringResource(R.string.connected_waiting_for_data),
                         style = MaterialTheme.typography.headlineMedium,
                         color = MaterialTheme.colorScheme.onBackground,
-                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                     )
                 }
                 CarConnectionService.State.STREAMING -> {
@@ -150,18 +146,18 @@ fun ManualConnectBox(onConnect: (String) -> Unit, compact: Boolean = false) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
     ) {
         Column(modifier = Modifier.padding(if (compact) 12.dp else 20.dp)) {
             SectionHeading(
                 stringResource(R.string.manual_connect_label),
                 style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.height(if (compact) 6.dp else 12.dp))
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 12.dp)
+                horizontalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 12.dp),
             ) {
                 OutlinedTextField(
                     value = ipAddress,
@@ -173,8 +169,8 @@ fun ManualConnectBox(onConnect: (String) -> Unit, compact: Boolean = false) {
                         focusedTextColor = MaterialTheme.colorScheme.onSurface,
                         unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
                         focusedBorderColor = MaterialTheme.colorScheme.primary,
-                        unfocusedBorderColor = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                        unfocusedBorderColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    ),
                 )
                 Button(
                     onClick = {
@@ -185,7 +181,7 @@ fun ManualConnectBox(onConnect: (String) -> Unit, compact: Boolean = false) {
                         }
                     },
                     modifier = Modifier.height(if (compact) 48.dp else 56.dp),
-                    shape = RoundedCornerShape(12.dp)
+                    shape = RoundedCornerShape(12.dp),
                 ) {
                     Text(stringResource(R.string.manual_connect_button))
                 }

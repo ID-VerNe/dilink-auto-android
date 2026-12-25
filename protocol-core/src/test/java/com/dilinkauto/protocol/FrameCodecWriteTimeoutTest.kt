@@ -103,7 +103,7 @@ class FrameCodecWriteTimeoutTest {
         NioWriter.writeAll(
             ch,
             arrayOf(ByteBuffer.wrap(headerBytes), ByteBuffer.wrap(payloadBytes)),
-            DEADLINE_NS
+            DEADLINE_NS,
         )
         val elapsedMs = (System.nanoTime() - startedAt) / 1_000_000
 
@@ -122,7 +122,7 @@ class FrameCodecWriteTimeoutTest {
     private class ScriptedChannel(
         private val totalBytes: Int,
         private val chunkBytes: Int,
-        private val gapMs: Long
+        private val gapMs: Long,
     ) : SocketChannel(SelectorProvider.provider()) {
 
         private var written = 0

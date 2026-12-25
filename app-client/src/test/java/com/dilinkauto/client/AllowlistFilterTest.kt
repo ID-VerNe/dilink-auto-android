@@ -13,7 +13,7 @@ class AllowlistFilterTest {
         AllowRow(pkg = "com.google.android.apps.maps", label = "Google Maps"),
         AllowRow(pkg = "com.spotify.music", label = "Spotify"),
         AllowRow(pkg = "com.autonavi.minimap", label = "Amap Navigation"),
-        AllowRow(pkg = "com.tencent.mm", label = "WeChat")
+        AllowRow(pkg = "com.tencent.mm", label = "WeChat"),
     )
 
     @Test

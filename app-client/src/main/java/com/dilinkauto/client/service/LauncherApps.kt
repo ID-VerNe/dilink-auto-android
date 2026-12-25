@@ -20,7 +20,8 @@ internal object LauncherApps {
     /** Raw MAIN+LAUNCHER resolve list. */
     fun queryResolveInfos(pm: PackageManager): List<ResolveInfo> =
         pm.queryIntentActivities(
-            Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0
+            Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER),
+            0,
         )
 
     /**
@@ -35,7 +36,7 @@ internal object LauncherApps {
      */
     fun queryEnabled(
         pm: PackageManager,
-        allowedPackages: Set<String>? = null
+        allowedPackages: Set<String>? = null,
     ): List<ResolveInfo> {
         if (allowedPackages != null && allowedPackages.isEmpty()) return emptyList()
         return queryResolveInfos(pm).filter { info ->

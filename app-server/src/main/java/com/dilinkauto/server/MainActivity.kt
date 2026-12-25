@@ -22,14 +22,14 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import androidx.core.content.IntentCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import com.dilinkauto.server.service.CarConnectionService
 import com.dilinkauto.server.service.isHandledMediaKeyCode
 import com.dilinkauto.server.ui.screen.CarShell
@@ -65,6 +65,7 @@ class MainActivity : ComponentActivity() {
     private var firstFrameSeen = false
 
     @Volatile private var watchdogRunning = false
+
     @Volatile private var lastMainTickMs = 0L
     private var watchdogThread: Thread? = null
 
@@ -145,7 +146,7 @@ class MainActivity : ComponentActivity() {
      * 不阻塞启动、不影响其他功能（验收标准 2）。授权后通知 provider 恢复采样。
      */
     private val locationPermissionLauncher = registerForActivityResult(
-        ActivityResultContracts.RequestPermission()
+        ActivityResultContracts.RequestPermission(),
     ) { granted ->
         if (granted) {
             carService?.let { svc ->
@@ -219,7 +220,7 @@ class MainActivity : ComponentActivity() {
                         trace("[FirstFrame]", "decor first draw")
                     }
                 }
-            }
+            },
         )
         Choreographer.getInstance().postFrameCallback {
             if (!firstFrameSeen) {
@@ -240,7 +241,7 @@ class MainActivity : ComponentActivity() {
             val device = IntentCompat.getParcelableExtra(
                 intent,
                 UsbManager.EXTRA_DEVICE,
-                UsbDevice::class.java
+                UsbDevice::class.java,
             )
             if (device != null) {
                 android.util.Log.i("MainActivity", "USB device from intent: ${device.productName}")

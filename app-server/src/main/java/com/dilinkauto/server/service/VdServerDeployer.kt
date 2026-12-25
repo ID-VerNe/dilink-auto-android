@@ -89,7 +89,7 @@ internal class VdServerDeployer(
             }
             return
         }
-        sessionCoordinator.vdServerStarted = true  // Set early to prevent duplicate deploys
+        sessionCoordinator.vdServerStarted = true // Set early to prevent duplicate deploys
         scope.launch(Dispatchers.IO) {
             runSequence(
                 adbExecutor(),
@@ -106,7 +106,7 @@ internal class VdServerDeployer(
      */
     suspend fun deployDirect(controller: RemoteAdbController) {
         if (sessionCoordinator.vdServerStarted) return
-        sessionCoordinator.vdServerStarted = true  // Set early to prevent duplicate deploys
+        sessionCoordinator.vdServerStarted = true // Set early to prevent duplicate deploys
         runSequence(
             controllerExecutor(controller),
             VdDeploy.JAR_PATH,
@@ -120,7 +120,8 @@ internal class VdServerDeployer(
      * kill → wait → force-kill-if-needed → launch sequence, and drive the
      * status messages. Failure re-opens [sessionCoordinator.vdServerStarted]
      * so a later state-machine pass may retry.
-     */    private suspend fun runSequence(
+     */
+    private suspend fun runSequence(
         executor: VdDeployExecutor,
         jarPath: String,
         expectedSha256: String,
@@ -141,7 +142,7 @@ internal class VdServerDeployer(
         if (!verified) {
             log(
                 "VD server JAR SHA-256 verification failed at ${target.jarPath} — aborting deploy (fail-closed)",
-                "E"
+                "E",
             )
             setStatus(R.string.status_vd_failed)
             sessionCoordinator.vdServerStarted = false
@@ -162,7 +163,7 @@ internal class VdServerDeployer(
         if (!outcome.launched) {
             log("VD server failed to start", "E")
             setStatus(R.string.status_vd_failed)
-            sessionCoordinator.vdServerStarted = false  // Allow retry
+            sessionCoordinator.vdServerStarted = false // Allow retry
             // The launch command failed at the transport layer (half-open TCP ADB
             // socket after a phone-side WiFi flap — see RemoteAdbController's class
             // doc). Drop the controller so the next state pass rebuilds it instead
@@ -174,14 +175,17 @@ internal class VdServerDeployer(
         log("VD server started, waiting for video")
     }
 
-    /** Viewport + DPI resolution, shared by both entry points. */    internal fun buildPlan(jarPath: String, expectedSha256: String): VdDeploy.DeployPlan {
+    /** Viewport + DPI resolution, shared by both entry points. */
+    internal fun buildPlan(jarPath: String, expectedSha256: String): VdDeploy.DeployPlan {
         val authToken = sessionCoordinator.sessionAuthToken
         check(VdSessionAuth.isValidAuthToken(authToken)) {
             "Session auth token is missing or invalid — refusing to deploy vd-server (fail-closed)"
         }
         val displayMetrics = resources.displayMetrics
         val vp = CarViewport.size(
-            displayMetrics.widthPixels, displayMetrics.heightPixels, displayMetrics.density
+            displayMetrics.widthPixels,
+            displayMetrics.heightPixels,
+            displayMetrics.density,
         )
         val vdW = vp.first
         val vdH = vp.second
@@ -191,7 +195,7 @@ internal class VdServerDeployer(
             handshakeVdDpi = sessionCoordinator.handshakeVdDpi,
             vdWidth = vdW,
             vdHeight = vdH,
-            carReportedDpi = displayMetrics.densityDpi
+            carReportedDpi = displayMetrics.densityDpi,
         )
         val phoneDpi = resolvedDpi.dpi
         val dpiSource = resolvedDpi.source
@@ -201,9 +205,9 @@ internal class VdServerDeployer(
         val allowedPackages = sessionCoordinator.handshakeAllowedPackages
         val carHost = sessionCoordinator.localHost?.takeIf { it.isNotBlank() } ?: VdDeployArgs.CAR_HOST_ANY
         log(
-            "VD server: ${vdW}x${vdH}@${phoneDpi}dpi (car-native, no downscale), carHost=$carHost, allowlist=" +
+            "VD server: ${vdW}x$vdH@${phoneDpi}dpi (car-native, no downscale), carHost=$carHost, allowlist=" +
                 (allowedPackages.size.takeIf { it > 0 }?.toString() ?: "<not handed down>") +
-                ", dpiSource=$dpiSource"
+                ", dpiSource=$dpiSource",
         )
         return VdDeploy.buildDeployPlan(
             jarPath = jarPath,
@@ -222,7 +226,7 @@ internal class VdServerDeployer(
             dpiSource = dpiSource,
             expectedSha256 = expectedSha256,
             authToken = authToken,
-            lifecycleTokenHex = sessionCoordinator.handshakeLifecycleToken.ifEmpty { null }
+            lifecycleTokenHex = sessionCoordinator.handshakeLifecycleToken.ifEmpty { null },
         )
     }
 

@@ -30,9 +30,15 @@ class VirtualDisplayClientAuthTest {
         val warns = CopyOnWriteArrayList<String>()
         val errors = CopyOnWriteArrayList<Pair<String, Throwable>>()
 
-        override fun info(msg: String) { infos += msg }
-        override fun warn(msg: String) { warns += msg }
-        override fun error(msg: String, err: Throwable) { errors += msg to err }
+        override fun info(msg: String) {
+            infos += msg
+        }
+        override fun warn(msg: String) {
+            warns += msg
+        }
+        override fun error(msg: String, err: Throwable) {
+            errors += msg to err
+        }
     }
 
     private fun buildValidHandshake(token: ByteArray, displayId: Int, directInjection: Boolean): ByteArray {
@@ -56,7 +62,7 @@ class VirtualDisplayClientAuthTest {
             appContext = ContextWrapper(null),
             expectedAuthToken = token,
             candidateHandshakeTimeoutMs = 500L,
-            log = log
+            log = log,
         )
         val ready = CompletableDeferred<Unit>()
         client.onDisplayReady = { ready.complete(Unit) }
@@ -118,7 +124,7 @@ class VirtualDisplayClientAuthTest {
             appContext = ContextWrapper(null),
             expectedAuthToken = expectedToken,
             candidateHandshakeTimeoutMs = 500L,
-            log = log
+            log = log,
         )
 
         try {
@@ -166,7 +172,7 @@ class VirtualDisplayClientAuthTest {
             appContext = ContextWrapper(null),
             expectedAuthToken = expectedToken,
             candidateHandshakeTimeoutMs = 250L,
-            log = log
+            log = log,
         )
 
         try {

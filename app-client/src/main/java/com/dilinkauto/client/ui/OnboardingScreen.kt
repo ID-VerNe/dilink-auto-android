@@ -18,7 +18,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -90,7 +89,6 @@ import androidx.core.app.ActivityCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.dilinkauto.client.R
-import com.dilinkauto.client.ui.ScreenTitle
 import com.dilinkauto.client.service.InstallStatus
 import com.dilinkauto.protocol.Ipv4Validator
 import kotlinx.coroutines.delay
@@ -102,8 +100,11 @@ internal const val ONBOARDING_AUTO_ADVANCE_DELAY_MS = 300L
 internal const val ONBOARDING_SCREEN_READER_AUTO_ADVANCE_DELAY_MS = 1500L
 
 internal fun onboardingAutoAdvanceDelayMs(isScreenReaderActive: Boolean): Long =
-    if (isScreenReaderActive) ONBOARDING_SCREEN_READER_AUTO_ADVANCE_DELAY_MS
-    else ONBOARDING_AUTO_ADVANCE_DELAY_MS
+    if (isScreenReaderActive) {
+        ONBOARDING_SCREEN_READER_AUTO_ADVANCE_DELAY_MS
+    } else {
+        ONBOARDING_AUTO_ADVANCE_DELAY_MS
+    }
 
 /**
  * 仅在触摸浏览或语音反馈类无障碍服务启用时返回 true，避免被本应用自身的非语音无障碍服务误触发。
@@ -126,7 +127,7 @@ private data class OnboardingStep(
     val actionLabel: String,
     val isGranted: () -> Boolean,
     val onAction: () -> Unit,
-    val prerequisites: List<String> = emptyList()
+    val prerequisites: List<String> = emptyList(),
 )
 
 private tailrec fun Context.findActivity(): Activity? = when (this) {
@@ -148,7 +149,7 @@ fun OnboardingScreen(
     onInstallOnCar: (String?) -> Unit,
     installStatus: String,
     installStatusKind: InstallStatus? = null,
-    onDismissInstallStatus: () -> Unit = {}
+    onDismissInstallStatus: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val pkg = context.packageName
@@ -176,7 +177,7 @@ fun OnboardingScreen(
     var ipValidationError by remember { mutableStateOf<String?>(null) }
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission()
+        contract = ActivityResultContracts.RequestPermission(),
     ) { granted ->
         state.recheckPermissions()
         if (!granted && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -184,7 +185,7 @@ fun OnboardingScreen(
             val shouldShowRationale = activity != null &&
                 ActivityCompat.shouldShowRequestPermissionRationale(
                     activity,
-                    Manifest.permission.POST_NOTIFICATIONS
+                    Manifest.permission.POST_NOTIFICATIONS,
                 )
             if (!shouldShowRationale) {
                 notificationPermanentlyDenied = true
@@ -260,7 +261,7 @@ fun OnboardingScreen(
                 description = welcomeDesc,
                 actionLabel = welcomeAction,
                 isGranted = { true },
-                onAction = {}
+                onAction = {},
             )
             OnboardingStepId.ALL_FILES -> OnboardingStep(
                 id = stepId,
@@ -276,7 +277,7 @@ fun OnboardingScreen(
                     } else {
                         state.recheckPermissions()
                     }
-                }
+                },
             )
             OnboardingStepId.BATTERY -> OnboardingStep(
                 id = stepId,
@@ -292,7 +293,7 @@ fun OnboardingScreen(
                     } else {
                         state.recheckPermissions()
                     }
-                }
+                },
             )
             OnboardingStepId.ACCESSIBILITY -> OnboardingStep(
                 id = stepId,
@@ -304,7 +305,7 @@ fun OnboardingScreen(
                 onAction = {
                     PermissionIntents.openAccessibilitySettings(context)
                     state.pollPermission(context, scope, OnboardingStepId.ACCESSIBILITY)
-                }
+                },
             )
             OnboardingStepId.NOTIFICATIONS -> OnboardingStep(
                 id = stepId,
@@ -322,7 +323,7 @@ fun OnboardingScreen(
                         val shouldShowRationale = activity != null &&
                             ActivityCompat.shouldShowRequestPermissionRationale(
                                 activity,
-                                Manifest.permission.POST_NOTIFICATIONS
+                                Manifest.permission.POST_NOTIFICATIONS,
                             )
                         if (notificationPermanentlyDenied || (notificationPromptAttempted && !shouldShowRationale)) {
                             PermissionIntents.openNotificationSettings(context)
@@ -335,7 +336,7 @@ fun OnboardingScreen(
                     } else {
                         state.recheckPermissions()
                     }
-                }
+                },
             )
             OnboardingStepId.CAR_SETUP -> OnboardingStep(
                 id = stepId,
@@ -349,8 +350,8 @@ fun OnboardingScreen(
                     carPrereqWifiAdb,
                     carPrereqHotspot,
                     carPrereqConnected,
-                    carPrereqInstalled
-                )
+                    carPrereqInstalled,
+                ),
             )
             OnboardingStepId.DONE -> OnboardingStep(
                 id = stepId,
@@ -359,7 +360,7 @@ fun OnboardingScreen(
                 description = doneDesc,
                 actionLabel = doneAction,
                 isGranted = { true },
-                onAction = onComplete
+                onAction = onComplete,
             )
         }
     }
@@ -400,7 +401,7 @@ fun OnboardingScreen(
                 stepCount = steps.size,
                 currentStep = safeStepIndex,
                 showBack = safeStepIndex > 0,
-                onBack = { state.previous() }
+                onBack = { state.previous() },
             )
         },
         bottomBar = {
@@ -415,9 +416,9 @@ fun OnboardingScreen(
                 retryBtnLabel = carRetryBtn,
                 onNext = { state.next(lastStepIndex) },
                 onComplete = onComplete,
-                onCarInstall = ::submitInstall
+                onCarInstall = ::submitInstall,
             )
-        }
+        },
     ) { innerPadding ->
         Column(
             modifier = Modifier
@@ -426,7 +427,7 @@ fun OnboardingScreen(
                 .verticalScroll(scrollState)
                 .padding(horizontal = 24.dp, vertical = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
+            verticalArrangement = Arrangement.Center,
         ) {
             val heroColor = if (step.id != OnboardingStepId.WELCOME && stepGranted) {
                 InstallStatusVisuals.DoneColor
@@ -440,13 +441,13 @@ fun OnboardingScreen(
                     modifier = Modifier
                         .size(80.dp)
                         .background(tint.copy(alpha = 0.14f), CircleShape),
-                    contentAlignment = Alignment.Center
+                    contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         icon,
                         contentDescription = null,
                         modifier = Modifier.size(44.dp),
-                        tint = tint
+                        tint = tint,
                     )
                 }
             }
@@ -459,7 +460,7 @@ fun OnboardingScreen(
                     title,
                     style = MaterialTheme.typography.headlineSmall,
                     color = MaterialTheme.colorScheme.onBackground,
-                    textAlign = TextAlign.Center
+                    textAlign = TextAlign.Center,
                 )
             }
 
@@ -472,7 +473,7 @@ fun OnboardingScreen(
                     style = MaterialTheme.typography.bodyLarge,
                     color = Color(0xFFB0BEC5),
                     textAlign = TextAlign.Center,
-                    lineHeight = 22.sp
+                    lineHeight = 22.sp,
                 )
             }
 
@@ -483,7 +484,7 @@ fun OnboardingScreen(
                     stringResource(R.string.onboarding_granted_label),
                     style = MaterialTheme.typography.labelLarge,
                     color = InstallStatusVisuals.DoneColor,
-                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                 )
             }
 
@@ -513,7 +514,7 @@ fun OnboardingScreen(
                     onDismissError = {
                         ipValidationError = null
                         onDismissInstallStatus()
-                    }
+                    },
                 )
             }
         }
@@ -525,7 +526,7 @@ private fun OnboardingTopBar(
     stepCount: Int,
     currentStep: Int,
     showBack: Boolean,
-    onBack: () -> Unit
+    onBack: () -> Unit,
 ) {
     Row(
         modifier = Modifier
@@ -534,17 +535,17 @@ private fun OnboardingTopBar(
             .statusBarsPadding()
             .padding(horizontal = 8.dp, vertical = 4.dp)
             .heightIn(min = 56.dp),
-        verticalAlignment = Alignment.CenterVertically
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         if (showBack) {
             IconButton(
                 onClick = onBack,
-                modifier = Modifier.size(48.dp)
+                modifier = Modifier.size(48.dp),
             ) {
                 Icon(
                     Icons.Default.ArrowBack,
                     contentDescription = stringResource(R.string.action_back),
-                    tint = MaterialTheme.colorScheme.onBackground
+                    tint = MaterialTheme.colorScheme.onBackground,
                 )
             }
         } else {
@@ -554,7 +555,7 @@ private fun OnboardingTopBar(
         Row(
             modifier = Modifier.weight(1f),
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-            verticalAlignment = Alignment.CenterVertically
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             repeat(stepCount) { index ->
                 val isCurrent = index == currentStep
@@ -568,8 +569,8 @@ private fun OnboardingTopBar(
                             } else {
                                 OnboardingDividerColor
                             },
-                            shape = CircleShape
-                        )
+                            shape = CircleShape,
+                        ),
                 )
             }
         }
@@ -585,7 +586,7 @@ private fun CarSetupPrerequisitesCard(prerequisites: List<String>) {
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(12.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, OnboardingDividerColor)
+        border = BorderStroke(1.dp, OnboardingDividerColor),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             prerequisites.forEachIndexed { index, prereq ->
@@ -600,29 +601,29 @@ private fun CarSetupPrerequisitesCard(prerequisites: List<String>) {
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 14.dp)
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
                 ) {
                     Box(
                         modifier = Modifier
                             .size(36.dp)
                             .background(
                                 MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
-                                RoundedCornerShape(8.dp)
+                                RoundedCornerShape(8.dp),
                             ),
-                        contentAlignment = Alignment.Center
+                        contentAlignment = Alignment.Center,
                     ) {
                         Icon(
                             icon,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(20.dp),
                         )
                     }
                     Spacer(Modifier.width(14.dp))
                     Text(
                         prereq,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = MaterialTheme.colorScheme.onSurface,
                     )
                 }
                 if (index < prerequisites.lastIndex) {
@@ -645,11 +646,11 @@ private fun OnboardingBottomBar(
     retryBtnLabel: String,
     onNext: () -> Unit,
     onComplete: () -> Unit,
-    onCarInstall: () -> Unit
+    onCarInstall: () -> Unit,
 ) {
     Surface(
         color = MaterialTheme.colorScheme.background,
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier.fillMaxWidth(),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Divider(color = OnboardingDividerColor.copy(alpha = 0.6f))
@@ -659,7 +660,7 @@ private fun OnboardingBottomBar(
                     .verticalScroll(rememberScrollState())
                     .navigationBarsPadding()
                     .padding(horizontal = 24.dp, vertical = 16.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 when (step.id) {
                     OnboardingStepId.DONE -> {
@@ -670,8 +671,8 @@ private fun OnboardingBottomBar(
                                 .heightIn(min = 52.dp),
                             shape = RoundedCornerShape(16.dp),
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = InstallStatusVisuals.DoneColor
-                            )
+                                containerColor = InstallStatusVisuals.DoneColor,
+                            ),
                         ) {
                             Text(step.actionLabel, style = MaterialTheme.typography.titleSmall)
                         }
@@ -687,13 +688,13 @@ private fun OnboardingBottomBar(
                                         .heightIn(min = 52.dp),
                                     shape = RoundedCornerShape(16.dp),
                                     colors = ButtonDefaults.buttonColors(
-                                        containerColor = InstallStatusVisuals.DoneColor
-                                    )
+                                        containerColor = InstallStatusVisuals.DoneColor,
+                                    ),
                                 ) {
                                     Icon(
                                         Icons.Default.CheckCircle,
                                         contentDescription = null,
-                                        modifier = Modifier.size(20.dp)
+                                        modifier = Modifier.size(20.dp),
                                     )
                                     Spacer(Modifier.width(8.dp))
                                     Text(continueLabel, style = MaterialTheme.typography.titleSmall)
@@ -707,12 +708,12 @@ private fun OnboardingBottomBar(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .heightIn(min = 52.dp),
-                                    shape = RoundedCornerShape(16.dp)
+                                    shape = RoundedCornerShape(16.dp),
                                 ) {
                                     CircularProgressIndicator(
                                         modifier = Modifier.size(18.dp),
                                         strokeWidth = 2.dp,
-                                        color = MaterialTheme.colorScheme.primary
+                                        color = MaterialTheme.colorScheme.primary,
                                     )
                                     Spacer(Modifier.width(8.dp))
                                     Text(installingBtnLabel, style = MaterialTheme.typography.titleSmall)
@@ -720,7 +721,7 @@ private fun OnboardingBottomBar(
                                 Spacer(Modifier.height(8.dp))
                                 TextButton(
                                     onClick = onNext,
-                                    modifier = Modifier.fillMaxWidth()
+                                    modifier = Modifier.fillMaxWidth(),
                                 ) {
                                     Text(skipLabel, color = Color(0xFFB0BEC5))
                                 }
@@ -734,13 +735,13 @@ private fun OnboardingBottomBar(
                                         .heightIn(min = 52.dp),
                                     shape = RoundedCornerShape(16.dp),
                                     colors = ButtonDefaults.buttonColors(
-                                        containerColor = MaterialTheme.colorScheme.primary
-                                    )
+                                        containerColor = MaterialTheme.colorScheme.primary,
+                                    ),
                                 ) {
                                     Icon(
                                         Icons.Default.Refresh,
                                         contentDescription = null,
-                                        modifier = Modifier.size(20.dp)
+                                        modifier = Modifier.size(20.dp),
                                     )
                                     Spacer(Modifier.width(8.dp))
                                     Text(retryBtnLabel, style = MaterialTheme.typography.titleSmall)
@@ -748,7 +749,7 @@ private fun OnboardingBottomBar(
                                 Spacer(Modifier.height(8.dp))
                                 TextButton(
                                     onClick = onNext,
-                                    modifier = Modifier.fillMaxWidth()
+                                    modifier = Modifier.fillMaxWidth(),
                                 ) {
                                     Text(skipLabel, color = Color(0xFFB0BEC5))
                                 }
@@ -762,13 +763,13 @@ private fun OnboardingBottomBar(
                                         .heightIn(min = 52.dp),
                                     shape = RoundedCornerShape(16.dp),
                                     colors = ButtonDefaults.buttonColors(
-                                        containerColor = MaterialTheme.colorScheme.primary
-                                    )
+                                        containerColor = MaterialTheme.colorScheme.primary,
+                                    ),
                                 ) {
                                     Icon(
                                         Icons.Default.DirectionsCar,
                                         contentDescription = null,
-                                        modifier = Modifier.size(20.dp)
+                                        modifier = Modifier.size(20.dp),
                                     )
                                     Spacer(Modifier.width(8.dp))
                                     Text(installBtnLabel, style = MaterialTheme.typography.titleSmall)
@@ -776,7 +777,7 @@ private fun OnboardingBottomBar(
                                 Spacer(Modifier.height(8.dp))
                                 TextButton(
                                     onClick = onNext,
-                                    modifier = Modifier.fillMaxWidth()
+                                    modifier = Modifier.fillMaxWidth(),
                                 ) {
                                     Text(skipLabel, color = Color(0xFFB0BEC5))
                                 }
@@ -792,13 +793,13 @@ private fun OnboardingBottomBar(
                                 .heightIn(min = 52.dp),
                             shape = RoundedCornerShape(16.dp),
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.primary
-                            )
+                                containerColor = MaterialTheme.colorScheme.primary,
+                            ),
                         ) {
                             Icon(
                                 Icons.Default.ArrowForward,
                                 contentDescription = null,
-                                modifier = Modifier.size(20.dp)
+                                modifier = Modifier.size(20.dp),
                             )
                             Spacer(Modifier.width(8.dp))
                             Text(step.actionLabel, style = MaterialTheme.typography.titleSmall)
@@ -819,18 +820,18 @@ private fun OnboardingBottomBar(
                                     InstallStatusVisuals.DoneColor
                                 } else {
                                     MaterialTheme.colorScheme.primary
-                                }
-                            )
+                                },
+                            ),
                         ) {
                             Icon(
                                 if (isGranted) Icons.Default.CheckCircle else Icons.Default.ArrowForward,
                                 contentDescription = null,
-                                modifier = Modifier.size(20.dp)
+                                modifier = Modifier.size(20.dp),
                             )
                             Spacer(Modifier.width(8.dp))
                             Text(
                                 if (isGranted) continueLabel else step.actionLabel,
-                                style = MaterialTheme.typography.titleSmall
+                                style = MaterialTheme.typography.titleSmall,
                             )
                         }
 
@@ -838,7 +839,7 @@ private fun OnboardingBottomBar(
                             Spacer(Modifier.height(8.dp))
                             TextButton(
                                 onClick = onNext,
-                                modifier = Modifier.fillMaxWidth()
+                                modifier = Modifier.fillMaxWidth(),
                             ) {
                                 Text(skipLabel, color = Color(0xFFB0BEC5))
                             }

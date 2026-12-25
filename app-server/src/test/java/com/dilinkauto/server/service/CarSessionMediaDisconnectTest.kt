@@ -29,6 +29,7 @@ class CarSessionMediaDisconnectTest {
         private val store = mutableMapOf<String, Any?>()
         override fun getAll(): MutableMap<String, *> = store
         override fun getString(key: String?, defValue: String?): String? = (store[key] as? String) ?: defValue
+
         @Suppress("UNCHECKED_CAST")
         override fun getStringSet(key: String?, defValues: MutableSet<String>?): MutableSet<String>? =
             (store[key] as? MutableSet<String>) ?: defValues
@@ -48,7 +49,10 @@ class CarSessionMediaDisconnectTest {
             override fun putBoolean(key: String?, value: Boolean) = apply { pending[key!!] = value }
             override fun remove(key: String?) = apply { removals.add(key!!) }
             override fun clear() = apply { removals.addAll(store.keys) }
-            override fun commit(): Boolean { flush(); return true }
+            override fun commit(): Boolean {
+                flush()
+                return true
+            }
             override fun apply() = flush()
             private fun flush() {
                 removals.forEach { store.remove(it) }

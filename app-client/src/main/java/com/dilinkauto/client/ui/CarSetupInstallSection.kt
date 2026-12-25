@@ -62,7 +62,7 @@ internal fun CarSetupInstallSection(
     onInstallOnCar: () -> Unit = {},
     onSkip: () -> Unit = {},
     carInstallBtn: String = "",
-    carSkipBtn: String = ""
+    carSkipBtn: String = "",
 ) {
     // C-6：优先结构化枚举；无枚举信号时回落旧串 parse 兜底（兼容旧 producer / 历史串）。
     val status = installStatusKind ?: InstallStatus.parse(installStatus)
@@ -73,19 +73,19 @@ internal fun CarSetupInstallSection(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }
+                    .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
             ) {
                 Icon(
                     Icons.Default.CheckCircle,
                     contentDescription = null,
                     tint = InstallStatusVisuals.DoneColor,
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier.size(20.dp),
                 )
                 Spacer(Modifier.width(8.dp))
                 Text(
                     installStatus,
                     style = MaterialTheme.typography.labelLarge,
-                    color = InstallStatusVisuals.DoneColor
+                    color = InstallStatusVisuals.DoneColor,
                 )
             }
         }
@@ -94,20 +94,20 @@ internal fun CarSetupInstallSection(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Assertive }
+                    .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Assertive },
             ) {
                 Icon(
                     Icons.Default.Warning,
                     contentDescription = null,
                     tint = InstallStatusVisuals.AttentionColor,
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier.size(20.dp),
                 )
                 Spacer(Modifier.width(8.dp))
                 Text(
                     installStatus,
                     style = MaterialTheme.typography.bodySmall,
                     color = InstallStatusVisuals.AttentionColor,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f),
                 )
                 TextButton(onClick = onDismissError) {
                     Text(stringResource(R.string.updates_dismiss_btn))
@@ -119,20 +119,20 @@ internal fun CarSetupInstallSection(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Assertive }
+                    .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Assertive },
             ) {
                 Icon(
                     Icons.Default.Warning,
                     contentDescription = null,
                     tint = InstallStatusVisuals.ErrorColor,
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier.size(20.dp),
                 )
                 Spacer(Modifier.width(8.dp))
                 Text(
                     installStatus,
                     style = MaterialTheme.typography.bodyMedium,
                     color = InstallStatusVisuals.ErrorColor,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f),
                 )
                 TextButton(onClick = onDismissError) {
                     Text(stringResource(R.string.updates_dismiss_btn))
@@ -144,7 +144,7 @@ internal fun CarSetupInstallSection(
                 modifier = Modifier.fillMaxWidth(),
                 minHeight = 48.dp,
                 shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1A73E8))
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1A73E8)),
             ) {
                 Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
@@ -156,7 +156,7 @@ internal fun CarSetupInstallSection(
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 ) {
                     InstallStageProgress(status = installStatus, statusKind = status)
                 }
@@ -171,7 +171,7 @@ internal fun CarSetupInstallSection(
             ManualCarIpField(
                 value = manualIp,
                 onValueChange = onManualIpChange,
-                errorText = ipValidationError
+                errorText = ipValidationError,
             )
             Spacer(Modifier.height(4.dp))
         }
@@ -179,7 +179,7 @@ internal fun CarSetupInstallSection(
             Text(
                 stringResource(R.string.manual_ip),
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.primary
+                color = MaterialTheme.colorScheme.primary,
             )
         }
     }
@@ -193,7 +193,7 @@ internal fun ManualCarIpField(
     value: String,
     onValueChange: (String) -> Unit,
     errorText: String?,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
 ) {
     OutlinedTextField(
         value = value,
@@ -207,11 +207,11 @@ internal fun ManualCarIpField(
             Text(
                 text = errorText ?: stringResource(R.string.car_install_ip_hint),
                 color = if (errorText != null) InstallStatusVisuals.ErrorColor else Color.Gray,
-                style = MaterialTheme.typography.bodySmall
+                style = MaterialTheme.typography.bodySmall,
             )
         },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-        shape = RoundedCornerShape(10.dp)
+        shape = RoundedCornerShape(10.dp),
     )
 }
 
@@ -223,7 +223,7 @@ internal fun ManualCarIpField(
 @Composable
 fun InstallStageProgress(
     status: String,
-    statusKind: InstallStatus = InstallStatus.parse(status)
+    statusKind: InstallStatus = InstallStatus.parse(status),
 ) {
     val stageIndex = statusKind.stageIndex()
     Column(modifier = Modifier.padding(12.dp)) {
@@ -231,11 +231,13 @@ fun InstallStageProgress(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.semantics(mergeDescendants = true) {
                 liveRegion = LiveRegionMode.Polite
-            }
+            },
         ) {
             CircularProgressIndicator(
-                modifier = Modifier.size(16.dp), strokeWidth = 2.dp,
-                color = MaterialTheme.colorScheme.primary)
+                modifier = Modifier.size(16.dp),
+                strokeWidth = 2.dp,
+                color = MaterialTheme.colorScheme.primary,
+            )
             Spacer(Modifier.width(10.dp))
             Text(status, style = MaterialTheme.typography.bodySmall, color = Color.White, fontWeight = FontWeight.Medium)
         }
@@ -249,18 +251,26 @@ fun InstallStageProgress(
                 }
                 Row(
                     modifier = Modifier.padding(vertical = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box(modifier = Modifier.size(18.dp), contentAlignment = Alignment.Center) {
                         when (stageState) {
-                            "done" -> Icon(Icons.Default.CheckCircle, contentDescription = null,
-                                tint = InstallStatusVisuals.DoneColor, modifier = Modifier.size(12.dp))
+                            "done" -> Icon(
+                                Icons.Default.CheckCircle,
+                                contentDescription = null,
+                                tint = InstallStatusVisuals.DoneColor,
+                                modifier = Modifier.size(12.dp),
+                            )
                             "active" -> CircularProgressIndicator(
-                                modifier = Modifier.size(12.dp), strokeWidth = 2.dp,
-                                color = MaterialTheme.colorScheme.primary)
-                            "pending" -> Box(modifier = Modifier
-                                .size(6.dp)
-                                .background(MaterialTheme.colorScheme.outline, RoundedCornerShape(3.dp)))
+                                modifier = Modifier.size(12.dp),
+                                strokeWidth = 2.dp,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                            "pending" -> Box(
+                                modifier = Modifier
+                                    .size(6.dp)
+                                    .background(MaterialTheme.colorScheme.outline, RoundedCornerShape(3.dp)),
+                            )
                         }
                     }
                     Spacer(Modifier.width(8.dp))
@@ -273,7 +283,7 @@ fun InstallStageProgress(
                             // #757575 on the #1A2332 stage card measured 3.43:1 at
                             // 12sp; onSurfaceVariant measures 7.45:1 (audit UX-05).
                             else -> MaterialTheme.colorScheme.onSurfaceVariant
-                        }
+                        },
                     )
                 }
             }

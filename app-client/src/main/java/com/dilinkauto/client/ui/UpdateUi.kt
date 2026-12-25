@@ -77,14 +77,14 @@ fun MainUpdateBanner() {
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = UPDATE_GREEN_BG)
+                colors = CardDefaults.cardColors(containerColor = UPDATE_GREEN_BG),
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.semantics(mergeDescendants = true) {
                             liveRegion = LiveRegionMode.Polite
-                        }
+                        },
                     ) {
                         Icon(Icons.Default.Download, contentDescription = null, tint = UPDATE_GREEN, modifier = Modifier.size(24.dp))
                         Spacer(Modifier.width(12.dp))
@@ -99,7 +99,7 @@ fun MainUpdateBanner() {
                             onClick = { UpdateManager.downloadUpdate() },
                             modifier = Modifier.weight(1f),
                             shape = RoundedCornerShape(12.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = UPDATE_GREEN)
+                            colors = ButtonDefaults.buttonColors(containerColor = UPDATE_GREEN),
                         ) {
                             Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
@@ -108,7 +108,7 @@ fun MainUpdateBanner() {
                         OutlinedButton(
                             onClick = { dismissedVersion = s.version },
                             modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(12.dp)
+                            shape = RoundedCornerShape(12.dp),
                         ) {
                             Text(stringResource(R.string.updates_dismiss_btn), color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
@@ -121,7 +121,7 @@ fun MainUpdateBanner() {
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Text(stringResource(R.string.updates_downloading_title, s.version), fontWeight = FontWeight.Medium, color = Color.White)
@@ -130,12 +130,12 @@ fun MainUpdateBanner() {
                         progress = s.progress / 100f,
                         modifier = Modifier.fillMaxWidth(),
                         color = MaterialTheme.colorScheme.primary,
-                        trackColor = MaterialTheme.colorScheme.outline
+                        trackColor = MaterialTheme.colorScheme.outline,
                     )
                     Spacer(Modifier.height(4.dp))
                     val announcedProgress = stringResource(
                         R.string.updates_downloading,
-                        downloadProgressMilestone(s.progress)
+                        downloadProgressMilestone(s.progress),
                     )
                     Text(
                         stringResource(R.string.updates_downloading, s.progress),
@@ -144,7 +144,7 @@ fun MainUpdateBanner() {
                         modifier = Modifier.clearAndSetSemantics {
                             liveRegion = LiveRegionMode.Polite
                             contentDescription = announcedProgress
-                        }
+                        },
                     )
                 }
             }
@@ -154,14 +154,14 @@ fun MainUpdateBanner() {
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = UPDATE_GREEN_BG)
+                colors = CardDefaults.cardColors(containerColor = UPDATE_GREEN_BG),
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.semantics(mergeDescendants = true) {
                             liveRegion = LiveRegionMode.Polite
-                        }
+                        },
                     ) {
                         Icon(Icons.Default.CheckCircle, contentDescription = null, tint = UPDATE_GREEN, modifier = Modifier.size(24.dp))
                         Spacer(Modifier.width(12.dp))
@@ -175,7 +175,7 @@ fun MainUpdateBanner() {
                         onClick = { UpdateManager.installUpdate() },
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = UPDATE_GREEN)
+                        colors = ButtonDefaults.buttonColors(containerColor = UPDATE_GREEN),
                     ) {
                         Icon(Icons.Default.InstallMobile, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
@@ -189,7 +189,7 @@ fun MainUpdateBanner() {
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             ) {
                 Row(
                     modifier = Modifier
@@ -198,7 +198,7 @@ fun MainUpdateBanner() {
                         .semantics(mergeDescendants = true) {
                             liveRegion = LiveRegionMode.Polite
                         },
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.primary)
                     Spacer(Modifier.width(12.dp))
@@ -233,7 +233,7 @@ fun AboutUpdateSection() {
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.semantics(mergeDescendants = true) {
                     liveRegion = LiveRegionMode.Polite
-                }
+                },
             ) {
                 CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.width(12.dp))
@@ -245,7 +245,7 @@ fun AboutUpdateSection() {
                 stringResource(R.string.updates_up_to_date, s.version),
                 style = MaterialTheme.typography.bodySmall,
                 color = UPDATE_GREEN,
-                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             )
             TextButton(onClick = { UpdateManager.checkForUpdate(force = true) }, contentPadding = PaddingValues(0.dp)) {
                 Text(stringResource(R.string.updates_check_phone), color = MaterialTheme.colorScheme.primary)
@@ -255,20 +255,20 @@ fun AboutUpdateSection() {
             Column(
                 modifier = Modifier.semantics(mergeDescendants = true) {
                     liveRegion = LiveRegionMode.Polite
-                }
+                },
             ) {
                 Text(stringResource(R.string.updates_available, s.version), style = MaterialTheme.typography.bodySmall, color = UPDATE_ORANGE)
                 Text(
                     stringResource(R.string.updates_size_mb, s.sizeBytes / (1024.0 * 1024.0)),
                     style = MaterialTheme.typography.bodySmall,
-                    color = Color.Gray
+                    color = Color.Gray,
                 )
             }
             Spacer(Modifier.height(8.dp))
             Button(
                 onClick = { UpdateManager.downloadUpdate() },
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp)
+                shape = RoundedCornerShape(12.dp),
             ) {
                 Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
@@ -280,12 +280,12 @@ fun AboutUpdateSection() {
                 progress = s.progress / 100f,
                 modifier = Modifier.fillMaxWidth(),
                 color = MaterialTheme.colorScheme.primary,
-                trackColor = MaterialTheme.colorScheme.outline
+                trackColor = MaterialTheme.colorScheme.outline,
             )
             Spacer(Modifier.height(8.dp))
             val announcedProgress = stringResource(
                 R.string.updates_downloading,
-                downloadProgressMilestone(s.progress)
+                downloadProgressMilestone(s.progress),
             )
             Text(
                 stringResource(R.string.updates_downloading, s.progress),
@@ -294,7 +294,7 @@ fun AboutUpdateSection() {
                 modifier = Modifier.clearAndSetSemantics {
                     liveRegion = LiveRegionMode.Polite
                     contentDescription = announcedProgress
-                }
+                },
             )
         }
         is UpdateState.ReadyToInstall -> {
@@ -302,14 +302,14 @@ fun AboutUpdateSection() {
                 stringResource(R.string.updates_ready, s.version),
                 style = MaterialTheme.typography.bodySmall,
                 color = UPDATE_GREEN,
-                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             )
             Spacer(Modifier.height(8.dp))
             Button(
                 onClick = { UpdateManager.installUpdate() },
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = UPDATE_GREEN)
+                colors = ButtonDefaults.buttonColors(containerColor = UPDATE_GREEN),
             ) {
                 Icon(Icons.Default.InstallMobile, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
@@ -321,7 +321,7 @@ fun AboutUpdateSection() {
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.semantics(mergeDescendants = true) {
                     liveRegion = LiveRegionMode.Polite
-                }
+                },
             ) {
                 CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.width(12.dp))
@@ -333,7 +333,7 @@ fun AboutUpdateSection() {
                 s.message,
                 style = MaterialTheme.typography.bodySmall,
                 color = UPDATE_RED,
-                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Assertive }
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Assertive },
             )
             Spacer(Modifier.height(4.dp))
             // issue #396 OBS-2：安装失败且本地已校验包还在时，重试直接重走安装（不整轮重下）；
@@ -345,7 +345,7 @@ fun AboutUpdateSection() {
                         UpdateRetry.RECHECK -> UpdateManager.checkForUpdate(force = true)
                     }
                 },
-                contentPadding = PaddingValues(0.dp)
+                contentPadding = PaddingValues(0.dp),
             ) {
                 Text(stringResource(R.string.updates_retry), color = MaterialTheme.colorScheme.primary)
             }
@@ -364,7 +364,7 @@ fun AboutUpdateSection() {
         description = stringResource(R.string.updates_auto_check_desc),
         contentPadding = PaddingValues(vertical = 4.dp),
         titleColor = Color.White,
-        descriptionColor = Color.Gray
+        descriptionColor = Color.Gray,
     )
 
     LabeledSwitchRow(
@@ -377,6 +377,6 @@ fun AboutUpdateSection() {
         description = stringResource(R.string.updates_auto_download_desc),
         contentPadding = PaddingValues(vertical = 4.dp),
         titleColor = Color.White,
-        descriptionColor = Color.Gray
+        descriptionColor = Color.Gray,
     )
 }

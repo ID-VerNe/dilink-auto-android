@@ -207,190 +207,192 @@ fun DesktopWindow(app: DesktopApp, onClose: () -> Unit) {
         SideEffect { composeWindowRef.set(window) }
         CompositionLocalProvider(LocalIndication provides DesktopFocusIndication) {
             Row(Modifier.fillMaxSize().background(Palette.Backdrop)) {
-            NavRail(
-                view = view,
-                onSelectView = { view = it },
-                onGoHome = { session?.goHome() },
-                onGoBack = { session?.goBack() },
-                onGoRecent = { session?.goRecent() },
-            )
-            Box(Modifier.fillMaxSize()) {
-                val current = session
-                if (view == DesktopView.MIRROR && phoneHost == null) {
-                    ConnectionSetupView(
-                        initialHost = "",
-                        initialDevMode = devMode,
-                        recentHosts = recentHosts,
-                        onConnect = { host, nextDevMode ->
-                            app.connect(host = host, devMode = nextDevMode)
-                            view = DesktopView.MIRROR
-                        },
-                        onOpenDisplaySettings = { view = DesktopView.DISPLAY },
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                } else if (view == DesktopView.MIRROR) {
-                    // 只在"镜像"页且处于 LIVE_VIDEO 时挂载 SwingPanel（audit WIN-01）：
-                    // AWT 组件恒在 Compose 内容之上，绝不能在已挂载的 SwingPanel 上叠加
-                    // Compose 浮层。首帧未到达、断连恢复或自愈上限提示时完全不组合 SwingPanel。
-                    when (
-                        resolveMirrorSurfaceMode(
-                            hasSession = current != null,
-                            state = sessionState,
-                            firstFrameReceived = firstFrameReceived,
-                            selfHealAlert = selfHealAlert,
+                NavRail(
+                    view = view,
+                    onSelectView = { view = it },
+                    onGoHome = { session?.goHome() },
+                    onGoBack = { session?.goBack() },
+                    onGoRecent = { session?.goRecent() },
+                )
+                Box(Modifier.fillMaxSize()) {
+                    val current = session
+                    if (view == DesktopView.MIRROR && phoneHost == null) {
+                        ConnectionSetupView(
+                            initialHost = "",
+                            initialDevMode = devMode,
+                            recentHosts = recentHosts,
+                            onConnect = { host, nextDevMode ->
+                                app.connect(host = host, devMode = nextDevMode)
+                                view = DesktopView.MIRROR
+                            },
+                            onOpenDisplaySettings = { view = DesktopView.DISPLAY },
+                            modifier = Modifier.fillMaxSize(),
                         )
-                    ) {
-                        MirrorSurfaceMode.LIVE_VIDEO -> {
-                            // key(generation)：重连后换的是新的 videoView，必须让 SwingPanel 重建。
-                            key(current!!.generation) {
-                                SwingPanel(
-                                    background = Color.Black,
-                                    factory = {
-                                        current.videoView.apply {
-                                            onToggleFullscreen = { setFullscreen(!fullscreen) }
-                                        }
-                                    },
-                                    update = { view ->
-                                        view.onToggleFullscreen = { setFullscreen(!fullscreen) }
-                                    },
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .semantics { contentDescription = SwingVideoView.ACCESSIBLE_NAME },
+                    } else if (view == DesktopView.MIRROR) {
+                        // 只在"镜像"页且处于 LIVE_VIDEO 时挂载 SwingPanel（audit WIN-01）：
+                        // AWT 组件恒在 Compose 内容之上，绝不能在已挂载的 SwingPanel 上叠加
+                        // Compose 浮层。首帧未到达、断连恢复或自愈上限提示时完全不组合 SwingPanel。
+                        when (
+                            resolveMirrorSurfaceMode(
+                                hasSession = current != null,
+                                state = sessionState,
+                                firstFrameReceived = firstFrameReceived,
+                                selfHealAlert = selfHealAlert,
+                            )
+                        ) {
+                            MirrorSurfaceMode.LIVE_VIDEO -> {
+                                // key(generation)：重连后换的是新的 videoView，必须让 SwingPanel 重建。
+                                key(current!!.generation) {
+                                    SwingPanel(
+                                        background = Color.Black,
+                                        factory = {
+                                            current.videoView.apply {
+                                                onToggleFullscreen = { setFullscreen(!fullscreen) }
+                                            }
+                                        },
+                                        update = { view ->
+                                            view.onToggleFullscreen = { setFullscreen(!fullscreen) }
+                                        },
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .semantics { contentDescription = SwingVideoView.ACCESSIBLE_NAME },
+                                    )
+                                }
+                            }
+
+                            MirrorSurfaceMode.LOADING -> {
+                                StagedLoadingView(
+                                    phoneHost = app.phoneHost.orEmpty(),
+                                    sessionState = if (current == null) SessionState.IDLE else sessionState,
+                                    firstFrameReceived = firstFrameReceived,
+                                    sessionGeneration = current?.generation,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            }
+
+                            MirrorSurfaceMode.RECOVERY -> {
+                                DisconnectRecoveryCard(
+                                    phoneHost = app.phoneHost.orEmpty(),
+                                    reachedStreaming = reachedStreaming,
+                                    streamingDurationSeconds = streamingDurationSeconds,
+                                    error = lastError,
+                                    logNotice = logNotice,
+                                    onReconnect = { app.restart(dpiOverride = null, hwaccelEnabled = null) },
+                                    onOpenLog = ::openLog,
+                                    onOpenDisplaySettings = { view = DesktopView.DISPLAY },
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            }
+
+                            MirrorSurfaceMode.SELF_HEAL_ALERT -> {
+                                SelfHealRecoveryCard(
+                                    alert = selfHealAlert!!,
+                                    logNotice = logNotice,
+                                    onReconnect = { app.restart(dpiOverride = null, hwaccelEnabled = null) },
+                                    onOpenLog = ::openLog,
+                                    onContinueWatching = { app.dismissSelfHealAlert() },
+                                    modifier = Modifier.fillMaxSize(),
                                 )
                             }
                         }
-
-                        MirrorSurfaceMode.LOADING -> {
-                            StagedLoadingView(
-                                phoneHost = app.phoneHost.orEmpty(),
-                                sessionState = if (current == null) SessionState.IDLE else sessionState,
-                                firstFrameReceived = firstFrameReceived,
-                                sessionGeneration = current?.generation,
-                                modifier = Modifier.fillMaxSize(),
-                            )
-                        }
-
-                        MirrorSurfaceMode.RECOVERY -> {
-                            DisconnectRecoveryCard(
-                                phoneHost = app.phoneHost.orEmpty(),
-                                reachedStreaming = reachedStreaming,
-                                streamingDurationSeconds = streamingDurationSeconds,
-                                error = lastError,
-                                logNotice = logNotice,
-                                onReconnect = { app.restart(dpiOverride = null, hwaccelEnabled = null) },
-                                onOpenLog = ::openLog,
-                                onOpenDisplaySettings = { view = DesktopView.DISPLAY },
-                                modifier = Modifier.fillMaxSize(),
-                            )
-                        }
-
-                        MirrorSurfaceMode.SELF_HEAL_ALERT -> {
-                            SelfHealRecoveryCard(
-                                alert = selfHealAlert!!,
-                                logNotice = logNotice,
-                                onReconnect = { app.restart(dpiOverride = null, hwaccelEnabled = null) },
-                                onOpenLog = ::openLog,
-                                onContinueWatching = { app.dismissSelfHealAlert() },
-                                modifier = Modifier.fillMaxSize(),
-                            )
-                        }
                     }
-                }
 
-                when (view) {
-                    DesktopView.SETUP -> ConnectionSetupView(
-                        initialHost = phoneHost.orEmpty(),
-                        initialDevMode = devMode,
-                        recentHosts = recentHosts,
-                        onConnect = { host, nextDevMode ->
-                            app.connect(host = host, devMode = nextDevMode)
-                            view = DesktopView.MIRROR
-                        },
-                        onOpenDisplaySettings = { view = DesktopView.DISPLAY },
-                        modifier = Modifier.fillMaxSize(),
-                    )
+                    when (view) {
+                        DesktopView.SETUP -> ConnectionSetupView(
+                            initialHost = phoneHost.orEmpty(),
+                            initialDevMode = devMode,
+                            recentHosts = recentHosts,
+                            onConnect = { host, nextDevMode ->
+                                app.connect(host = host, devMode = nextDevMode)
+                                view = DesktopView.MIRROR
+                            },
+                            onOpenDisplaySettings = { view = DesktopView.DISPLAY },
+                            modifier = Modifier.fillMaxSize(),
+                        )
 
-                    DesktopView.APPS -> AppGridView(
-                        apps = appList,
-                        onLaunch = { pkg ->
-                            session?.launchApp(pkg)
-                            // 点击后自动切回"镜像"页：启动命令走输入通道到手机侧
-                            // vd-server，app 出现在镜像里而不是本页 —— 留在本页就是
-                            // "点了没反应"的体感（2026-10-09 实测：用户点高德后以为
-                            // 失败，手动切到镜像页才发现早已成功）。
-                            view = DesktopView.MIRROR
-                        },
-                        modifier = Modifier.fillMaxSize().background(Palette.Backdrop),
-                    )
+                        DesktopView.APPS -> AppGridView(
+                            apps = appList,
+                            onLaunch = { pkg ->
+                                session?.launchApp(pkg)
+                                // 点击后自动切回"镜像"页：启动命令走输入通道到手机侧
+                                // vd-server，app 出现在镜像里而不是本页 —— 留在本页就是
+                                // "点了没反应"的体感（2026-10-09 实测：用户点高德后以为
+                                // 失败，手动切到镜像页才发现早已成功）。
+                                view = DesktopView.MIRROR
+                            },
+                            modifier = Modifier.fillMaxSize().background(Palette.Backdrop),
+                        )
 
-                    DesktopView.DISPLAY -> DisplaySettingsView(
-                        state = DisplayPanelState(
-                            phoneHost = phoneHost.orEmpty(),
-                            devMode = devMode,
-                            screens = screens,
-                            fullscreen = fullscreen,
-                            dpi = app.startupDpi,
-                            hwaccel = app.startupHwaccel,
-                            hardwareInUse = hardwareInUse,
-                            keepAwake = keepAwake,
-                            keepAwakeSupported = app.keepAwakeSupported,
-                            phoneScreenOn = phoneScreenOn,
-                            phoneScreenHint = phoneScreenHint,
-                            phoneScreenHintIsError = phoneScreenHintIsError,
-                            phoneScreenEnabled = current != null,
-                        ),
-                        onToggleFullscreen = ::setFullscreen,
-                        onMoveToScreen = { screen ->
-                            // 全屏状态下位置被忽略，先退回浮动窗口（并还原规范尺寸）。
-                            if (fullscreen) applyWindowed()
-                            window.setLocation(screen.x, screen.y)
-                            // 尺寸语义（2026-10-10 起）：先取规范尺寸（视口 + 导航栏，
-                            // audit WIN-14 —— 视频区才与握手视口同比例），目标屏放不下
-                            // 时按屏 bounds 收缩（audit D-L7 的原意：从大屏搬到小屏不能
-                            // 让窗口大部分留在屏外）。直接 setSize 而不是赋值
-                            // `windowState.size`：后者在"值相等"时不会下发，窗口被用户
-                            // 手动改过尺寸后就搬不回规范尺寸。
-                            val maxWidth = maxOf(MIN_MOVED_WINDOW_PX, screen.width - MOVED_WINDOW_MARGIN_PX)
-                            val maxHeight = maxOf(MIN_MOVED_WINDOW_PX, screen.height - MOVED_WINDOW_MARGIN_PX)
-                            val width = minOf(app.viewportWidth + RAIL_WIDTH_PX, maxWidth)
-                            val height = minOf(app.viewportHeight, maxHeight)
-                            window.setSize(width, height)
-                            windowState.size = DpSize(width.dp, height.dp)
-                        },
-                        onToggleKeepAwake = { app.setKeepAwake(it) },
-                        onOpenConnectionSetup = { view = DesktopView.SETUP },
-                        onTogglePhoneScreen = { on ->
-                            // 命令真的进了输入通道才翻转本地开关（audit WIN-12）：
-                            // 输入口未连上时 setDisplayPower 返回 false，若照翻，
-                            // 显示的"意图"就会与手机的真实状态长期不一致。
-                            if (session?.setDisplayPower(on) == true) {
-                                phoneScreenOn = on
-                                phoneScreenHintIsError = false
-                                phoneScreenHint = if (on) "已显示手机屏幕（投屏继续）"
-                                else "已隐藏手机屏幕（全屏黑遮罩，投屏继续）"
-                            } else {
-                                phoneScreenHintIsError = true
-                                phoneScreenHint = "开关未变：输入口尚未连上，请稍后重试"
-                            }
-                        },
-                        onApplyAndReconnect = { host, nextDevMode, dpi, hwaccel ->
-                            app.restart(
-                                dpiOverride = dpi,
-                                hwaccelEnabled = hwaccel,
-                                phoneHost = host,
-                                devMode = nextDevMode,
-                            )
-                        },
-                        modifier = Modifier.fillMaxSize(),
-                    )
+                        DesktopView.DISPLAY -> DisplaySettingsView(
+                            state = DisplayPanelState(
+                                phoneHost = phoneHost.orEmpty(),
+                                devMode = devMode,
+                                screens = screens,
+                                fullscreen = fullscreen,
+                                dpi = app.startupDpi,
+                                hwaccel = app.startupHwaccel,
+                                hardwareInUse = hardwareInUse,
+                                keepAwake = keepAwake,
+                                keepAwakeSupported = app.keepAwakeSupported,
+                                phoneScreenOn = phoneScreenOn,
+                                phoneScreenHint = phoneScreenHint,
+                                phoneScreenHintIsError = phoneScreenHintIsError,
+                                phoneScreenEnabled = current != null,
+                            ),
+                            onToggleFullscreen = ::setFullscreen,
+                            onMoveToScreen = { screen ->
+                                // 全屏状态下位置被忽略，先退回浮动窗口（并还原规范尺寸）。
+                                if (fullscreen) applyWindowed()
+                                window.setLocation(screen.x, screen.y)
+                                // 尺寸语义（2026-10-10 起）：先取规范尺寸（视口 + 导航栏，
+                                // audit WIN-14 —— 视频区才与握手视口同比例），目标屏放不下
+                                // 时按屏 bounds 收缩（audit D-L7 的原意：从大屏搬到小屏不能
+                                // 让窗口大部分留在屏外）。直接 setSize 而不是赋值
+                                // `windowState.size`：后者在"值相等"时不会下发，窗口被用户
+                                // 手动改过尺寸后就搬不回规范尺寸。
+                                val maxWidth = maxOf(MIN_MOVED_WINDOW_PX, screen.width - MOVED_WINDOW_MARGIN_PX)
+                                val maxHeight = maxOf(MIN_MOVED_WINDOW_PX, screen.height - MOVED_WINDOW_MARGIN_PX)
+                                val width = minOf(app.viewportWidth + RAIL_WIDTH_PX, maxWidth)
+                                val height = minOf(app.viewportHeight, maxHeight)
+                                window.setSize(width, height)
+                                windowState.size = DpSize(width.dp, height.dp)
+                            },
+                            onToggleKeepAwake = { app.setKeepAwake(it) },
+                            onOpenConnectionSetup = { view = DesktopView.SETUP },
+                            onTogglePhoneScreen = { on ->
+                                // 命令真的进了输入通道才翻转本地开关（audit WIN-12）：
+                                // 输入口未连上时 setDisplayPower 返回 false，若照翻，
+                                // 显示的"意图"就会与手机的真实状态长期不一致。
+                                if (session?.setDisplayPower(on) == true) {
+                                    phoneScreenOn = on
+                                    phoneScreenHintIsError = false
+                                    phoneScreenHint = if (on) {
+                                        "已显示手机屏幕（投屏继续）"
+                                    } else {
+                                        "已隐藏手机屏幕（全屏黑遮罩，投屏继续）"
+                                    }
+                                } else {
+                                    phoneScreenHintIsError = true
+                                    phoneScreenHint = "开关未变：输入口尚未连上，请稍后重试"
+                                }
+                            },
+                            onApplyAndReconnect = { host, nextDevMode, dpi, hwaccel ->
+                                app.restart(
+                                    dpiOverride = dpi,
+                                    hwaccelEnabled = hwaccel,
+                                    phoneHost = host,
+                                    devMode = nextDevMode,
+                                )
+                            },
+                            modifier = Modifier.fillMaxSize(),
+                        )
 
-                    DesktopView.MIRROR -> Unit
+                        DesktopView.MIRROR -> Unit
+                    }
                 }
             }
         }
     }
-}
-
 }
 
 /**

@@ -14,7 +14,7 @@ class HandshakeFactoryTest {
 
     private class FakePackageInfo(
         name: String?,
-        private val longCode: Long
+        private val longCode: Long,
     ) : PackageInfo() {
         init {
             versionName = name
@@ -41,7 +41,7 @@ class HandshakeFactoryTest {
             audioEnabled = true,
             monoAtHandshakeMs = 1234L,
             wallClockAtHandshakeMs = 5678L,
-            packageInfo = pi
+            packageInfo = pi,
         )
 
         assertEquals(26041512, req.appVersionCode)
@@ -66,7 +66,7 @@ class HandshakeFactoryTest {
             audioEnabled = false,
             monoAtHandshakeMs = 100L,
             wallClockAtHandshakeMs = 200L,
-            packageInfo = pi
+            packageInfo = pi,
         )
 
         assertEquals(26041599, req.appVersionCode)

@@ -97,8 +97,11 @@ class AdbDeployerTest {
         val logs = mutableListOf<String>()
 
         val ok = deployer(runner).deploy(
-            config(), adbPort = 5555, jarPath = VdDeploy.JAR_PATH,
-            expectedSha256 = validSha, authToken = testAuthToken,
+            config(),
+            adbPort = 5555,
+            jarPath = VdDeploy.JAR_PATH,
+            expectedSha256 = validSha,
+            authToken = testAuthToken,
         ) { logs.add(it) }
 
         assertTrue(ok)
@@ -262,7 +265,8 @@ class AdbDeployerTest {
 
         val a = launch { deployer.deploy(config(), 5555, VdDeploy.JAR_PATH, validSha, authToken = testAuthToken) {} }
         val b = launch { deployer.deploy(config(), 5555, VdDeploy.JAR_PATH, validSha, authToken = testAuthToken) {} }
-        a.join(); b.join()
+        a.join()
+        b.join()
 
         assertEquals("不得有两轮部署同时在跑", 1, maxOverlap.get())
     }

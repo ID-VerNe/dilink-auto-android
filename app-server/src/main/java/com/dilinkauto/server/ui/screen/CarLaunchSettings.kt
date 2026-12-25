@@ -37,13 +37,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -53,12 +52,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dilinkauto.server.R
 import com.dilinkauto.server.ui.SectionHeading
-import com.dilinkauto.server.ui.adaptiveMinHeight
 import com.dilinkauto.server.ui.adaptiveMinWidth
 import com.dilinkauto.server.ui.theme.CarThemeMode
-import com.dilinkauto.server.ui.theme.CardElevatedColor
-import com.dilinkauto.server.ui.theme.ChipUnselectedColor
-import com.dilinkauto.server.ui.theme.WarningColor
 import com.dilinkauto.server.ui.theme.carColors
 
 /**
@@ -102,7 +97,7 @@ internal fun SettingSection(
      * issue #202 评审第 2 条：输入框下方的"实际生效值 / 视口上限"提示。
      * null = 这一段不需要（比特率/帧率/档位只有 DPI 会被视口上限削减）。
      */
-    note: String? = null
+    note: String? = null,
 ) {
     val focusManager = LocalFocusManager.current
 
@@ -122,14 +117,14 @@ internal fun SettingSection(
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     SectionHeading(
                         title,
                         color = MaterialTheme.colorScheme.onSurface,
-                        style = MaterialTheme.typography.titleSmall
+                        style = MaterialTheme.typography.titleSmall,
                     )
                     Spacer(Modifier.width(8.dp))
                     Text(
@@ -137,14 +132,14 @@ internal fun SettingSection(
                         color = MaterialTheme.carColors.warning,
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
-                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                     )
                 }
                 Spacer(Modifier.height(2.dp))
                 Text(
                     subtitle,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodySmall
+                    style = MaterialTheme.typography.bodySmall,
                 )
             }
 
@@ -160,7 +155,7 @@ internal fun SettingSection(
                         compactLabel,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.bodySmall
+                        style = MaterialTheme.typography.bodySmall,
                     )
                 },
                 placeholder = {
@@ -169,12 +164,12 @@ internal fun SettingSection(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.bodySmall
+                        style = MaterialTheme.typography.bodySmall,
                     )
                 },
                 keyboardOptions = KeyboardOptions(
                     keyboardType = KeyboardType.Number,
-                    imeAction = ImeAction.Done
+                    imeAction = ImeAction.Done,
                 ),
                 keyboardActions = KeyboardActions(onDone = {
                     commit()
@@ -184,15 +179,18 @@ internal fun SettingSection(
                     .adaptiveMinWidth(96.dp, maxWidth = 148.dp)
                     .semantics { contentDescription = inputA11yDescription }
                     .onFocusChanged { focusState ->
-                        if (focusState.isFocused) hadFocus = true
-                        else if (hadFocus) commit()
+                        if (focusState.isFocused) {
+                            hadFocus = true
+                        } else if (hadFocus) {
+                            commit()
+                        }
                     },
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedTextColor = MaterialTheme.colorScheme.onSurface,
                     unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
                     focusedBorderColor = MaterialTheme.colorScheme.primary,
-                    unfocusedBorderColor = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                    unfocusedBorderColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                ),
             )
         }
 
@@ -205,7 +203,7 @@ internal fun SettingSection(
                 .fillMaxWidth()
                 .selectableGroup(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             presets.forEach { (label, value) ->
                 val isSelected = selectedPresetValue == value
@@ -216,7 +214,7 @@ internal fun SettingSection(
                     colors = ButtonDefaults.buttonColors(
                         containerColor = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.carColors.chipUnselected,
                         // 选中态严格使用 onPrimary，避免浅色主色按钮上出现低对比度文字（audit UX-03）。
-                        contentColor = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+                        contentColor = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
                     ),
                     // 车机触控下限 48dp，使用 sizeIn/widthIn/heightIn 允许大字号缩放时自适应增高不裁字。
                     modifier = Modifier
@@ -227,7 +225,7 @@ internal fun SettingSection(
                             selected = isSelected
                             role = Role.RadioButton
                         },
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                 ) {
                     Text(label, style = MaterialTheme.typography.labelSmall, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal)
                 }
@@ -239,7 +237,7 @@ internal fun SettingSection(
             hint,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.bodySmall,
-            lineHeight = 16.sp
+            lineHeight = 16.sp,
         )
         // issue #202：越界回落对用户不可见的问题在这里补齐 —— 用 WarningColor 与普通
         // hint 区分开，明确"填的不是实际生效的那个数"。
@@ -250,7 +248,7 @@ internal fun SettingSection(
                 color = MaterialTheme.carColors.warning,
                 style = MaterialTheme.typography.bodySmall,
                 lineHeight = 16.sp,
-                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             )
         }
     }
@@ -266,7 +264,7 @@ internal fun SettingSection(
 @Composable
 internal fun ThemeModeSection(
     selectedMode: CarThemeMode,
-    onModeChange: (CarThemeMode) -> Unit
+    onModeChange: (CarThemeMode) -> Unit,
 ) {
     val options = listOf(
         CarThemeMode.AUTO to stringResource(R.string.theme_mode_auto),
@@ -280,27 +278,27 @@ internal fun ThemeModeSection(
             Text(
                 stringResource(R.string.theme_mode_title),
                 color = MaterialTheme.colorScheme.onSurface,
-                style = MaterialTheme.typography.titleSmall
+                style = MaterialTheme.typography.titleSmall,
             )
             Spacer(Modifier.width(8.dp))
             Text(
                 currentLabel,
                 color = MaterialTheme.carColors.warning,
                 style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Bold,
             )
         }
         Spacer(Modifier.height(2.dp))
         Text(
             stringResource(R.string.theme_mode_desc),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.bodySmall
+            style = MaterialTheme.typography.bodySmall,
         )
         Spacer(Modifier.height(8.dp))
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             options.forEach { (mode, label) ->
                 val isSelected = selectedMode == mode
@@ -309,15 +307,15 @@ internal fun ThemeModeSection(
                     shape = RoundedCornerShape(8.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.carColors.chipUnselected,
-                        contentColor = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+                        contentColor = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
                     ),
                     modifier = Modifier.height(34.dp),
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp)
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
                 ) {
                     Text(
                         label,
                         style = MaterialTheme.typography.labelSmall,
-                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
                     )
                 }
             }
@@ -337,20 +335,20 @@ internal fun WifiAdbSetupCard() {
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.carColors.cardElevated)
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.carColors.cardElevated),
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             SectionHeading(
                 stringResource(R.string.wifi_adb_setup_title),
                 color = MaterialTheme.carColors.warning,
-                style = MaterialTheme.typography.titleSmall
+                style = MaterialTheme.typography.titleSmall,
             )
             Spacer(Modifier.height(8.dp))
             Text(
                 stringResource(R.string.wifi_adb_setup_desc),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodySmall,
-                lineHeight = 18.sp
+                lineHeight = 18.sp,
             )
         }
     }

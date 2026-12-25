@@ -45,7 +45,7 @@ object NioWriter {
                 if (System.nanoTime() > deadline) {
                     throw IOException(
                         "Write timed out: ${buf.remaining()} bytes remaining, " +
-                            "send buffer full for ${timeoutNs / 1_000_000}ms"
+                            "send buffer full for ${timeoutNs / 1_000_000}ms",
                     )
                 }
                 LockSupport.parkNanos(WRITE_BACKOFF_NS)
@@ -87,7 +87,7 @@ object NioWriter {
                     }
                     throw IOException(
                         "Write timed out: $remaining bytes remaining, " +
-                            "send buffer full for ${timeoutNs / 1_000_000}ms"
+                            "send buffer full for ${timeoutNs / 1_000_000}ms",
                     )
                 }
                 LockSupport.parkNanos(WRITE_BACKOFF_NS)

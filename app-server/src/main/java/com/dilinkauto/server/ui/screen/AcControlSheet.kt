@@ -36,9 +36,9 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -199,7 +199,7 @@ internal fun AcControlSheet(
                             text = temperature?.let { AcControlState.formatChipTemp(it) } ?: "--",
                             color = MaterialTheme.colorScheme.onSurface,
                             style = MaterialTheme.typography.headlineMedium.copy(
-                                fontFeatureSettings = "tnum"
+                                fontFeatureSettings = "tnum",
                             ),
                         )
                         when (started) {
@@ -207,20 +207,20 @@ internal fun AcControlSheet(
                                 text = stringResource(R.string.ac_state_on),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 style = MaterialTheme.typography.bodyLarge,
-                                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+                                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                             )
                             false -> Text(
                                 text = stringResource(R.string.ac_state_off),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 style = MaterialTheme.typography.bodyLarge,
-                                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+                                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                             )
                             else -> {}
                         }
                     }
                     AcActionButton(
                         label = stringResource(
-                            if (started == true) R.string.ac_action_turn_off else R.string.ac_action_turn_on
+                            if (started == true) R.string.ac_action_turn_off else R.string.ac_action_turn_on,
                         ),
                         enabled = started != null,
                         active = started == true,
@@ -320,13 +320,13 @@ private fun AcSteppersColumn(
                 text = temperature?.let { AcControlState.formatChipTemp(it) } ?: "--",
                 color = MaterialTheme.colorScheme.onSurface,
                 style = MaterialTheme.typography.headlineLarge.copy(
-                    fontFeatureSettings = "tnum"
+                    fontFeatureSettings = "tnum",
                 ),
                 textAlign = TextAlign.Center,
                 modifier = Modifier.clearAndSetSemantics {
                     liveRegion = LiveRegionMode.Polite
                     contentDescription = announcedTempText
-                }
+                },
             )
             AcStepButton(
                 label = "+",
@@ -374,13 +374,13 @@ private fun AcSteppersColumn(
                         text = wind?.toString() ?: "--",
                         color = MaterialTheme.colorScheme.onSurface,
                         style = MaterialTheme.typography.headlineSmall.copy(
-                            fontFeatureSettings = "tnum"
+                            fontFeatureSettings = "tnum",
                         ),
                         textAlign = TextAlign.Center,
                         modifier = Modifier.clearAndSetSemantics {
                             liveRegion = LiveRegionMode.Polite
                             contentDescription = announcedWindText
-                        }
+                        },
                     )
                 }
                 AcStepButton(
@@ -497,16 +497,19 @@ private fun AcStepButton(
             .size(AcControlLayout.STEP_BUTTON_SIZE_DP.dp)
             .clip(CircleShape)
             .background(
-                if (enabled) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
-                else Color.Transparent
+                if (enabled) {
+                    MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                } else {
+                    Color.Transparent
+                },
             )
             .border(
                 1.dp,
                 MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 0.35f else 0.2f),
-                CircleShape
+                CircleShape,
             )
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = description }
+            .semantics { contentDescription = description },
     ) {
         Text(
             label,
@@ -514,7 +517,7 @@ private fun AcStepButton(
             modifier = Modifier.clearAndSetSemantics {},
             color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
             fontSize = 24.sp,
-            textAlign = TextAlign.Center
+            textAlign = TextAlign.Center,
         )
     }
 }
@@ -558,13 +561,13 @@ private fun AcActionButton(
             value = checked,
             enabled = enabled,
             role = Role.Switch,
-            onValueChange = { onClick() }
+            onValueChange = { onClick() },
         )
     } else {
         Modifier.clickable(
             enabled = enabled,
             role = Role.Button,
-            onClick = onClick
+            onClick = onClick,
         )
     }
 
@@ -581,15 +584,15 @@ private fun AcActionButton(
                     Modifier.semantics { this.stateDescription = stateDescription }
                 } else {
                     Modifier
-                }
+                },
             )
-            .padding(horizontal = 12.dp)
+            .padding(horizontal = 12.dp),
     ) {
         Text(
             text = label,
             color = textColor,
             style = MaterialTheme.typography.bodyLarge.copy(
-                fontWeight = if (visualState == AcActionVisualState.ACTIVE) FontWeight.SemiBold else FontWeight.Medium
+                fontWeight = if (visualState == AcActionVisualState.ACTIVE) FontWeight.SemiBold else FontWeight.Medium,
             ),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

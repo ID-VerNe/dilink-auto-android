@@ -29,7 +29,7 @@ object ConnectionFactory {
         host: String,
         port: Int,
         scope: CoroutineScope,
-        timeoutMs: Long = CONNECT_TIMEOUT_MS
+        timeoutMs: Long = CONNECT_TIMEOUT_MS,
     ): Connection =
         withContext(Dispatchers.IO) {
             val channel = SocketChannel.open()
@@ -45,7 +45,9 @@ object ConnectionFactory {
                 }
                 Connection(channel, scope)
             } catch (e: Exception) {
-                try { channel.close() } catch (_: Exception) {}
+                try {
+                    channel.close()
+                } catch (_: Exception) {}
                 throw e
             }
         }
@@ -59,7 +61,7 @@ object ConnectionFactory {
         port: Int,
         authToken: String,
         scope: CoroutineScope,
-        timeoutMs: Long = CONNECT_TIMEOUT_MS
+        timeoutMs: Long = CONNECT_TIMEOUT_MS,
     ): Connection =
         withContext(Dispatchers.IO) {
             if (!VdSessionAuth.isValidAuthToken(authToken)) {
@@ -81,14 +83,16 @@ object ConnectionFactory {
                 VdSessionAuth.writeClientHandshakeAndAwaitAck(channel, authToken, remainingMs)
                 Connection(channel, scope)
             } catch (e: Exception) {
-                try { channel.close() } catch (_: Exception) {}
+                try {
+                    channel.close()
+                } catch (_: Exception) {}
                 throw e
             }
         }
 
     suspend fun accept(
         port: Int,
-        scope: CoroutineScope
+        scope: CoroutineScope,
     ): Connection = withContext(Dispatchers.IO) {
         val channel = ServerSocketChannel.open()
         channel.configureBlocking(false)

@@ -27,7 +27,7 @@ class ServerApp : Application() {
         val channel = NotificationChannel(
             CHANNEL_SERVICE,
             getString(R.string.notification_channel_name),
-            NotificationManager.IMPORTANCE_LOW
+            NotificationManager.IMPORTANCE_LOW,
         ).apply {
             setShowBadge(false)
         }

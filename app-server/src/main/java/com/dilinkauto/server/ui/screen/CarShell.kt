@@ -13,6 +13,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -33,21 +40,13 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import com.dilinkauto.protocol.MediaAction
-import com.dilinkauto.protocol.MediaMetadata
 import com.dilinkauto.protocol.PlaybackState
 import com.dilinkauto.protocol.TextInput
 import com.dilinkauto.server.R
 import com.dilinkauto.server.data.PinnedAppsRepository
-import com.dilinkauto.server.service.AcControlState
 import com.dilinkauto.server.service.AcChipLabel
+import com.dilinkauto.server.service.AcControlState
 import com.dilinkauto.server.service.CarConnectionService
 import com.dilinkauto.server.ui.InfoBar
 import com.dilinkauto.server.ui.InfoChip
@@ -57,8 +56,6 @@ import com.dilinkauto.server.ui.nav.DockAppShortcut
 import com.dilinkauto.server.ui.nav.NavBarLayout
 import com.dilinkauto.server.ui.nav.PersistentBottomNavBar
 import com.dilinkauto.server.ui.nav.PersistentNavBar
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 
 /**
  * Top-level car shell: streaming layout (mirror + nav bar) or launch screen.
@@ -114,7 +111,7 @@ fun CarShell(service: CarConnectionService) {
     LaunchedEffect(currentScreen) {
         if (com.dilinkauto.server.BuildConfig.DEBUG) {
             service.carLogSend(
-                "[Trace] t=${android.os.SystemClock.uptimeMillis()} [Screen] now=${currentScreen.name}"
+                "[Trace] t=${android.os.SystemClock.uptimeMillis()} [Screen] now=${currentScreen.name}",
             )
         }
     }
@@ -125,7 +122,7 @@ fun CarShell(service: CarConnectionService) {
     val appList by service.appList.collectAsState()
     val hasApps = appList.isNotEmpty()
     val isConnected = state == CarConnectionService.State.STREAMING ||
-            state == CarConnectionService.State.CONNECTED
+        state == CarConnectionService.State.CONNECTED
 
     // issue #278-PA：空调弹出设置块的开合状态，由叶子组件 AcControlSheetHost 消费。
     val acSheetState = remember { AcSheetState() }
@@ -145,7 +142,7 @@ fun CarShell(service: CarConnectionService) {
             Toast.makeText(
                 localContext,
                 localContext.getString(R.string.ac_write_failed),
-                Toast.LENGTH_SHORT
+                Toast.LENGTH_SHORT,
             ).show()
         }
     }
@@ -156,7 +153,7 @@ fun CarShell(service: CarConnectionService) {
             Toast.makeText(
                 localContext,
                 localContext.getString(R.string.ac_write_failed),
-                Toast.LENGTH_SHORT
+                Toast.LENGTH_SHORT,
             ).show()
         }
     }
@@ -174,7 +171,7 @@ fun CarShell(service: CarConnectionService) {
     // streaming layout visible so CarContentArea's video-wait overlay covers the ~2s
     // VD redeploy gap instead of flashing the full CarLaunchScreen.
     val showStreamingMode = hasApps &&
-            (isConnected || state == CarConnectionService.State.CONNECTING)
+        (isConnected || state == CarConnectionService.State.CONNECTING)
 
     // 导航栏断开键二次确认弹窗：若弹窗打开期间手机端自行断开，自动收起弹窗；真实断连时清空最近启动记录。
     var showDisconnectConfirm by remember { mutableStateOf(false) }
@@ -223,7 +220,7 @@ fun CarShell(service: CarConnectionService) {
             apps = appList,
             pinnedPackages = pinnedApps,
             recentPackages = recentApps,
-            maxSlots = NavBarLayout.MAX_SHORTCUT_SLOTS
+            maxSlots = NavBarLayout.MAX_SHORTCUT_SLOTS,
         )
     }
 
@@ -242,14 +239,14 @@ fun CarShell(service: CarConnectionService) {
                 Text(
                     stringResource(R.string.action_disconnect_confirm_title),
                     color = Color.White,
-                    style = MaterialTheme.typography.titleLarge
+                    style = MaterialTheme.typography.titleLarge,
                 )
             },
             text = {
                 Text(
                     stringResource(R.string.action_disconnect_confirm_body),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodyLarge
+                    style = MaterialTheme.typography.bodyLarge,
                 )
             },
             confirmButton = {
@@ -261,31 +258,31 @@ fun CarShell(service: CarConnectionService) {
                     },
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.error,
-                        contentColor = Color.White
+                        contentColor = Color.White,
                     ),
-                    modifier = Modifier.heightIn(min = 48.dp)
+                    modifier = Modifier.heightIn(min = 48.dp),
                 ) {
                     Text(
                         stringResource(R.string.action_disconnect),
-                        style = MaterialTheme.typography.labelLarge
+                        style = MaterialTheme.typography.labelLarge,
                     )
                 }
             },
             dismissButton = {
                 TextButton(
                     onClick = { showDisconnectConfirm = false },
-                    modifier = Modifier.heightIn(min = 48.dp)
+                    modifier = Modifier.heightIn(min = 48.dp),
                 ) {
                     Text(
                         stringResource(R.string.action_cancel),
                         color = Color.White,
-                        style = MaterialTheme.typography.labelLarge
+                        style = MaterialTheme.typography.labelLarge,
                     )
                 }
             },
             containerColor = MaterialTheme.colorScheme.surface,
             titleContentColor = Color.White,
-            textContentColor = MaterialTheme.colorScheme.onSurfaceVariant
+            textContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 
@@ -318,9 +315,10 @@ fun CarShell(service: CarConnectionService) {
                     )
                 }
             }
-            Row(modifier = Modifier
-                .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.background),
             ) {
                 StreamingLeftNavBar(
                     isConnected = isConnected,
@@ -345,7 +343,7 @@ fun CarShell(service: CarConnectionService) {
                         onTogglePin = togglePin,
                         pinnedRepo = pinnedRepo,
                         textInputHolder = textInputHolder,
-                        modifier = Modifier.weight(1f).fillMaxHeight()
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
                     )
                 }
             }
@@ -353,7 +351,7 @@ fun CarShell(service: CarConnectionService) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.background)
+                    .background(MaterialTheme.colorScheme.background),
             ) {
                 // issue #54：竖屏没有左栏，顶部信息条改为常驻（仅空 chip 时不渲染）。
                 InfoChipHost(
@@ -370,7 +368,7 @@ fun CarShell(service: CarConnectionService) {
                     onTogglePin = togglePin,
                     pinnedRepo = pinnedRepo,
                     textInputHolder = textInputHolder,
-                    modifier = Modifier.weight(1f).fillMaxWidth()
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
                 )
                 StreamingBottomNavBar(
                     isConnected = isConnected,
@@ -533,9 +531,9 @@ private fun InfoChipHost(
                             city = it.city,
                             condition = it.condition,
                             temperature = it.temperature,
-                            updatedAtMs = it.updatedAtMs
+                            updatedAtMs = it.updatedAtMs,
                         ),
-                        isStale = it.isStale
+                        isStale = it.isStale,
                     )
                 } ?: com.dilinkauto.protocol.WeatherFormat.formatWeather(null, isStale = false)
                 add(InfoChip(weatherText))
@@ -543,9 +541,9 @@ private fun InfoChipHost(
                     InfoChip(
                         com.dilinkauto.protocol.BatteryFormat.formatBattery(
                             level = phoneStatusState?.level,
-                            charging = phoneStatusState?.charging
-                        )
-                    )
+                            charging = phoneStatusState?.charging,
+                        ),
+                    ),
                 )
                 // issue #278-PA：空调 chip（可点）：常显当前设定温度（`24°`），空调关显「关」；
                 // 无有效数据（读链路失败/未初始化）整个不渲染——不留死入口（UX 表 S2）。
@@ -557,20 +555,20 @@ private fun InfoChipHost(
                             InfoChip(
                                 text = tempText,
                                 onClick = onOpenAcSheet,
-                                contentDescription = localContext.getString(R.string.ac_chip_a11y, tempText)
-                            )
+                                contentDescription = localContext.getString(R.string.ac_chip_a11y, tempText),
+                            ),
                         )
                     }
                     AcChipLabel.Off -> add(
                         InfoChip(
                             text = acOffText,
                             onClick = onOpenAcSheet,
-                            contentDescription = localContext.getString(R.string.ac_chip_a11y, acOffText)
-                        )
+                            contentDescription = localContext.getString(R.string.ac_chip_a11y, acOffText),
+                        ),
                     )
                     AcChipLabel.Hidden -> {}
                 }
-            }
+            },
         )
     }
 
@@ -691,7 +689,7 @@ private fun CarContentArea(
     onTogglePin: (String) -> Unit,
     pinnedRepo: PinnedAppsRepository,
     textInputHolder: TextInputUiHolder,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
 ) {
     // 媒体元数据/播放态只在内容区读取，避免整壳层随歌曲进度重组。
     val mediaMetadata by service.mediaMetadata.collectAsState()
@@ -718,7 +716,7 @@ private fun CarContentArea(
         MirrorContent(
             service = service,
             textInputHolder = textInputHolder,
-            visible = currentScreen == Screen.APP
+            visible = currentScreen == Screen.APP,
         )
         if (currentScreen == Screen.APP) {
             VideoWaitOverlay(service = service)
@@ -730,7 +728,7 @@ private fun CarContentArea(
                     pinnedApps = pinnedApps,
                     onTogglePin = onTogglePin,
                     pinnedRepo = pinnedRepo,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f),
                 )
                 val homeMetadata = mediaMetadata
                 if (showMedia && homeMetadata != null) {
@@ -748,11 +746,11 @@ private fun CarContentArea(
                     } else {
                         Box(
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                            contentAlignment = Alignment.CenterEnd
+                            contentAlignment = Alignment.CenterEnd,
                         ) {
                             NowPlayingCollapsedChip(
                                 metadata = homeMetadata,
-                                onExpand = { homeBarCollapsed = false }
+                                onExpand = { homeBarCollapsed = false },
                             )
                         }
                     }
@@ -785,20 +783,20 @@ private fun VideoWaitOverlay(service: CarConnectionService) {
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background),
-        contentAlignment = Alignment.Center
+        contentAlignment = Alignment.Center,
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier.semantics(mergeDescendants = true) {
                 liveRegion = LiveRegionMode.Polite
-            }
+            },
         ) {
             CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
             Spacer(Modifier.height(16.dp))
             Text(
                 statusMessage.ifEmpty { stringResource(R.string.status_starting_vd) },
                 color = MaterialTheme.colorScheme.onBackground,
-                style = MaterialTheme.typography.titleMedium
+                style = MaterialTheme.typography.titleMedium,
             )
         }
     }

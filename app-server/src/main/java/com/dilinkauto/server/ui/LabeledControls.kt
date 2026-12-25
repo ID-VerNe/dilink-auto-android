@@ -55,10 +55,10 @@ fun LabeledSwitchRow(
                 value = checked,
                 enabled = enabled,
                 role = Role.Switch,
-                onValueChange = onCheckedChange
+                onValueChange = onCheckedChange,
             )
             .padding(contentPadding),
-        verticalAlignment = Alignment.CenterVertically
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         if (leadingContent != null) {
             leadingContent()
@@ -69,14 +69,14 @@ fun LabeledSwitchRow(
                 style = titleStyle,
                 color = titleColor,
                 fontWeight = titleFontWeight,
-                maxLines = titleMaxLines
+                maxLines = titleMaxLines,
             )
             if (description != null) {
                 Text(
                     text = description,
                     style = descriptionStyle,
                     color = descriptionColor,
-                    maxLines = descriptionMaxLines
+                    maxLines = descriptionMaxLines,
                 )
             }
         }
@@ -84,7 +84,7 @@ fun LabeledSwitchRow(
             checked = checked,
             onCheckedChange = null,
             enabled = enabled,
-            colors = switchColors
+            colors = switchColors,
         )
     }
 }
@@ -109,15 +109,15 @@ fun LabeledRadioRow(
                 selected = selected,
                 enabled = enabled,
                 role = Role.RadioButton,
-                onClick = onClick
+                onClick = onClick,
             )
             .padding(contentPadding),
-        verticalAlignment = Alignment.CenterVertically
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         RadioButton(
             selected = selected,
             onClick = null,
-            enabled = enabled
+            enabled = enabled,
         )
         Spacer(Modifier.width(8.dp))
         Text(text = label)

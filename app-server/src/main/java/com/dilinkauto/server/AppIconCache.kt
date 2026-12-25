@@ -82,11 +82,13 @@ class AppIconCache internal constructor(
      * @return 本次成功准备的图标数量
      */
     suspend fun prepareAll(apps: List<com.dilinkauto.protocol.AppInfo>, sizePx: Int): Int = withContext(Dispatchers.IO) {
-        val sem = Semaphore(4)  // 8 核 A53，限制并发度为 4 以控制 native 堆峰值
+        val sem = Semaphore(4) // 8 核 A53，限制并发度为 4 以控制 native 堆峰值
         val results = coroutineScope {
-            apps.map { app -> async {
-                sem.withPermit { prepareOne(app.packageName, sizePx) }
-            } }.awaitAll()
+            apps.map { app ->
+                async {
+                    sem.withPermit { prepareOne(app.packageName, sizePx) }
+                }
+            }.awaitAll()
         }
         // 解码完成后清空源 PNG 字节缓存，避免原始 PNG 与已解码 Bitmap 双份驻留内存
         sourceCache.clear()
@@ -131,11 +133,15 @@ class AppIconCache internal constructor(
                 val decoded = BitmapFactory.decodeByteArray(source, 0, source.size) ?: return null
                 val resized = if (decoded.width != sizePx || decoded.height != sizePx) {
                     val scaled = Bitmap.createScaledBitmap(decoded, sizePx, sizePx, true)
-                    if (scaled !== decoded) decoded.recycle()  // 及时回收 192x192 中间位图
+                    if (scaled !== decoded) decoded.recycle() // 及时回收 192x192 中间位图
                     scaled
-                } else decoded
+                } else {
+                    decoded
+                }
                 resized.asImageBitmap()
-            } catch (_: Exception) { null }
+            } catch (_: Exception) {
+                null
+            }
         }
 
         /**

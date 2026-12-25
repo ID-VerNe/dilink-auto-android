@@ -26,7 +26,7 @@ class HomeScreenLayoutTest {
         val gridHeightWithMedia = HomeLayoutBudget.availableGridHeightDp(
             viewportHeightDp = 333,
             showUtilityHeader = true,
-            showExpandedMediaBar = true
+            showExpandedMediaBar = true,
         )
         assertEquals(237, gridHeightWithMedia)
         assertTrue("媒体播放时 AppGrid 高度必须 >= 225dp，实测 $gridHeightWithMedia", gridHeightWithMedia >= 225)
@@ -82,7 +82,7 @@ class HomeScreenLayoutTest {
     fun `CarShell preserves phoneScreenToggleFailed toast handling`() {
         assertTrue(
             "CarShell 必须继续监听 phoneScreenToggleFailed 并弹出失败提示",
-            carShellSrc.contains("service.phoneScreenToggleFailed.collect")
+            carShellSrc.contains("service.phoneScreenToggleFailed.collect"),
         )
     }
 

@@ -93,7 +93,7 @@ internal class CarCommandRouter(
     fun dispatch(f: FrameCodec.Frame) {
         PipeLog.log("Car command received: 0x${Integer.toHexString(f.messageType.toInt() and 0xFF)}")
         when (f.messageType) {
-            ControlMsg.LAUNCH_APP -> {                // S-02（issue #330）：decode 与包名校验必须在 TouchReader 内同步完成——
+            ControlMsg.LAUNCH_APP -> { // S-02（issue #330）：decode 与包名校验必须在 TouchReader 内同步完成——
                 // 恶意 payload 记日志后直接 return，异常不外逃，也不向后台队列提交任务
                 // 或产生任何 am start / resolve-activity 命令。
                 val safePkg = try {
@@ -108,8 +108,14 @@ internal class CarCommandRouter(
                 }
                 submitBlockingCommand("launch") { launchApp(safePkg) }
             }
-            ControlMsg.GO_BACK -> { exec("input -d ${displayId()} keyevent 4"); checkStackEmpty() }
-            ControlMsg.GO_HOME -> { exec("input -d ${displayId()} keyevent 3"); checkStackEmpty() }
+            ControlMsg.GO_BACK -> {
+                exec("input -d ${displayId()} keyevent 4")
+                checkStackEmpty()
+            }
+            ControlMsg.GO_HOME -> {
+                exec("input -d ${displayId()} keyevent 3")
+                checkStackEmpty()
+            }
             ControlMsg.GO_RECENT -> quickSwitch()
             ControlMsg.APP_UNINSTALL -> {
                 // 安全加固：不再由 vd-server 以 shell UID 静默执行 `pm uninstall`，
@@ -208,7 +214,9 @@ internal class CarCommandRouter(
             // 只有形如 "pkg/activity" 且不含空格的输出才可信，否则回退到隐式 intent。
             val component = raw?.takeIf { it.contains('/') && !it.contains(' ') }
             val out = if (component != null) {
-                val safeComponent = try { requireComponentName(component) } catch (e: Exception) {
+                val safeComponent = try {
+                    requireComponentName(component)
+                } catch (e: Exception) {
                     PipeLog.err("launchApp: rejecting non-component resolve output")
                     null
                 }
@@ -217,7 +225,9 @@ internal class CarCommandRouter(
                     val o = execOut("am start --display ${displayId()} -n ${VdDeploy.shellQuote(safeComponent)}")
                     fillLaunchedApp(safePkg)
                     o
-                } else null
+                } else {
+                    null
+                }
             } else {
                 PipeLog.log("launchApp: resolve raw='${raw ?: "<null>"}' not a component — fallback to implicit intent")
                 val o = execOut("am start --display ${displayId()} -a android.intent.action.MAIN -c android.intent.category.LAUNCHER $quotedPkg")
@@ -226,7 +236,9 @@ internal class CarCommandRouter(
             }
             // 同步执行并记录 am start 的完整输出（成功是 "Starting: Intent ..."，失败会带 Error/Exception）
             PipeLog.log("launchApp: am start result='${out?.trim()?.replace(Regex("\\s+"), " ") ?: "<no output>"}'")
-        } catch (e: Exception) { PipeLog.err("launch: ${e.message}") }
+        } catch (e: Exception) {
+            PipeLog.err("launch: ${e.message}")
+        }
     }
 
     /** Ping the phone when the last VD activity finishes, so it can stop mirroring. */
@@ -299,7 +311,8 @@ internal class CarCommandRouter(
             // 窗口内探到可见任务就直接返回 —— 不误报、也不再搬任务。
             val settled = settleWindow.awaitContent {
                 val probe = ActivityDumpParser.displaySection(
-                    execOut("dumpsys activity activities 2>/dev/null") ?: "", id
+                    execOut("dumpsys activity activities 2>/dev/null") ?: "",
+                    id,
                 )
                 probe != null && ActivityDumpParser.isTopTaskVisible(probe)
             }
@@ -321,7 +334,7 @@ internal class CarCommandRouter(
                     "${recents.size} live tasks, allowlist=" +
                     (allowedPackages.size.takeIf { it > 0 }?.toString() ?: "<not handed down>") +
                     ", target=" +
-                    (target?.let { "${it.packageName}#${it.taskId}" } ?: "<none>")
+                    (target?.let { "${it.packageName}#${it.taskId}" } ?: "<none>"),
             )
             if (target == null) {
                 // issue #111（候选 1）：没有可迁移的活任务时，降级启动「最近用过、但当前
@@ -335,12 +348,12 @@ internal class CarCommandRouter(
                 }
                 PipeLog.log(
                     "ensureContent: display=$id fallback: launching recent allowlisted app " +
-                        "${fallback.packageName} (Task ${fallback.taskId} hasTask=false) via am start -n ${fallback.component}"
+                        "${fallback.packageName} (Task ${fallback.taskId} hasTask=false) via am start -n ${fallback.component}",
                 )
                 val fbOut = execOut("am start --display $id -n ${VdDeploy.shellQuote(fallback.component)}")
                 PipeLog.log(
                     "ensureContent: fallback am start -> " +
-                        (fbOut?.trim()?.replace(Regex("\\s+"), " ")?.take(200) ?: "<no output>")
+                        (fbOut?.trim()?.replace(Regex("\\s+"), " ")?.take(200) ?: "<no output>"),
                 )
                 // 铺满与层树复查复用 launchApp 的后台链路（异步，不阻塞建屏线程）。
                 fillLaunchedApp(fallback.packageName)
@@ -424,7 +437,7 @@ internal class CarCommandRouter(
      */
     private fun launcherPackage(): String? {
         val out = execOut(
-            "cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME 2>/dev/null"
+            "cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME 2>/dev/null",
         )
         val line = out?.lineSequence()?.map { it.trim() }?.lastOrNull { it.contains('/') } ?: return null
         return line.substringAfterLast(' ')
@@ -457,7 +470,7 @@ internal class CarCommandRouter(
                 val target = RecentsParser.pickQuickSwitchTarget(recents, current, SELF_PACKAGE, allowedPackages)
                 PipeLog.log(
                     "quickSwitch: ${recents.size} live tasks, current=$current, target=" +
-                        (target?.let { "${it.packageName}#${it.taskId}" } ?: "<none>")
+                        (target?.let { "${it.packageName}#${it.taskId}" } ?: "<none>"),
                 )
                 if (target != null) {
                     val out = execOut("am start --display $id --task ${target.taskId} -n ${VdDeploy.shellQuote(target.component)}")
@@ -467,7 +480,9 @@ internal class CarCommandRouter(
                     // 跨 display 迁移 + resize 同样是脱同步的触发形态（issue #19）。
                     recheckLayersAfterFill()
                 }
-            } catch (e: Exception) { PipeLog.err("quickSwitch: ${e.message}") }
+            } catch (e: Exception) {
+                PipeLog.err("quickSwitch: ${e.message}")
+            }
         }
     }
 
@@ -510,7 +525,9 @@ internal class CarCommandRouter(
                         recheckLayersAfterFill()
                     }
                 }
-            } catch (e: Exception) { PipeLog.err("launchApp fill: ${e.message}") }
+            } catch (e: Exception) {
+                PipeLog.err("launchApp fill: ${e.message}")
+            }
         }
     }
 
@@ -604,9 +621,11 @@ internal class CarCommandRouter(
             // 服务进程，全部连接断开（用户视角 = "点主页立马闪退"）。
             // launcher / systemui 原本就跳过（搬了会遮挡用户 app）。
             val isSelf = topComponent != null && topComponent.startsWith(SELF_PACKAGE + "/")
-            val skip = topComponent == null || taskId == null ||
+            val skip = topComponent == null ||
+                taskId == null ||
                 topComponent.contains("launcher", true) ||
-                topComponent.contains("systemui", true) || isSelf
+                topComponent.contains("systemui", true) ||
+                isSelf
             if (!skip) {
                 PipeLog.log("Moving app $topComponent (Task $taskId) from display $fromDisplay to $toDisplay")
                 exec("am display move-stack $taskId $toDisplay")
@@ -653,7 +672,7 @@ internal class CarCommandRouter(
         toDisplay: Int,
         budgetMs: Long = TEARDOWN_PROBE_DELAY_MS * 4,
         skipTasks: Set<Int> = emptySet(),
-        onPending: (List<Int>) -> Unit = {}
+        onPending: (List<Int>) -> Unit = {},
     ): Boolean {
         if (fromDisplay < 0 || toDisplay < 0 || fromDisplay == toDisplay) return true
         val startedAt = System.nanoTime()
@@ -661,7 +680,7 @@ internal class CarCommandRouter(
         fun bail(stage: String, pending: List<Int>): Boolean {
             PipeLog.err(
                 "[teardown-move-all] budget exceeded at $stage (${elapsedMs()}ms > ${budgetMs}ms) — " +
-                    "remainingTasks=${pending.joinToString(prefix = "[", postfix = "]")}"
+                    "remainingTasks=${pending.joinToString(prefix = "[", postfix = "]")}",
             )
             onPending(pending)
             return false
@@ -695,7 +714,7 @@ internal class CarCommandRouter(
                 PipeLog.log(
                     "[teardown-move-all] skipping tasks=${skipped.joinToString(prefix = "[", postfix = "]")} " +
                         "home=${homeIds.joinToString(prefix = "[", postfix = "]")} " +
-                        "alreadyMoved=${skipTasks.joinToString(prefix = "[", postfix = "]")}"
+                        "alreadyMoved=${skipTasks.joinToString(prefix = "[", postfix = "]")}",
                 )
             }
             if (tasks.isEmpty()) {
@@ -705,7 +724,7 @@ internal class CarCommandRouter(
             }
             PipeLog.log(
                 "[teardown-move-all] from=$fromDisplay to=$toDisplay tasks=" +
-                    tasks.joinToString(prefix = "[", postfix = "]")
+                    tasks.joinToString(prefix = "[", postfix = "]"),
             )
             for (taskId in tasks) {
                 exec("am display move-stack $taskId $toDisplay")
@@ -784,7 +803,7 @@ internal class CarCommandRouter(
             val density = block?.let { ActivityDumpParser.extractDensity(it) } ?: "<unknown>"
             PipeLog.log(
                 "[teardown-move] task=$taskId moved-to=$toDisplay displayId=$display " +
-                    "bounds=$bounds compat=$compat windowMode=$windowMode densityDpi=$density"
+                    "bounds=$bounds compat=$compat windowMode=$windowMode densityDpi=$density",
             )
         } catch (e: Exception) {
             PipeLog.err("[teardown-move] task=$taskId probe failed: ${e.message}")
@@ -807,7 +826,7 @@ internal class CarCommandRouter(
             val residual = if (vdDisplayId >= 0) ActivityDumpParser.tasksInDisplay(activitiesDump, vdDisplayId) else emptyList()
             PipeLog.log(
                 "[teardown-display] display#0 init=${zero?.first ?: "<unknown>"} cur=${zero?.second ?: "<unknown>"} " +
-                    "vd=$vdDisplayId residualTasks=${residual.joinToString(prefix = "[", postfix = "]")}"
+                    "vd=$vdDisplayId residualTasks=${residual.joinToString(prefix = "[", postfix = "]")}",
             )
         } catch (e: Exception) {
             PipeLog.err("[teardown-display] probe failed: ${e.message}")

@@ -1,10 +1,8 @@
 package com.dilinkauto.server.service
 
+import android.content.Context
 import android.content.ContextWrapper
 import android.content.SharedPreferences
-import com.dilinkauto.server.R
-import com.dilinkauto.server.decoder.SurfaceWaitLogger
-import android.content.Context
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.content.res.Resources
@@ -15,6 +13,8 @@ import com.dilinkauto.protocol.ControlMsg
 import com.dilinkauto.protocol.DataMsg
 import com.dilinkauto.protocol.FrameCodec
 import com.dilinkauto.protocol.VideoMsg
+import com.dilinkauto.server.R
+import com.dilinkauto.server.decoder.SurfaceWaitLogger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -27,7 +27,6 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -70,6 +69,7 @@ class CarSessionCoordinatorConnectTest {
         private val store = mutableMapOf<String, Any?>()
         override fun getAll(): MutableMap<String, *> = store
         override fun getString(key: String?, defValue: String?): String? = (store[key] as? String) ?: defValue
+
         @Suppress("UNCHECKED_CAST")
         override fun getStringSet(key: String?, defValues: MutableSet<String>?): MutableSet<String>? =
             (store[key] as? MutableSet<String>) ?: defValues
@@ -93,7 +93,10 @@ class CarSessionCoordinatorConnectTest {
             override fun putBoolean(key: String?, value: Boolean): SharedPreferences.Editor = also { pending[key!!] = value }
             override fun remove(key: String?): SharedPreferences.Editor = also { removals.add(key!!) }
             override fun clear(): SharedPreferences.Editor = also { removals.addAll(store.keys) }
-            override fun commit(): Boolean { flush(); return true }
+            override fun commit(): Boolean {
+                flush()
+                return true
+            }
             override fun apply() = flush()
             private fun flush() {
                 removals.forEach { store.remove(it) }
@@ -397,7 +400,7 @@ class CarSessionCoordinatorConnectTest {
         }
         val fakePrefs = Proxy.newProxyInstance(
             SharedPreferences::class.java.classLoader,
-            arrayOf(SharedPreferences::class.java)
+            arrayOf(SharedPreferences::class.java),
         ) { _, method, args ->
             when (method.name) {
                 "getInt" -> args[1]
@@ -492,7 +495,10 @@ class CarSessionCoordinatorConnectTest {
                     }
                 }
                 conn.start(enableHeartbeat = false)
-            }.apply { isDaemon = true; start() }
+            }.apply {
+                isDaemon = true
+                start()
+            }
 
             coordinator.connectToPhone("127.0.0.1", port)
 
@@ -504,7 +510,7 @@ class CarSessionCoordinatorConnectTest {
             assertEquals(
                 "首个到达对端的帧必须是 HANDSHAKE_REQUEST，严禁被离线 CAR_LOG 抢先",
                 Channel.CONTROL to ControlMsg.HANDSHAKE_REQUEST,
-                snapshot.first()
+                snapshot.first(),
             )
             assertTrue("握手成功入队后 handshakeDone 应为 true", coordinator.handshakeDone)
         } finally {
@@ -569,7 +575,9 @@ class CarSessionCoordinatorConnectTest {
         } finally {
             logWriter.shutdown()
             saturatedCtrl.disconnect()
-            try { accepted.close() } catch (_: Exception) {}
+            try {
+                accepted.close()
+            } catch (_: Exception) {}
             testScope.cancel()
             audioExecutor.shutdownNow()
             Dispatchers.resetMain()

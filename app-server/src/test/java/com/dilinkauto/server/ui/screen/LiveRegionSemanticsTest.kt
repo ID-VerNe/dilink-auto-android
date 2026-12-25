@@ -26,7 +26,7 @@ class LiveRegionSemanticsTest {
         val statusFn = src.substringAfter("fun ConnectionStatus(").substringBefore("fun ManualConnectBox")
         assertTrue(
             "ConnectionStatus 的 IDLE / CONNECTING / CONNECTED 三个分支均须声明 LiveRegionMode.Polite",
-            Regex("""LiveRegionMode\.Polite""").findAll(statusFn).count() >= 3
+            Regex("""LiveRegionMode\.Polite""").findAll(statusFn).count() >= 3,
         )
     }
 
@@ -44,7 +44,7 @@ class LiveRegionSemanticsTest {
         assertTrue("AcControlSheet 必须为温度与风量使用 clearAndSetSemantics 防抖播报", src.contains("clearAndSetSemantics"))
         assertTrue(
             "AcControlSheet 电源状态、温度与风量读数均须声明 LiveRegionMode.Polite",
-            Regex("""LiveRegionMode\.Polite""").findAll(src).count() >= 4
+            Regex("""LiveRegionMode\.Polite""").findAll(src).count() >= 4,
         )
     }
 
@@ -54,7 +54,7 @@ class LiveRegionSemanticsTest {
         val section = src.substringAfter("fun SettingSection").substringBefore("fun WifiAdbSetupCard")
         assertTrue(
             "SettingSection 的 currentValueText 与 note 均须声明 LiveRegionMode.Polite",
-            Regex("""LiveRegionMode\.Polite""").findAll(section).count() >= 2
+            Regex("""LiveRegionMode\.Polite""").findAll(section).count() >= 2,
         )
     }
 

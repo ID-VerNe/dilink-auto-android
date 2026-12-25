@@ -75,7 +75,7 @@ class CarThemeModeTest {
         val ratio = contrastRatio(fg, bg)
         assertTrue(
             "$label contrast ratio was %.2f:1, expected >= %.1f:1".format(ratio, minRatio),
-            ratio >= minRatio
+            ratio >= minRatio,
         )
     }
 

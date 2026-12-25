@@ -107,16 +107,30 @@ class GlPipelineDiagFlagCachingTest {
             val c = text[i]
             when (state) {
                 State.Code -> when {
-                    c == '"' -> { state = State.Str; out.append(c); i++ }
-                    c == '\'' -> { state = State.Char; out.append(c); i++ }
-                    c == '/' && i + 1 < n && text[i + 1] == '/' -> { state = State.Line; i += 2 }
+                    c == '"' -> {
+                        state = State.Str
+                        out.append(c)
+                        i++
+                    }
+                    c == '\'' -> {
+                        state = State.Char
+                        out.append(c)
+                        i++
+                    }
+                    c == '/' && i + 1 < n && text[i + 1] == '/' -> {
+                        state = State.Line
+                        i += 2
+                    }
                     c == '/' && i + 1 < n && text[i + 1] == '*' -> {
                         state = State.Block
                         blockDepth = 1
                         out.append(' ')
                         i += 2
                     }
-                    else -> { out.append(c); i++ }
+                    else -> {
+                        out.append(c)
+                        i++
+                    }
                 }
                 State.Str -> {
                     out.append(c)
@@ -139,11 +153,17 @@ class GlPipelineDiagFlagCachingTest {
                     }
                 }
                 State.Line -> {
-                    if (c == '\n') { state = State.Code; out.append(c) }
+                    if (c == '\n') {
+                        state = State.Code
+                        out.append(c)
+                    }
                     i++
                 }
                 State.Block -> when {
-                    c == '/' && i + 1 < n && text[i + 1] == '*' -> { blockDepth++; i += 2 }
+                    c == '/' && i + 1 < n && text[i + 1] == '*' -> {
+                        blockDepth++
+                        i += 2
+                    }
                     c == '*' && i + 1 < n && text[i + 1] == '/' -> {
                         blockDepth--
                         i += 2

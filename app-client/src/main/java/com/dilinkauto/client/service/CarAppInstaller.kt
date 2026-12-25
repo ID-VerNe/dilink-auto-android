@@ -23,7 +23,7 @@ import java.io.File
  */
 class CarAppInstaller(
     private val context: Context,
-    private val onStatus: (InstallStatus, String) -> Unit
+    private val onStatus: (InstallStatus, String) -> Unit,
 ) : CarInstaller<Dadb> {
 
     private val privKey: File = File(context.filesDir, "adbkey")
@@ -45,7 +45,7 @@ class CarAppInstaller(
      */
     override fun readInstalledVersion(dadb: Dadb): String? {
         val output = dadb.shell(
-            "dumpsys package com.dilinkauto.server 2>/dev/null | grep versionName"
+            "dumpsys package com.dilinkauto.server 2>/dev/null | grep versionName",
         ).allOutput
         return parseInstalledVersion(output)
     }

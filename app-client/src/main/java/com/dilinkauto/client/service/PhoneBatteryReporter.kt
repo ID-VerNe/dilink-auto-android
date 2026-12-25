@@ -22,7 +22,7 @@ import kotlin.math.roundToInt
 internal data class BatterySample(
     val level: Int,
     val charging: Boolean,
-    val temperatureC: Int?
+    val temperatureC: Int?,
 )
 
 /**
@@ -42,7 +42,7 @@ internal fun parseBatterySample(
     levelRaw: Int,
     scale: Int,
     status: Int,
-    temperatureTenths: Int
+    temperatureTenths: Int,
 ): BatterySample? {
     if (levelRaw < 0 || scale <= 0) return null
     // 四舍五入到整数百分比，再夹到 0..100：有的机型 scale 与 level 组合会给出 100.x。
@@ -83,7 +83,7 @@ internal class PhoneBatteryReporter(
     private val scope: CoroutineScope,
     private val context: Context,
     private val isReady: () -> Boolean,
-    private val send: (Byte, ByteArray) -> Boolean
+    private val send: (Byte, ByteArray) -> Boolean,
 ) {
     private val gate = BatteryReportGate()
     private var receiver: BroadcastReceiver? = null
@@ -108,7 +108,7 @@ internal class PhoneBatteryReporter(
             context,
             receiver,
             filter,
-            ContextCompat.RECEIVER_NOT_EXPORTED
+            ContextCompat.RECEIVER_NOT_EXPORTED,
         )
         this.receiver = receiver
 
@@ -129,7 +129,9 @@ internal class PhoneBatteryReporter(
         heartbeatJob?.cancel()
         heartbeatJob = null
         receiver?.let {
-            try { context.unregisterReceiver(it) } catch (_: Exception) { /* 已注销 */ }
+            try {
+                context.unregisterReceiver(it)
+            } catch (_: Exception) { /* 已注销 */ }
         }
         receiver = null
         lastSample = null
@@ -155,7 +157,7 @@ internal class PhoneBatteryReporter(
         levelRaw = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1),
         scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, 0),
         status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, -1),
-        temperatureTenths = intent.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, Int.MIN_VALUE)
+        temperatureTenths = intent.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, Int.MIN_VALUE),
     )
 
     private fun onSample(sample: BatterySample) {
@@ -171,7 +173,7 @@ internal class PhoneBatteryReporter(
             val payload = PhoneStatus(
                 level = sample.level,
                 charging = sample.charging,
-                temperatureC = sample.temperatureC
+                temperatureC = sample.temperatureC,
             ).encode()
             val enqueued = send(DataMsg.PHONE_STATUS, payload)
             // issue #245-A：send 返回的是「帧是否真的进了写队列」。队列满或已关闭时帧没
@@ -179,13 +181,13 @@ internal class PhoneBatteryReporter(
             if (!gate.markSentIfEnqueued(sample.level, sample.charging, now, enqueued)) {
                 FileLog.w(
                     TAG,
-                    "phone status not enqueued (write queue full / closed), will retry: level=${sample.level}"
+                    "phone status not enqueued (write queue full / closed), will retry: level=${sample.level}",
                 )
                 return
             }
             FileLog.i(
                 TAG,
-                "phone status sent: level=${sample.level} charging=${sample.charging} temp=${sample.temperatureC}"
+                "phone status sent: level=${sample.level} charging=${sample.charging} temp=${sample.temperatureC}",
             )
         } catch (e: Exception) {
             // 关键：静默 catch 会让功能恒失效且查不出来（issue #41）。

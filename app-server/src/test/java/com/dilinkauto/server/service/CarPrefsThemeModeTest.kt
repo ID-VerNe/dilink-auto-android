@@ -44,7 +44,7 @@ class CarPrefsThemeModeTest {
     @Test
     fun invalidStoredValue_normalizesToAutoOnInitAndRead() {
         val backing = InMemorySharedPreferences(
-            mutableMapOf(AppPrefs.THEME_MODE to "CORRUPTED_VALUE")
+            mutableMapOf(AppPrefs.THEME_MODE to "CORRUPTED_VALUE"),
         )
         val prefs = CarPrefs(backing)
         assertEquals(CarThemeMode.AUTO, prefs.themeModeFlow.value)
@@ -54,7 +54,7 @@ class CarPrefsThemeModeTest {
     @Test
     fun nonStringStoredValue_normalizesToAutoWithoutCrashing() {
         val backing = InMemorySharedPreferences(
-            mutableMapOf(AppPrefs.THEME_MODE to 999)
+            mutableMapOf(AppPrefs.THEME_MODE to 999),
         )
         val prefs = CarPrefs(backing)
         assertEquals(CarThemeMode.AUTO, prefs.themeModeFlow.value)
@@ -64,7 +64,7 @@ class CarPrefsThemeModeTest {
     @Test
     fun lowercaseStoredValue_normalizesToMatchingEnum() {
         val backing = InMemorySharedPreferences(
-            mutableMapOf(AppPrefs.THEME_MODE to "  light  ")
+            mutableMapOf(AppPrefs.THEME_MODE to "  light  "),
         )
         val prefs = CarPrefs(backing)
         assertEquals(CarThemeMode.LIGHT, prefs.themeModeFlow.value)
@@ -73,7 +73,7 @@ class CarPrefsThemeModeTest {
 
     /** 最小内存版 SharedPreferences，用于纯 JVM 验证 CarPrefs 读写与类型异常兜底。 */
     private class InMemorySharedPreferences(
-        private val data: MutableMap<String, Any?> = mutableMapOf()
+        private val data: MutableMap<String, Any?> = mutableMapOf(),
     ) : SharedPreferences {
         override fun getAll(): MutableMap<String, *> = data.toMutableMap()
 

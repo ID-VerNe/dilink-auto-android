@@ -177,7 +177,9 @@ object ShizukuManager {
 
             val stdout = try {
                 FileInputStream(outFd.fileDescriptor).bufferedReader().use { it.readText() }
-            } catch (_: Exception) { "" }
+            } catch (_: Exception) {
+                ""
+            }
 
             // Cap waitFor so a hung command can't block the caller indefinitely.
             // IRemoteProcess.waitForTimeout returns true if the process exited
@@ -200,19 +202,27 @@ object ShizukuManager {
             // (A-M6) — so the stderr reader can never lose its descriptor
             // mid-append. Each close is best-effort: a dead PFD must not mask
             // the command's real result.
-            try { stdoutFd?.close() } catch (_: Exception) {}
-            try { stderrFd?.close() } catch (_: Exception) {}
-            if (!completed) process?.let { p ->
-                try { p.destroy() } catch (_: Exception) {}
+            try {
+                stdoutFd?.close()
+            } catch (_: Exception) {}
+            try {
+                stderrFd?.close()
+            } catch (_: Exception) {}
+            if (!completed) {
+                process?.let { p ->
+                    try {
+                        p.destroy()
+                    } catch (_: Exception) {}
+                }
             }
         }
     }
 
     /** Wait for the remote process with a deadline. Returns true if it exited. */
-    private fun waitForWithDeadline(process: IRemoteProcess, deadlineMs: Long): Boolean {
-        return try {
-            process.waitForTimeout(deadlineMs, java.util.concurrent.TimeUnit.MILLISECONDS.name)
-        } catch (_: Exception) { false }
+    private fun waitForWithDeadline(process: IRemoteProcess, deadlineMs: Long): Boolean = try {
+        process.waitForTimeout(deadlineMs, java.util.concurrent.TimeUnit.MILLISECONDS.name)
+    } catch (_: Exception) {
+        false
     }
 
     /**
@@ -239,9 +249,13 @@ object ShizukuManager {
                 }
                 completed = waitForWithDeadline(process, 30_000L)
             } finally {
-                try { stdinFd.close() } catch (_: Exception) {}
+                try {
+                    stdinFd.close()
+                } catch (_: Exception) {}
                 if (!completed) {
-                    try { process.destroy() } catch (_: Exception) {}
+                    try {
+                        process.destroy()
+                    } catch (_: Exception) {}
                 }
             }
             completed
@@ -288,7 +302,10 @@ object ShizukuManager {
                     ""
                 }
                 stdoutDone.offer(text)
-            }, "ShizukuStageStdout").apply { isDaemon = true; start() }
+            }, "ShizukuStageStdout").apply {
+                isDaemon = true
+                start()
+            }
 
             FileOutputStream(stdinFd!!.fileDescriptor).use { out ->
                 source.inputStream().use { it.copyTo(out) }
@@ -300,10 +317,16 @@ object ShizukuManager {
             FileLog.w(TAG, "stageJarFile via Shizuku failed: ${e.message}")
             false
         } finally {
-            try { stdinFd?.close() } catch (_: Exception) {}
-            try { stdoutFd?.close() } catch (_: Exception) {}
+            try {
+                stdinFd?.close()
+            } catch (_: Exception) {}
+            try {
+                stdoutFd?.close()
+            } catch (_: Exception) {}
             if (!completed) {
-                try { process?.destroy() } catch (_: Exception) {}
+                try {
+                    process?.destroy()
+                } catch (_: Exception) {}
             }
         }
     }

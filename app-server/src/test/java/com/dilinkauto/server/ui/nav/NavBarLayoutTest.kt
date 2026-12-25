@@ -18,7 +18,7 @@ class NavBarLayoutTest {
     fun `横屏左栏顺序为 Home Back Recent Eject`() {
         assertEquals(
             listOf(NavAction.Home, NavAction.Back, NavAction.Recent, NavAction.Eject),
-            NavBarLayout.actions(reverse = false)
+            NavBarLayout.actions(reverse = false),
         )
     }
 
@@ -41,7 +41,7 @@ class NavBarLayoutTest {
     fun `横竖屏动作集合相同只有顺序差异`() {
         assertEquals(
             NavBarLayout.actions(reverse = false).toSet(),
-            NavBarLayout.actions(reverse = true).toSet()
+            NavBarLayout.actions(reverse = true).toSet(),
         )
     }
 
@@ -75,7 +75,7 @@ class NavBarLayoutTest {
         val rail = NavBarLayout.actions(reverse = false, inputAvailable = true)
         assertEquals(
             listOf(NavAction.Home, NavAction.Back, NavAction.Recent, NavAction.Input, NavAction.Eject),
-            rail
+            rail,
         )
         assertEquals(NavAction.Eject, rail.last())
         assertTrue(NavBarLayout.isEnabled(NavAction.Input, connected = true, inputAvailable = true))
@@ -94,7 +94,7 @@ class NavBarLayoutTest {
         val portrait = NavBarLayout.actions(reverse = true, inputAvailable = true)
         assertEquals(
             listOf(NavAction.Eject, NavAction.Input, NavAction.Recent, NavAction.Back, NavAction.Home),
-            portrait
+            portrait,
         )
         assertEquals(NavAction.Eject, portrait.first())
     }
@@ -115,7 +115,7 @@ class NavBarLayoutTest {
                 screenHeightDp = 333,
                 inputAvailable = true,
                 hasClickableChip = true,
-            )
+            ),
         )
         assertFalse(
             "4 键场景无需压缩导航键",
@@ -123,7 +123,7 @@ class NavBarLayoutTest {
                 screenHeightDp = 333,
                 inputAvailable = false,
                 hasClickableChip = true,
-            )
+            ),
         )
         assertFalse(
             "高屏（>=360dp）无需压缩导航键",
@@ -131,7 +131,7 @@ class NavBarLayoutTest {
                 screenHeightDp = 400,
                 inputAvailable = true,
                 hasClickableChip = true,
-            )
+            ),
         )
         val totalWith5Buttons = NavBarLayout.estimatedRailHeightDp(
             plainChipCount = 3,

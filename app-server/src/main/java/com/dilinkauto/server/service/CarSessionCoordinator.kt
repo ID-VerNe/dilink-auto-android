@@ -46,10 +46,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.invokeOnCompletion
-import kotlinx.coroutines.isActive
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -58,6 +54,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.invokeOnCompletion
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
@@ -107,14 +107,17 @@ internal class CarSessionCoordinator(
         if (carPrefs.userDisconnected) {
             carPrefs.userDisconnected = false
             logWriter.sendUnconditional(
-                "${AutoReconnectPolicy.LOG_MARKER} cleared persisted userDisconnected on cold start"
+                "${AutoReconnectPolicy.LOG_MARKER} cleared persisted userDisconnected on cold start",
             )
         }
     }
 
     @Volatile internal var controlConnection: Connection? = null
+
     @Volatile internal var videoConnection: Connection? = null
+
     @Volatile internal var inputConnection: Connection? = null
+
     @Volatile internal var audioConnection: Connection? = null
 
     @Volatile var phoneHost: String? = null
@@ -136,6 +139,7 @@ internal class CarSessionCoordinator(
     // ─── Handshake & Viewport parameters ───
     var handshakeVdDpi: Int = VideoConfig.VIRTUAL_DISPLAY_DPI
         internal set
+
     /**
      * issue #21：握手响应带来的「允许上车」包名集合（车机 App 列表白名单）。
      *
@@ -145,6 +149,7 @@ internal class CarSessionCoordinator(
      */
     @Volatile var handshakeAllowedPackages: Set<String> = emptySet()
         internal set
+
     /** 每次会话 256-bit 生命周期通道鉴权令牌（64 字符十六进制），仅透传给 ADB 部署环境变量，严禁写入日志。 */
     @Volatile var handshakeLifecycleToken: String = ""
         internal set
@@ -167,21 +172,29 @@ internal class CarSessionCoordinator(
     // ─── Prerequisites ───
     @Volatile var wifiReady: Boolean = false
         internal set
+
     @Volatile var vdServerStarted: Boolean = false
         internal set
+
     @Volatile var shizukuMode: Boolean = false
         internal set
+
     @Volatile var handshakeDone: Boolean = false
         internal set
+
     @Volatile var reHandshakeInFlight: Boolean = false
         internal set
 
     internal data class ConnectTarget(val host: String, val port: Int)
 
     @Volatile private var connectionScope: Job? = null
+
     @Volatile private var gatewayPollJob: Job? = null
+
     @Volatile private var discoveryJob: Job? = null
+
     @Volatile private var connectJob: Job? = null
+
     @Volatile private var activeConnectTarget: ConnectTarget? = null
 
     /**
@@ -216,6 +229,7 @@ internal class CarSessionCoordinator(
 
     private val teardownGuard = AtomicBoolean(false)
     private var blackScreenRebuilds = 0
+
     @Volatile private var blackScreenRecoveryInFlight = false
     private var videoFrameCount = 0L
 
@@ -363,7 +377,7 @@ internal class CarSessionCoordinator(
             if (ctrl == null || !ctrl.isConnected) {
                 carLogSend("Viewport re-handshake skipped: control link gone", "W")
             } else {
-                carLogSend("Car viewport changed -> re-handshake ${target.width}x${target.height} (was ${vdWidth}x${vdHeight})")
+                carLogSend("Car viewport changed -> re-handshake ${target.width}x${target.height} (was ${vdWidth}x$vdHeight)")
                 scope.launch(Dispatchers.IO) { rehandshakeOnExistingControl(ctrl, target.width, target.height, target.dpi) }
             }
         },
@@ -413,7 +427,7 @@ internal class CarSessionCoordinator(
         if (!decision.allowed && suppressed != null) {
             logWriter.sendUnconditional(
                 "${AutoReconnectPolicy.LOG_MARKER} auto-reconnect suppressed " +
-                    "(${suppressed.logText}, trigger=${trigger.label})"
+                    "(${suppressed.logText}, trigger=${trigger.label})",
             )
             return false
         }
@@ -544,7 +558,7 @@ internal class CarSessionCoordinator(
         port: Int,
         trigger: ConnectTrigger,
         manualAttempt: Boolean = trigger == ConnectTrigger.USER_MANUAL_IP ||
-            trigger == ConnectTrigger.USER_EXPLICIT_CONNECT
+            trigger == ConnectTrigger.USER_EXPLICIT_CONNECT,
     ) {
         if (!allowReconnect(trigger)) return
         val parent = Job()
@@ -767,7 +781,7 @@ internal class CarSessionCoordinator(
         ctrl: Connection,
         host: String,
         port: Int,
-        manualAttempt: Boolean = false
+        manualAttempt: Boolean = false,
     ) {
         var pendingCtrl: Connection? = ctrl
         try {
@@ -812,7 +826,7 @@ internal class CarSessionCoordinator(
         host: String,
         port: Int,
         e: Exception,
-        manualAttempt: Boolean = false
+        manualAttempt: Boolean = false,
     ) {
         carLogSend("WiFi connect failed ($host:$port): ${e.message}")
         if (handshakeDone) {
@@ -850,7 +864,7 @@ internal class CarSessionCoordinator(
         if (dpiOverride != storedDpi) {
             carLogSend(
                 "W: startupDpi=$storedDpi 非法（只接受 0 或 " +
-                    "${VdDeployArgs.DPI_OVERRIDE_MIN}..${VdDeployArgs.DPI_OVERRIDE_MAX}），本次按 Auto 下发"
+                    "${VdDeployArgs.DPI_OVERRIDE_MIN}..${VdDeployArgs.DPI_OVERRIDE_MAX}），本次按 Auto 下发",
             )
         }
         val handshake = buildHandshakeRequest(
@@ -866,7 +880,7 @@ internal class CarSessionCoordinator(
             textInputEnabled = carPrefs.textInputEnabled,
             // issue #153 PB：与 startupDpi 同范式，握手构造时读取，切档在下一次
             // 连接 / 旋转重握手生效，绝不触发会话内 VD resize。
-            vdAreaTier = carPrefs.vdAreaTier
+            vdAreaTier = carPrefs.vdAreaTier,
         )
         return ctrl.sendControl(ControlMsg.HANDSHAKE_REQUEST, handshake.encode())
     }
@@ -915,7 +929,7 @@ internal class CarSessionCoordinator(
         if (!carShouldConnectAudio(carPrefs.audioEnabled, _phoneAudioSupported.value)) {
             carLogSend(
                 "Audio: not connecting — enabled=${carPrefs.audioEnabled} " +
-                    "phoneSupported=${_phoneAudioSupported.value}"
+                    "phoneSupported=${_phoneAudioSupported.value}",
             )
             return
         }
@@ -990,7 +1004,7 @@ internal class CarSessionCoordinator(
                             "surfaceValid=${videoDecoder.outputSurfaceValid} " +
                             "renderedOnSurface=${videoDecoder.framesRenderedOnSurface} " +
                             "mirrorVisible=$mirrorScreenVisible)",
-                        "W"
+                        "W",
                     )
                 }
             }
@@ -1051,7 +1065,7 @@ internal class CarSessionCoordinator(
                 carLogSend(
                     "Peer features=0x${response.supportedFeatures.toString(16)} " +
                         "audioSupported=${_phoneAudioSupported.value} " +
-                        "textInputSupported=${_phoneTextInputSupported.value}"
+                        "textInputSupported=${_phoneTextInputSupported.value}",
                 )
 
                 vdWidth = sanitizePeerDimension(response.displayWidth, vdWidth)
@@ -1066,13 +1080,13 @@ internal class CarSessionCoordinator(
                         "not handed down (recents restore unfiltered)"
                     } else {
                         "${response.allowedPackages.size} apps (recents restore bounded)"
-                    } + ", sessionAuth=${if (VdSessionAuth.isValidAuthToken(sessionAuthToken)) "configured" else "MISSING"}"
+                    } + ", sessionAuth=${if (VdSessionAuth.isValidAuthToken(sessionAuthToken)) "configured" else "MISSING"}",
                 )
                 // issue #202 评审第 2 条：设置页要显示"实际生效值 / 视口上限"，
                 // 两者都从这次握手响应里取（不新增协议）。
                 _effectiveVdDpi.value = response.vdDpi
                 _effectiveVdSafeMaxDpi.value = VideoConfig.maxSafeDpi(vdWidth, vdHeight)
-vdServerJarSha256 = response.vdServerJarSha256
+                vdServerJarSha256 = response.vdServerJarSha256
                 if (response.vdServerJarPath.isNotEmpty()) {
                     try {
                         vdServerJarPath = VdDeploy.sanitizeJarPath(response.vdServerJarPath)
@@ -1184,7 +1198,8 @@ vdServerJarSha256 = response.vdServerJarSha256
         val dm = context.resources.displayMetrics
         val vp = CarViewport.size(widthPx, heightPx, dm.density)
         val st = _state.value
-        val sessionReady = st == CarConnectionService.State.STREAMING || st == CarConnectionService.State.CONNECTED ||
+        val sessionReady = st == CarConnectionService.State.STREAMING ||
+            st == CarConnectionService.State.CONNECTED ||
             (st == CarConnectionService.State.CONNECTING && reHandshakeInFlight)
         viewportGate.onViewportChanged(
             candidate = ViewportRehandshakeGate.Target(vp.first, vp.second, dpi),
@@ -1208,16 +1223,22 @@ vdServerJarSha256 = response.vdServerJarSha256
     fun handleSustainedBlackScreen() {
         val sessionAlive = (_state.value == CarConnectionService.State.STREAMING || _state.value == CarConnectionService.State.CONNECTED) &&
             handshakeDone
-        if (sessionAlive && !reHandshakeInFlight &&
-            blackScreenRebuilds < CarConnectionService.MAX_BLACK_SCREEN_REBUILDS && !blackScreenRecoveryInFlight
+        if (sessionAlive &&
+            !reHandshakeInFlight &&
+            blackScreenRebuilds < CarConnectionService.MAX_BLACK_SCREEN_REBUILDS &&
+            !blackScreenRecoveryInFlight
         ) {
             blackScreenRebuilds++
             blackScreenRecoveryInFlight = true
             carLogSend("[BLACK] requesting VD rebuild via re-handshake (rebuild $blackScreenRebuilds/${CarConnectionService.MAX_BLACK_SCREEN_REBUILDS} this session)", "W")
             scope.launch(Dispatchers.IO) {
-                try { rehandshakeForBlackScreen() } catch (e: Exception) {
+                try {
+                    rehandshakeForBlackScreen()
+                } catch (e: Exception) {
                     carLogSend("[BLACK] rebuild failed: ${e.message}", "E")
-                } finally { blackScreenRecoveryInFlight = false }
+                } finally {
+                    blackScreenRecoveryInFlight = false
+                }
             }
         }
     }
@@ -1226,7 +1247,7 @@ vdServerJarSha256 = response.vdServerJarSha256
         ctrl: Connection,
         newVpW: Int,
         newVpH: Int,
-        dpi: Int
+        dpi: Int,
     ) {
         reHandshakeInFlight = true
         try {
@@ -1241,7 +1262,7 @@ vdServerJarSha256 = response.vdServerJarSha256
         ctrl: Connection,
         newVpW: Int,
         newVpH: Int,
-        dpi: Int
+        dpi: Int,
     ) {
         withWifiTrackLock {
             cancelTrackedJobsLocked()
@@ -1250,8 +1271,10 @@ vdServerJarSha256 = response.vdServerJarSha256
         videoConnection?.clearDisconnectListener()
         inputConnection?.clearDisconnectListener()
         audioConnection?.clearDisconnectListener()
-        videoConnection?.disconnect(); videoConnection = null
-        inputConnection?.disconnect(); inputConnection = null
+        videoConnection?.disconnect()
+        videoConnection = null
+        inputConnection?.disconnect()
+        inputConnection = null
 
         val audio = audioConnection
         audioConnection = null
@@ -1326,7 +1349,7 @@ vdServerJarSha256 = response.vdServerJarSha256
             carLogSend("handleDisconnect: already tearing down this generation — ignoring re-entry", "W")
             return
         }
-        carLogSend("handleDisconnect — state=${_state.value} usb=${adbTracker.usbReady} wifi=${wifiReady}")
+        carLogSend("handleDisconnect — state=${_state.value} usb=${adbTracker.usbReady} wifi=$wifiReady")
         withWifiTrackLock {
             cancelTrackedJobsLocked()
         }
@@ -1406,7 +1429,9 @@ vdServerJarSha256 = response.vdServerJarSha256
         // issue #201：记下断开时刻，作为自动重连的冷却起点（用户点重连时清零）。
         lastUserDisconnectAtMs = SystemClock.elapsedRealtime()
         scope.launch(Dispatchers.IO) {
-            try { controlConnection?.sendControl(ControlMsg.DISCONNECT) } catch (_: Exception) {}
+            try {
+                controlConnection?.sendControl(ControlMsg.DISCONNECT)
+            } catch (_: Exception) {}
             // issue #183：显式走统一拆除路径，不再依赖 Connection.performTeardown 的
             // disconnectListener 副作用 —— 该连接此前若已 disconnect 过（connected 的
             // CAS 失败），listener 就不会再回调，`_state` 会停在 STREAMING、三处 Job
@@ -1465,7 +1490,7 @@ vdServerJarSha256 = response.vdServerJarSha256
             carLogSend(
                 "IDR request throttled ($reason; window ${VideoConfig.SYNC_FRAME_REQUEST_WINDOW_MS}ms, " +
                     "max ${VideoConfig.SYNC_FRAME_REQUEST_MAX_PER_WINDOW} grants, " +
-                    "last grant ${lastGrant?.let { now - it } ?: -1L}ms ago)"
+                    "last grant ${lastGrant?.let { now - it } ?: -1L}ms ago)",
             )
         }
     }
@@ -1540,8 +1565,11 @@ vdServerJarSha256 = response.vdServerJarSha256
         }
         val payload = MediaActionMessage(action).encode()
         scope.launch(Dispatchers.IO) {
-            try { controlConnection?.sendData(DataMsg.MEDIA_ACTION, payload) }
-            catch (e: Exception) { carLogSend("mediaAction failed: ${e.message}", "E") }
+            try {
+                controlConnection?.sendData(DataMsg.MEDIA_ACTION, payload)
+            } catch (e: Exception) {
+                carLogSend("mediaAction failed: ${e.message}", "E")
+            }
         }
     }
 
@@ -1549,8 +1577,11 @@ vdServerJarSha256 = response.vdServerJarSha256
         val clamped = positionMs.coerceAtLeast(0L)
         val payload = MediaActionMessage(MediaAction.SEEK, clamped).encode()
         scope.launch(Dispatchers.IO) {
-            try { controlConnection?.sendData(DataMsg.MEDIA_ACTION, payload) }
-            catch (e: Exception) { carLogSend("seekMedia failed: ${e.message}", "E") }
+            try {
+                controlConnection?.sendData(DataMsg.MEDIA_ACTION, payload)
+            } catch (e: Exception) {
+                carLogSend("seekMedia failed: ${e.message}", "E")
+            }
         }
     }
 
@@ -1563,10 +1594,12 @@ vdServerJarSha256 = response.vdServerJarSha256
         decoderExecutor.execute {
             carLogSend("[MirrorScreen] SurfaceView surface created, decoder.isRunning=${videoDecoder.isRunning} mirrorVisible=$mirrorScreenVisible")
             // issue #198：分派判据抽到 RenderPipelinePolicy，Surface 已失效时不做无用重绑。
-            when (RenderPipelinePolicy.onSurfaceCreated(
-                decoderRunning = videoDecoder.isRunning,
-                surfaceValid = surface.isValid,
-            )) {
+            when (
+                RenderPipelinePolicy.onSurfaceCreated(
+                    decoderRunning = videoDecoder.isRunning,
+                    surfaceValid = surface.isValid,
+                )
+            ) {
                 RenderPipelinePolicy.SurfaceAction.IGNORE ->
                     carLogSend("[MirrorScreen] surface already invalid — waiting for the next callback", "W")
 

@@ -9,8 +9,8 @@ import java.nio.channels.ClosedSelectorException
 import java.nio.channels.SelectionKey
 import java.nio.channels.Selector
 import java.nio.channels.SocketChannel
-import kotlin.coroutines.coroutineContext
 import kotlin.Throws
+import kotlin.coroutines.coroutineContext
 
 /**
  * Non-blocking buffered reader for a NIO SocketChannel.
@@ -30,7 +30,7 @@ class NioReader(
      * that is normal and must not tear down a live session.
      * 0 disables the deadline.
      */
-    private val readStallTimeoutMs: Long = 0
+    private val readStallTimeoutMs: Long = 0,
 ) {
 
     init {
@@ -45,8 +45,14 @@ class NioReader(
         flip() // empty, ready for reading
     }
 
-    suspend fun readByte(): Byte { ensureAvailable(1); return buf.get() }
-    suspend fun readInt(): Int { ensureAvailable(4); return buf.getInt() }
+    suspend fun readByte(): Byte {
+        ensureAvailable(1)
+        return buf.get()
+    }
+    suspend fun readInt(): Int {
+        ensureAvailable(4)
+        return buf.getInt()
+    }
 
     suspend fun readFully(dst: ByteArray, offset: Int = 0, length: Int = dst.size) {
         ensureAvailable(length)
@@ -121,10 +127,16 @@ class NioReader(
     // ── Blocking read API (for non-coroutine callers like vd-server) ──
 
     @Throws(IOException::class)
-    fun readByteBlocking(): Byte { ensureAvailableBlocking(1); return buf.get() }
+    fun readByteBlocking(): Byte {
+        ensureAvailableBlocking(1)
+        return buf.get()
+    }
 
     @Throws(IOException::class)
-    fun readIntBlocking(): Int { ensureAvailableBlocking(4); return buf.getInt() }
+    fun readIntBlocking(): Int {
+        ensureAvailableBlocking(4)
+        return buf.getInt()
+    }
 
     @Throws(IOException::class)
     fun readFullyBlocking(dst: ByteArray, offset: Int = 0, length: Int = dst.size) {
@@ -180,7 +192,7 @@ class NioReader(
         if (now - lastReadAt > readStallTimeoutMs) {
             throw IOException(
                 "Peer stalled mid-frame: ${buf.remaining()} buffered of $needed, " +
-                    "no data for ${now - lastReadAt}ms (timeout=${readStallTimeoutMs}ms)"
+                    "no data for ${now - lastReadAt}ms (timeout=${readStallTimeoutMs}ms)",
             )
         }
     }
@@ -258,13 +270,21 @@ class NioReader(
      * This unblocks any select() call in fillOrEof().
      */
     fun wakeup() {
-        try { selector.wakeup() } catch (_: Exception) {}
+        try {
+            selector.wakeup()
+        } catch (_: Exception) {}
     }
 
     fun close() {
-        try { selector.wakeup() } catch (_: Exception) {}
-        try { selectionKey.cancel() } catch (_: Exception) {}
-        try { selector.close() } catch (_: Exception) {}
+        try {
+            selector.wakeup()
+        } catch (_: Exception) {}
+        try {
+            selectionKey.cancel()
+        } catch (_: Exception) {}
+        try {
+            selector.close()
+        } catch (_: Exception) {}
     }
 
     private var noDataCount = 0L

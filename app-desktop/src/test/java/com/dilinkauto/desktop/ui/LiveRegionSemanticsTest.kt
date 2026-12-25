@@ -24,7 +24,7 @@ class LiveRegionSemanticsTest {
         assertTrue("StagedLoadingView 必须声明 LiveRegionMode.Polite", loadingView.contains("LiveRegionMode.Polite"))
         assertTrue(
             "StagedLoadingView 必须通过 liveRegionDescription 剥离每秒递增耗时以防刷屏",
-            loadingView.contains("liveRegionDescription") && viewsSrc.contains("clearAndSetSemantics")
+            loadingView.contains("liveRegionDescription") && viewsSrc.contains("clearAndSetSemantics"),
         )
         assertTrue("DisconnectRecoveryCard 必须声明 LiveRegionMode.Assertive", disconnectCard.contains("LiveRegionMode.Assertive"))
         assertTrue("SelfHealRecoveryCard 必须声明 LiveRegionMode.Assertive", selfHealCard.contains("LiveRegionMode.Assertive"))
@@ -36,7 +36,7 @@ class LiveRegionSemanticsTest {
         assertTrue("解码器状态必须声明 LiveRegionMode.Polite", src.contains("LiveRegionMode.Polite"))
         assertTrue(
             "phoneScreenHint 失败提示必须使用 LiveRegionMode.Assertive",
-            src.contains("phoneScreenHintIsError") && src.contains("LiveRegionMode.Assertive")
+            src.contains("phoneScreenHintIsError") && src.contains("LiveRegionMode.Assertive"),
         )
     }
 

@@ -56,7 +56,7 @@ internal class CarAudioFocusManager(
                     AudioAttributes.Builder()
                         .setUsage(AudioAttributes.USAGE_MEDIA)
                         .setContentType(AudioAttributes.CONTENT_TYPE_MOVIE)
-                        .build()
+                        .build(),
                 )
                 .setAcceptsDelayedFocusGain(true)
                 .setWillPauseWhenDucked(false)

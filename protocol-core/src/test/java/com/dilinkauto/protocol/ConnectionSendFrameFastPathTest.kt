@@ -5,7 +5,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.channels.Channel as CoroutineChannel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
@@ -19,6 +18,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.channels.Channel as CoroutineChannel
 
 /**
  * `Connection.sendFrame` 同步 `writeQueue.trySend` 快路径与有序回退回归测试：
@@ -73,7 +73,7 @@ class ConnectionSendFrameFastPathTest {
                 val queued = writeQueue.tryReceive().getOrNull()
                 assertNotNull(
                     "队列有空闲时 sendFrame 必须同步 trySend 入队，不得依赖 sendDispatcher/sendMutex",
-                    queued
+                    queued,
                 )
                 assertEquals(Channel.INPUT, queued!!.channel)
                 assertEquals(InputMsg.TOUCH_DOWN, queued.messageType)
@@ -119,7 +119,7 @@ class ConnectionSendFrameFastPathTest {
                 InputMsg.TOUCH_DOWN,
                 InputMsg.TOUCH_MOVE_BATCH,
                 InputMsg.TOUCH_UP,
-                InputMsg.TEXT_COMMIT
+                InputMsg.TEXT_COMMIT,
             )
 
             val preStartCount = Connection.QUEUE_CAPACITY + 40
@@ -140,7 +140,7 @@ class ConnectionSendFrameFastPathTest {
 
             assertTrue(
                 "所有 $totalFrames 帧必须在超时内送达，实际收到 ${receivedSeqs.size}",
-                latch.await(10, TimeUnit.SECONDS)
+                latch.await(10, TimeUnit.SECONDS),
             )
             assertTrue("满载溢出阶段必须触发有序回退路径", clientConn.fallbackDispatchCount.get() > 0L)
             val expectedSeqs = (0 until totalFrames).toList()

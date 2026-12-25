@@ -27,11 +27,16 @@ enum class InstallStatus {
     LAUNCHING,
     AUTH_NEEDED,
     DONE,
-    ERROR;
+    ERROR,
+    ;
 
     val isInProgress: Boolean
-        get() = this == SEARCHING || this == CONNECTING || this == CHECKING ||
-            this == PUSHING || this == INSTALLING || this == LAUNCHING
+        get() = this == SEARCHING ||
+            this == CONNECTING ||
+            this == CHECKING ||
+            this == PUSHING ||
+            this == INSTALLING ||
+            this == LAUNCHING
 
     val isTerminal: Boolean
         get() = this == DONE || this == ERROR || this == AUTH_NEEDED
@@ -61,7 +66,7 @@ enum class InstallStatus {
             "Checking" to R.string.car_install_status_checking_version,
             "Push" to R.string.car_install_status_pushing,
             "Install" to R.string.car_install_status_installing_stage,
-            "Launching" to R.string.car_install_status_launching
+            "Launching" to R.string.car_install_status_launching,
         )
 
         fun parse(status: String): InstallStatus {

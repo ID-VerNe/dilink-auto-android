@@ -59,19 +59,19 @@ class PtsDiagFlagTest {
             evaluateDiagFlag(env = "1") {
                 markerReads++
                 false to null
-            }
+            },
         )
         assertFalse(
             evaluateDiagFlag(env = "0") {
                 markerReads++
                 true to "1"
-            }
+            },
         )
         assertFalse(
             evaluateDiagFlag(env = " 0 ") {
                 markerReads++
                 true to "1"
-            }
+            },
         )
         assertEquals("非空白环境变量必须短路，不得触碰标记文件", 0, markerReads)
     }
@@ -83,26 +83,26 @@ class PtsDiagFlagTest {
             evaluateDiagFlag(env = null) {
                 markerReads++
                 true to "1"
-            }
+            },
         )
         assertTrue(
             evaluateDiagFlag(env = "   ") {
                 markerReads++
                 true to ""
-            }
+            },
         )
         assertFalse(
             evaluateDiagFlag(env = "") {
                 markerReads++
                 false to null
-            }
+            },
         )
         assertEquals("未设或空白环境变量应回退读取标记文件", 3, markerReads)
 
         assertFalse(
             evaluateDiagFlag(env = null) {
                 throw IOException("simulated /sdcard read failure")
-            }
+            },
         )
     }
 
@@ -139,14 +139,17 @@ class PtsDiagFlagTest {
                     tickCount = tick.toLong(),
                     lastLogTick = beforeLastLogTick,
                 )
-                beforeCalls++; fileFlagCheck() // recordPresentation
+                beforeCalls++
+                fileFlagCheck() // recordPresentation
                 beforeLastComposeNanos = nowNanos
                 if (plan.drainEncoderOutput) {
-                    beforeCalls++; fileFlagCheck() // recordEncoderBuffer
+                    beforeCalls++
+                    fileFlagCheck() // recordEncoderBuffer
                 }
                 if (plan.periodicLog) {
                     beforeLastLogTick = tick.toLong()
-                    beforeCalls++; fileFlagCheck() // [PtsDiag] summary
+                    beforeCalls++
+                    fileFlagCheck() // [PtsDiag] summary
                 }
             }
             val beforeElapsedNs = System.nanoTime() - beforeStartNs
@@ -156,7 +159,10 @@ class PtsDiagFlagTest {
             var afterLastLogTick = 0L
             var afterLastComposeNanos = 0L
             val afterStartNs = System.nanoTime()
-            var diagEnabled = run { afterCalls++; fileFlagCheck() }
+            var diagEnabled = run {
+                afterCalls++
+                fileFlagCheck()
+            }
             for (tick in 1..totalTicks) {
                 val nowNanos = tick * frameIntervalNanos
                 val plan = planPipelineTick(

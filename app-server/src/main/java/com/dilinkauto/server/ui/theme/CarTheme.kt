@@ -26,7 +26,8 @@ import com.dilinkauto.protocol.UiPalette
 enum class CarThemeMode {
     AUTO,
     LIGHT,
-    DARK;
+    DARK,
+    ;
 
     companion object {
         /**
@@ -65,7 +66,7 @@ val CarDark = darkColorScheme(
     onSurface = Color(UiPalette.ON_SURFACE),
     onSurfaceVariant = Color(UiPalette.ON_SURFACE_VARIANT),
     outline = Color(UiPalette.OUTLINE),
-    error = Color(0xFFEF5350)
+    error = Color(0xFFEF5350),
 )
 
 val CarLight = lightColorScheme(
@@ -82,7 +83,7 @@ val CarLight = lightColorScheme(
     onSurfaceVariant = Color(0xFF4B5563),
     error = Color(0xFFC62828),
     onError = Color(0xFFFFFFFF),
-    outline = Color(0xFFCBD5E1)
+    outline = Color(0xFFCBD5E1),
 )
 
 /**
@@ -154,24 +155,24 @@ val MaterialTheme.carColors: CarExtendedColors
  * moving vehicle. Nothing here may go below 12sp.
  */
 val CarTypography = Typography(
-    headlineLarge = TextStyle(fontSize = 32.sp, fontWeight = FontWeight.Bold),       // launch branding
-    headlineMedium = TextStyle(fontSize = 24.sp, fontWeight = FontWeight.SemiBold),  // full-screen empty states
-    headlineSmall = TextStyle(fontSize = 22.sp, fontWeight = FontWeight.SemiBold),   // sub-screen title
-    titleLarge = TextStyle(fontSize = 20.sp, fontWeight = FontWeight.Medium),        // dialog title
-    titleMedium = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.Medium),       // card / status title
-    titleSmall = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Medium),        // section label
-    bodyLarge = TextStyle(fontSize = 16.sp),                                         // list / menu item
-    bodyMedium = TextStyle(fontSize = 14.sp),                                        // body copy
-    bodySmall = TextStyle(fontSize = 12.sp),                                         // captions and hints
-    labelLarge = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Medium),        // buttons
-    labelMedium = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Medium),       // inline value badge
-    labelSmall = TextStyle(fontSize = 12.sp)                                         // choice chips
+    headlineLarge = TextStyle(fontSize = 32.sp, fontWeight = FontWeight.Bold), // launch branding
+    headlineMedium = TextStyle(fontSize = 24.sp, fontWeight = FontWeight.SemiBold), // full-screen empty states
+    headlineSmall = TextStyle(fontSize = 22.sp, fontWeight = FontWeight.SemiBold), // sub-screen title
+    titleLarge = TextStyle(fontSize = 20.sp, fontWeight = FontWeight.Medium), // dialog title
+    titleMedium = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.Medium), // card / status title
+    titleSmall = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Medium), // section label
+    bodyLarge = TextStyle(fontSize = 16.sp), // list / menu item
+    bodyMedium = TextStyle(fontSize = 14.sp), // body copy
+    bodySmall = TextStyle(fontSize = 12.sp), // captions and hints
+    labelLarge = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Medium), // buttons
+    labelMedium = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Medium), // inline value badge
+    labelSmall = TextStyle(fontSize = 12.sp), // choice chips
 )
 
 @Composable
 fun CarTheme(
     themeMode: CarThemeMode = CarThemeMode.AUTO,
-    content: @Composable () -> Unit
+    content: @Composable () -> Unit,
 ) {
     val darkTheme = resolveDarkTheme(themeMode, isSystemInDarkTheme())
     val colorScheme = if (darkTheme) CarDark else CarLight
@@ -181,7 +182,7 @@ fun CarTheme(
         MaterialTheme(
             colorScheme = colorScheme,
             typography = CarTypography,
-            content = content
+            content = content,
         )
     }
 }

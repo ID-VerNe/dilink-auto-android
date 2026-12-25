@@ -32,7 +32,7 @@ internal class LogArchiver(
      * 9 → 30（issue #72）：长时间导航中途反复断线重连，每次服务重启都会轮转一份
      * 归档，9 份在几小时内就会被删光，早期现场反而留不下来。
      */
-    private val keepArchives: Int = 30
+    private val keepArchives: Int = 30,
 ) {
 
     /**
@@ -46,7 +46,7 @@ internal class LogArchiver(
         if (currentFile.exists() && currentFile.length() > 0) {
             val archive = File(
                 logDir,
-                archivePrefix + SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date()) + ".log"
+                archivePrefix + SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date()) + ".log",
             )
             if (!currentFile.renameTo(archive)) {
                 Log.e(TAG, "Failed to rename ${currentFile.name} to ${archive.name}")

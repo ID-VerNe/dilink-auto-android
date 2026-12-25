@@ -76,7 +76,7 @@ object CarIpLocator {
     private suspend fun probe(
         ip: String,
         port: Int,
-        timeoutMs: Long = DEFAULT_PROBE_TIMEOUT_MS
+        timeoutMs: Long = DEFAULT_PROBE_TIMEOUT_MS,
     ): Boolean {
         val override = portProbeOverride
         if (override != null) {
@@ -140,7 +140,9 @@ object CarIpLocator {
         val neighOutput = neighOutputOverride?.invoke() ?: run {
             val neighProcess = try {
                 Runtime.getRuntime().exec(arrayOf("ip", "neigh"))
-            } catch (_: Exception) { null }
+            } catch (_: Exception) {
+                null
+            }
             if (neighProcess != null) {
                 try {
                     neighProcess.inputStream.bufferedReader().readText()
@@ -180,7 +182,7 @@ object CarIpLocator {
             val result = probeSubnetConcurrent(
                 prefix = prefix,
                 visitedIps = visitedIps,
-                maxConcurrent = MAX_CONCURRENT_PROBES
+                maxConcurrent = MAX_CONCURRENT_PROBES,
             )
             val elapsed = System.currentTimeMillis() - startMs
             if (result != null) {
@@ -266,7 +268,7 @@ object CarIpLocator {
     private suspend fun probeCandidatesConcurrent(
         candidates: List<String>,
         timeoutMs: Long,
-        maxConcurrent: Int = MAX_CONCURRENT_PROBES
+        maxConcurrent: Int = MAX_CONCURRENT_PROBES,
     ): String? {
         if (candidates.isEmpty()) return null
         return coroutineScope {
@@ -304,14 +306,14 @@ object CarIpLocator {
     private suspend fun probeSubnetConcurrent(
         prefix: String,
         visitedIps: MutableSet<String>,
-        maxConcurrent: Int = MAX_CONCURRENT_PROBES
+        maxConcurrent: Int = MAX_CONCURRENT_PROBES,
     ): String? {
         // 跳过 .0（网络地址）、.255（广播地址）以及所有已探测或本机 IP
         val ips = (1..254).map { "$prefix.$it" }.filter { visitedIps.add(it) }
         return probeCandidatesConcurrent(
             candidates = ips,
             timeoutMs = SUBNET_PROBE_TIMEOUT_MS,
-            maxConcurrent = maxConcurrent
+            maxConcurrent = maxConcurrent,
         )
     }
 
@@ -323,7 +325,7 @@ object CarIpLocator {
         ip: String,
         port: Int,
         timeoutMs: Long,
-        socketFactory: () -> Socket = ::Socket
+        socketFactory: () -> Socket = ::Socket,
     ): Boolean = withContext(Dispatchers.IO) {
         suspendCancellableCoroutine { cont ->
             val socket = socketFactory()
@@ -365,11 +367,11 @@ object CarIpLocator {
      * correctness is unchanged: a refused/silent host still times out to
      * false within [timeoutMs].
      */
-    private fun probePortBlocking(ip: String, port: Int, timeoutMs: Long): Boolean {
-        return try {
-            Socket().use { it.connect(InetSocketAddress(ip, port), timeoutMs.toInt()) }
-            true
-        } catch (_: Exception) { false }
+    private fun probePortBlocking(ip: String, port: Int, timeoutMs: Long): Boolean = try {
+        Socket().use { it.connect(InetSocketAddress(ip, port), timeoutMs.toInt()) }
+        true
+    } catch (_: Exception) {
+        false
     }
 
     /** Synchronous port probe with a 500ms timeout — used by the manual install path. */

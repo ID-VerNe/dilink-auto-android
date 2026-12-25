@@ -58,10 +58,14 @@ class AuditProtocolFixesTest {
 
     @Test
     fun appListMessage_decode_rejectsShortPayloadsAndTruncatedEntries() {
-        try { AppListMessage.decode(ByteArray(0)); fail("empty APP_LIST must throw") }
-        catch (e: ProtocolDecodeException) { /* expected */ }
-        try { AppListMessage.decode(ByteArray(1)); fail("1-byte APP_LIST must throw") }
-        catch (e: ProtocolDecodeException) { /* expected */ }
+        try {
+            AppListMessage.decode(ByteArray(0))
+            fail("empty APP_LIST must throw")
+        } catch (e: ProtocolDecodeException) { /* expected */ }
+        try {
+            AppListMessage.decode(ByteArray(1))
+            fail("1-byte APP_LIST must throw")
+        } catch (e: ProtocolDecodeException) { /* expected */ }
 
         // count=1, then a complete pkg+name, then nothing: category byte missing.
         val truncatedEntry = ByteBufferBuilder().putShort(1).putShortPrefixed("com.a").putShortPrefixed("A").build()
@@ -101,16 +105,20 @@ class AuditProtocolFixesTest {
     @Test
     fun mediaMetadata_decode_rejectsMissingDuration() {
         val noTail = ByteBufferBuilder().putShortPrefixed("t").putShortPrefixed("a").putShortPrefixed("b").build()
-        try { MediaMetadata.decode(noTail); fail("missing durationMs must throw") }
-        catch (e: ProtocolDecodeException) { /* expected */ }
+        try {
+            MediaMetadata.decode(noTail)
+            fail("missing durationMs must throw")
+        } catch (e: ProtocolDecodeException) { /* expected */ }
     }
 
     @Test
     fun appInfoDataMessage_decode_rejectsMissingTail() {
         val payload = ByteBufferBuilder()
             .putShortPrefixed("com.a").putShortPrefixed("A").putShortPrefixed("1.0").build()
-        try { AppInfoDataMessage.decode(payload); fail("missing version/install/sdk must throw") }
-        catch (e: ProtocolDecodeException) { /* expected */ }
+        try {
+            AppInfoDataMessage.decode(payload)
+            fail("missing version/install/sdk must throw")
+        } catch (e: ProtocolDecodeException) { /* expected */ }
     }
 
     @Test
@@ -119,17 +127,23 @@ class AuditProtocolFixesTest {
         assertEquals(req, HandshakeRequest.decode(req.encode()))
 
         val resp = HandshakeResponse(
-            accepted = true, deviceName = "phone",
-            displayWidth = 1280, displayHeight = 720,
-            adbPort = 5555, vdServerJarPath = VdDeploy.JAR_PATH,
-            vdWidth = 1408, vdHeight = 792
+            accepted = true,
+            deviceName = "phone",
+            displayWidth = 1280,
+            displayHeight = 720,
+            adbPort = 5555,
+            vdServerJarPath = VdDeploy.JAR_PATH,
+            vdWidth = 1408,
+            vdHeight = 792,
         )
         assertEquals(resp, HandshakeResponse.decode(resp.encode()))
 
-        val apps = AppListMessage(listOf(
-            AppInfo("com.a", "A", AppCategory.NAVIGATION, byteArrayOf(1, 2, 3), "hash1"),
-            AppInfo("com.b", "B", AppCategory.OTHER, ByteArray(0), "")
-        ))
+        val apps = AppListMessage(
+            listOf(
+                AppInfo("com.a", "A", AppCategory.NAVIGATION, byteArrayOf(1, 2, 3), "hash1"),
+                AppInfo("com.b", "B", AppCategory.OTHER, ByteArray(0), ""),
+            ),
+        )
         val decoded = AppListMessage.decode(apps.encode())
         assertEquals(2, decoded.apps.size)
         assertEquals("com.a", decoded.apps[0].packageName)
@@ -142,10 +156,14 @@ class AuditProtocolFixesTest {
 
     @Test
     fun unknownEnumIds_areRejected_notCoerced() {
-        try { AppCategory.fromId(99.toByte()); fail("unknown AppCategory must throw") }
-        catch (e: ProtocolDecodeException) { /* expected */ }
-        try { MediaAction.fromId(99.toByte()); fail("unknown MediaAction must throw (was silently PLAY)") }
-        catch (e: ProtocolDecodeException) { /* expected */ }
+        try {
+            AppCategory.fromId(99.toByte())
+            fail("unknown AppCategory must throw")
+        } catch (e: ProtocolDecodeException) { /* expected */ }
+        try {
+            MediaAction.fromId(99.toByte())
+            fail("unknown MediaAction must throw (was silently PLAY)")
+        } catch (e: ProtocolDecodeException) { /* expected */ }
         assertEquals(AppCategory.NAVIGATION, AppCategory.fromId(0))
         assertEquals(MediaAction.PAUSE, MediaAction.fromId(1))
     }
@@ -163,7 +181,7 @@ class AuditProtocolFixesTest {
             "x|id",
             "x>y",
             "",
-            "com.evil;pkg"
+            "com.evil;pkg",
         )
         for (attack in attacks) {
             try {
@@ -207,7 +225,7 @@ class AuditProtocolFixesTest {
         }
 
         val validPayload = AppListMessage(
-            listOf(AppInfo("com.autonavi.minimap", "高德地图", AppCategory.NAVIGATION))
+            listOf(AppInfo("com.autonavi.minimap", "高德地图", AppCategory.NAVIGATION)),
         ).encode()
         val decoded = AppListMessage.decode(validPayload)
         assertEquals(1, decoded.apps.size)
@@ -228,13 +246,21 @@ class AuditProtocolFixesTest {
     @Test
     fun deployArgs_carHostSlot_isSanitised() {
         val base = VdDeployArgs.format(
-            vdWidth = 1280, vdHeight = 720, dpi = 160, phoneHost = "127.0.0.1",
-            encodeWidth = 1280, encodeHeight = 720, fps = 24
+            vdWidth = 1280,
+            vdHeight = 720,
+            dpi = 160,
+            phoneHost = "127.0.0.1",
+            encodeWidth = 1280,
+            encodeHeight = 720,
+            fps = 24,
         )
         // issue #21 之后 argv 末位多了一个 allowlist 槽位（也是 `-` 哨兵），
         // 所以 CAR_HOST 的判定改成按下标取字段，而不是 endsWith。
-        assertEquals("default must be the ANY sentinel",
-            VdDeployArgs.CAR_HOST_ANY, base.split(" ")[8])
+        assertEquals(
+            "default must be the ANY sentinel",
+            VdDeployArgs.CAR_HOST_ANY,
+            base.split(" ")[8],
+        )
 
         assertEquals("192.168.1.5", VdDeployArgs.sanitizeCarHost("192.168.1.5"))
         assertEquals("car.local", VdDeployArgs.sanitizeCarHost("car.local"))
@@ -245,9 +271,14 @@ class AuditProtocolFixesTest {
         assertEquals(VdDeployArgs.CAR_HOST_ANY, VdDeployArgs.sanitizeCarHost("a".repeat(254)))
 
         val pinned = VdDeployArgs.format(
-            vdWidth = 1280, vdHeight = 720, dpi = 160, phoneHost = "127.0.0.1",
-            encodeWidth = 1280, encodeHeight = 720, fps = 24,
-            carHost = "192.168.1.5"
+            vdWidth = 1280,
+            vdHeight = 720,
+            dpi = 160,
+            phoneHost = "127.0.0.1",
+            encodeWidth = 1280,
+            encodeHeight = 720,
+            fps = 24,
+            carHost = "192.168.1.5",
         )
         assertEquals("192.168.1.5", pinned.split(" ")[8])
         assertEquals("allowlist 槽位保持未下传哨兵", VdDeployArgs.ALLOWED_ANY, pinned.split(" ")[9])
@@ -257,7 +288,7 @@ class AuditProtocolFixesTest {
             vdWidth = 1280, vdHeight = 720, dpi = 160,
             encodeWidth = 1280, encodeHeight = 720,
             phoneHost = "127.0.0.1", fps = 24, background = true,
-            carHost = "10.0.0.7"
+            carHost = "10.0.0.7",
         )
         assertTrue(plan.launchCommand.contains(" 10.0.0.7 "))
     }
@@ -267,10 +298,14 @@ class AuditProtocolFixesTest {
     @Test
     fun protocolVersion_isValidated() {
         assertEquals(1, requireSupportedProtocolVersion(PROTOCOL_VERSION))
-        try { requireSupportedProtocolVersion(999); fail("version 999 must be rejected") }
-        catch (e: ProtocolDecodeException) { /* expected */ }
-        try { requireSupportedProtocolVersion(0); fail("version 0 must be rejected") }
-        catch (e: ProtocolDecodeException) { /* expected */ }
+        try {
+            requireSupportedProtocolVersion(999)
+            fail("version 999 must be rejected")
+        } catch (e: ProtocolDecodeException) { /* expected */ }
+        try {
+            requireSupportedProtocolVersion(0)
+            fail("version 0 must be rejected")
+        } catch (e: ProtocolDecodeException) { /* expected */ }
     }
 
     // ─── P-L7: negative bitrate label ───
@@ -306,27 +341,39 @@ class AuditProtocolFixesTest {
     @Test
     fun encode_rejectsPayloadsThatOverflowTheLengthPrefix() {
         val huge = "x".repeat(70_000) // > 0xFFFF UTF-8 bytes
-        try { HandshakeRequest(deviceName = huge, screenWidth = 1, screenHeight = 1, appVersionCode = 1).encode(); fail() }
-        catch (e: IllegalArgumentException) { /* expected */ }
-        try { MediaMetadata(huge, "a", "b", 1L).encode(); fail() }
-        catch (e: IllegalArgumentException) { /* expected */ }
-        try { AppListMessage(listOf(AppInfo("com.a", huge, AppCategory.OTHER))).encode(); fail() }
-        catch (e: IllegalArgumentException) { /* expected */ }
+        try {
+            HandshakeRequest(deviceName = huge, screenWidth = 1, screenHeight = 1, appVersionCode = 1).encode()
+            fail()
+        } catch (e: IllegalArgumentException) { /* expected */ }
+        try {
+            MediaMetadata(huge, "a", "b", 1L).encode()
+            fail()
+        } catch (e: IllegalArgumentException) { /* expected */ }
+        try {
+            AppListMessage(listOf(AppInfo("com.a", huge, AppCategory.OTHER))).encode()
+            fail()
+        } catch (e: IllegalArgumentException) { /* expected */ }
     }
 
     /** Minimal big-endian builder mirroring the wire helpers used by the decoders. */
     private class ByteBufferBuilder {
         private val out = java.io.ByteArrayOutputStream()
-        fun putShort(value: Int) = apply { out.write((value shr 8) and 0xFF); out.write(value and 0xFF) }
+        fun putShort(value: Int) = apply {
+            out.write((value shr 8) and 0xFF)
+            out.write(value and 0xFF)
+        }
         fun putShortPrefixed(value: String) = apply {
             val b = value.toByteArray(Charsets.UTF_8)
-            putShort(b.size); out.write(b)
+            putShort(b.size)
+            out.write(b)
         }
         fun put(value: Int) = apply { out.write(value) }
         fun put(value: ByteArray) = apply { out.write(value) }
         fun putInt(value: Int) = apply {
-            out.write((value shr 24) and 0xFF); out.write((value shr 16) and 0xFF)
-            out.write((value shr 8) and 0xFF); out.write(value and 0xFF)
+            out.write((value shr 24) and 0xFF)
+            out.write((value shr 16) and 0xFF)
+            out.write((value shr 8) and 0xFF)
+            out.write(value and 0xFF)
         }
         fun build() = out.toByteArray()
     }

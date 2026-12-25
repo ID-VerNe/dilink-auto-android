@@ -55,6 +55,7 @@ internal class CarLogWriter(
     // Buffer used when the control connection is down. ConcurrentLinkedQueue for
     // multi-thread puts (touch-sender, video decoder, USB receiver all log).
     private val buffer = ConcurrentLinkedQueue<BufferedLine>()
+
     // O(1) counter for the cap check — ConcurrentLinkedQueue.size() is O(n) and
     // was called per log line on the disconnected path.
     private val bufferCount = AtomicInteger(0)
@@ -82,10 +83,13 @@ internal class CarLogWriter(
     }
 
     @Volatile private var enabled: Boolean = false
+
     @Volatile private var started: Boolean = false
 
     /** Release builds default to off; the phone toggles via LOG_TOGGLE. */
-    fun setEnabled(value: Boolean) { enabled = value }
+    fun setEnabled(value: Boolean) {
+        enabled = value
+    }
 
     /**
      * Start of a new session: drop anything buffered from the previous one.
@@ -210,7 +214,7 @@ internal class CarLogWriter(
      */
     private suspend fun sendCarLog(conn: Connection, text: String) {
         conn.sendFrameSuspending(
-            FrameCodec.Frame(Channel.DATA, DataMsg.CAR_LOG, text.toByteArray(Charsets.UTF_8))
+            FrameCodec.Frame(Channel.DATA, DataMsg.CAR_LOG, text.toByteArray(Charsets.UTF_8)),
         )
     }
 
@@ -301,7 +305,9 @@ internal class CarLogWriter(
         logQueue.close()
         // Drop anything still buffered — the writer is gone, so flushing is
         // impossible and the entries would otherwise pin memory forever.
-        while (true) { if (buffer.poll() == null) break }
+        while (true) {
+            if (buffer.poll() == null) break
+        }
         bufferCount.set(0)
     }
 }

@@ -199,7 +199,7 @@ internal class AcSettingsProvider(
             sink.value = next
             log(
                 "read t=$temp started=${next.started} wind=$windLevel/${AcWindMode.from(windMode)} " +
-                    "cycle=$cycleMode vent=$ventilation ac=$compressor reason=$reason"
+                    "cycle=$cycleMode vent=$ventilation ac=$compressor reason=$reason",
             )
         }
     }

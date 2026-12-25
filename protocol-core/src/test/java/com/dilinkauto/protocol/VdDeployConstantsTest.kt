@@ -139,7 +139,7 @@ class VdDeployConstantsTest {
         assertTrue("必须用同目录 temp + mv 原子替换: $cmd", cmd.contains("mv -f \"\$tmp\" \"\$p\""))
         assertFalse(
             "不得直接重定向进哨兵（会让并发读者读到空半成品）: $cmd",
-            cmd.contains("> ${VdDeploy.stopRequestPath("AbC123")}")
+            cmd.contains("> ${VdDeploy.stopRequestPath("AbC123")}"),
         )
         assertTrue(cmd.endsWith("exit 0"))
         // 瞬时契约：不得含任何等待——transport 的 shell 超时最紧只有 5s，
@@ -156,7 +156,7 @@ class VdDeployConstantsTest {
         assertEquals("/sdcard/DiLinkAuto/vd-server.pid", VdDeploy.PID_PATH)
         assertTrue(
             "必须把 pid 文件内容抄进哨兵（旧格式内容寻址）: $cmd",
-            cmd.contains("cat ${VdDeploy.PID_PATH} > \"\$tmp\"")
+            cmd.contains("cat ${VdDeploy.PID_PATH} > \"\$tmp\""),
         )
         assertFalse("不得再出现 `cat pid > 哨兵`（非原子）", cmd.contains("cat ${VdDeploy.PID_PATH} > ${VdDeploy.STOP_REQUEST_PATH}"))
     }
@@ -172,7 +172,7 @@ class VdDeployConstantsTest {
         assertTrue("token 必须做字符集校验（会拼进文件名）: $cmd", cmd.contains("*[!A-Za-z0-9_-]*"))
         assertTrue(
             "token 合法时写会话哨兵: $cmd",
-            cmd.contains("p=${VdDeploy.DIR_PATH}/${VdDeploy.STOP_REQUEST_PREFIX}-\$t")
+            cmd.contains("p=${VdDeploy.DIR_PATH}/${VdDeploy.STOP_REQUEST_PREFIX}-\$t"),
         )
         assertTrue("token 缺失时回退固定名: $cmd", cmd.contains("p=${VdDeploy.STOP_REQUEST_PATH}"))
         assertTrue("同样是原子替换: $cmd", cmd.contains("mv -f \"\$tmp\" \"\$p\""))

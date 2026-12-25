@@ -12,10 +12,10 @@ import com.dilinkauto.protocol.Connection
 import com.dilinkauto.protocol.ControlMsg
 import com.dilinkauto.protocol.HandshakeResponse
 import com.dilinkauto.protocol.Ports
-import com.dilinkauto.protocol.VdLifecycle
-import com.dilinkauto.protocol.VdSessionAuth
 import com.dilinkauto.protocol.VdDeploy
 import com.dilinkauto.protocol.VdDeployArgs
+import com.dilinkauto.protocol.VdLifecycle
+import com.dilinkauto.protocol.VdSessionAuth
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -79,7 +79,7 @@ class DesktopAppTest {
             val session = awaitSession(app)
 
             // 端口无人监听 → 连接立即失败 → 会话收尾。会话必须终止且**可观测**
-            //（WIN-06：状态落 DISCONNECTED），但不得自动关窗 —— 从未到过
+            // （WIN-06：状态落 DISCONNECTED），但不得自动关窗 —— 从未到过
             // STREAMING 的会话关窗 = 双击 exe 3 秒即整窗退出（2026-10-09 真机实测），
             // 窗口要留给用户点「应用并重连」。
             awaitCondition("会话状态落到 DISCONNECTED") {

@@ -25,15 +25,15 @@ import com.dilinkauto.protocol.UiPalette
  * nothing about that text was a different rank from the 12sp copy beside it.
  */
 val ClientTypography = Typography(
-    headlineMedium = TextStyle(fontSize = 28.sp, fontWeight = FontWeight.Bold),       // main screen title
-    headlineSmall = TextStyle(fontSize = 24.sp, fontWeight = FontWeight.Bold),        // settings title
-    titleLarge = TextStyle(fontSize = 22.sp, fontWeight = FontWeight.Bold),           // sub-screen title
-    titleMedium = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.Medium),        // primary action
-    titleSmall = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Medium),         // step action
-    bodyLarge = TextStyle(fontSize = 15.sp),                                          // lead paragraph
-    bodyMedium = TextStyle(fontSize = 14.sp),                                         // card text
-    bodySmall = TextStyle(fontSize = 12.sp),                                          // secondary and captions
-    labelLarge = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Medium)          // inline emphasis
+    headlineMedium = TextStyle(fontSize = 28.sp, fontWeight = FontWeight.Bold), // main screen title
+    headlineSmall = TextStyle(fontSize = 24.sp, fontWeight = FontWeight.Bold), // settings title
+    titleLarge = TextStyle(fontSize = 22.sp, fontWeight = FontWeight.Bold), // sub-screen title
+    titleMedium = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.Medium), // primary action
+    titleSmall = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Medium), // step action
+    bodyLarge = TextStyle(fontSize = 15.sp), // lead paragraph
+    bodyMedium = TextStyle(fontSize = 14.sp), // card text
+    bodySmall = TextStyle(fontSize = 12.sp), // secondary and captions
+    labelLarge = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Medium), // inline emphasis
 )
 
 @Composable
@@ -48,7 +48,7 @@ fun DiLinkAutoTheme(content: @Composable () -> Unit) {
         onBackground = Color(UiPalette.ON_BACKGROUND),
         onSurface = Color(UiPalette.ON_SURFACE),
         onSurfaceVariant = Color(UiPalette.ON_SURFACE_VARIANT),
-        outline = Color(UiPalette.OUTLINE)
+        outline = Color(UiPalette.OUTLINE),
     )
     MaterialTheme(colorScheme = darkColors, typography = ClientTypography, content = content)
 }

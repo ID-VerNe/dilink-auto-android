@@ -62,7 +62,7 @@ import com.dilinkauto.server.service.CarConnectionService
 internal fun CarTextInputOverlay(
     service: CarConnectionService,
     visible: Boolean,
-    textInputHolder: TextInputUiHolder
+    textInputHolder: TextInputUiHolder,
 ) {
     val context = LocalContext.current
     val entryVisible = textInputHolder.entryVisible(visible)
@@ -135,7 +135,7 @@ internal fun CarTextInputOverlay(
                     onDelete = onDelete,
                     onSearch = onSearch,
                     onDone = onDone,
-                    onCollapse = onCollapse
+                    onCollapse = onCollapse,
                 )
             }
             Surface(
@@ -145,26 +145,26 @@ internal fun CarTextInputOverlay(
                     .imePadding()
                     .navigationBarsPadding(),
                 tonalElevation = 3.dp,
-                color = MaterialTheme.colorScheme.surface
+                color = MaterialTheme.colorScheme.surface,
             ) {
                 if (compactBar) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 8.dp, vertical = 6.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         TextInputField(
                             draft = draft,
                             onDraftChange = { draft = it },
                             focusRequester = focusRequester,
                             onSend = sendDraft,
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier.fillMaxWidth(),
                         )
                         FlowRow(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.End,
-                            verticalArrangement = Arrangement.Center
+                            verticalArrangement = Arrangement.Center,
                         ) {
                             actions()
                         }
@@ -174,14 +174,14 @@ internal fun CarTextInputOverlay(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 8.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
                         TextInputField(
                             draft = draft,
                             onDraftChange = { draft = it },
                             focusRequester = focusRequester,
                             onSend = sendDraft,
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier.weight(1f),
                         )
                         actions()
                     }
@@ -197,7 +197,7 @@ private fun TextInputField(
     onDraftChange: (String) -> Unit,
     focusRequester: FocusRequester,
     onSend: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
 ) {
     OutlinedTextField(
         value = draft,
@@ -207,19 +207,19 @@ private fun TextInputField(
             Text(
                 text = stringResource(R.string.ime_input_hint),
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                overflow = TextOverflow.Ellipsis,
             )
         },
         placeholder = {
             Text(
                 text = stringResource(R.string.ime_input_hint),
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                overflow = TextOverflow.Ellipsis,
             )
         },
         singleLine = true,
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-        keyboardActions = KeyboardActions(onSend = { onSend() })
+        keyboardActions = KeyboardActions(onSend = { onSend() }),
     )
 }
 
@@ -230,12 +230,12 @@ private fun TextInputActionButtons(
     onDelete: () -> Unit,
     onSearch: () -> Unit,
     onDone: () -> Unit,
-    onCollapse: () -> Unit
+    onCollapse: () -> Unit,
 ) {
     Button(
         onClick = onSend,
         enabled = canSendText(draft),
-        modifier = Modifier.padding(start = 4.dp)
+        modifier = Modifier.padding(start = 4.dp),
     ) {
         Text(stringResource(R.string.ime_send))
     }

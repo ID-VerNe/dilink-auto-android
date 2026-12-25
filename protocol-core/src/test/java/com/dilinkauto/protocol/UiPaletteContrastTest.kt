@@ -41,7 +41,7 @@ class UiPaletteContrastTest {
             val ratio = contrastRatio(pair.first, pair.second)
             assertTrue(
                 "$name contrast ratio ${"%.2f".format(ratio)}:1 is below WCAG 2.2 SC 1.4.3 (4.5:1)",
-                ratio >= 4.5
+                ratio >= 4.5,
             )
         }
     }
@@ -63,7 +63,7 @@ class UiPaletteContrastTest {
             val ratio = contrastRatio(pair.first, pair.second)
             assertTrue(
                 "$name contrast ratio ${"%.2f".format(ratio)}:1 is below WCAG 2.2 SC 1.4.11 (3.0:1)",
-                ratio >= 3.0
+                ratio >= 3.0,
             )
         }
     }

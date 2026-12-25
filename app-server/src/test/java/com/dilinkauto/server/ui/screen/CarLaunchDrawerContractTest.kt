@@ -20,7 +20,7 @@ class CarLaunchDrawerContractTest {
     fun `wide breakpoint is lowered to 480dp with tighter outer padding`() {
         assertTrue(
             "宽屏断点必须降到 480.dp，以在 533x333dp 车机上启用双列横屏",
-            screenSrc.contains("maxWidth >= 480.dp") || screenSrc.contains("maxWidth > 480.dp")
+            screenSrc.contains("maxWidth >= 480.dp") || screenSrc.contains("maxWidth > 480.dp"),
         )
         assertFalse("不应再保留旧的 700.dp 宽屏断点", screenSrc.contains("700.dp"))
         assertFalse("不应再保留旧的 40.dp 根容器外边距", screenSrc.contains(".padding(40.dp)"))
@@ -55,7 +55,7 @@ class CarLaunchDrawerContractTest {
 
         assertTrue(
             "窄屏应使用 ModalBottomSheet 承载设置",
-            screenSrc.contains("ModalBottomSheet(")
+            screenSrc.contains("ModalBottomSheet("),
         )
     }
 
@@ -64,7 +64,7 @@ class CarLaunchDrawerContractTest {
         assertFalse("预设按钮不得继续使用 30.dp 高度", settingsSrc.contains(".height(30.dp)"))
         assertTrue(
             "预设按钮高度必须至少为 48.dp",
-            settingsSrc.contains(".heightIn(min = 48.dp)") || settingsSrc.contains(".height(48.dp)")
+            settingsSrc.contains(".heightIn(min = 48.dp)") || settingsSrc.contains(".height(48.dp)"),
         )
     }
 
@@ -74,7 +74,7 @@ class CarLaunchDrawerContractTest {
             "VD composite area tier",
             "1.6x",
             "Snapdragon 439",
-            "pending an on-vehicle check"
+            "pending an on-vehicle check",
         )
         forbiddenEn.forEach { term ->
             assertFalse("values/strings.xml 不得再包含术语: $term", enStrings.contains(term, ignoreCase = true))
@@ -88,7 +88,7 @@ class CarLaunchDrawerContractTest {
             "推荐 439",
             "Snapdragon 439",
             "仍待实车验证",
-            "pending an on-vehicle check"
+            "pending an on-vehicle check",
         )
         listOf("values-zh-rCN/strings.xml" to zhCnStrings, "values-zh/strings.xml" to zhStrings).forEach { (name, content) ->
             forbiddenZh.forEach { term ->

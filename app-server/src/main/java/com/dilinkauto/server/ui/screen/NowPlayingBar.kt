@@ -11,8 +11,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -70,8 +70,10 @@ import kotlinx.coroutines.isActive
 enum class MiniPlayerMode {
     /** 收起为右下角边缘小标签，最大化释放地图视野。 */
     COLLAPSED,
+
     /** 紧凑浮条：曲名 + 播放/暂停 + 下一首 + 展开/收起按钮。 */
     COMPACT,
+
     /** 展开完整条：曲名/副标题 + 上一首/播放暂停/下一首 + 进度条与拖动跳转。 */
     EXPANDED,
 }
@@ -189,7 +191,7 @@ fun NowPlayingOverlay(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .zIndex(2f)
+            .zIndex(2f),
     ) {
         when (mode) {
             MiniPlayerMode.COLLAPSED -> {
@@ -198,7 +200,7 @@ fun NowPlayingOverlay(
                     onRestore = { onModeChange(restoreMiniPlayer()) },
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
-                        .padding(end = 12.dp, bottom = 12.dp)
+                        .padding(end = 12.dp, bottom = 12.dp),
                 )
             }
             MiniPlayerMode.COMPACT -> {
@@ -211,7 +213,7 @@ fun NowPlayingOverlay(
                     onCollapse = { onModeChange(collapseMiniPlayer()) },
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
-                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
                 )
             }
             MiniPlayerMode.EXPANDED -> {
@@ -223,7 +225,7 @@ fun NowPlayingOverlay(
                         .consumeOverlayPointers(),
                     shape = RoundedCornerShape(16.dp),
                     color = NavBarBackgroundColor.copy(alpha = 0.95f),
-                    shadowElevation = 6.dp
+                    shadowElevation = 6.dp,
                 ) {
                     NowPlayingBar(
                         metadata = metadata,
@@ -233,7 +235,7 @@ fun NowPlayingOverlay(
                         onPrevious = onPrevious,
                         onSeek = onSeek,
                         onCollapse = { onModeChange(collapseMiniPlayer()) },
-                        backgroundColor = Color.Transparent
+                        backgroundColor = Color.Transparent,
                     )
                 }
             }
@@ -254,14 +256,14 @@ private fun CollapsedMiniPlayerTab(
         shape = RoundedCornerShape(24.dp),
         color = NavBarBackgroundColor.copy(alpha = 0.92f),
         shadowElevation = 6.dp,
-        onClick = onRestore
+        onClick = onRestore,
     ) {
         Box(contentAlignment = Alignment.Center) {
             Icon(
                 imageVector = Icons.Default.MusicNote,
                 contentDescription = stringResource(R.string.now_playing_restore),
                 tint = if (isPlaying) MaterialTheme.colorScheme.primary else Color.White,
-                modifier = Modifier.size(26.dp)
+                modifier = Modifier.size(26.dp),
             )
         }
     }
@@ -284,26 +286,26 @@ private fun CompactMiniPlayer(
             .consumeOverlayPointers(),
         shape = RoundedCornerShape(16.dp),
         color = NavBarBackgroundColor.copy(alpha = 0.94f),
-        shadowElevation = 6.dp
+        shadowElevation = 6.dp,
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             Row(
                 modifier = Modifier
                     .weight(1f)
                     .clickable(onClick = onExpand)
                     .padding(vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(
                     imageVector = Icons.Default.MusicNote,
                     contentDescription = null,
                     tint = if (isPlaying) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(22.dp)
+                    modifier = Modifier.size(22.dp),
                 )
                 Spacer(Modifier.width(10.dp))
                 Text(
@@ -311,22 +313,22 @@ private fun CompactMiniPlayer(
                     style = MaterialTheme.typography.titleMedium,
                     color = Color.White,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
 
             Row(
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 IconButton(onClick = onPlayPause, modifier = Modifier.size(48.dp)) {
                     Icon(
                         imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
                         contentDescription = stringResource(
-                            if (isPlaying) R.string.now_playing_pause else R.string.now_playing_play
+                            if (isPlaying) R.string.now_playing_pause else R.string.now_playing_play,
                         ),
                         tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(34.dp)
+                        modifier = Modifier.size(34.dp),
                     )
                 }
                 IconButton(onClick = onNext, modifier = Modifier.size(48.dp)) {
@@ -334,7 +336,7 @@ private fun CompactMiniPlayer(
                         imageVector = Icons.Default.SkipNext,
                         contentDescription = stringResource(R.string.now_playing_next),
                         tint = Color.White,
-                        modifier = Modifier.size(30.dp)
+                        modifier = Modifier.size(30.dp),
                     )
                 }
                 IconButton(onClick = onExpand, modifier = Modifier.size(48.dp)) {
@@ -342,7 +344,7 @@ private fun CompactMiniPlayer(
                         imageVector = Icons.Default.ExpandLess,
                         contentDescription = stringResource(R.string.now_playing_expand),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(28.dp)
+                        modifier = Modifier.size(28.dp),
                     )
                 }
                 IconButton(onClick = onCollapse, modifier = Modifier.size(48.dp)) {
@@ -350,7 +352,7 @@ private fun CompactMiniPlayer(
                         imageVector = Icons.Default.ExpandMore,
                         contentDescription = stringResource(R.string.now_playing_collapse),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(28.dp)
+                        modifier = Modifier.size(28.dp),
                     )
                 }
             }
@@ -385,17 +387,17 @@ fun NowPlayingBar(
                 .height(HomeLayoutBudget.NOW_PLAYING_BAR_HEIGHT_DP.dp)
                 .background(backgroundColor)
                 .padding(horizontal = 16.dp, vertical = 2.dp),
-            verticalAlignment = Alignment.CenterVertically
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             Row(
                 modifier = Modifier.weight(1f),
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(
                     imageVector = Icons.Default.Album,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier.size(20.dp),
                 )
                 Spacer(Modifier.width(10.dp))
                 Text(
@@ -403,20 +405,20 @@ fun NowPlayingBar(
                     style = MaterialTheme.typography.titleSmall,
                     color = Color.White,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
             Spacer(Modifier.width(8.dp))
             Row(
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 IconButton(onClick = onPrevious, modifier = Modifier.size(48.dp)) {
                     Icon(
                         Icons.Default.SkipPrevious,
                         stringResource(R.string.now_playing_previous),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(26.dp)
+                        modifier = Modifier.size(26.dp),
                     )
                 }
                 IconButton(onClick = onPlayPause, modifier = Modifier.size(48.dp)) {
@@ -424,7 +426,7 @@ fun NowPlayingBar(
                         if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
                         stringResource(if (isPlaying) R.string.now_playing_pause else R.string.now_playing_play),
                         tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(30.dp)
+                        modifier = Modifier.size(30.dp),
                     )
                 }
                 IconButton(onClick = onNext, modifier = Modifier.size(48.dp)) {
@@ -432,7 +434,7 @@ fun NowPlayingBar(
                         Icons.Default.SkipNext,
                         stringResource(R.string.now_playing_next),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(26.dp)
+                        modifier = Modifier.size(26.dp),
                     )
                 }
                 if (onCollapse != null) {
@@ -441,7 +443,7 @@ fun NowPlayingBar(
                             imageVector = Icons.Default.KeyboardArrowDown,
                             contentDescription = stringResource(R.string.now_playing_collapse),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(24.dp)
+                            modifier = Modifier.size(24.dp),
                         )
                     }
                 }
@@ -481,11 +483,11 @@ fun NowPlayingBar(
         modifier = modifier
             .fillMaxWidth()
             .background(MaterialTheme.carColors.navBarBackground)
-            .padding(horizontal = 24.dp, vertical = 12.dp)
+            .padding(horizontal = 24.dp, vertical = 12.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             // Track info
             Column(modifier = Modifier.weight(1f)) {
@@ -494,7 +496,7 @@ fun NowPlayingBar(
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
                 )
                 if (subtitle != null) {
                     Text(
@@ -502,7 +504,7 @@ fun NowPlayingBar(
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
@@ -510,7 +512,7 @@ fun NowPlayingBar(
             // Controls — large touch targets (>= 48dp) for car use
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 // Accessible names are state-aware and localised (audit UX-10).
                 val isPlaying = playbackState?.state == PlaybackState.PLAYING
@@ -519,17 +521,17 @@ fun NowPlayingBar(
                         imageVector = Icons.Default.SkipPrevious,
                         contentDescription = stringResource(R.string.now_playing_previous),
                         tint = Color.White,
-                        modifier = Modifier.size(32.dp)
+                        modifier = Modifier.size(32.dp),
                     )
                 }
                 IconButton(onClick = onPlayPause, modifier = Modifier.size(48.dp)) {
                     Icon(
                         imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
                         contentDescription = stringResource(
-                            if (isPlaying) R.string.now_playing_pause else R.string.now_playing_play
+                            if (isPlaying) R.string.now_playing_pause else R.string.now_playing_play,
                         ),
                         tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(40.dp)
+                        modifier = Modifier.size(40.dp),
                     )
                 }
                 IconButton(onClick = onNext, modifier = Modifier.size(48.dp)) {
@@ -537,7 +539,7 @@ fun NowPlayingBar(
                         imageVector = Icons.Default.SkipNext,
                         contentDescription = stringResource(R.string.now_playing_next),
                         tint = Color.White,
-                        modifier = Modifier.size(32.dp)
+                        modifier = Modifier.size(32.dp),
                     )
                 }
                 if (onCollapse != null) {
@@ -546,7 +548,7 @@ fun NowPlayingBar(
                             imageVector = Icons.Default.ExpandMore,
                             contentDescription = stringResource(R.string.now_playing_collapse),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(28.dp)
+                            modifier = Modifier.size(28.dp),
                         )
                     }
                 }
@@ -561,12 +563,12 @@ fun NowPlayingBar(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(
                     text = formatMediaTime(effectivePositionMs),
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Slider(
                     value = effectivePositionMs.toFloat(),
@@ -587,13 +589,13 @@ fun NowPlayingBar(
                     colors = SliderDefaults.colors(
                         thumbColor = MaterialTheme.colorScheme.primary,
                         activeTrackColor = MaterialTheme.colorScheme.primary,
-                        inactiveTrackColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f)
-                    )
+                        inactiveTrackColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f),
+                    ),
                 )
                 Text(
                     text = formatMediaTime(metadata.durationMs),
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
@@ -607,7 +609,7 @@ fun NowPlayingBar(
 fun NowPlayingCollapsedChip(
     metadata: MediaMetadata,
     onExpand: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
 ) {
     val label = metadata.title.trim().ifEmpty { metadata.artist.trim() }
     Surface(
@@ -618,17 +620,17 @@ fun NowPlayingCollapsedChip(
             .clickable(onClick = onExpand),
         shape = RoundedCornerShape(999.dp),
         color = NavBarBackgroundColor,
-        border = BorderStroke(1.dp, OutlineBorderColor)
+        border = BorderStroke(1.dp, OutlineBorderColor),
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
                 imageVector = Icons.Default.Album,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(18.dp)
+                modifier = Modifier.size(18.dp),
             )
             if (label.isNotEmpty()) {
                 Spacer(Modifier.width(8.dp))
@@ -638,7 +640,7 @@ fun NowPlayingCollapsedChip(
                     color = Color.White,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false)
+                    modifier = Modifier.weight(1f, fill = false),
                 )
             }
             Spacer(Modifier.width(6.dp))
@@ -646,7 +648,7 @@ fun NowPlayingCollapsedChip(
                 imageVector = Icons.Default.KeyboardArrowUp,
                 contentDescription = stringResource(R.string.now_playing_expand),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(20.dp)
+                modifier = Modifier.size(20.dp),
             )
         }
     }

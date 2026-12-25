@@ -41,7 +41,7 @@ internal fun buildHandshakeRequest(
     monoAtHandshakeMs: Long = SystemClock.elapsedRealtime(),
     wallClockAtHandshakeMs: Long = System.currentTimeMillis(),
     /** 供 JVM 单测注入 [PackageInfo]，默认从 [context] 的 PackageManager 读取。 */
-    packageInfo: PackageInfo? = null
+    packageInfo: PackageInfo? = null,
 ): HandshakeRequest {
     val pi = packageInfo ?: context.packageManager.getPackageInfo(context.packageName, 0)
     // Dimensions arrive pre-aligned from the caller (CarViewport.size), because

@@ -46,8 +46,10 @@ class CarIpLocatorTest {
         val elapsed = System.currentTimeMillis() - start
         assertFalse("Probe to closed port 1 must fail", result)
         // 500ms timeout + small slack; must not hang
-        assertTrue("Probe must respect the 500ms deadline (took ${elapsed}ms)",
-            elapsed < 1500)
+        assertTrue(
+            "Probe must respect the 500ms deadline (took ${elapsed}ms)",
+            elapsed < 1500,
+        )
     }
 
     @Test
@@ -157,7 +159,7 @@ class CarIpLocatorTest {
             assertTrue(markerProbes.contains(aMarker))
             assertFalse(
                 "the second scan must not probe anything until the first finishes",
-                markerProbes.contains(bMarker)
+                markerProbes.contains(bMarker),
             )
 
             releaseA.countDown()
@@ -239,7 +241,7 @@ class CarIpLocatorTest {
                     "10.99.99.10 0x1 0x2 aa:bb:cc:dd:ee:10 * wlan0",
                     "10.99.99.20 0x1 0x2 aa:bb:cc:dd:ee:20 * wlan0",
                     "10.99.99.20 0x1 0x2 aa:bb:cc:dd:ee:20 * wlan0",
-                    "10.99.99.21 0x1 0x2 aa:bb:cc:dd:ee:21 * wlan0"
+                    "10.99.99.21 0x1 0x2 aa:bb:cc:dd:ee:21 * wlan0",
                 )
             }
             CarIpLocator.neighOutputOverride = {
@@ -359,7 +361,7 @@ class CarIpLocatorTest {
             assertEquals("10.99.99.1", result)
             assertTrue(
                 "命中后应取消后续排队探测（实际探测数=${probedCount.get()}）",
-                probedCount.get() < 100
+                probedCount.get() < 100,
             )
         } finally {
             CarIpLocator.connectivityManager = savedConnectivity
@@ -399,7 +401,7 @@ class CarIpLocatorTest {
                 ip = "192.0.2.1",
                 port = 5555,
                 timeoutMs = 5000L,
-                socketFactory = { blockingSocket }
+                socketFactory = { blockingSocket },
             )
         }
 
@@ -455,7 +457,7 @@ class CarIpLocatorTest {
             assertTrue("应当真正并发探测（实际峰值=${maxInFlight.get()}）", maxInFlight.get() >= 4)
             assertTrue(
                 "32 并发扫描 253 主机（每主机 20ms）应远快于顺序扫描 ~5060ms（实际=${elapsedMs}ms）",
-                elapsedMs < 1500
+                elapsedMs < 1500,
             )
         } finally {
             CarIpLocator.connectivityManager = savedConnectivity
@@ -467,5 +469,3 @@ class CarIpLocatorTest {
         }
     }
 }
-
-

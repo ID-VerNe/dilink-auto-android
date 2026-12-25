@@ -57,7 +57,7 @@ internal class AssetDeployer(private val source: AssetSource) {
             writeAtomically(target, assetBytes)
             FileLog.i(
                 TAG,
-                "$assetName deployed to ${target.absolutePath} (${assetBytes.size} bytes, sha256=$assetSha256)"
+                "$assetName deployed to ${target.absolutePath} (${assetBytes.size} bytes, sha256=$assetSha256)",
             )
             Result.Written(assetSha256, assetBytes.size)
         } catch (e: Exception) {

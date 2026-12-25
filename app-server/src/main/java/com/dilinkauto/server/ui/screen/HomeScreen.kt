@@ -1,11 +1,9 @@
 package com.dilinkauto.server.ui.screen
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,7 +17,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -30,7 +27,6 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.Chat
@@ -50,11 +46,10 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -68,39 +63,33 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.customActions
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import com.dilinkauto.protocol.AppCategory
 import com.dilinkauto.protocol.AppInfo
-import com.dilinkauto.protocol.MediaAction
-import com.dilinkauto.protocol.PlaybackState
 import com.dilinkauto.server.R
-import com.dilinkauto.server.data.PinnedAppsRepository
 import com.dilinkauto.server.ServerApp
+import com.dilinkauto.server.data.PinnedAppsRepository
 import com.dilinkauto.server.service.CarConnectionService
+import com.dilinkauto.server.ui.LabeledSwitchRow
 import com.dilinkauto.server.ui.ScreenTitle
 import com.dilinkauto.server.ui.theme.CommunicationColor
 import com.dilinkauto.server.ui.theme.MusicColor
 import com.dilinkauto.server.ui.theme.NavBarBackgroundColor
 import com.dilinkauto.server.ui.theme.NavigationColor
 import com.dilinkauto.server.ui.theme.OtherColor
-import com.dilinkauto.server.ui.LabeledSwitchRow
 import com.dilinkauto.server.ui.theme.OutlineBorderColor
 import com.dilinkauto.server.ui.theme.PinnedColor
 import com.dilinkauto.server.ui.theme.carColors
@@ -123,7 +112,7 @@ internal object HomeLayoutBudget {
     fun availableGridHeightDp(
         viewportHeightDp: Int,
         showUtilityHeader: Boolean,
-        showExpandedMediaBar: Boolean
+        showExpandedMediaBar: Boolean,
     ): Int {
         val headerHeight = if (showUtilityHeader) UTILITY_HEADER_HEIGHT_DP else 0
         val mediaHeight = if (showExpandedMediaBar) NOW_PLAYING_BAR_HEIGHT_DP else 0
@@ -142,7 +131,7 @@ fun HomeContent(
     pinnedApps: Set<String> = emptySet(),
     onTogglePin: (String) -> Unit = {},
     pinnedRepo: PinnedAppsRepository? = null,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
 ) {
     val state by service.state.collectAsState()
     val appList by service.appList.collectAsState()
@@ -179,7 +168,6 @@ fun HomeContent(
         }
     }
 
-
     Column(modifier.fillMaxSize()) {
         // 顶部单行 44dp 工具栏：整合手机屏幕遮罩开关与可展开搜索入口，只在连接会话内出现。
         if (sessionConnected) {
@@ -190,7 +178,7 @@ fun HomeContent(
                 searchQuery = searchQuery,
                 onExpandSearch = onExpandSearch,
                 onSearchQueryChange = onSearchQueryChange,
-                onCloseSearch = onCloseSearch
+                onCloseSearch = onCloseSearch,
             )
         }
 
@@ -198,7 +186,7 @@ fun HomeContent(
         Box(
             modifier = Modifier
                 .weight(1f)
-                .fillMaxWidth()
+                .fillMaxWidth(),
         ) {
             if (sessionConnected && appList.isEmpty()) {
                 // Connected but no apps in the allowlist — show an explanatory empty state
@@ -207,13 +195,13 @@ fun HomeContent(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(32.dp),
-                    contentAlignment = Alignment.Center
+                    contentAlignment = Alignment.Center,
                 ) {
                     Text(
                         stringResource(R.string.home_allowlist_empty),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         style = MaterialTheme.typography.bodyLarge,
-                        textAlign = TextAlign.Center
+                        textAlign = TextAlign.Center,
                     )
                 }
             } else if (sessionConnected && appList.isNotEmpty()) {
@@ -226,18 +214,16 @@ fun HomeContent(
                     onAppClick = onAppClick,
                     onUninstall = onUninstall,
                     onAppInfo = onAppInfo,
-                    modifier = Modifier.fillMaxSize()
+                    modifier = Modifier.fillMaxSize(),
                 )
             } else {
                 ConnectionStatus(
                     state = state,
                     modifier = Modifier.fillMaxSize(),
-                    onManualConnect = onManualConnect
+                    onManualConnect = onManualConnect,
                 )
             }
-
         }
-
     }
 }
 
@@ -255,7 +241,7 @@ private fun HomeUtilityHeader(
     searchQuery: String,
     onExpandSearch: () -> Unit,
     onSearchQueryChange: (String) -> Unit,
-    onCloseSearch: () -> Unit
+    onCloseSearch: () -> Unit,
 ) {
     val hidden by service.phoneScreenHidden.collectAsState()
     val onCheckedChange = remember(service) {
@@ -271,7 +257,7 @@ private fun HomeUtilityHeader(
             .height(HomeLayoutBudget.UTILITY_HEADER_HEIGHT_DP.dp)
             .padding(horizontal = 16.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         if (searchExpanded) {
             val focusRequester = remember { FocusRequester() }
@@ -289,19 +275,19 @@ private fun HomeUtilityHeader(
                         imageVector = Icons.Default.Search,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(20.dp),
                     )
                 },
                 trailingIcon = {
                     IconButton(
                         onClick = onCloseSearch,
-                        modifier = Modifier.requiredSize(HomeLayoutBudget.MIN_TOUCH_TARGET_DP.dp)
+                        modifier = Modifier.requiredSize(HomeLayoutBudget.MIN_TOUCH_TARGET_DP.dp),
                     ) {
                         Icon(
                             imageVector = Icons.Default.Close,
                             contentDescription = stringResource(R.string.clear_search),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(20.dp),
                         )
                     }
                 },
@@ -310,19 +296,22 @@ private fun HomeUtilityHeader(
                     focusedContainerColor = MaterialTheme.colorScheme.surface,
                     unfocusedContainerColor = MaterialTheme.colorScheme.surface,
                     focusedIndicatorColor = MaterialTheme.colorScheme.primary,
-                    unfocusedIndicatorColor = MaterialTheme.colorScheme.outline
+                    unfocusedIndicatorColor = MaterialTheme.colorScheme.outline,
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .focusRequester(focusRequester)
+                    .focusRequester(focusRequester),
             )
         } else {
             LabeledSwitchRow(
                 checked = !hidden,
                 onCheckedChange = { visible -> service.setPhoneScreenHidden(!visible) },
                 title = stringResource(
-                    if (hidden) R.string.phone_screen_status_hidden
-                    else R.string.phone_screen_status_shown
+                    if (hidden) {
+                        R.string.phone_screen_status_hidden
+                    } else {
+                        R.string.phone_screen_status_shown
+                    },
                 ),
                 modifier = Modifier.weight(1f, fill = false),
                 titleStyle = MaterialTheme.typography.labelLarge,
@@ -333,10 +322,10 @@ private fun HomeUtilityHeader(
                         imageVector = if (hidden) Icons.Default.VisibilityOff else Icons.Default.Visibility,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(20.dp),
                     )
                     Spacer(Modifier.width(8.dp))
-                }
+                },
             )
 
             if (showSearch) {
@@ -344,20 +333,20 @@ private fun HomeUtilityHeader(
                 // 右侧：圆形搜索入口按钮（48dp 触控热区，内部 40dp 圆形底色）
                 IconButton(
                     onClick = onExpandSearch,
-                    modifier = Modifier.requiredSize(HomeLayoutBudget.MIN_TOUCH_TARGET_DP.dp)
+                    modifier = Modifier.requiredSize(HomeLayoutBudget.MIN_TOUCH_TARGET_DP.dp),
                 ) {
                     Box(
                         modifier = Modifier
                             .size(40.dp)
                             .clip(CircleShape)
                             .background(MaterialTheme.colorScheme.surface),
-                        contentAlignment = Alignment.Center
+                        contentAlignment = Alignment.Center,
                     ) {
                         Icon(
                             imageVector = Icons.Default.Search,
                             contentDescription = stringResource(R.string.search_apps),
                             tint = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.size(22.dp)
+                            modifier = Modifier.size(22.dp),
                         )
                     }
                 }
@@ -378,7 +367,7 @@ data class AppTileData(
     val packageName: String,
     val appName: String,
     val category: AppCategory,
-    val isPinned: Boolean
+    val isPinned: Boolean,
 )
 
 @Composable
@@ -391,7 +380,7 @@ fun AppGrid(
     onAppInfo: (String) -> Unit,
     modifier: Modifier = Modifier,
     searchQuery: String = "",
-    onClearSearch: () -> Unit = {}
+    onClearSearch: () -> Unit = {},
 ) {
     // Uninstall is destructive and runs on the *phone* (the car only sends the
     // request), so it is confirmed here before anything leaves the device
@@ -411,10 +400,13 @@ fun AppGrid(
         val withSortKey = distinct.map { it to it.appName.lowercase() }
         val sorted = withSortKey.sortedWith(
             compareByDescending<Pair<AppInfo, String>> { pinnedApps.contains(it.first.packageName) }
-                .thenBy { it.second }
+                .thenBy { it.second },
         ).map { it.first }
-        if (searchQuery.isBlank()) sorted
-        else sorted.filter { it.appName.contains(searchQuery, ignoreCase = true) }
+        if (searchQuery.isBlank()) {
+            sorted
+        } else {
+            sorted.filter { it.appName.contains(searchQuery, ignoreCase = true) }
+        }
     }
     val isNoMatch = filteredApps.isEmpty() && searchQuery.isNotBlank()
     var debouncedNoMatchQuery by remember { mutableStateOf<String?>(null) }
@@ -440,7 +432,7 @@ fun AppGrid(
             }
             Box(
                 modifier = Modifier.fillMaxSize().padding(32.dp),
-                contentAlignment = Alignment.Center
+                contentAlignment = Alignment.Center,
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
@@ -451,7 +443,7 @@ fun AppGrid(
                         modifier = Modifier.clearAndSetSemantics {
                             liveRegion = LiveRegionMode.Polite
                             contentDescription = announcedNoMatch ?: ""
-                        }
+                        },
                     )
                     Spacer(Modifier.height(8.dp))
                     TextButton(onClick = onClearSearch) {
@@ -468,24 +460,24 @@ fun AppGrid(
                     start = 16.dp,
                     top = HomeLayoutBudget.GRID_TOP_PADDING_DP.dp,
                     end = 16.dp,
-                    bottom = 8.dp
+                    bottom = 8.dp,
                 ),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 items(filteredApps, key = { it.packageName }, contentType = { "app_tile" }) { app ->
                     val tile = AppTileData(
                         packageName = app.packageName,
                         appName = app.appName,
                         category = app.category,
-                        isPinned = pinnedApps.contains(app.packageName)
+                        isPinned = pinnedApps.contains(app.packageName),
                     )
                     AppTile(
                         data = tile,
                         onClick = handleClick,
                         onUninstall = handleUninstall,
                         onAppInfo = handleAppInfo,
-                        onTogglePin = handleTogglePin
+                        onTogglePin = handleTogglePin,
                     )
                 }
             }
@@ -501,14 +493,14 @@ fun AppGrid(
                 ScreenTitle(
                     stringResource(R.string.action_uninstall_confirm_title, target.appName),
                     color = MaterialTheme.colorScheme.onSurface,
-                    style = MaterialTheme.typography.titleLarge
+                    style = MaterialTheme.typography.titleLarge,
                 )
             },
             text = {
                 Text(
                     stringResource(R.string.action_uninstall_confirm_body),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodyLarge
+                    style = MaterialTheme.typography.bodyLarge,
                 )
             },
             confirmButton = {
@@ -519,7 +511,7 @@ fun AppGrid(
                     Text(
                         stringResource(R.string.action_uninstall),
                         color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.labelLarge
+                        style = MaterialTheme.typography.labelLarge,
                     )
                 }
             },
@@ -530,7 +522,7 @@ fun AppGrid(
             },
             containerColor = MaterialTheme.colorScheme.surface,
             titleContentColor = MaterialTheme.colorScheme.onSurface,
-            textContentColor = MaterialTheme.colorScheme.onSurfaceVariant
+            textContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }
@@ -542,7 +534,7 @@ fun AppTile(
     onClick: (String) -> Unit,
     onUninstall: (AppTileData) -> Unit,
     onAppInfo: (String) -> Unit,
-    onTogglePin: (String) -> Unit = {}
+    onTogglePin: (String) -> Unit = {},
 ) {
     val categoryIcon = when (data.category) {
         AppCategory.NAVIGATION -> Icons.Default.Navigation
@@ -569,7 +561,7 @@ fun AppTile(
     var menuExpanded by remember { mutableStateOf(false) }
     val pinnedStateLabel = stringResource(R.string.app_state_pinned)
     val pinActionLabel = stringResource(
-        if (data.isPinned) R.string.unpin_from_top else R.string.pin_to_top
+        if (data.isPinned) R.string.unpin_from_top else R.string.pin_to_top,
     )
     val uninstallActionLabel = stringResource(R.string.action_uninstall)
     val appInfoActionLabel = stringResource(R.string.action_app_info)
@@ -581,7 +573,7 @@ fun AppTile(
             .combinedClickable(
                 role = Role.Button,
                 onClick = handleClick,
-                onLongClick = handleLongClick
+                onLongClick = handleLongClick,
             )
             .semantics {
                 // 置顶状态通过 stateDescription 播报；管理操作通过 customActions 暴露，
@@ -601,26 +593,26 @@ fun AppTile(
                     CustomAccessibilityAction(label = appInfoActionLabel) {
                         onAppInfo(data.packageName)
                         true
-                    }
+                    },
                 )
             }
             .padding(8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
+        verticalArrangement = Arrangement.Center,
     ) {
         Box(modifier = Modifier.size(64.dp)) {
             if (iconBitmap != null) {
                 Image(
                     bitmap = iconBitmap,
                     contentDescription = null,
-                    modifier = Modifier.fillMaxSize()
+                    modifier = Modifier.fillMaxSize(),
                 )
             } else {
                 Icon(
                     categoryIcon,
                     contentDescription = null,
                     tint = categoryColor,
-                    modifier = Modifier.fillMaxSize()
+                    modifier = Modifier.fillMaxSize(),
                 )
             }
             // 置顶角标：深色圆底 + 琥珀色图钉，无需长按即可一眼识别置顶应用
@@ -633,13 +625,13 @@ fun AppTile(
                         .clip(CircleShape)
                         .background(NavBarBackgroundColor)
                         .border(1.dp, OutlineBorderColor, CircleShape),
-                    contentAlignment = Alignment.Center
+                    contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         imageVector = Icons.Default.PushPin,
                         contentDescription = stringResource(R.string.pinned_badge_desc),
                         tint = PinnedColor,
-                        modifier = Modifier.size(13.dp)
+                        modifier = Modifier.size(13.dp),
                     )
                 }
             }
@@ -651,7 +643,7 @@ fun AppTile(
             color = MaterialTheme.colorScheme.onBackground,
             textAlign = TextAlign.Center,
             maxLines = 2,
-            overflow = TextOverflow.Ellipsis
+            overflow = TextOverflow.Ellipsis,
         )
     }
 
@@ -664,7 +656,7 @@ fun AppTile(
             modifier = Modifier
                 .widthIn(min = 220.dp)
                 .clip(RoundedCornerShape(12.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant)
+                .background(MaterialTheme.colorScheme.surfaceVariant),
         ) {
             DropdownMenuItem(
                 text = {
@@ -679,10 +671,10 @@ fun AppTile(
                         if (data.isPinned) Icons.Default.PushPin else Icons.Outlined.PushPin,
                         null,
                         tint = MaterialTheme.carColors.pinned,
-                        modifier = Modifier.size(28.dp)
+                        modifier = Modifier.size(28.dp),
                     )
                 },
-                modifier = Modifier.padding(vertical = 4.dp)
+                modifier = Modifier.padding(vertical = 4.dp),
             )
             DropdownMenuItem(
                 text = {
@@ -695,7 +687,7 @@ fun AppTile(
                 leadingIcon = {
                     Icon(Icons.Default.Delete, null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(28.dp))
                 },
-                modifier = Modifier.padding(vertical = 4.dp)
+                modifier = Modifier.padding(vertical = 4.dp),
             )
             DropdownMenuItem(
                 text = {
@@ -708,7 +700,7 @@ fun AppTile(
                 leadingIcon = {
                     Icon(Icons.Default.Info, null, tint = MaterialTheme.carColors.info, modifier = Modifier.size(28.dp))
                 },
-                modifier = Modifier.padding(vertical = 4.dp)
+                modifier = Modifier.padding(vertical = 4.dp),
             )
         }
     }

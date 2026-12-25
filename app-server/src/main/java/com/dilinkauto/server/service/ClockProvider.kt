@@ -10,11 +10,11 @@ import com.dilinkauto.protocol.ClockFormat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import java.time.ZoneId
 
 /**
@@ -46,7 +46,7 @@ data class TimeUiState(val text: String)
 internal class ClockProvider(
     private val scope: CoroutineScope,
     private val context: Context,
-    private val sink: MutableStateFlow<TimeUiState?>
+    private val sink: MutableStateFlow<TimeUiState?>,
 ) {
     private var tickJob: Job? = null
     private var receiver: BroadcastReceiver? = null
@@ -80,7 +80,7 @@ internal class ClockProvider(
             context,
             receiver,
             filter,
-            ContextCompat.RECEIVER_NOT_EXPORTED
+            ContextCompat.RECEIVER_NOT_EXPORTED,
         )
         this.receiver = receiver
     }
@@ -89,7 +89,9 @@ internal class ClockProvider(
         tickJob?.cancel()
         tickJob = null
         receiver?.let {
-            try { context.unregisterReceiver(it) } catch (_: Exception) { /* already unregistered */ }
+            try {
+                context.unregisterReceiver(it)
+            } catch (_: Exception) { /* already unregistered */ }
         }
         receiver = null
     }
@@ -100,8 +102,8 @@ internal class ClockProvider(
             ClockFormat.formatClockText(
                 epochMillis = System.currentTimeMillis(),
                 zoneId = ZoneId.systemDefault(),
-                is24Hour = is24Hour
-            )
+                is24Hour = is24Hour,
+            ),
         )
     }
 }

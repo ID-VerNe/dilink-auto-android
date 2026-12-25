@@ -127,14 +127,14 @@ class NavDockShortcutTest {
                 pinnedPackages = setOf("com.nav.maps"),
                 recentPackages = listOf("com.music.player"),
                 maxSlots = 0,
-            ).isEmpty()
+            ).isEmpty(),
         )
         assertTrue(
             NavBarLayout.selectShortcuts(
                 apps = emptyList(),
                 pinnedPackages = setOf("com.nav.maps"),
                 recentPackages = listOf("com.music.player"),
-            ).isEmpty()
+            ).isEmpty(),
         )
     }
 
@@ -148,7 +148,7 @@ class NavDockShortcutTest {
                 availableHeightDp = 333,
                 chipCount = 3,
                 inputAvailable = true,
-            )
+            ),
         )
     }
 
@@ -160,7 +160,7 @@ class NavDockShortcutTest {
                 availableHeightDp = 333,
                 chipCount = 3,
                 inputAvailable = false,
-            )
+            ),
         )
     }
 
@@ -172,7 +172,7 @@ class NavDockShortcutTest {
                 availableHeightDp = 333,
                 chipCount = 4,
                 inputAvailable = false,
-            )
+            ),
         )
         assertEquals(
             0,
@@ -180,7 +180,7 @@ class NavDockShortcutTest {
                 availableHeightDp = 333,
                 chipCount = 4,
                 inputAvailable = true,
-            )
+            ),
         )
     }
 
@@ -192,7 +192,7 @@ class NavDockShortcutTest {
                 availableHeightDp = 450,
                 chipCount = 3,
                 inputAvailable = false,
-            )
+            ),
         )
         assertEquals(
             2,
@@ -200,7 +200,7 @@ class NavDockShortcutTest {
                 availableHeightDp = 450,
                 chipCount = 3,
                 inputAvailable = true,
-            )
+            ),
         )
         assertEquals(
             3,
@@ -208,7 +208,7 @@ class NavDockShortcutTest {
                 availableHeightDp = 480,
                 chipCount = 3,
                 inputAvailable = true,
-            )
+            ),
         )
         assertEquals(
             3,
@@ -216,7 +216,7 @@ class NavDockShortcutTest {
                 availableHeightDp = 540,
                 chipCount = 4,
                 inputAvailable = true,
-            )
+            ),
         )
     }
 

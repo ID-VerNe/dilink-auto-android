@@ -21,7 +21,6 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -73,7 +72,7 @@ fun MainScreen(
     onOpenSettings: () -> Unit,
     onShareLogs: () -> Unit,
     onHidePhoneScreen: () -> Unit = {},
-    onDismissInstallStatus: () -> Unit = { ConnectionService.clearInstallStatus() }
+    onDismissInstallStatus: () -> Unit = { ConnectionService.clearInstallStatus() },
 ) {
     val serviceState by ConnectionService.serviceState.collectAsState()
     val installStatus by ConnectionService.installStatusFlow.collectAsState()
@@ -86,7 +85,7 @@ fun MainScreen(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.background)
+            .background(MaterialTheme.colorScheme.background),
     ) {
         // Fixed header
         Row(
@@ -94,7 +93,7 @@ fun MainScreen(
                 .fillMaxWidth()
                 .background(MaterialTheme.colorScheme.background)
                 .padding(horizontal = 24.dp, vertical = 16.dp),
-            verticalAlignment = Alignment.CenterVertically
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 ScreenTitle(stringResource(R.string.main_title), style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)
@@ -109,7 +108,7 @@ fun MainScreen(
         AdaptiveScrollColumn(
             modifier = Modifier.fillMaxWidth(),
             contentPadding = PaddingValues(horizontal = 24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Spacer(Modifier.height(16.dp))
 
@@ -118,7 +117,7 @@ fun MainScreen(
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color(0xFF332211))
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFF332211)),
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -169,8 +168,8 @@ fun MainScreen(
                     containerColor = if (isRunning) Color(0xFFD32F2F) else MaterialTheme.colorScheme.primary,
                     // The default content colour is onPrimary — black here, which on
                     // #D32F2F measures 4.22:1. White measures 4.98:1 (audit UX-05).
-                    contentColor = if (isRunning) Color.White else MaterialTheme.colorScheme.onPrimary
-                )
+                    contentColor = if (isRunning) Color.White else MaterialTheme.colorScheme.onPrimary,
+                ),
             ) {
                 Icon(if (isRunning) Icons.Default.Stop else Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(24.dp))
                 Spacer(Modifier.width(8.dp))
@@ -184,7 +183,7 @@ fun MainScreen(
                 installStatus = installStatus,
                 installStatusKind = installStatusKind,
                 onInstallOnCar = onInstallOnCar,
-                onDismissInstallStatus = onDismissInstallStatus
+                onDismissInstallStatus = onDismissInstallStatus,
             )
 
             Spacer(Modifier.height(24.dp))
@@ -193,13 +192,13 @@ fun MainScreen(
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(Icons.Default.BugReport, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
                     Spacer(Modifier.width(12.dp))
@@ -216,8 +215,8 @@ fun MainScreen(
                             // content colour, which measures 6.72:1 on this blue and is
                             // left as-is — stated explicitly so it is not mistaken for
                             // an oversight next time this colour is touched.
-                            contentColor = MaterialTheme.colorScheme.onPrimary
-                        )
+                            contentColor = MaterialTheme.colorScheme.onPrimary,
+                        ),
                     ) {
                         Text(stringResource(R.string.share_logs_button), style = MaterialTheme.typography.bodySmall)
                     }
@@ -238,34 +237,34 @@ private fun PhoneScreenVisibleCard(onHidePhoneScreen: () -> Unit) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = Color(0xFF2A1F12))
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF2A1F12)),
     ) {
         Column(modifier = Modifier.padding(20.dp)) {
             // 仅将状态标题与说明纳入礼貌实时区域，避免把下方操作按钮卷入播报（WCAG 4.1.3）。
             Column(
                 modifier = Modifier.semantics(mergeDescendants = true) {
                     liveRegion = LiveRegionMode.Polite
-                }
+                },
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
                         Icons.Default.Info,
                         contentDescription = null,
                         tint = Color(0xFFFFA726),
-                        modifier = Modifier.size(24.dp)
+                        modifier = Modifier.size(24.dp),
                     )
                     Spacer(Modifier.width(12.dp))
                     Text(
                         stringResource(R.string.phone_screen_visible_title),
                         fontWeight = FontWeight.Medium,
-                        color = Color.White
+                        color = Color.White,
                     )
                 }
                 Spacer(Modifier.height(8.dp))
                 Text(
                     stringResource(R.string.phone_screen_visible_desc),
                     style = MaterialTheme.typography.bodySmall,
-                    color = Color(0xFFB0BEC5)
+                    color = Color(0xFFB0BEC5),
                 )
             }
             Spacer(Modifier.height(16.dp))
@@ -273,18 +272,18 @@ private fun PhoneScreenVisibleCard(onHidePhoneScreen: () -> Unit) {
                 onClick = onHidePhoneScreen,
                 modifier = Modifier.fillMaxWidth(),
                 minHeight = 56.dp,
-                shape = RoundedCornerShape(16.dp)
+                shape = RoundedCornerShape(16.dp),
             ) {
                 Text(
                     stringResource(R.string.phone_screen_hide),
-                    style = MaterialTheme.typography.titleMedium
+                    style = MaterialTheme.typography.titleMedium,
                 )
             }
             Spacer(Modifier.height(8.dp))
             Text(
                 stringResource(R.string.phone_screen_visible_hint),
                 style = MaterialTheme.typography.bodySmall,
-                color = Color.Gray
+                color = Color.Gray,
             )
         }
     }
@@ -321,42 +320,52 @@ fun StatusCard(state: com.dilinkauto.client.service.SessionState) {
 
     val (color, title, subtitle) = when (state) {
         com.dilinkauto.client.service.SessionState.IDLE -> Triple(
-            Color(0xFF757575), stringResource(R.string.status_stopped), stringResource(R.string.status_stopped_desc)
+            Color(0xFF757575),
+            stringResource(R.string.status_stopped),
+            stringResource(R.string.status_stopped_desc),
         )
         com.dilinkauto.client.service.SessionState.WAITING -> Triple(
-            Color(0xFFFFA726), stringResource(R.string.status_waiting),
-            if (ipAddresses.isNotEmpty()) stringResource(R.string.status_listening, ipAddresses.joinToString(", "))
-            else stringResource(R.string.status_waiting_desc)
+            Color(0xFFFFA726),
+            stringResource(R.string.status_waiting),
+            if (ipAddresses.isNotEmpty()) {
+                stringResource(R.string.status_listening, ipAddresses.joinToString(", "))
+            } else {
+                stringResource(R.string.status_waiting_desc)
+            },
         )
         com.dilinkauto.client.service.SessionState.CONNECTED -> Triple(
-            Color(0xFF2196F3), stringResource(R.string.status_connected), stringResource(R.string.status_connected_desc)
+            Color(0xFF2196F3),
+            stringResource(R.string.status_connected),
+            stringResource(R.string.status_connected_desc),
         )
         com.dilinkauto.client.service.SessionState.STREAMING -> Triple(
-            Color(0xFF4CAF50), stringResource(R.string.status_streaming), stringResource(R.string.status_streaming_desc)
+            Color(0xFF4CAF50),
+            stringResource(R.string.status_streaming),
+            stringResource(R.string.status_streaming_desc),
         )
     }
 
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(20.dp),
-            verticalAlignment = Alignment.CenterVertically
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
                 modifier = Modifier
                     .size(12.dp)
-                    .background(color, RoundedCornerShape(6.dp))
+                    .background(color, RoundedCornerShape(6.dp)),
             )
             Spacer(Modifier.width(12.dp))
             Column(
                 modifier = Modifier.semantics(mergeDescendants = true) {
                     liveRegion = LiveRegionMode.Polite
-                }
+                },
             ) {
                 Text(title, fontWeight = FontWeight.Medium, color = Color.White)
                 Text(subtitle, style = MaterialTheme.typography.bodySmall, color = Color.Gray)
@@ -370,7 +379,7 @@ fun CarInstallCard(
     installStatus: String,
     installStatusKind: InstallStatus?,
     onInstallOnCar: (String?) -> Unit,
-    onDismissInstallStatus: () -> Unit = { ConnectionService.clearInstallStatus() }
+    onDismissInstallStatus: () -> Unit = { ConnectionService.clearInstallStatus() },
 ) {
     val context = LocalContext.current
     // C-6：优先消费协调器产出的结构化枚举；无枚举信号时回落旧串 parse 兜底。
@@ -404,7 +413,7 @@ fun CarInstallCard(
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -417,7 +426,7 @@ fun CarInstallCard(
                         isAuthNeeded -> InstallStatusVisuals.AttentionColor
                         else -> MaterialTheme.colorScheme.primary
                     },
-                    modifier = Modifier.size(24.dp)
+                    modifier = Modifier.size(24.dp),
                 )
                 Spacer(Modifier.width(12.dp))
                 // 错误与授权阻塞态使用 Assertive 及时打断播报，其余常规进度使用 Polite；按钮留在实时区域外。
@@ -430,20 +439,20 @@ fun CarInstallCard(
                             } else {
                                 LiveRegionMode.Polite
                             }
-                        }
+                        },
                 ) {
                     Text(stringResource(R.string.car_app_title), fontWeight = FontWeight.Medium, color = Color.White)
                     Text(
                         if (installStatus.isEmpty()) stringResource(R.string.car_app_desc) else installStatus,
                         style = MaterialTheme.typography.bodySmall,
-                        color = InstallStatusVisuals.statusColor(status) ?: Color.Gray
+                        color = InstallStatusVisuals.statusColor(status) ?: Color.Gray,
                     )
                 }
                 if (isInstalling) {
                     CircularProgressIndicator(
                         modifier = Modifier.size(24.dp),
                         strokeWidth = 2.dp,
-                        color = InstallStatusVisuals.AttentionColor
+                        color = InstallStatusVisuals.AttentionColor,
                     )
                 } else if (isDone) {
                     Icon(Icons.Default.CheckCircle, contentDescription = null, tint = InstallStatusVisuals.DoneColor, modifier = Modifier.size(24.dp))
@@ -452,15 +461,18 @@ fun CarInstallCard(
                         onClick = ::submitInstall,
                         shape = RoundedCornerShape(8.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 8.dp)
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                     ) {
                         // One word for one action: the retry label is the same here
                         // and in the onboarding car-setup step, and the install label
                         // matches the onboarding button (audit UX-15).
                         Text(
-                            if (isError || isAuthNeeded) stringResource(R.string.car_app_retry)
-                            else stringResource(R.string.install_on_car),
-                            style = MaterialTheme.typography.bodySmall
+                            if (isError || isAuthNeeded) {
+                                stringResource(R.string.car_app_retry)
+                            } else {
+                                stringResource(R.string.install_on_car)
+                            },
+                            style = MaterialTheme.typography.bodySmall,
                         )
                     }
                 }
@@ -475,25 +487,25 @@ fun CarInstallCard(
                             manualIp = it
                             ipValidationError = null
                         },
-                        errorText = ipValidationError
+                        errorText = ipValidationError,
                     )
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     TextButton(
                         onClick = {
                             showManualIp = !showManualIp
                             if (!showManualIp) ipValidationError = null
                         },
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 2.dp)
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 2.dp),
                     ) {
                         Text(
                             stringResource(R.string.manual_ip),
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.primary
+                            color = MaterialTheme.colorScheme.primary,
                         )
                     }
                     if (isError || isAuthNeeded) {
@@ -502,12 +514,12 @@ fun CarInstallCard(
                                 ipValidationError = null
                                 onDismissInstallStatus()
                             },
-                            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                         ) {
                             Text(
                                 stringResource(R.string.updates_dismiss_btn),
                                 style = MaterialTheme.typography.bodySmall,
-                                color = Color.Gray
+                                color = Color.Gray,
                             )
                         }
                     }

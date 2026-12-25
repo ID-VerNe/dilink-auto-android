@@ -18,7 +18,7 @@ internal class AppInfoProvider(
     private val context: Context,
     private val iconLoader: (PackageManager, String, Int, String) -> ByteArray = { pm, pkg, size, hash ->
         ClientApp.loadIconPng(pm, pkg, size, cacheKey = hash)
-    }
+    },
 ) {
 
     fun build(iconGate: IconHashGate, allowedPackages: Set<String>? = null): List<AppInfo> {
@@ -35,7 +35,7 @@ internal class AppInfoProvider(
                 info.loadLabel(pm).toString(),
                 AppCategorizer.categorize(pkg),
                 iconGate.iconFor(pkg, hash) { iconLoader(pm, pkg, 192, hash) },
-                hash
+                hash,
             )
         }.sortedBy { it.category.id }
     }

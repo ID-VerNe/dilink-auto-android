@@ -60,7 +60,7 @@ internal object NavBarLayout {
         NavAction.Home,
         NavAction.Back,
         NavAction.Recent,
-        NavAction.Eject
+        NavAction.Eject,
     )
 
     private val RAIL_ORDER_WITH_INPUT = listOf(
@@ -68,7 +68,7 @@ internal object NavBarLayout {
         NavAction.Back,
         NavAction.Recent,
         NavAction.Input,
-        NavAction.Eject
+        NavAction.Eject,
     )
 
     /**
@@ -96,7 +96,7 @@ internal object NavBarLayout {
     fun isEnabled(
         action: NavAction,
         connected: Boolean,
-        inputAvailable: Boolean = false
+        inputAvailable: Boolean = false,
     ): Boolean = when (action) {
         NavAction.Recent -> connected
         NavAction.Input -> inputAvailable
@@ -206,7 +206,7 @@ internal object NavBarLayout {
                     appName = app.appName,
                     category = app.category,
                     isPinned = true,
-                )
+                ),
             )
             selectedPackages.add(app.packageName)
         }
@@ -222,7 +222,7 @@ internal object NavBarLayout {
                         appName = app.appName,
                         category = app.category,
                         isPinned = false,
-                    )
+                    ),
                 )
             }
         }

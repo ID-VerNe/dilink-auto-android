@@ -42,6 +42,7 @@ object CarCrashHandler : Thread.UncaughtExceptionHandler {
 
     /** Set by CarConnectionService so the handler can flush pending crashes on connect. */
     @Volatile var pendingCrashFile: File? = null
+
     @Volatile var logSink: ((String) -> Unit)? = null
 
     fun install(context: Context) {
@@ -61,7 +62,9 @@ object CarCrashHandler : Thread.UncaughtExceptionHandler {
         }
 
         // Log to logcat as last resort
-        try { Log.e("CarCrashHandler", report) } catch (_: Exception) {}
+        try {
+            Log.e("CarCrashHandler", report)
+        } catch (_: Exception) {}
 
         // Attempt to send via TCP log sink if connected — brief, *bounded* wait
         // for delivery (audit S-L5). Uninterruptible: we are the dying thread,
@@ -72,7 +75,11 @@ object CarCrashHandler : Thread.UncaughtExceptionHandler {
                 report.lines().forEach { sink(it) }
                 val deadline = System.currentTimeMillis() + LOG_FLUSH_WAIT_MS
                 while (System.currentTimeMillis() < deadline) {
-                    try { Thread.sleep(50) } catch (_: InterruptedException) { break }
+                    try {
+                        Thread.sleep(50)
+                    } catch (_: InterruptedException) {
+                        break
+                    }
                 }
             } catch (_: Exception) {}
         }
@@ -82,7 +89,9 @@ object CarCrashHandler : Thread.UncaughtExceptionHandler {
             originalHandler.uncaughtException(thread, throwable)
         } else {
             // No original handler — kill the process ourselves
-            try { Thread.sleep(200) } catch (_: Exception) {}
+            try {
+                Thread.sleep(200)
+            } catch (_: Exception) {}
             android.os.Process.killProcess(android.os.Process.myPid())
             System.exit(10)
         }
@@ -105,7 +114,9 @@ object CarCrashHandler : Thread.UncaughtExceptionHandler {
             f.renameTo(File(f.parent, "crash-sent-$ts.log"))
             pruneArchivedCrashes()
             content
-        } catch (_: Exception) { null }
+        } catch (_: Exception) {
+            null
+        }
     }
 
     /** Keep only the [MAX_ARCHIVED_CRASHES] newest `crash-sent-*.log` files. */
@@ -113,11 +124,17 @@ object CarCrashHandler : Thread.UncaughtExceptionHandler {
         val dir = pendingCrashFile?.parentFile ?: return
         val archived = try {
             dir.listFiles { _, name -> name.startsWith("crash-sent-") && name.endsWith(".log") }
-        } catch (_: Exception) { null } ?: return
+        } catch (_: Exception) {
+            null
+        } ?: return
         if (archived.size <= MAX_ARCHIVED_CRASHES) return
         // Newest lastModified first; delete everything past the cap.
         archived.sortedByDescending { it.lastModified() }
             .drop(MAX_ARCHIVED_CRASHES)
-            .forEach { try { it.delete() } catch (_: Exception) {} }
+            .forEach {
+                try {
+                    it.delete()
+                } catch (_: Exception) {}
+            }
     }
 }

@@ -1,15 +1,15 @@
 package com.dilinkauto.vdserver
 
-import java.io.File
-import java.io.OutputStream
-import java.nio.file.FileSystems
-import java.nio.file.Files
-import java.nio.file.attribute.PosixFilePermissions
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
+import java.io.OutputStream
+import java.nio.file.FileSystems
+import java.nio.file.Files
+import java.nio.file.attribute.PosixFilePermissions
 
 /**
  * DisplayPowerController 的 IME/屏幕设置恢复单测（S-M10 哨兵回落）。
@@ -23,8 +23,12 @@ class DisplayPowerControllerRestoreTest {
     /** 捕获持久 sh 的写入行（ShellExec.execShell 写的是 "cmd\n"）。 */
     private class CapturingShell : OutputStream() {
         val sb = StringBuilder()
-        override fun write(b: ByteArray, off: Int, len: Int) { sb.append(String(b, off, len)) }
-        override fun write(b: Int) { sb.append(b.toChar()) }
+        override fun write(b: ByteArray, off: Int, len: Int) {
+            sb.append(String(b, off, len))
+        }
+        override fun write(b: Int) {
+            sb.append(b.toChar())
+        }
         fun lines(): List<String> = sb.toString().split("\n").map { it.trim() }.filter { it.isNotEmpty() }
     }
 
@@ -111,7 +115,7 @@ class DisplayPowerControllerRestoreTest {
             when {
                 cmd.contains("default_input_method") -> "com.baidu.input/.ImeService"
                 cmd.contains("screen_off_timeout") -> "300000" // 健康的，应该写回
-                cmd.contains("lift_wakeup_enabled") -> "null"       // 读取失败标记
+                cmd.contains("lift_wakeup_enabled") -> "null" // 读取失败标记
                 cmd.contains("proximity_wakeup_enabled") -> "undefined"
                 else -> null
             }
@@ -144,7 +148,7 @@ class DisplayPowerControllerRestoreTest {
         shell: CapturingShell,
         snap: TimeoutSnapshotFile,
         imeSnap: ImeSnapshotFile = tempImeSnapshotFile(),
-        dpi: (String) -> String?
+        dpi: (String) -> String?,
     ) = DisplayPowerController(
         shellProvider = { shell },
         execShellOutput = dpi,
@@ -172,7 +176,7 @@ class DisplayPowerControllerRestoreTest {
             val lines = shell.lines()
             assertTrue(
                 "应从文件存档恢复真实原值 300000（而非 fallback 60000）",
-                lines.any { it == "settings put system screen_off_timeout 300000" }
+                lines.any { it == "settings put system screen_off_timeout 300000" },
             )
             assertFalse("绝不能回落 60000", lines.any { it == "settings put system screen_off_timeout 60000" })
         } finally {
@@ -197,7 +201,7 @@ class DisplayPowerControllerRestoreTest {
             dpc.restoreIme()
             assertTrue(
                 "无存档时保持修复前语义（哨兵 → 60000）",
-                shell.lines().any { it == "settings put system screen_off_timeout 60000" }
+                shell.lines().any { it == "settings put system screen_off_timeout 60000" },
             )
         } finally {
             dir.deleteRecursively()
@@ -223,7 +227,7 @@ class DisplayPowerControllerRestoreTest {
             dpc.restoreIme()
             assertTrue(
                 "正常结束路径照常恢复 300000",
-                shell.lines().any { it == "settings put system screen_off_timeout 300000" }
+                shell.lines().any { it == "settings put system screen_off_timeout 300000" },
             )
         } finally {
             dir.deleteRecursively()
@@ -253,11 +257,11 @@ class DisplayPowerControllerRestoreTest {
         val lines = shell.lines()
         assertTrue(
             "lift_wakeup 的合法 0 必须原样写回（issue #230）",
-            lines.any { it == "settings put system lift_wakeup_enabled 0" }
+            lines.any { it == "settings put system lift_wakeup_enabled 0" },
         )
         assertTrue(
             "proximity_wakeup 的合法 0 必须原样写回（issue #230）",
-            lines.any { it == "settings put system proximity_wakeup_enabled 0" }
+            lines.any { it == "settings put system proximity_wakeup_enabled 0" },
         )
     }
 
@@ -277,7 +281,7 @@ class DisplayPowerControllerRestoreTest {
         dpc.restoreIme()
         assertFalse(
             "screen_off_timeout 的 0 仍不是有效快照，不得写回",
-            shell.lines().any { it == "settings put system screen_off_timeout 0" }
+            shell.lines().any { it == "settings put system screen_off_timeout 0" },
         )
     }
 
@@ -299,7 +303,7 @@ class DisplayPowerControllerRestoreTest {
         assertFalse("负值不得写回", lines.any { it == "settings put system lift_wakeup_enabled -1" })
         assertTrue(
             "proximity 的合法 0 写回不受负值拒写影响",
-            lines.any { it == "settings put system proximity_wakeup_enabled 0" }
+            lines.any { it == "settings put system proximity_wakeup_enabled 0" },
         )
     }
 
@@ -336,7 +340,7 @@ class DisplayPowerControllerRestoreTest {
                 val lines = shell.lines()
                 assertFalse(
                     "被篡改快照 '$payload' 不得触发任何 settings put 命令，实际: $lines",
-                    lines.any { it.contains("settings put") }
+                    lines.any { it.contains("settings put") },
                 )
             }
         } finally {
@@ -361,7 +365,7 @@ class DisplayPowerControllerRestoreTest {
         val lines = shell.lines()
         assertFalse(
             "含注入载荷的 system 设置不得发出任何 settings put system 命令，实际: $lines",
-            lines.any { it.contains("settings put system") }
+            lines.any { it.contains("settings put system") },
         )
     }
 
@@ -369,11 +373,11 @@ class DisplayPowerControllerRestoreTest {
     fun `timeout snapshot default path uses private data local tmp directory`() {
         assertEquals(
             "/data/local/tmp/dilink-auto/screen-timeout.snapshot",
-            TimeoutSnapshotFile.DEFAULT_PATH
+            TimeoutSnapshotFile.DEFAULT_PATH,
         )
         assertFalse(
             "默认路径不得落在共享外部存储 /sdcard",
-            TimeoutSnapshotFile.DEFAULT_PATH.startsWith("/sdcard")
+            TimeoutSnapshotFile.DEFAULT_PATH.startsWith("/sdcard"),
         )
     }
 
@@ -389,11 +393,11 @@ class DisplayPowerControllerRestoreTest {
             if (FileSystems.getDefault().supportedFileAttributeViews().contains("posix")) {
                 assertEquals(
                     "rwx------",
-                    PosixFilePermissions.toString(Files.getPosixFilePermissions(privateDir.toPath()))
+                    PosixFilePermissions.toString(Files.getPosixFilePermissions(privateDir.toPath())),
                 )
                 assertEquals(
                     "rw-------",
-                    PosixFilePermissions.toString(Files.getPosixFilePermissions(snapshotFile.toPath()))
+                    PosixFilePermissions.toString(Files.getPosixFilePermissions(snapshotFile.toPath())),
                 )
             }
         } finally {

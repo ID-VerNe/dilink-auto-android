@@ -27,19 +27,19 @@ class VdDeployCommandLineTest {
 
         assertTrue(
             "background path must start with setsid so the engine detaches from the parent sh",
-            cmd.startsWith("CLASSPATH='$jar' setsid app_process ")
+            cmd.startsWith("CLASSPATH='$jar' setsid app_process "),
         )
         assertTrue(
             "background path must end with ' &' to actually background",
-            cmd.endsWith(" &")
+            cmd.endsWith(" &"),
         )
         assertTrue(
             "background path must append (>>) so reconnect storms do not erase prior output",
-            " >>'$log' 2>&1" in cmd
+            " >>'$log' 2>&1" in cmd,
         )
         assertTrue(
             "background path must NOT use exec (exec + & lets the parent sh exit and Shizuku reap the group)",
-            !cmd.contains(" exec ")
+            !cmd.contains(" exec "),
         )
     }
 
@@ -49,15 +49,16 @@ class VdDeployCommandLineTest {
 
         assertTrue(
             "foreground path must start with exec so app_process replaces the ADB shell",
-            cmd.startsWith("CLASSPATH='$jar' exec app_process ")
+            cmd.startsWith("CLASSPATH='$jar' exec app_process "),
         )
         assertEquals(
             "foreground path must not background with &",
-            false, cmd.endsWith(" &")
+            false,
+            cmd.endsWith(" &"),
         )
         assertTrue(
             "foreground path must append (>>) too",
-            " >>'$log' 2>&1" in cmd
+            " >>'$log' 2>&1" in cmd,
         )
     }
 
@@ -81,7 +82,7 @@ class VdDeployCommandLineTest {
         assertEquals("''", VdDeploy.shellQuote(""))
         assertEquals(
             "'/sdcard/it'\\''s.jar'",
-            VdDeploy.shellQuote("/sdcard/it's.jar")
+            VdDeploy.shellQuote("/sdcard/it's.jar"),
         )
     }
 
@@ -92,14 +93,14 @@ class VdDeployCommandLineTest {
             vdWidth = 2990, vdHeight = 1640, dpi = 400,
             encodeWidth = 1204, encodeHeight = 660,
             phoneHost = "127.0.0.1", fps = 20,
-            background = true
+            background = true,
         )
         val fg = VdDeploy.buildDeployPlan(
             jarPath = jar, logPath = log,
             vdWidth = 2990, vdHeight = 1640, dpi = 400,
             encodeWidth = 1204, encodeHeight = 660,
             phoneHost = "127.0.0.1", fps = 20,
-            background = false
+            background = false,
         )
         assertTrue(bg.launchCommand.contains(" setsid "))
         assertTrue(!fg.launchCommand.contains(" setsid "))

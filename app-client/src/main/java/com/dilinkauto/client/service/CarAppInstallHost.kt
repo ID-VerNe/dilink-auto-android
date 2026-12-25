@@ -33,12 +33,12 @@ internal class CarAppInstallHost(
         installer = installer,
         connectedCarIp = connectedCarIp,
         onReinstalled = onReinstalled,
-        status = onStatus
+        status = onStatus,
     ),
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val formatString: (Int, Array<out Any?>) -> String = { res, args ->
         context.getString(res, *args) ?: "res:$res(${args.joinToString()})"
-    }
+    },
 ) {
     /** Guard against concurrent install runs. */
     val installInFlight = AtomicBoolean(false)

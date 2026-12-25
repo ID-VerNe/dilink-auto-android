@@ -76,8 +76,12 @@ class InstallStatusTest {
     @Test
     fun `is in progress covers exactly the stage states`() {
         val expected = listOf(
-            InstallStatus.SEARCHING, InstallStatus.CONNECTING, InstallStatus.CHECKING,
-            InstallStatus.PUSHING, InstallStatus.INSTALLING, InstallStatus.LAUNCHING
+            InstallStatus.SEARCHING,
+            InstallStatus.CONNECTING,
+            InstallStatus.CHECKING,
+            InstallStatus.PUSHING,
+            InstallStatus.INSTALLING,
+            InstallStatus.LAUNCHING,
         )
         assertEquals(expected, InstallStatus.values().filter { it.isInProgress })
     }
@@ -86,7 +90,7 @@ class InstallStatusTest {
     fun `is terminal covers done error and auth needed`() {
         assertEquals(
             listOf(InstallStatus.AUTH_NEEDED, InstallStatus.DONE, InstallStatus.ERROR),
-            InstallStatus.values().filter { it.isTerminal }
+            InstallStatus.values().filter { it.isTerminal },
         )
     }
 
@@ -106,7 +110,7 @@ class InstallStatusTest {
     fun `stage keywords are in execution order`() {
         assertEquals(
             listOf("Searching", "Connecting", "Checking", "Push", "Install", "Launching"),
-            InstallStatus.stageKeywords.map { it.first }
+            InstallStatus.stageKeywords.map { it.first },
         )
     }
 

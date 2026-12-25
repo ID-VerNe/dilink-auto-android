@@ -15,7 +15,7 @@ internal object PortAcceptor {
     data class BoundServers(
         val videoServer: ServerSocketChannel,
         val inputServer: ServerSocketChannel,
-        val audioServer: ServerSocketChannel?
+        val audioServer: ServerSocketChannel?,
     ) : AutoCloseable {
         override fun close() {
             runCatching { videoServer.close() }
@@ -46,7 +46,7 @@ internal object PortAcceptor {
         inputPort: Int,
         audioPort: Int,
         onLog: (String) -> Unit = {},
-        onErr: (String) -> Unit = {}
+        onErr: (String) -> Unit = {},
     ): BoundServers? {
         val videoServer: ServerSocketChannel
         val inputServer: ServerSocketChannel
@@ -105,7 +105,7 @@ internal object PortAcceptor {
         onRefusedPeer: (SocketChannel) -> Unit = {},
         expectedAuthToken: String? = null,
         handshakeTimeoutMs: Long = VdSessionAuth.DEFAULT_HANDSHAKE_TIMEOUT_MS,
-        onAuthFailed: (SocketChannel) -> Unit = {}
+        onAuthFailed: (SocketChannel) -> Unit = {},
     ): SocketChannel? {
         if (!VdSessionAuth.isValidAuthToken(expectedAuthToken)) {
             return null
@@ -116,7 +116,9 @@ internal object PortAcceptor {
             if (a != null) {
                 if (!isAllowedPeer(a)) {
                     onRefusedPeer(a)
-                    try { a.close() } catch (_: Exception) {}
+                    try {
+                        a.close()
+                    } catch (_: Exception) {}
                     continue
                 }
                 a.configureBlocking(false)
@@ -128,7 +130,9 @@ internal object PortAcceptor {
                 val hsTimeout = handshakeTimeoutMs.coerceAtMost(remainingMs)
                 if (!VdSessionAuth.readAndVerifyServerHandshake(a, expectedAuthToken, hsTimeout, isRunning)) {
                     onAuthFailed(a)
-                    try { a.close() } catch (_: Exception) {}
+                    try {
+                        a.close()
+                    } catch (_: Exception) {}
                     continue
                 }
                 return a

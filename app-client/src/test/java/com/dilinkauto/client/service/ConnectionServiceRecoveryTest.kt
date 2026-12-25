@@ -60,8 +60,12 @@ class ConnectionServiceRecoveryTest {
             block(conn, disconnected)
         } finally {
             conn.disconnect()
-            try { acceptedChannel.close() } catch (_: Exception) {}
-            try { server.close() } catch (_: Exception) {}
+            try {
+                acceptedChannel.close()
+            } catch (_: Exception) {}
+            try {
+                server.close()
+            } catch (_: Exception) {}
             scope.cancel()
         }
     }

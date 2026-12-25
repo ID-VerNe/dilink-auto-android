@@ -1,8 +1,6 @@
 package com.dilinkauto.server.ui.nav
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -13,6 +11,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.History
@@ -30,11 +30,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.dilinkauto.server.R
 import com.dilinkauto.server.service.CarViewport
-import com.dilinkauto.server.ui.AdaptiveScrollColumn
-import com.dilinkauto.server.ui.InfoChip
 import com.dilinkauto.server.ui.InfoChipColumn
-import com.dilinkauto.server.ui.theme.carColors
 import com.dilinkauto.server.ui.InfoChipList
+import com.dilinkauto.server.ui.theme.carColors
 
 /**
  * 常驻导航栏 —— 串流期间始终可见。
@@ -83,7 +81,7 @@ private fun NavActionButtons(
     onInput: () -> Unit = {},
     reverse: Boolean = false,
     compact: Boolean = false,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
 ) {
     for (action in NavBarLayout.actions(reverse, inputAvailable)) {
         val enabled = NavBarLayout.isEnabled(action, connected, inputAvailable)
@@ -94,7 +92,7 @@ private fun NavActionButtons(
                 onClick = onHome,
                 enabled = enabled,
                 compact = compact,
-                modifier = modifier
+                modifier = modifier,
             )
             NavAction.Back -> NavActionButton(
                 icon = Icons.Default.ArrowBack,
@@ -102,7 +100,7 @@ private fun NavActionButtons(
                 onClick = onBack,
                 enabled = enabled,
                 compact = compact,
-                modifier = modifier
+                modifier = modifier,
             )
             NavAction.Recent -> NavActionButton(
                 icon = Icons.Default.History,
@@ -110,7 +108,7 @@ private fun NavActionButtons(
                 onClick = onRecent,
                 enabled = enabled,
                 compact = compact,
-                modifier = modifier
+                modifier = modifier,
             )
             NavAction.Eject -> NavActionButton(
                 icon = Icons.Default.LinkOff,
@@ -119,7 +117,7 @@ private fun NavActionButtons(
                 enabled = enabled,
                 tint = MaterialTheme.colorScheme.error,
                 compact = compact,
-                modifier = modifier
+                modifier = modifier,
             )
             NavAction.Input -> NavActionButton(
                 icon = Icons.Default.Keyboard,
@@ -128,7 +126,7 @@ private fun NavActionButtons(
                 enabled = enabled,
                 checked = inputActive,
                 active = inputActive,
-                modifier = modifier
+                modifier = modifier,
             )
         }
     }
@@ -139,7 +137,7 @@ private fun DockShortcutButtons(
     shortcuts: List<DockAppShortcut>,
     connected: Boolean,
     onAppShortcutClick: (String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
 ) {
     val enabled = NavBarLayout.isShortcutEnabled(connected)
     for (shortcut in shortcuts) {
@@ -147,7 +145,7 @@ private fun DockShortcutButtons(
             shortcut = shortcut,
             onClick = { onAppShortcutClick(shortcut.packageName) },
             enabled = enabled,
-            modifier = modifier
+            modifier = modifier,
         )
     }
 }
@@ -174,7 +172,7 @@ fun PersistentNavBar(
     onInput: () -> Unit = {},
     appShortcuts: List<DockAppShortcut> = emptyList(),
     onAppShortcutClick: (String) -> Unit = {},
-    infoContent: (@Composable () -> Unit)? = null
+    infoContent: (@Composable () -> Unit)? = null,
 ) {
     val navBarDp = rememberNavBarSize()
     val compact = NavBarLayout.useCompactRailButtons(
@@ -188,12 +186,12 @@ fun PersistentNavBar(
             .width(navBarDp)
             .fillMaxHeight()
             .background(MaterialTheme.carColors.navBarBackground)
-            .padding(vertical = 2.dp, horizontal = 4.dp)
+            .padding(vertical = 2.dp, horizontal = 4.dp),
     ) {
         val maxSlots = NavBarLayout.maxRailShortcutSlots(
             availableHeightDp = maxHeight.value.toInt(),
             chipCount = chips.items.size,
-            inputAvailable = inputAvailable
+            inputAvailable = inputAvailable,
         )
         val visibleShortcuts = appShortcuts.take(maxSlots)
 
@@ -208,7 +206,7 @@ fun PersistentNavBar(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(vertical = 2.dp, horizontal = 4.dp)
+                .padding(vertical = 2.dp, horizontal = 4.dp),
         ) {
             if (infoContent != null) {
                 infoContent()
@@ -224,12 +222,12 @@ fun PersistentNavBar(
                 inputAvailable = inputAvailable,
                 inputActive = inputActive,
                 onInput = onInput,
-                compact = compact
+                compact = compact,
             )
             DockShortcutButtons(
                 shortcuts = visibleShortcuts,
                 connected = connected,
-                onAppShortcutClick = onAppShortcutClick
+                onAppShortcutClick = onAppShortcutClick,
             )
         }
     }
@@ -247,7 +245,7 @@ fun PersistentBottomNavBar(
     inputActive: Boolean = false,
     onInput: () -> Unit = {},
     appShortcuts: List<DockAppShortcut> = emptyList(),
-    onAppShortcutClick: (String) -> Unit = {}
+    onAppShortcutClick: (String) -> Unit = {},
 ) {
     val navBarDp = rememberNavBarSize()
 
@@ -256,11 +254,11 @@ fun PersistentBottomNavBar(
             .fillMaxWidth()
             .height(navBarDp)
             .background(MaterialTheme.carColors.navBarBackground)
-            .padding(horizontal = 12.dp, vertical = 4.dp)
+            .padding(horizontal = 12.dp, vertical = 4.dp),
     ) {
         val maxSlots = NavBarLayout.maxBottomBarShortcutSlots(
             availableWidthDp = maxWidth.value.toInt(),
-            inputAvailable = inputAvailable
+            inputAvailable = inputAvailable,
         )
         // 与左栏旋转镜像约定一致：横屏位于栏底的快捷入口在竖屏底栏落于物理左侧并取逆序。
         val visibleShortcuts = appShortcuts.take(maxSlots).reversed()
@@ -270,13 +268,13 @@ fun PersistentBottomNavBar(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 12.dp, vertical = 4.dp)
+                .padding(horizontal = 12.dp, vertical = 4.dp),
         ) {
             DockShortcutButtons(
                 shortcuts = visibleShortcuts,
                 connected = connected,
                 onAppShortcutClick = onAppShortcutClick,
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1f),
             )
             // 底栏取逆序（Eject, Recent, Back, Home），旋转后与 rail 自上而下的顺序互为镜像；
             // weight(1f) 均分各键槽位。issue #341：输入键逆序后位于最左槽位（物理左侧）。
@@ -287,7 +285,7 @@ fun PersistentBottomNavBar(
                 inputActive = inputActive,
                 onInput = onInput,
                 reverse = true,
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1f),
             )
         }
     }

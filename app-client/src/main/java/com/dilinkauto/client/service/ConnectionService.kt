@@ -1,27 +1,21 @@
 package com.dilinkauto.client.service
 
 import android.app.Notification
-import android.app.PendingIntent
 import android.app.Service
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.content.pm.PackageManager
 import android.media.AudioManager
 import android.net.ConnectivityManager
 import android.net.Network
-import android.net.NetworkCapabilities
-import android.net.NetworkRequest
 import android.net.Uri
 import android.os.Build
 import android.os.IBinder
-import android.os.PowerManager
 import android.os.SystemClock
 import android.util.DisplayMetrics
 import android.view.KeyEvent
 import android.view.WindowManager
-import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.dilinkauto.client.BuildConfig
 import com.dilinkauto.client.ClientApp
@@ -67,20 +61,22 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 
 typealias State = SessionState
 
 class ConnectionService : Service() {
 
     private var serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+
     @Volatile private var controlConnection: Connection? = null
+
     @Volatile private var vdClient: VirtualDisplayClient? = null
     private var handshakeJob: Job? = null
 
@@ -145,6 +141,7 @@ class ConnectionService : Service() {
     // it captured is still the active one, so a stale finally block is a no-op
     // and the new session's teardown always gets its own guard.
     private val sessionSeq = java.util.concurrent.atomic.AtomicInteger(0)
+
     @Volatile private var activeSessionId = 0
 
     /** Serialises the vdClient read-modify-write in handleHandshake (audit A-03). */
@@ -196,7 +193,7 @@ class ConnectionService : Service() {
                 iconRes = android.R.drawable.ic_media_pause,
                 label = getString(R.string.notification_action_stop),
                 serviceClass = ConnectionService::class.java,
-                action = ACTION_STOP
+                action = ACTION_STOP,
             ),
             // issue #338：随遮罩状态切换「Show / Hide phone screen」；点击直接打开
             // MainActivity（用户触发的通知 PendingIntent，可绕过 Android 14 后台启动限制）。
@@ -205,14 +202,20 @@ class ConnectionService : Service() {
                 ForegroundNotifier.activityAction(
                     iconRes = android.R.drawable.ic_menu_view,
                     label = ctx.getString(
-                        if (hidden) R.string.notification_action_show_screen
-                        else R.string.notification_action_hide_screen
+                        if (hidden) {
+                            R.string.notification_action_show_screen
+                        } else {
+                            R.string.notification_action_hide_screen
+                        },
                     ),
                     activityClass = MainActivity::class.java,
-                    action = if (hidden) MainActivity.ACTION_SHOW_PHONE_SCREEN
-                    else MainActivity.ACTION_HIDE_PHONE_SCREEN
+                    action = if (hidden) {
+                        MainActivity.ACTION_SHOW_PHONE_SCREEN
+                    } else {
+                        MainActivity.ACTION_HIDE_PHONE_SCREEN
+                    },
                 )(ctx)
-            })
+            }),
         )
     }
 
@@ -227,6 +230,7 @@ class ConnectionService : Service() {
      * 以免把新消息推给尚未完成握手的对端（老车机对它也是静默忽略，这里只是双保险）。
      */
     private var phoneBatteryReporter: PhoneBatteryReporter? = null
+
     @Volatile private var savedDefaultIme: String? = null
 
     /**
@@ -266,7 +270,7 @@ class ConnectionService : Service() {
             // issue #245-A：`sendData` 只把入队动作交给派发器就返回 true，队列满/已关闭
             // 的丢弃拿不到结果；这里用同步返回真实入队结果的 `trySendData`，
             // 连接为空（判定后被断开）也按 false 处理，由 reporter 决定是否重试。
-            send = { type, payload -> controlConnection?.trySendData(type, payload) == true }
+            send = { type, payload -> controlConnection?.trySendData(type, payload) == true },
         ).also {
             phoneBatteryReporter = it
             it.start()
@@ -311,7 +315,8 @@ class ConnectionService : Service() {
         val persisted = savedDefaultIme ?: return
         val current = try {
             android.provider.Settings.Secure.getString(
-                contentResolver, android.provider.Settings.Secure.DEFAULT_INPUT_METHOD
+                contentResolver,
+                android.provider.Settings.Secure.DEFAULT_INPUT_METHOD,
             )
         } catch (_: Exception) {
             null
@@ -416,7 +421,7 @@ class ConnectionService : Service() {
             this,
             receiver,
             filter,
-            ContextCompat.RECEIVER_NOT_EXPORTED
+            ContextCompat.RECEIVER_NOT_EXPORTED,
         )
         packageRemovedReceiver = receiver
     }
@@ -503,7 +508,7 @@ class ConnectionService : Service() {
                     val conn = controlConnection
                     return conn != null && conn.isConnected
                 }
-            }
+            },
         ).apply { start() }
     }
 
@@ -588,7 +593,7 @@ class ConnectionService : Service() {
                             Discovery.registerService(
                                 this@ConnectionService,
                                 port = Ports.DEFAULT_PORT,
-                                deviceName = android.os.Build.MODEL
+                                deviceName = android.os.Build.MODEL,
                             )
                         }
                         if (serviceRegistration == null) {
@@ -618,7 +623,7 @@ class ConnectionService : Service() {
         val prefs = getSharedPreferences(AppPrefs.FILE_NAME, MODE_PRIVATE)
         val manualMin = prefs.getInt(
             AppPrefs.MANUAL_IDLE_TIMEOUT_MIN,
-            IdleExitPolicy.DEFAULT_MANUAL_TIMEOUT_MIN
+            IdleExitPolicy.DEFAULT_MANUAL_TIMEOUT_MIN,
         )
         return IdleExitPolicy.timeoutMs(manualStart, manualMin)
     }
@@ -645,7 +650,7 @@ class ConnectionService : Service() {
                 FileLog.i(
                     TAG,
                     "No car connected within ${idleTimeoutMs / 1000}s " +
-                        "(manualStart=$manualStart) — stopping service (issue #306)"
+                        "(manualStart=$manualStart) — stopping service (issue #306)",
                 )
                 // 与 ACTION_STOP 同款退出：拆会话 → 撤前台通知 → 自杀，状态回 IDLE。
                 stopEverything()
@@ -713,7 +718,6 @@ class ConnectionService : Service() {
             delay(1000)
         }
     }
-
 
     // ─── Frame Handlers ───
 
@@ -869,7 +873,7 @@ class ConnectionService : Service() {
         val vdWidth = vd.width
         val vdHeight = vd.height
         val displayDpi = vd.dpi
-        FileLog.i(TAG, "VD: ${vdWidth}x${vdHeight} @${displayDpi}dpi (car ${request.screenWidth}x${request.screenHeight} @${request.screenDpi}dpi, phone real ${phoneRealW}x${phoneRealH}, override=${request.dpiOverride}, areaTier=$areaTier, dpiSource=${vd.token})")
+        FileLog.i(TAG, "VD: ${vdWidth}x$vdHeight @${displayDpi}dpi (car ${request.screenWidth}x${request.screenHeight} @${request.screenDpi}dpi, phone real ${phoneRealW}x$phoneRealH, override=${request.dpiOverride}, areaTier=$areaTier, dpiSource=${vd.token})")
         // 非法/越界 override 已回落到自动标定值：这里必须是 W 级，现场才能解释"为什么不是 480"。
         vd.warning?.let { FileLog.w(TAG, it) }
 
@@ -880,12 +884,14 @@ class ConnectionService : Service() {
             val client = vdClient ?: VirtualDisplayClient(
                 scope = serviceScope,
                 appContext = this@ConnectionService,
-                expectedAuthToken = VdLifecycle.generateAuthToken()
+                expectedAuthToken = VdLifecycle.generateAuthToken(),
             ).also {
                 it.onStackEmpty = {
                     val c = controlConnection
                     if (c?.isConnected == true) {
-                        try { c.sendControl(ControlMsg.VD_STACK_EMPTY) } catch (_: Exception) {}
+                        try {
+                            c.sendControl(ControlMsg.VD_STACK_EMPTY)
+                        } catch (_: Exception) {}
                     }
                 }
                 it.onDisplayReady = {
@@ -975,7 +981,7 @@ class ConnectionService : Service() {
             allowedPackages = allowedPackages,
             vdServerJarSha256 = vdJarSha256,
             sessionAuthToken = sessionAuthToken,
-            lifecycleToken = lifecycleTokenHex
+            lifecycleToken = lifecycleTokenHex,
         )
         handshakeJob?.cancel()
         handshakeJob = serviceScope.launch(Dispatchers.IO) {
@@ -984,7 +990,7 @@ class ConnectionService : Service() {
                 FileLog.i(
                     TAG,
                     "Handshake response sent (allowlist=" +
-                        (allowedPackages.size.takeIf { it > 0 }?.toString() ?: "<not handed down>") + ")"
+                        (allowedPackages.size.takeIf { it > 0 }?.toString() ?: "<not handed down>") + ")",
                 )
                 // issue #204：握手成功是「链路真的通」的最硬证据。系统回调可能再也不来
                 // （现场 16:36:37 lost 之后再无 available，而 16:36:42 会话照常建立），
@@ -1013,7 +1019,7 @@ class ConnectionService : Service() {
                     vdJarSha256,
                     vd.token,
                     sessionAuthToken,
-                    lifecycleTokenHex
+                    lifecycleTokenHex,
                 )
             }
 
@@ -1118,7 +1124,7 @@ class ConnectionService : Service() {
         jarSha256: String,
         dpiSource: String = "-",
         authToken: String = "",
-        lifecycleTokenHex: String? = null
+        lifecycleTokenHex: String? = null,
     ) {
         try {
             val allowedPackages = appListBuilder.allowedPackages().orEmpty()
@@ -1198,7 +1204,7 @@ class ConnectionService : Service() {
                         payload = frame.payload,
                         dispatchKeyEvent = { keyAction, keyCode ->
                             audioManager.dispatchMediaKeyEvent(
-                                KeyEvent(downTime, downTime, keyAction, keyCode, 0)
+                                KeyEvent(downTime, downTime, keyAction, keyCode, 0),
                             )
                         },
                         logWarn = { msg -> FileLog.w(TAG, msg) },
@@ -1207,7 +1213,6 @@ class ConnectionService : Service() {
             }
         }
     }
-
 
     // ─── Car App Install via ADB ───
 
@@ -1220,15 +1225,14 @@ class ConnectionService : Service() {
             ensureAssetsReady = { ensureAssetsReady() },
             onStatus = { kind, msg ->
                 _installStatusFlow.value = msg
-                _installStatusKind.value = kind
-            }
+                _installStatusKindFlow.value = kind
+            },
         )
     }
 
     fun installCarApp(explicitIp: String? = null) {
         carAppInstallHost.installCarApp(explicitIp)
     }
-
 
     // ─── Cleanup ───
 
@@ -1323,9 +1327,21 @@ class ConnectionService : Service() {
             // VD, restores IME + letterbox + screen settings, re-powers the panel).
             // Only if that does not take effect do we fall through to the shell kill
             // inside PhoneDisplayRestorer.
-            try { client?.stopVdServer() } catch (e: Exception) { FileLog.w(TAG, "stopVdServer: ${e.message}") }
-            try { client?.disconnect() } catch (e: Exception) { FileLog.w(TAG, "vdClient disconnect: ${e.message}") }
-            try { conn?.disconnect() } catch (e: Exception) { FileLog.w(TAG, "control disconnect: ${e.message}") }
+            try {
+                client?.stopVdServer()
+            } catch (e: Exception) {
+                FileLog.w(TAG, "stopVdServer: ${e.message}")
+            }
+            try {
+                client?.disconnect()
+            } catch (e: Exception) {
+                FileLog.w(TAG, "vdClient disconnect: ${e.message}")
+            }
+            try {
+                conn?.disconnect()
+            } catch (e: Exception) {
+                FileLog.w(TAG, "control disconnect: ${e.message}")
+            }
             // Runs on PhoneDisplayRestorer's own process-lifetime scope: the two-stage
             // stop + `cmd display power-reset` cannot be cancelled by onDestroy().
             if (hadVd) {
@@ -1408,8 +1424,11 @@ class ConnectionService : Service() {
         }
         if (_serviceState.value == State.STREAMING) {
             updateNotification(
-                if (hidden) R.string.notification_streaming_hidden
-                else R.string.notification_streaming_shown
+                if (hidden) {
+                    R.string.notification_streaming_hidden
+                } else {
+                    R.string.notification_streaming_shown
+                },
             )
         }
     }
@@ -1428,7 +1447,9 @@ class ConnectionService : Service() {
         phoneBatteryReporter?.stop()
         phoneBatteryReporter = null
         packageRemovedReceiver?.let {
-            try { unregisterReceiver(it) } catch (_: Exception) {}
+            try {
+                unregisterReceiver(it)
+            } catch (_: Exception) {}
         }
         packageRemovedReceiver = null
         notifier.releaseWakeLock()
@@ -1462,6 +1483,7 @@ class ConnectionService : Service() {
         const val ACTION_STOP = "com.dilinkauto.client.STOP"
         const val ACTION_INSTALL_CAR = "com.dilinkauto.client.INSTALL_CAR"
         const val ACTION_ALLOWLIST_UPDATED = AllowlistRepository.ACTION_ALLOWLIST_UPDATED
+
         /** issue #338：手机本地切换黑屏遮罩（来自 MainActivity 双击显示、通知动作、页面按钮）。 */
         const val ACTION_SET_PHONE_SCREEN = "com.dilinkauto.client.SET_PHONE_SCREEN"
         const val EXTRA_PHONE_SCREEN_HIDDEN = "com.dilinkauto.client.extra.PHONE_SCREEN_HIDDEN"
@@ -1476,8 +1498,9 @@ class ConnectionService : Service() {
                 .putBoolean(AppPrefs.LOG_ENABLED_USER_SET, true).apply()
             val conn = activeConnection
             if (conn != null && conn.isConnected) {
-                try { conn.sendData(DataMsg.LOG_TOGGLE, byteArrayOf(if (enabled) 1 else 0)) }
-                catch (_: Exception) {}
+                try {
+                    conn.sendData(DataMsg.LOG_TOGGLE, byteArrayOf(if (enabled) 1 else 0))
+                } catch (_: Exception) {}
             }
         }
 
@@ -1508,18 +1531,17 @@ class ConnectionService : Service() {
          * 结构化安装状态枚举（C-6，issue #330）。`null` = 尚无结构化信号（旧 producer /
          * 历史串），UI 回落 [InstallStatus.parse] 对文案做兜底分类。
          */
-        private val _installStatusKind = MutableStateFlow<InstallStatus?>(null)
-        val installStatusKindFlow: StateFlow<InstallStatus?> = _installStatusKind.asStateFlow()
+        private val _installStatusKindFlow = MutableStateFlow<InstallStatus?>(null)
+        val installStatusKindFlow: StateFlow<InstallStatus?> = _installStatusKindFlow.asStateFlow()
 
         /** 清除已结束（错误/需授权/完成）的车机安装状态；进行中时不误清。 */
         fun clearInstallStatus() {
-            if (_installStatusKind.value?.isInProgress == true) return
+            if (_installStatusKindFlow.value?.isInProgress == true) return
             _installStatusFlow.value = ""
-            _installStatusKind.value = InstallStatus.IDLE
+            _installStatusKindFlow.value = InstallStatus.IDLE
         }
 
         var activeConnection: Connection? = null
             private set
     }
 }
-

@@ -34,7 +34,6 @@ import com.dilinkauto.server.ui.screen.AppTileData
 import com.dilinkauto.server.ui.screen.BrandingSection
 import com.dilinkauto.server.ui.screen.ConnectionStatus
 import com.dilinkauto.server.ui.screen.HowToConnect
-import com.dilinkauto.server.ui.screen.ManualConnectBox
 import com.dilinkauto.server.ui.screen.SettingSection
 import com.dilinkauto.server.ui.screen.WifiAdbSetupCard
 import com.dilinkauto.server.ui.theme.CarTheme
@@ -188,7 +187,7 @@ class AccessibleLayoutUiTest {
                                     InfoChip(text = "12:30"),
                                     InfoChip(text = "26℃"),
                                     InfoChip(text = "85%"),
-                                )
+                                ),
                             ),
                             inputAvailable = true,
                             inputActive = false,
@@ -247,7 +246,7 @@ class AccessibleLayoutUiTest {
                                     appName = appName,
                                     category = AppCategory.NAVIGATION,
                                     iconPng = ByteArray(0),
-                                )
+                                ),
                             ),
                             pinnedApps = emptySet(),
                             onTogglePin = {},

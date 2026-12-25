@@ -267,7 +267,7 @@ class AppIconCacheTest {
                 "APP_ICON_CACHE_BENCHMARK: icons=100 rounds=$rounds " +
                     "avgPutMs=${"%.3f".format(avgPutMs)} " +
                     "avgPrepareMs=${"%.3f".format(avgPrepareMs)} " +
-                    "avgClearMs=${"%.3f".format(avgClearMs)}"
+                    "avgClearMs=${"%.3f".format(avgClearMs)}",
             )
         } finally {
             tempDir.deleteRecursively()

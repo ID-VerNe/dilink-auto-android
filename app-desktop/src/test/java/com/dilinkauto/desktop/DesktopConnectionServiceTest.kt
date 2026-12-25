@@ -129,14 +129,17 @@ class DesktopConnectionServiceTest {
             // 5) 状态机走到 STREAMING，且各阶段顺序正确。
             assertEquals(SessionState.STREAMING, service.state)
             val snapshot = synchronized(states) { states.toList() }
-            assertTrue("missing states: $snapshot", snapshot.containsAll(
-                listOf(
-                    SessionState.CONNECTING,
-                    SessionState.HANDSHAKING,
-                    SessionState.WAITING_VD,
-                    SessionState.STREAMING,
-                )
-            ))
+            assertTrue(
+                "missing states: $snapshot",
+                snapshot.containsAll(
+                    listOf(
+                        SessionState.CONNECTING,
+                        SessionState.HANDSHAKING,
+                        SessionState.WAITING_VD,
+                        SessionState.STREAMING,
+                    ),
+                ),
+            )
             assertTrue(snapshot.indexOf(SessionState.HANDSHAKING) < snapshot.indexOf(SessionState.WAITING_VD))
             assertTrue(snapshot.indexOf(SessionState.WAITING_VD) < snapshot.indexOf(SessionState.STREAMING))
         } finally {
@@ -228,8 +231,8 @@ class DesktopConnectionServiceTest {
                         AppInfo("com.autonavi.minimap", "高德地图", AppCategory.NAVIGATION, TestIcons.pngBytes()),
                         // 没带图标 → 目录里 icon 为 null，UI 用首字母占位
                         AppInfo("com.tencent.mm", "微信", AppCategory.COMMUNICATION),
-                    )
-                )
+                    ),
+                ),
             )
 
             withTimeout(5_000) { while (catalog.apps.value.size < 2) delay(10) }
@@ -284,7 +287,10 @@ class DesktopConnectionServiceTest {
     fun usbAdbHandshake_deploysVdServerBeforeConnectingVideo() = runBlocking {
         val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
         val phone = FakePhone(
-            scope, controlPort, videoPort, inputPort,
+            scope,
+            controlPort,
+            videoPort,
+            inputPort,
             connectionMethod = CONNECTION_METHOD_USB_ADB,
             adbPort = 5555,
             vdServerJarPath = VdDeploy.JAR_PATH,

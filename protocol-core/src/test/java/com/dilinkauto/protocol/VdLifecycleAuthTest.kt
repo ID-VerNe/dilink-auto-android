@@ -74,7 +74,7 @@ class VdLifecycleAuthTest {
             vdHeight = 1080,
             supportedFeatures = FEATURE_VIDEO,
             allowedPackages = setOf("com.example.nav"),
-            lifecycleToken = tokenHex
+            lifecycleToken = tokenHex,
         )
 
         val decoded = HandshakeResponse.decode(resp.encode())
@@ -91,7 +91,7 @@ class VdLifecycleAuthTest {
             deviceName = "TestPhone",
             displayWidth = 1920,
             displayHeight = 1080,
-            lifecycleToken = "evil; rm -rf /"
+            lifecycleToken = "evil; rm -rf /",
         )
         val decoded = HandshakeResponse.decode(resp.encode())
         assertEquals("", decoded.lifecycleToken)
@@ -113,7 +113,7 @@ class VdLifecycleAuthTest {
             phoneHost = "127.0.0.1",
             fps = 30,
             background = true,
-            lifecycleTokenHex = tokenHex
+            lifecycleTokenHex = tokenHex,
         )
         assertTrue("Shizuku 后台命令应包含环境变量", bgPlan.launchCommand.contains(expectedEnv))
         assertTrue("Shizuku 后台命令仍使用 setsid", bgPlan.launchCommand.contains("${expectedEnv}setsid app_process "))
@@ -130,7 +130,7 @@ class VdLifecycleAuthTest {
             phoneHost = "127.0.0.1",
             fps = 30,
             background = false,
-            lifecycleTokenHex = tokenHex
+            lifecycleTokenHex = tokenHex,
         )
         assertTrue("ADB 前台命令应包含环境变量", fgPlan.launchCommand.contains(expectedEnv))
         assertTrue("ADB 前台命令仍使用 exec", fgPlan.launchCommand.contains("${expectedEnv}exec app_process "))
@@ -142,7 +142,7 @@ class VdLifecycleAuthTest {
             logPath = VdDeploy.LOG_PATH,
             args = "args",
             background = false,
-            lifecycleTokenHex = "bad'; id; '"
+            lifecycleTokenHex = "bad'; id; '",
         )
         assertFalse(evilCmd.contains(VdLifecycle.ENV_LIFECYCLE_TOKEN))
     }

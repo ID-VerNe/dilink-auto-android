@@ -35,7 +35,7 @@ class LiveRegionSemanticsTest {
         assertEquals(300L, onboardingAutoAdvanceDelayMs(isScreenReaderActive = false))
         assertTrue(
             "开启屏幕阅读器时应延长自动推进延迟以便播报「已授权」",
-            onboardingAutoAdvanceDelayMs(isScreenReaderActive = true) > 300L
+            onboardingAutoAdvanceDelayMs(isScreenReaderActive = true) > 300L,
         )
     }
 
@@ -51,7 +51,7 @@ class LiveRegionSemanticsTest {
         assertTrue("CarInstallCard 必须声明 LiveRegionMode.Polite", installCard.contains("LiveRegionMode.Polite"))
         assertTrue(
             "CarInstallCard 在 ERROR / AUTH_NEEDED 时必须切换为 LiveRegionMode.Assertive",
-            installCard.contains("LiveRegionMode.Assertive") && installCard.contains("isError || isAuthNeeded")
+            installCard.contains("LiveRegionMode.Assertive") && installCard.contains("isError || isAuthNeeded"),
         )
     }
 
@@ -78,12 +78,12 @@ class LiveRegionSemanticsTest {
         assertTrue("MainUpdateBanner 必须声明 LiveRegionMode.Polite", banner.contains("LiveRegionMode.Polite"))
         assertTrue(
             "MainUpdateBanner 下载进度必须使用 25% 里程碑节流与 clearAndSetSemantics",
-            banner.contains("downloadProgressMilestone") && banner.contains("clearAndSetSemantics")
+            banner.contains("downloadProgressMilestone") && banner.contains("clearAndSetSemantics"),
         )
         assertTrue("AboutUpdateSection 必须声明 LiveRegionMode.Polite", about.contains("LiveRegionMode.Polite"))
         assertTrue(
             "AboutUpdateSection 下载进度必须使用 25% 里程碑节流与 clearAndSetSemantics",
-            about.contains("downloadProgressMilestone") && about.contains("clearAndSetSemantics")
+            about.contains("downloadProgressMilestone") && about.contains("clearAndSetSemantics"),
         )
         val errorBranch = about.substringAfter("is UpdateState.Error ->")
         assertTrue("AboutUpdateSection 错误态必须声明 LiveRegionMode.Assertive", errorBranch.contains("LiveRegionMode.Assertive"))
@@ -95,7 +95,7 @@ class LiveRegionSemanticsTest {
         assertTrue("AllowlistScreen 必须配置 400ms 搜索无匹配防抖", src.contains("400L"))
         assertTrue(
             "AllowlistScreen 的计数、空列表提示与无匹配状态均须声明 LiveRegionMode.Polite",
-            Regex("""LiveRegionMode\.Polite""").findAll(src).count() >= 3
+            Regex("""LiveRegionMode\.Polite""").findAll(src).count() >= 3,
         )
         assertTrue("无匹配播报必须使用 clearAndSetSemantics 避免未防抖文本提前播报", src.contains("clearAndSetSemantics"))
     }

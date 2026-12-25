@@ -85,7 +85,7 @@ class CityFormatTest {
     fun appendsQueryWhenCityKnown() {
         assertEquals(
             "https://60s.yuuverne.site/v2/weather?query=%E5%B9%BF%E5%B7%9E",
-            CityFormat.buildWeatherUrl("https://60s.yuuverne.site/v2/weather", "广州")
+            CityFormat.buildWeatherUrl("https://60s.yuuverne.site/v2/weather", "广州"),
         )
     }
 
@@ -93,7 +93,7 @@ class CityFormatTest {
     fun usesAmpersandWhenBaseAlreadyHasQuery() {
         assertEquals(
             "https://example.test/v2/weather?lang=zh&query=%E5%8C%97%E4%BA%AC",
-            CityFormat.buildWeatherUrl("https://example.test/v2/weather?lang=zh", "北京市")
+            CityFormat.buildWeatherUrl("https://example.test/v2/weather?lang=zh", "北京市"),
         )
     }
 
@@ -195,7 +195,7 @@ class CityFormatTest {
     @Test
     fun handlesMalformedUrlsWithoutLeakingSecrets() {
         val unencodedQuery = CityFormat.redactUrlForLog(
-            "https://mirror.example.test:8443/v2/weather?q=hello world&key=CANARY_SECRET_KEY"
+            "https://mirror.example.test:8443/v2/weather?q=hello world&key=CANARY_SECRET_KEY",
         )
         assertEquals("https://mirror.example.test:8443/v2/weather", unencodedQuery)
         assertFalse(unencodedQuery.contains("CANARY_SECRET_KEY"))
@@ -205,7 +205,7 @@ class CityFormatTest {
         assertFalse(invalid.contains("CANARY_SECRET_KEY"))
 
         val invalidWithUserinfo = CityFormat.redactUrlForLog(
-            "https://user:CANARY_SECRET_KEY@bad host/path?token=CANARY_SECRET_KEY"
+            "https://user:CANARY_SECRET_KEY@bad host/path?token=CANARY_SECRET_KEY",
         )
         assertEquals("<invalid-url>", invalidWithUserinfo)
         assertFalse(invalidWithUserinfo.contains("CANARY_SECRET_KEY"))

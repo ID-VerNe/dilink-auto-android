@@ -64,7 +64,7 @@ class CarAppListReceiver(
             val density = context.resources.displayMetrics.density
             val gridIconPx = (64 * density).toInt()
             val prepared = ServerApp.iconCache.prepareAll(apps, gridIconPx)
-            log("App list: ${apps.size} apps, ${prepared} icons prepared @ ${gridIconPx}px", "I")
+            log("App list: ${apps.size} apps, $prepared icons prepared @ ${gridIconPx}px", "I")
         }
     }
 
@@ -110,10 +110,10 @@ class CarAppListReceiver(
             val w = bounds.outWidth
             val h = bounds.outHeight
             if (w <= 0 || h <= 0) {
-                log("App icon header unreadable, skipped: $packageName (${w}x${h})", "W")
+                log("App icon header unreadable, skipped: $packageName (${w}x$h)", "W")
                 false
             } else if (w > MAX_ICON_DIM || h > MAX_ICON_DIM) {
-                log("App icon too big, skipped: $packageName (${w}x${h} > $MAX_ICON_DIM)", "W")
+                log("App icon too big, skipped: $packageName (${w}x$h > $MAX_ICON_DIM)", "W")
                 false
             } else {
                 true

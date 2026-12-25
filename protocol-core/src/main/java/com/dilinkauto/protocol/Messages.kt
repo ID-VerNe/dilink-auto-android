@@ -174,7 +174,7 @@ data class HandshakeRequest(
      * 握手单程，毫秒级）；**延迟一律用单调时钟算**，不拿两端墙钟相减。
      * 尾字段，缺省 `0`。
      */
-    val carWallAtHandshakeMs: Long = 0
+    val carWallAtHandshakeMs: Long = 0,
 ) {
     fun encode(): ByteArray {
         val nameBytes = deviceName.toByteArray(Charsets.UTF_8)
@@ -224,7 +224,7 @@ data class HandshakeRequest(
                 vdAreaTier = if (buf.remaining() >= 4) buf.getInt() else VdAreaTier.AUTO,
                 // issue #276：老车机没有这两条尾字段 → 0，手机不做跨端换算。
                 carMonoAtHandshakeMs = if (buf.remaining() >= 8) buf.getLong() else 0,
-                carWallAtHandshakeMs = if (buf.remaining() >= 8) buf.getLong() else 0
+                carWallAtHandshakeMs = if (buf.remaining() >= 8) buf.getLong() else 0,
             )
             return request
         }
@@ -265,18 +265,25 @@ data class HandshakeRequest(
             private var carWallAtHandshakeMs: Long = 0
 
             fun deviceName(value: String) = apply { deviceName = value }
-            fun screenSize(width: Int, height: Int) = apply { screenWidth = width; screenHeight = height }
+            fun screenSize(width: Int, height: Int) = apply {
+                screenWidth = width
+                screenHeight = height
+            }
             fun screenDpi(value: Int) = apply { screenDpi = value }
             fun appVersionCode(value: Int) = apply { appVersionCode = value }
+
             /** 显式开启：只有接收端确实能播放音频时才置 [FEATURE_AUDIO]。 */
             fun supportedFeatures(value: Int) = apply { supportedFeatures = value }
             fun targetFps(value: Int) = apply { targetFps = value }
+
             /** Car only; the desktop config has no version *name*. */
             fun appVersionName(value: String) = apply { appVersionName = value }
             fun dpiOverride(value: Int) = apply { dpiOverride = value }
             fun bitrate(value: Int) = apply { bitrate = value }
+
             /** Car-only VD area tier; the desktop keeps [VdAreaTier.AUTO] unless configured. */
             fun vdAreaTier(value: Int) = apply { vdAreaTier = value }
+
             /** issue #276：车机握手时刻的单调时钟与墙钟，缺省 0 = 不提供基准。 */
             fun clockAtHandshake(monoMs: Long, wallClockMs: Long) = apply {
                 carMonoAtHandshakeMs = monoMs
@@ -296,7 +303,7 @@ data class HandshakeRequest(
                 bitrate = bitrate,
                 vdAreaTier = vdAreaTier,
                 carMonoAtHandshakeMs = carMonoAtHandshakeMs,
-                carWallAtHandshakeMs = carWallAtHandshakeMs
+                carWallAtHandshakeMs = carWallAtHandshakeMs,
             )
         }
     }
@@ -377,7 +384,7 @@ data class HandshakeResponse(
      * 尾字段：空字符串表示未携带（兼容旧对端与既有截断测试，编码时省略尾字节）。
      * 严禁将本字段写入日志或 `/sdcard/DiLinkAuto/`。
      */
-    val lifecycleToken: String = ""
+    val lifecycleToken: String = "",
 ) {
     fun encode(): ByteArray {
         val nameBytes = deviceName.toByteArray(Charsets.UTF_8)
@@ -409,7 +416,7 @@ data class HandshakeResponse(
         }
         val buf = ByteBuffer.allocate(
             4 + 1 + 2 + nameBytes.size + 4 + 4 + 4 + 4 + 2 + jarPathBytes.size + 1 + 4 + 4 + 4 + 4 +
-                2 + allowedBytes.size + tailExtra
+                2 + allowedBytes.size + tailExtra,
         ).order(ByteOrder.BIG_ENDIAN)
         buf.putInt(protocolVersion)
         buf.put(if (accepted) 1.toByte() else 0.toByte())
@@ -490,7 +497,7 @@ data class HandshakeResponse(
                 allowedPackages = allowed,
                 vdServerJarSha256 = jarSha256,
                 sessionAuthToken = authToken,
-                lifecycleToken = lifecycleTokenValue
+                lifecycleToken = lifecycleTokenValue,
             )
         }
     }
@@ -499,12 +506,12 @@ data class HandshakeResponse(
 // ─── Touch Input ───
 
 data class TouchEvent(
-    val action: Byte,  // TOUCH_DOWN, TOUCH_MOVE, TOUCH_UP
+    val action: Byte, // TOUCH_DOWN, TOUCH_MOVE, TOUCH_UP
     val pointerId: Int,
-    val x: Float,      // Normalized 0.0-1.0 (relative to display)
-    val y: Float,      // Normalized 0.0-1.0
+    val x: Float, // Normalized 0.0-1.0 (relative to display)
+    val y: Float, // Normalized 0.0-1.0
     val pressure: Float,
-    val timestamp: Long
+    val timestamp: Long,
 ) {
     fun encode(): ByteArray {
         val buf = ByteBuffer.allocate(25).order(ByteOrder.BIG_ENDIAN)
@@ -527,7 +534,7 @@ data class TouchEvent(
                 x = buf.getFloat(),
                 y = buf.getFloat(),
                 pressure = buf.getFloat(),
-                timestamp = buf.getLong()
+                timestamp = buf.getLong(),
             )
         }
     }
@@ -562,7 +569,7 @@ data class TouchMoveBatch(val pointers: List<TouchEvent>) {
                     x = buf.getFloat(),
                     y = buf.getFloat(),
                     pressure = buf.getFloat(),
-                    timestamp = buf.getLong()
+                    timestamp = buf.getLong(),
                 )
             }
             return TouchMoveBatch(pointers)
@@ -577,7 +584,7 @@ data class AppInfo(
     val appName: String,
     val category: AppCategory,
     val iconPng: ByteArray = ByteArray(0),
-    val iconHash: String = ""
+    val iconHash: String = "",
 ) {
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
@@ -592,7 +599,8 @@ enum class AppCategory(val id: Byte) {
     NAVIGATION(0),
     MUSIC(1),
     COMMUNICATION(2),
-    OTHER(3);
+    OTHER(3),
+    ;
 
     companion object {
         /**
@@ -656,7 +664,7 @@ data class AppListMessage(val apps: List<AppInfo>) {
                     appName = name,
                     category = category,
                     iconPng = iconPng,
-                    iconHash = iconHash
+                    iconHash = iconHash,
                 )
             }
             return AppListMessage(apps)
@@ -670,7 +678,7 @@ data class MediaMetadata(
     val title: String,
     val artist: String,
     val album: String,
-    val durationMs: Long
+    val durationMs: Long,
 ) {
     fun encode(): ByteArray {
         val titleBytes = title.toByteArray(Charsets.UTF_8)
@@ -696,7 +704,7 @@ data class MediaMetadata(
                 title = title,
                 artist = artist,
                 album = album,
-                durationMs = buf.getLong()
+                durationMs = buf.getLong(),
             )
         }
     }
@@ -704,14 +712,12 @@ data class MediaMetadata(
 
 data class PlaybackState(
     val state: Byte, // 0=stopped, 1=playing, 2=paused
-    val positionMs: Long
+    val positionMs: Long,
 ) {
-    fun encode(): ByteArray {
-        return ByteBuffer.allocate(9).order(ByteOrder.BIG_ENDIAN)
-            .put(state)
-            .putLong(positionMs)
-            .array()
-    }
+    fun encode(): ByteArray = ByteBuffer.allocate(9).order(ByteOrder.BIG_ENDIAN)
+        .put(state)
+        .putLong(positionMs)
+        .array()
 
     companion object {
         const val STOPPED: Byte = 0
@@ -729,7 +735,12 @@ data class PlaybackState(
 // ─── Media Actions (car → phone) ───
 
 enum class MediaAction(val id: Byte) {
-    PLAY(0), PAUSE(1), NEXT(2), PREVIOUS(3), SEEK(4);
+    PLAY(0),
+    PAUSE(1),
+    NEXT(2),
+    PREVIOUS(3),
+    SEEK(4),
+    ;
 
     companion object {
         /** Unknown ids are corruption — the old `?: PLAY` started playback on a typo. */
@@ -761,15 +772,13 @@ data class MediaActionMessage(
         }
     }
 
-    fun encode(): ByteArray {
-        return if (action == MediaAction.SEEK) {
-            ByteBuffer.allocate(1 + 8).order(ByteOrder.BIG_ENDIAN)
-                .put(action.id)
-                .putLong(positionMs!!)
-                .array()
-        } else {
-            byteArrayOf(action.id)
-        }
+    fun encode(): ByteArray = if (action == MediaAction.SEEK) {
+        ByteBuffer.allocate(1 + 8).order(ByteOrder.BIG_ENDIAN)
+            .put(action.id)
+            .putLong(positionMs!!)
+            .array()
+    } else {
+        byteArrayOf(action.id)
     }
 
     companion object {
@@ -780,7 +789,7 @@ data class MediaActionMessage(
             return if (action == MediaAction.SEEK) {
                 if (buf.remaining() != 8) {
                     throw ProtocolDecodeException(
-                        "MediaAction.SEEK payload must be 9 bytes (1B action + 8B positionMs), got ${data.size}"
+                        "MediaAction.SEEK payload must be 9 bytes (1B action + 8B positionMs), got ${data.size}",
                     )
                 }
                 val positionMs = buf.getLong()
@@ -791,7 +800,7 @@ data class MediaActionMessage(
             } else {
                 if (buf.remaining() != 0) {
                     throw ProtocolDecodeException(
-                        "MediaAction.$action payload must be 1 byte, got ${data.size}"
+                        "MediaAction.$action payload must be 1 byte, got ${data.size}",
                     )
                 }
                 MediaActionMessage(action = action)
@@ -854,7 +863,7 @@ data class AppUninstalledMessage(val packageName: String) {
 data class PhoneStatus(
     val level: Int,
     val charging: Boolean,
-    val temperatureC: Int? = null
+    val temperatureC: Int? = null,
 ) {
     fun encode(): ByteArray {
         require(level in 0..100) { "Battery level out of range 0-100: $level" }
@@ -886,7 +895,7 @@ data class PhoneStatus(
         fun decode(data: ByteArray): PhoneStatus {
             if (data.size != PAYLOAD_SIZE) {
                 throw ProtocolDecodeException(
-                    "PhoneStatus payload must be $PAYLOAD_SIZE bytes, got ${data.size}"
+                    "PhoneStatus payload must be $PAYLOAD_SIZE bytes, got ${data.size}",
                 )
             }
             val level = data[0].toInt() and 0xFF
@@ -901,7 +910,7 @@ data class PhoneStatus(
             return PhoneStatus(
                 level = level,
                 charging = flags and FLAG_CHARGING != 0,
-                temperatureC = temperatureC
+                temperatureC = temperatureC,
             )
         }
     }
@@ -914,14 +923,14 @@ data class AppInfoDataMessage(
     val versionName: String,
     val versionCode: Long,
     val installTime: Long,
-    val targetSdk: Int
+    val targetSdk: Int,
 ) {
     fun encode(): ByteArray {
         val pkgBytes = packageName.toByteArray(Charsets.UTF_8)
         val nameBytes = appName.toByteArray(Charsets.UTF_8)
         val verBytes = versionName.toByteArray(Charsets.UTF_8)
         val buf = ByteBuffer.allocate(
-            2 + pkgBytes.size + 2 + nameBytes.size + 2 + verBytes.size + 8 + 8 + 4
+            2 + pkgBytes.size + 2 + nameBytes.size + 2 + verBytes.size + 8 + 8 + 4,
         ).order(ByteOrder.BIG_ENDIAN)
         buf.putUtf8(packageName)
         buf.putUtf8(appName)
@@ -945,7 +954,7 @@ data class AppInfoDataMessage(
                 versionName = versionName,
                 versionCode = buf.long,
                 installTime = buf.long,
-                targetSdk = buf.int
+                targetSdk = buf.int,
             )
         }
     }

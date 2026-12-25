@@ -46,7 +46,7 @@ class PortAcceptorTest {
                 socketBufBytes = 32768,
                 isAllowedPeer = { true },
                 isRunning = { true },
-                expectedAuthToken = token
+                expectedAuthToken = token,
             )
             done.countDown()
         }
@@ -94,7 +94,7 @@ class PortAcceptorTest {
                 isAllowedPeer = { false },
                 isRunning = { true },
                 onRefusedPeer = { refused.set(true) },
-                expectedAuthToken = token
+                expectedAuthToken = token,
             )
             done.countDown()
         }
@@ -122,7 +122,7 @@ class PortAcceptorTest {
                     socketBufBytes = 32768,
                     isAllowedPeer = { true },
                     isRunning = { true },
-                    expectedAuthToken = bad
+                    expectedAuthToken = bad,
                 )
                 assertNull("Missing/invalid auth token '$bad' must fail closed", ch)
             }
@@ -151,7 +151,7 @@ class PortAcceptorTest {
                 isRunning = { true },
                 expectedAuthToken = expected,
                 handshakeTimeoutMs = 300,
-                onAuthFailed = { authFailed.set(true) }
+                onAuthFailed = { authFailed.set(true) },
             )
             done.countDown()
         }

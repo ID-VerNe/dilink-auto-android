@@ -48,7 +48,7 @@ class ConnectionSendFrameSuspendingTest {
         // 先不启动 writer，验证入队后 pendingSends 精确等于入队数量。
         repeat(count) { i ->
             clientConn.sendFrameSuspending(
-                FrameCodec.Frame(Channel.DATA, DataMsg.CAR_LOG, "line-$i".toByteArray(Charsets.UTF_8))
+                FrameCodec.Frame(Channel.DATA, DataMsg.CAR_LOG, "line-$i".toByteArray(Charsets.UTF_8)),
             )
         }
         assertEquals("未启动 writer 时 pendingSends 必须等于已入队帧数", count, clientConn.pendingSends)
@@ -93,7 +93,9 @@ class ConnectionSendFrameSuspendingTest {
         }
         assertEquals("断开连接失败后 pendingSends 必须保持为 0", 0, conn.pendingSends)
 
-        try { serverSock.close() } catch (_: Exception) {}
+        try {
+            serverSock.close()
+        } catch (_: Exception) {}
         scope.cancel()
     }
 

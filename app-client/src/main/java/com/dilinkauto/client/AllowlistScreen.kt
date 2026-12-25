@@ -1,7 +1,5 @@
 package com.dilinkauto.client
 
-import android.content.Context
-import android.content.Intent
 import android.content.pm.PackageManager
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -40,8 +38,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -57,13 +55,11 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.dilinkauto.client.service.AllowlistRepository
 import com.dilinkauto.client.service.ConnectionService
 import com.dilinkauto.client.service.LauncherApps
 import com.dilinkauto.client.ui.LabeledSwitchRow
-
 import com.dilinkauto.client.ui.ScreenTitle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -143,14 +139,14 @@ fun AllowlistScreen(onBack: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .background(MaterialTheme.colorScheme.background),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(MaterialTheme.colorScheme.background)
                 .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(onClick = onBack) {
                 Icon(Icons.Default.ArrowBack, contentDescription = stringResource(R.string.action_back), tint = Color.White)
@@ -178,12 +174,12 @@ fun AllowlistScreen(onBack: () -> Unit) {
                             Icon(
                                 Icons.Default.Close,
                                 contentDescription = stringResource(R.string.clear_search),
-                                tint = Color.Gray
+                                tint = Color.Gray,
                             )
                         }
                     }
                 },
-                shape = RoundedCornerShape(12.dp)
+                shape = RoundedCornerShape(12.dp),
             )
 
             Spacer(Modifier.height(12.dp))
@@ -192,12 +188,12 @@ fun AllowlistScreen(onBack: () -> Unit) {
                 OutlinedButton(
                     onClick = { persist(apps.map { it.pkg }.toSet()) },
                     enabled = !isLoading,
-                    shape = RoundedCornerShape(10.dp)
+                    shape = RoundedCornerShape(10.dp),
                 ) { Text(stringResource(R.string.allowlist_select_all)) }
                 OutlinedButton(
                     onClick = { persist(emptySet()) },
                     enabled = !isLoading,
-                    shape = RoundedCornerShape(10.dp)
+                    shape = RoundedCornerShape(10.dp),
                 ) { Text(stringResource(R.string.allowlist_deselect_all)) }
             }
 
@@ -207,7 +203,7 @@ fun AllowlistScreen(onBack: () -> Unit) {
                     "${allowed.size} / ${apps.size}",
                     style = MaterialTheme.typography.bodySmall,
                     color = Color.Gray,
-                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                 )
                 if (allowed.isEmpty()) {
                     Spacer(Modifier.height(4.dp))
@@ -215,7 +211,7 @@ fun AllowlistScreen(onBack: () -> Unit) {
                         stringResource(R.string.allowlist_empty),
                         style = MaterialTheme.typography.bodySmall,
                         color = Color(0xFFFFA726),
-                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                     )
                 }
             }
@@ -228,7 +224,7 @@ fun AllowlistScreen(onBack: () -> Unit) {
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(horizontal = 16.dp),
-                contentAlignment = Alignment.Center
+                contentAlignment = Alignment.Center,
             ) {
                 CircularProgressIndicator()
             }
@@ -237,7 +233,7 @@ fun AllowlistScreen(onBack: () -> Unit) {
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 if (filtered.isEmpty() && query.isNotBlank()) {
                     // Say why the list is empty and offer the way out (audit UX-09):
@@ -248,7 +244,7 @@ fun AllowlistScreen(onBack: () -> Unit) {
                         }
                         Column(
                             modifier = Modifier.fillMaxWidth().padding(top = 32.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
+                            horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
                             Text(
                                 stringResource(R.string.allowlist_no_match, query),
@@ -258,7 +254,7 @@ fun AllowlistScreen(onBack: () -> Unit) {
                                 modifier = Modifier.clearAndSetSemantics {
                                     liveRegion = LiveRegionMode.Polite
                                     contentDescription = announcedNoMatch ?: ""
-                                }
+                                },
                             )
                             Spacer(Modifier.height(8.dp))
                             TextButton(onClick = { query = "" }) {
@@ -266,49 +262,53 @@ fun AllowlistScreen(onBack: () -> Unit) {
                             }
                         }
                     }
-            }
-            items(filtered, key = { it.pkg }) { row ->
-                val checked = row.pkg in allowed
-                Card(
-                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)),
-                    shape = RoundedCornerShape(10.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-                ) {
-                    LabeledSwitchRow(
-                        checked = checked,
-                        onCheckedChange = {
-                            val next = if (it) allowed + row.pkg else allowed - row.pkg
-                            persist(next)
-                        },
-                        title = row.label,
-                        description = row.pkg,
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                        titleFontWeight = FontWeight.Medium,
-                        titleColor = Color.White,
-                        titleMaxLines = 1,
-                        descriptionColor = Color.Gray,
-                        descriptionMaxLines = 1,
-                        leadingContent = {
-                            val icon = remember(row.pkg) {
-                                try { pm.getApplicationIcon(row.pkg) } catch (_: PackageManager.NameNotFoundException) { null }
-                            }
-                            if (icon != null) {
-                                val bmp = remember(row.pkg) {
-                                    IconRenderer.toBitmap(icon, 28, rescale = false)
-                                }
-                                // 使用 Image 保留原始彩色图标，避免 Material 3 Icon 默认单色着色
-                                Image(
-                                    painter = BitmapPainter(bmp.asImageBitmap()),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(28.dp)
-                                )
-                            } else {
-                                Icon(Icons.Default.Apps, contentDescription = null, tint = Color.Gray, modifier = Modifier.size(28.dp))
-                            }
-                            Spacer(Modifier.width(12.dp))
-                        }
-                    )
                 }
+                items(filtered, key = { it.pkg }) { row ->
+                    val checked = row.pkg in allowed
+                    Card(
+                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)),
+                        shape = RoundedCornerShape(10.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    ) {
+                        LabeledSwitchRow(
+                            checked = checked,
+                            onCheckedChange = {
+                                val next = if (it) allowed + row.pkg else allowed - row.pkg
+                                persist(next)
+                            },
+                            title = row.label,
+                            description = row.pkg,
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                            titleFontWeight = FontWeight.Medium,
+                            titleColor = Color.White,
+                            titleMaxLines = 1,
+                            descriptionColor = Color.Gray,
+                            descriptionMaxLines = 1,
+                            leadingContent = {
+                                val icon = remember(row.pkg) {
+                                    try {
+                                        pm.getApplicationIcon(row.pkg)
+                                    } catch (_: PackageManager.NameNotFoundException) {
+                                        null
+                                    }
+                                }
+                                if (icon != null) {
+                                    val bmp = remember(row.pkg) {
+                                        IconRenderer.toBitmap(icon, 28, rescale = false)
+                                    }
+                                    // 使用 Image 保留原始彩色图标，避免 Material 3 Icon 默认单色着色
+                                    Image(
+                                        painter = BitmapPainter(bmp.asImageBitmap()),
+                                        contentDescription = null,
+                                        modifier = Modifier.size(28.dp),
+                                    )
+                                } else {
+                                    Icon(Icons.Default.Apps, contentDescription = null, tint = Color.Gray, modifier = Modifier.size(28.dp))
+                                }
+                                Spacer(Modifier.width(12.dp))
+                            },
+                        )
+                    }
                 }
             }
         }

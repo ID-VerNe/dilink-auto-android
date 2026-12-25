@@ -30,10 +30,10 @@ import kotlinx.coroutines.flow.asStateFlow
  * run before `attachBaseContext`, and opening the prefs file needs the base context.
  */
 internal class CarPrefs internal constructor(
-    private val prefs: SharedPreferences
+    private val prefs: SharedPreferences,
 ) {
     constructor(context: Context) : this(
-        context.getSharedPreferences(AppPrefs.FILE_NAME, Context.MODE_PRIVATE)
+        context.getSharedPreferences(AppPrefs.FILE_NAME, Context.MODE_PRIVATE),
     )
 
     /**
@@ -144,7 +144,7 @@ internal class CarPrefs internal constructor(
     // getter 过 normalize，prefs 被手工改脏时回落默认档而不是把面积悄悄放大。
 
     private val _vdAreaTier = MutableStateFlow(
-        VdAreaTier.normalize(prefs.getInt(AppPrefs.VD_AREA_TIER, VdAreaTier.AUTO))
+        VdAreaTier.normalize(prefs.getInt(AppPrefs.VD_AREA_TIER, VdAreaTier.AUTO)),
     )
     val vdAreaTierFlow: StateFlow<Int> = _vdAreaTier.asStateFlow()
 

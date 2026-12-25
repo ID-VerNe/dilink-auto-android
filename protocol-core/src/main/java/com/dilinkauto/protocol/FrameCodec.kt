@@ -1,6 +1,5 @@
 package com.dilinkauto.protocol
 
-import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.nio.ByteBuffer
@@ -40,14 +39,14 @@ object FrameCodec {
     data class Frame(
         val channel: Byte,
         val messageType: Byte,
-        val payload: ByteArray
+        val payload: ByteArray,
     ) {
         override fun equals(other: Any?): Boolean {
             if (this === other) return true
             if (other !is Frame) return false
             return channel == other.channel &&
-                    messageType == other.messageType &&
-                    payload.contentEquals(other.payload)
+                messageType == other.messageType &&
+                payload.contentEquals(other.payload)
         }
 
         override fun hashCode(): Int {
@@ -113,7 +112,7 @@ object FrameCodec {
      */
     fun readFrame(input: InputStream): Frame? = readFrameCore(
         readLength = { readFrameLength(input) },
-        readBytes = { count -> readExact(input, count) }
+        readBytes = { count -> readExact(input, count) },
     )
 
     /** Read the 4-byte big-endian frame length prefix, or null on clean EOF. */
@@ -153,7 +152,9 @@ object FrameCodec {
     private fun finishFrame(payloadSize: Int, channelId: Byte, msgType: Byte, payload: ByteArray?): Frame {
         val data = if (payloadSize > 0) {
             payload ?: throw ProtocolException("Unexpected end of stream: expected $payloadSize bytes")
-        } else ByteArray(0)
+        } else {
+            ByteArray(0)
+        }
         return Frame(channelId, msgType, data)
     }
 
@@ -189,8 +190,9 @@ object FrameCodec {
                 reader.readFullyBlocking(it)
                 reader.maybeShrink()
             }
-        }
+        },
     )
+
     /**
      * Read a frame from a non-blocking NIO reader. Returns null on EOF.
      *
@@ -213,7 +215,9 @@ object FrameCodec {
 
         val payload = if (payloadSize > 0) {
             ByteArray(payloadSize).also { reader.readFully(it) }
-        } else null
+        } else {
+            null
+        }
         reader.maybeShrink()
         return finishFrame(payloadSize, channelId, msgType, payload)
     }

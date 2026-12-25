@@ -154,7 +154,7 @@ class DesktopSettingsTest {
               "startup_bitrate": 6000000,
               "log_enabled": false
             }
-            """.trimIndent()
+            """.trimIndent(),
         )
 
         val s = DesktopSettingsStore(file).load()
@@ -174,7 +174,7 @@ class DesktopSettingsTest {
                 DesktopSettings.KEY_STARTUP_DPI to 9999L,
                 DesktopSettings.KEY_STARTUP_FPS to 500L,
                 DesktopSettings.KEY_STARTUP_BITRATE to 1L,
-            )
+            ),
         )
         // DPI 按协议区间夹紧（WIN-08）：上限是 VdDeployArgs.DPI_OVERRIDE_MAX，不是本端自定的 640
         assertEquals(VdDeployArgs.DPI_OVERRIDE_MAX, s.startupDpi)
@@ -190,7 +190,7 @@ class DesktopSettingsTest {
                 DesktopSettings.KEY_DEV_MODE to "true", // 字符串不是布尔
                 DesktopSettings.KEY_LOG_ENABLED to "yes",
                 DesktopSettings.KEY_STARTUP_FPS to "abc",
-            )
+            ),
         )
         val defaults = DesktopSettings()
         assertEquals(defaults.devPhoneIp, s.devPhoneIp)
@@ -243,7 +243,7 @@ class DesktopSettingsTest {
             mapOf(
                 DesktopSettings.KEY_STARTUP_HWACCEL to true,
                 DesktopSettings.KEY_KEEP_AWAKE to false,
-            )
+            ),
         )
         assertTrue(s.startupHwaccel)
         assertFalse(s.keepAwake)
@@ -256,7 +256,7 @@ class DesktopSettingsTest {
             mapOf(
                 DesktopSettings.KEY_STARTUP_HWACCEL to "true",
                 DesktopSettings.KEY_KEEP_AWAKE to "no",
-            )
+            ),
         )
         val defaults = DesktopSettings()
         assertEquals(defaults.startupHwaccel, s.startupHwaccel)

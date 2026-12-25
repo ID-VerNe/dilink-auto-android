@@ -22,7 +22,6 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -94,12 +93,12 @@ fun InfoChipColumn(chips: InfoChipList, modifier: Modifier = Modifier) {
     if (chips.isEmpty) return
     val railTextStyle = MaterialTheme.typography.labelMedium.copy(
         fontSize = 12.sp,
-        fontFeatureSettings = "tnum"
+        fontFeatureSettings = "tnum",
     )
     Column(
         modifier = modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(2.dp)
+        verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         chips.items.forEach { chip ->
             if (chip.onClick == null) {
@@ -109,7 +108,7 @@ fun InfoChipColumn(chips: InfoChipList, modifier: Modifier = Modifier) {
                     style = railTextStyle,
                     textAlign = TextAlign.Center,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
                 )
             } else {
                 ClickableInfoChip(
@@ -143,14 +142,14 @@ private fun ClickableInfoChip(
             .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
             .widthIn(min = 48.dp)
             .heightIn(min = minHeight)
-            .clickable(role = Role.Button, onClickLabel = chip.text) { chip.onClick?.invoke() }
+            .clickable(role = Role.Button, onClickLabel = chip.text) { chip.onClick?.invoke() },
     ) {
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
                 .clip(shape)
                 .border(1.dp, MaterialTheme.colorScheme.primary, shape)
-                .padding(horizontal = 4.dp, vertical = 2.dp)
+                .padding(horizontal = 4.dp, vertical = 2.dp),
         ) {
             Text(
                 text = chip.text,
@@ -158,7 +157,7 @@ private fun ClickableInfoChip(
                 style = textStyle,
                 textAlign = TextAlign.Center,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
@@ -173,7 +172,7 @@ fun InfoBar(chips: InfoChipList, modifier: Modifier = Modifier) {
             .background(MaterialTheme.carColors.navBarBackground)
             .padding(horizontal = 16.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.End,
-        verticalAlignment = Alignment.CenterVertically
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         chips.items.forEachIndexed { index, chip ->
             if (index > 0) Spacer(Modifier.width(16.dp))
@@ -185,7 +184,7 @@ fun InfoBar(chips: InfoChipList, modifier: Modifier = Modifier) {
                     textAlign = TextAlign.End,
                     // issue #245-F：竖屏行内与 [InfoChipColumn] 对齐，超长时省略而不是硬撑破栏。
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
                 )
             } else {
                 ClickableInfoChip(

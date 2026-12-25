@@ -90,7 +90,7 @@ object ShizukuVdDeployer {
         val verifiedOk = when {
             jarVerifierOverride != null -> jarVerifierOverride(safeJarPath, normalizedSha256)
             executorOverride != null -> true // 单测仅注入 executorOverride 时由 launchCommand 内的 shell 守卫覆盖
-            localJarFile != null -> true     // stageJarFile 已在特权 shell 内完成 sha256sum + 原子 mv
+            localJarFile != null -> true // stageJarFile 已在特权 shell 内完成 sha256sum + 原子 mv
             else -> ShizukuManager.verifyJarSha256(normalizedSha256, safeJarPath)
         }
         if (!verifiedOk) {
@@ -123,9 +123,7 @@ object ShizukuVdDeployer {
                 ShizukuManager.execAndWait(command)
             }
 
-            override suspend fun launch(command: String): Boolean {
-                return ShizukuManager.execBackground(command)
-            }
+            override suspend fun launch(command: String): Boolean = ShizukuManager.execBackground(command)
 
             override suspend fun probe(): VdProbeResult = ShizukuManager.probeVdServer()
         }

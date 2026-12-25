@@ -166,7 +166,7 @@ class CarLogWriterPacedFlushTest {
             assertEquals("所有发送的 HEARTBEAT 必须收到 HEARTBEAT_ACK", heartbeatsSent, heartbeatAcks.get())
             assertTrue(
                 "峰值 pendingSends (${peakPending.get()}) 必须低于 QUEUE_CAPACITY (${Connection.QUEUE_CAPACITY})",
-                peakPending.get() < Connection.QUEUE_CAPACITY
+                peakPending.get() < Connection.QUEUE_CAPACITY,
             )
 
             // 校验 10,000 行 + online-trigger 的严格 FIFO 顺序。
@@ -232,7 +232,7 @@ class CarLogWriterPacedFlushTest {
             assertTrue("修复后节拍回放期间 sendControl 必须成功", pacedControlOk)
             assertTrue(
                 "修复后峰值 pendingSends ($pacedPeak) 必须显著低于基线 ($baselinePeak)",
-                pacedPeak < baselinePeak && pacedPeak < Connection.QUEUE_CAPACITY
+                pacedPeak < baselinePeak && pacedPeak < Connection.QUEUE_CAPACITY,
             )
         } finally {
             writer.shutdown()

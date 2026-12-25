@@ -22,7 +22,7 @@ class OnboardingStateTest {
             OnboardingStepId.ACCESSIBILITY,
             OnboardingStepId.NOTIFICATIONS,
             OnboardingStepId.CAR_SETUP,
-            OnboardingStepId.DONE
+            OnboardingStepId.DONE,
         )
         assertEquals(expected, steps33)
         assertEquals(expected, steps34)
@@ -41,7 +41,7 @@ class OnboardingStateTest {
             OnboardingStepId.BATTERY,
             OnboardingStepId.ACCESSIBILITY,
             OnboardingStepId.CAR_SETUP,
-            OnboardingStepId.DONE
+            OnboardingStepId.DONE,
         )
         assertEquals(expected, steps29)
         assertEquals(expected, steps32)

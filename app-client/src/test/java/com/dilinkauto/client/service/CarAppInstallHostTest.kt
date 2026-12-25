@@ -22,7 +22,10 @@ class CarAppInstallHostTest {
     private class FakeSession
     private class FakeInstaller : CarInstaller<FakeSession> {
         var connects = 0
-        override fun connect(carIp: String): FakeSession? { connects++; return FakeSession() }
+        override fun connect(carIp: String): FakeSession? {
+            connects++
+            return FakeSession()
+        }
         override fun readInstalledVersion(session: FakeSession): String? = null
         override fun pushAndInstall(session: FakeSession, apkFile: File, versionLabel: String): String = "Success"
         override fun close(session: FakeSession) {}
@@ -46,7 +49,7 @@ class CarAppInstallHostTest {
                     R.string.car_install_status_invalid_ip -> "无效的 IP 地址：${args.first()}"
                     else -> "res:$res"
                 }
-            }
+            },
         )
 
         host.installCarApp("invalid-ip")
@@ -72,7 +75,7 @@ class CarAppInstallHostTest {
                     R.string.car_install_status_already_in_progress -> "安装正在进行中"
                     else -> "res:$res"
                 }
-            }
+            },
         )
 
         host.installInFlight.set(true)
@@ -94,7 +97,7 @@ class CarAppInstallHostTest {
             onReinstalled = {},
             status = { kind, text -> statuses += kind to text },
             resolveCarIp = { "192.168.1.100" },
-            myVersionName = { "1.0.0" }
+            myVersionName = { "1.0.0" },
         )
 
         var assetsReadyCalled = false
@@ -108,7 +111,7 @@ class CarAppInstallHostTest {
             onStatus = { kind, text -> statuses += kind to text },
             apkFile = apk,
             coordinator = coordinator,
-            ioDispatcher = testDispatcher
+            ioDispatcher = testDispatcher,
         )
 
         host.installCarApp("192.168.1.100")

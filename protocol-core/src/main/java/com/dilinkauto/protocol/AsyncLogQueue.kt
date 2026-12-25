@@ -53,7 +53,9 @@ class AsyncLogQueue<T : Any>(capacity: Int = Channel.UNLIMITED) {
 
     /** Best-effort discard of everything currently queued (used by log rotate). */
     fun clear() {
-        while (channel.tryReceive().isSuccess) { pending.decrementAndGet() }
+        while (channel.tryReceive().isSuccess) {
+            pending.decrementAndGet()
+        }
     }
 
     /** Close the channel — a running [consume] loop terminates. */

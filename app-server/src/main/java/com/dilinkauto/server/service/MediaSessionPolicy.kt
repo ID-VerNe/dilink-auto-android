@@ -1,9 +1,9 @@
 package com.dilinkauto.server.service
 
-import android.media.session.PlaybackState as FrameworkPlaybackState
 import android.view.KeyEvent
 import com.dilinkauto.protocol.MediaAction
 import com.dilinkauto.protocol.PlaybackState
+import android.media.session.PlaybackState as FrameworkPlaybackState
 
 /**
  * 车机端 `MediaSession` 声明支持的媒体控制动作掩码，

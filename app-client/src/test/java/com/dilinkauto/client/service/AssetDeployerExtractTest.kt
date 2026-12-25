@@ -24,7 +24,7 @@ class AssetDeployerExtractTest {
 
     private class FakeAssetSource(
         private val data: ByteArray,
-        private val fail: Boolean = false
+        private val fail: Boolean = false,
     ) : AssetSource {
         override fun read(assetName: String): ByteArray {
             if (fail) throw java.io.IOException("asset gone")
@@ -144,7 +144,7 @@ class AssetDeployerExtractTest {
         target.writeBytes(stale)
         assertNull(
             "刷新失败必须 fail-closed 返回 null，不得回退到磁盘上的旧文件",
-            deployer(ByteArray(0), fail = true).ensureCurrent("vd-server.jar", target)
+            deployer(ByteArray(0), fail = true).ensureCurrent("vd-server.jar", target),
         )
     }
 
@@ -171,7 +171,8 @@ class AssetDeployerExtractTest {
         assertFalse(File("${t1.absolutePath}.tmp").exists())
 
         // Current
-        val t2 = File(tmp.newFolder(), "j.jar"); t2.writeBytes(data)
+        val t2 = File(tmp.newFolder(), "j.jar")
+        t2.writeBytes(data)
         deployer(data).extract("j.jar", t2)
         assertFalse(File("${t2.absolutePath}.tmp").exists())
 

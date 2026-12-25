@@ -41,7 +41,7 @@ object PortReachabilityProbe {
         } catch (_: SocketTimeoutException) {
             ProbeResult.Unreachable(
                 port = port,
-                reason = "连接超时（${timeoutMs} ms），请确认手机与本机在同一网络",
+                reason = "连接超时（$timeoutMs ms），请确认手机与本机在同一网络",
             )
         } catch (_: ConnectException) {
             ProbeResult.Unreachable(

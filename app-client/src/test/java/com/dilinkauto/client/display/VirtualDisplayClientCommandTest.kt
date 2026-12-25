@@ -25,7 +25,7 @@ class VirtualDisplayClientCommandTest {
 
     private fun newClient(
         scope: CoroutineScope,
-        expectedAuthToken: ByteArray = VdLifecycle.generateAuthToken()
+        expectedAuthToken: ByteArray = VdLifecycle.generateAuthToken(),
     ): VirtualDisplayClient =
         VirtualDisplayClient(scope, ContextWrapper(null), expectedAuthToken = expectedAuthToken)
 
@@ -36,7 +36,7 @@ class VirtualDisplayClientCommandTest {
      */
     private fun connectOverLoopback(
         scope: CoroutineScope,
-        displayId: Int = 7
+        displayId: Int = 7,
     ): Pair<VirtualDisplayClient, SocketChannel> {
         val port = findFreePort()
         val authToken = VdLifecycle.generateAuthToken()
@@ -103,14 +103,14 @@ class VirtualDisplayClientCommandTest {
             assertEquals(
                 "对端应收到 CMD_ENABLE_TEXT_IME",
                 VdLifecycle.CMD_ENABLE_TEXT_IME.toByte(),
-                readSingleByte(peer)
+                readSingleByte(peer),
             )
 
             assertTrue("已连接时 stopVdServer 应返回 true", client.stopVdServer())
             assertEquals(
                 "对端应收到 CMD_STOP",
                 VdLifecycle.CMD_STOP.toByte(),
-                readSingleByte(peer)
+                readSingleByte(peer),
             )
 
             client.disconnect()
@@ -118,7 +118,9 @@ class VirtualDisplayClientCommandTest {
             assertFalse("断开后 sendEnableTextIme 应返回 false", client.sendEnableTextIme())
         } finally {
             client?.disconnect()
-            try { peer?.close() } catch (_: Exception) {}
+            try {
+                peer?.close()
+            } catch (_: Exception) {}
             scope.cancel()
         }
     }
@@ -145,7 +147,7 @@ class VirtualDisplayClientCommandTest {
                     assertFalse("被中断时 stopVdServer 应返回 false", client.stopVdServer())
                     assertTrue(
                         "stopVdServer 捕获 InterruptedException 后必须恢复中断标记",
-                        Thread.currentThread().isInterrupted
+                        Thread.currentThread().isInterrupted,
                     )
                 } finally {
                     Thread.interrupted()
@@ -156,7 +158,7 @@ class VirtualDisplayClientCommandTest {
                     assertFalse("被中断时 sendEnableTextIme 应返回 false", client.sendEnableTextIme())
                     assertTrue(
                         "sendEnableTextIme 捕获 InterruptedException 后必须恢复中断标记",
-                        Thread.currentThread().isInterrupted
+                        Thread.currentThread().isInterrupted,
                     )
                 } finally {
                     Thread.interrupted()
@@ -165,7 +167,9 @@ class VirtualDisplayClientCommandTest {
         } finally {
             Thread.interrupted()
             client?.disconnect()
-            try { peer?.close() } catch (_: Exception) {}
+            try {
+                peer?.close()
+            } catch (_: Exception) {}
             scope.cancel()
         }
     }

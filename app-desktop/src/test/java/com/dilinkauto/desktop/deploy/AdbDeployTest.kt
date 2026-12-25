@@ -236,12 +236,12 @@ class AdbDeployTest {
     @Test
     fun `sanitizeJarPath 拒绝白名单外及 sdcard 共享存储路径`() {
         val bad = listOf(
-            "/sdcard/DiLinkAuto/vd-server.jar",          // 旧共享存储路径必须拒绝（CWE-732）
-            "/sdcard/evil.jar",                          // 共享存储
-            "/data/local/tmp/evil.jar",                  // 非本应用私有子目录
-            "${VdDeploy.JAR_DIR_PATH}../evil.jar",       // 目录穿越（前缀看似合法）
+            "/sdcard/DiLinkAuto/vd-server.jar", // 旧共享存储路径必须拒绝（CWE-732）
+            "/sdcard/evil.jar", // 共享存储
+            "/data/local/tmp/evil.jar", // 非本应用私有子目录
+            "${VdDeploy.JAR_DIR_PATH}../evil.jar", // 目录穿越（前缀看似合法）
             "${VdDeploy.JAR_DIR_PATH}/../../data/x.jar", // 深层穿越
-            "vd-server.jar",                             // 相对路径
+            "vd-server.jar", // 相对路径
             "/data/local/tmp/dilink-autoX/vd-server.jar", // 前缀不匹配（少了结尾斜杠的边界）
         )
         for (path in bad) {

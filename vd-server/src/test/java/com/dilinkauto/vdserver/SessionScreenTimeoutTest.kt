@@ -40,7 +40,7 @@ class SessionScreenTimeoutTest {
         // The whole point: never write the sentinel back.
         assertEquals(
             SessionScreenTimeout.DEFAULT_TIMEOUT_MS.toString(),
-            SessionScreenTimeout.valueToRestore("${SessionScreenTimeout.SESSION_TIMEOUT_SENTINEL}")
+            SessionScreenTimeout.valueToRestore("${SessionScreenTimeout.SESSION_TIMEOUT_SENTINEL}"),
         )
         assertEquals("60000", SessionScreenTimeout.valueToRestore("2147483647"))
     }
@@ -73,13 +73,13 @@ class SessionScreenTimeoutTest {
     fun restoreNeverEmitsTheSentinelForAnyInput() {
         val inputs = listOf(
             null, "", "null", "undefined", "0", "-1", "60000", "2147483646",
-            "${SessionScreenTimeout.SESSION_TIMEOUT_SENTINEL}", "  2147483647  "
+            "${SessionScreenTimeout.SESSION_TIMEOUT_SENTINEL}", "  2147483647  ",
         )
         for (input in inputs) {
             val restored = SessionScreenTimeout.valueToRestore(input)
             assertFalse(
                 "restore of '$input' must never hand back the sentinel",
-                SessionScreenTimeout.isSentinel(restored)
+                SessionScreenTimeout.isSentinel(restored),
             )
         }
     }
@@ -120,7 +120,7 @@ class SessionScreenTimeoutTest {
         // 读失败（null）与修复前行为逐字一致：直接默认值，不启用文件修正。
         assertEquals(
             SessionScreenTimeout.DEFAULT_TIMEOUT_MS.toString(),
-            SessionScreenTimeout.effectiveSnapshot(null, "300000")
+            SessionScreenTimeout.effectiveSnapshot(null, "300000"),
         )
     }
 
@@ -128,12 +128,14 @@ class SessionScreenTimeoutTest {
     fun `effectiveSnapshot never emits the sentinel for any input pair`() {
         val currents = listOf(null, "", "null", "0", "60000", "2147483647", "  2147483647  ")
         val files = listOf(null, "", "null", "0", "-1", "300000", "2147483647")
-        for (c in currents) for (f in files) {
-            val effective = SessionScreenTimeout.effectiveSnapshot(c, f)
-            assertFalse(
-                "effectiveSnapshot('$c', '$f') must never emit the sentinel",
-                SessionScreenTimeout.isSentinel(effective)
-            )
+        for (c in currents) {
+            for (f in files) {
+                val effective = SessionScreenTimeout.effectiveSnapshot(c, f)
+                assertFalse(
+                    "effectiveSnapshot('$c', '$f') must never emit the sentinel",
+                    SessionScreenTimeout.isSentinel(effective),
+                )
+            }
         }
     }
 
@@ -161,7 +163,7 @@ class SessionScreenTimeoutTest {
         for (input in maliciousInputs) {
             assertNull(
                 "非规范正整数 '$input' 必须被拒绝",
-                SessionScreenTimeout.valueToRestore(input)
+                SessionScreenTimeout.valueToRestore(input),
             )
         }
     }

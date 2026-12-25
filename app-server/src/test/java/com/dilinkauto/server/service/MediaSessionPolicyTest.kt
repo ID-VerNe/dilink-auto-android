@@ -1,6 +1,5 @@
 package com.dilinkauto.server.service
 
-import android.media.session.PlaybackState as FrameworkPlaybackState
 import android.view.KeyEvent
 import com.dilinkauto.protocol.MediaAction
 import com.dilinkauto.protocol.PlaybackState
@@ -9,6 +8,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import android.media.session.PlaybackState as FrameworkPlaybackState
 
 /**
  * 车机端 `MediaSession` 按键映射与播放状态同步纯逻辑单测。

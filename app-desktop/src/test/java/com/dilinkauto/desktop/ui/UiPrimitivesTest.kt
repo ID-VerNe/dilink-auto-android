@@ -76,7 +76,10 @@ class UiPrimitivesTest {
                 key = Key.Tab,
                 eventType = KeyEventType.KeyUp,
                 isShiftPressed = false,
-                moveFocus = { directions += it; true },
+                moveFocus = {
+                    directions += it
+                    true
+                },
             ),
         )
         assertFalse(
@@ -84,7 +87,10 @@ class UiPrimitivesTest {
                 key = Key.Two,
                 eventType = KeyEventType.KeyDown,
                 isShiftPressed = false,
-                moveFocus = { directions += it; true },
+                moveFocus = {
+                    directions += it
+                    true
+                },
             ),
         )
         assertFalse(
@@ -92,7 +98,10 @@ class UiPrimitivesTest {
                 key = Key.Backspace,
                 eventType = KeyEventType.KeyDown,
                 isShiftPressed = false,
-                moveFocus = { directions += it; true },
+                moveFocus = {
+                    directions += it
+                    true
+                },
             ),
         )
         assertTrue("非 Tab KeyDown 不得误触发 moveFocus", directions.isEmpty())

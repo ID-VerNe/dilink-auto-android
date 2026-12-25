@@ -95,7 +95,7 @@ fun PhoneScreenMask(onReveal: () -> Unit) {
                     onDoubleTap = {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         onReveal()
-                    }
+                    },
                 )
             }
             .semantics {
@@ -106,14 +106,14 @@ fun PhoneScreenMask(onReveal: () -> Unit) {
                     true
                 }
             },
-        contentAlignment = Alignment.Center
+        contentAlignment = Alignment.Center,
     ) {
         if (showHint) {
             Text(
                 text = hint,
                 color = Color(UiPalette.MASK_HINT),
                 style = MaterialTheme.typography.bodyLarge,
-                textAlign = TextAlign.Center
+                textAlign = TextAlign.Center,
             )
         }
     }

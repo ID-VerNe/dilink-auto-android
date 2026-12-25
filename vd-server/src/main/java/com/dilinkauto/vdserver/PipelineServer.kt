@@ -2,9 +2,6 @@ package com.dilinkauto.vdserver
 
 import android.hardware.display.VirtualDisplay
 import android.media.MediaCodec
-import android.media.MediaCodecInfo
-import android.media.MediaCodecList
-import android.media.MediaFormat
 import com.dilinkauto.protocol.AndroidPlatformHooks
 import com.dilinkauto.protocol.Channel
 import com.dilinkauto.protocol.Connection
@@ -62,9 +59,14 @@ import java.util.concurrent.locks.LockSupport
  *    thread while leaving `running` true (which the watchdog could not act on).
  */
 class PipelineServer(
-    private val displayWidth: Int, private val displayHeight: Int, private val dpi: Int,
-    private val phoneHost: String, private val encodeWidth: Int, private val encodeHeight: Int,
-    fps: Int, private val bitrate: Int = BITRATE,
+    private val displayWidth: Int,
+    private val displayHeight: Int,
+    private val dpi: Int,
+    private val phoneHost: String,
+    private val encodeWidth: Int,
+    private val encodeHeight: Int,
+    fps: Int,
+    private val bitrate: Int = BITRATE,
     /**
      * S-01: receiver IP to pin 9638/9639 accepts to. null = accept any peer
      * (legacy behaviour for deployers that cannot determine their own outbound
@@ -102,6 +104,7 @@ class PipelineServer(
      * protocol-core 里唯一的那份 FPS 边界（[VideoConfig.MIN_FPS]/[VideoConfig.MAX_FPS]）。
      */
     private val fps = coerceFps(fps)
+
     // `this.fps` is deliberate: inside a property initializer the bare name `fps`
     // still resolves to the constructor parameter (uncoerced), which would reintroduce
     // the divide-by-zero this guard exists to prevent.
@@ -146,9 +149,11 @@ class PipelineServer(
      * 有 token → `stop-request-<token>`（角色由文件名决定）；无 token → 旧格式固定名。
      */
     private val stopRequestPath: String = VdDeploy.stopRequestPath(sessionToken)
+
     @Volatile private var running = true
     private val cleanupStarted = AtomicBoolean(false)
     private val cleanupFinished = AtomicBoolean(false)
+
     /**
      * issue #199：收尾真正落到"最后一步之后"的信号。
      *
@@ -156,13 +161,17 @@ class PipelineServer(
      * 后 JVM 会把 daemon 就地杀掉 —— 现场因此从未打出过 `18/18`（见 [awaitCleanupFinished]）。
      */
     private val cleanupDone = CountDownLatch(1)
+
     /** issue #199：收尾进度（步号 + 标签），watchdog 超时 / 补偿标记里一并打出。 */
     @Volatile private var teardownProgress: String = ""
+
     /** issue #199：还没搬回物理屏的 task id（`[a, b]`），供超时现场与补偿标记使用。 */
     @Volatile private var teardownPendingTasks: String = ""
+
     /** PR #208 评审：最近一次被放弃（超时/失败/跳过）的收尾步骤，供后续步骤做保护。 */
     @Volatile private var abandonedStep: TeardownStep? = null
     private var displayId = -1
+
     /**
      * issue #202-A / #254：VD 租约 —— 建屏（预建）、复用判定、归还与「就绪 → 首帧」
      * 时间线都收在这一处；收尾第 18/18 步通过 [VirtualDisplayLease.release] 归还。
@@ -170,7 +179,11 @@ class PipelineServer(
     private val vdLease: VirtualDisplayLease<VirtualDisplay> = VirtualDisplayLease(
         params = VdLeaseParams(displayWidth, displayHeight, dpi),
         log = { log(it) },
-        releaseRaw = { vd -> try { vd.release() } catch (_: Exception) {} },
+        releaseRaw = { vd ->
+            try {
+                vd.release()
+            } catch (_: Exception) {}
+        },
     )
     private var encoder: MediaCodec? = null
 
@@ -190,8 +203,9 @@ class PipelineServer(
         shellProvider = { shell.input },
         logErr = { err(it) },
         // issue #64：成功路径的触控取证行带时钟（vd-server.log 本身没有时间戳）。
-        logInfo = { PipeLog.logClock(it) }
+        logInfo = { PipeLog.logClock(it) },
     )
+
     /**
      * issue #64：周期采样 VD display 的窗口形态（`mLastNonFullscreenBounds`）。
      *
@@ -202,12 +216,12 @@ class PipelineServer(
     private val windowMonitor = WindowStateMonitor(
         execOut = { shell.execOutput(it) },
         displayIdProvider = { displayId },
-        log = { PipeLog.logClock(it) }
+        log = { PipeLog.logClock(it) },
     )
     private val displayController = DisplayPowerController(
         shellProvider = { shell.input },
         execShellOutput = { shell.execOutput(it) },
-        logErr = { err(it) }
+        logErr = { err(it) },
     )
     private val vdCreator = VirtualDisplayCreator(
         displayWidth = displayWidth,
@@ -218,14 +232,15 @@ class PipelineServer(
         execShell = { shell.exec(it) },
         execShellOutput = { shell.execOutput(it) },
         log = { log(it) },
-        err = { err(it) }
+        err = { err(it) },
     )
+
     // 注意必须用命名参数：LifecycleWriter 末位参数是 writeBuffer/log，尾随 lambda
     // `LifecycleWriter { running }` 会被绑定到最后那个函数参数而不是 running，
     // 结果写线程什么都不发（issue #337 真机 E2E 抓到：生命周期帧永不落线）。
     private val lifecycle = LifecycleWriter(
         running = { running },
-        log = { PipeLog.log(it) }
+        log = { PipeLog.log(it) },
     )
     private val watchdog = ProcessWatchdog(
         isRunning = { running },
@@ -240,9 +255,17 @@ class PipelineServer(
             markCleanupIncomplete("watchdog")
             // issue #112：若主线程 cleanup() 在 resetLetterboxStyle/moveTasks 等步骤挂起，
             // 看门狗强制唤醒物理屏幕并恢复 IME，防止手机永久黑屏
-            try { displayController.restorePanel() } catch (e: Exception) { err("Watchdog force display power failed: ${e.message}") }
-            try { shell.exec("input keyevent 224") } catch (_: Exception) {}
-            try { displayController.restoreIme() } catch (_: Exception) {}
+            try {
+                displayController.restorePanel()
+            } catch (e: Exception) {
+                err("Watchdog force display power failed: ${e.message}")
+            }
+            try {
+                shell.exec("input keyevent 224")
+            } catch (_: Exception) {}
+            try {
+                displayController.restoreIme()
+            } catch (_: Exception) {}
         },
         // issue #199 B：超时消息必须带"卡在哪一步 / 还剩哪些 task"，否则现场仍只有一句
         // "cleanup did not complete"，下次还得靠猜。
@@ -255,7 +278,7 @@ class PipelineServer(
         sessionToken = sessionToken,
         stopRequestPath = stopRequestPath,
         sessionStartedAtMs = sessionStartedAtMs,
-        sessionPid = sessionPid
+        sessionPid = sessionPid,
     )
     private val carCommands = CarCommandRouter(
         exec = { shell.exec(it) },
@@ -276,13 +299,15 @@ class PipelineServer(
         // lifecycle 通道转发给手机端 App 弹出系统确认卸载框。
         onRequestUninstall = { pkg ->
             lifecycle.enqueue(VdLifecycle.MSG_APP_UNINSTALL_REQUEST, VdLifecycle.encodeAppUninstallRequest(pkg))
-        }
+        },
     )
     private lateinit var glPipeline: GlPipeline
 
     // Synchronization between main thread and pipeline thread
     private val inputSurfaceReady = CountDownLatch(1)
+
     @Volatile private var carVideoChannel: SocketChannel? = null
+
     /**
      * S3-PA（issue #73）：9640 accept 成功且 [AudioPipeline.start] 成功后才被赋值。
      *
@@ -296,6 +321,7 @@ class PipelineServer(
      * `AudioPipeline.close()` 只停采集线程，不碰 socket；写线程与 channel 归 sink 管。
      */
     @Volatile private var audioSink: SocketAudioSink? = null
+
     /**
      * 车机端索要 IDR 的请求位（issue #9）。
      *
@@ -307,6 +333,7 @@ class PipelineServer(
 
     companion object {
         private const val BITRATE = VideoConfig.DEFAULT_BITRATE // alias — bitrate bounds live in VideoConfig
+
         /**
          * 关键帧间隔（秒）。issue #70：原来是 1，等价于每秒一次大 I 帧突发——
          * 实测（2.5h 日志 `keys=659 / 15731 frames @24fps`）正好 ≈1 IDR/s。
@@ -365,9 +392,12 @@ class PipelineServer(
             // issue #8: 第一行先打可读版本号，车机侧不必反编译 dex 即可判断跑的是哪份构建。
             // issue #178: 走 BuildInfo 的非 const 字段，避免版本串被编译期内联进本类。
             log(BuildInfo.STARTUP_VERSION)
-            val w = args.getOrNull(0)?.toInt() ?: 1408; val h = args.getOrNull(1)?.toInt() ?: 792
-            val d = args.getOrNull(2)?.toInt() ?: 120; val ph = args.getOrNull(3) ?: "127.0.0.1"
-            val ew = args.getOrNull(4)?.toInt() ?: w; val eh = args.getOrNull(5)?.toInt() ?: h
+            val w = args.getOrNull(0)?.toInt() ?: 1408
+            val h = args.getOrNull(1)?.toInt() ?: 792
+            val d = args.getOrNull(2)?.toInt() ?: 120
+            val ph = args.getOrNull(3) ?: "127.0.0.1"
+            val ew = args.getOrNull(4)?.toInt() ?: w
+            val eh = args.getOrNull(5)?.toInt() ?: h
             val f = args.getOrNull(6)?.toInt() ?: VideoConfig.TARGET_FPS
             val br = args.getOrNull(7)?.toInt() ?: BITRATE
             // S-01: peer pinning. The engine runs as shell UID and binds
@@ -383,7 +413,7 @@ class PipelineServer(
             // 引擎只把最终生效值与来源打进启动行，现场不必再靠猜"这个 dpi 是谁定的"。
             val dpiSource = VdDpiResolver.parseToken(args.getOrNull(11))
             val authToken = System.getenv(VdSessionAuth.ENV_AUTH_TOKEN).orEmpty()
-            log("Starting: VD=${w}x${h} @${d}dpi (dpiSource=$dpiSource), encode=${ew}x${eh}, phoneHost=$ph, fps=$f, bitrate=${br/1_000_000}M, carHost=${carHost ?: "ANY"}")
+            log("Starting: VD=${w}x$h @${d}dpi (dpiSource=$dpiSource), encode=${ew}x$eh, phoneHost=$ph, fps=$f, bitrate=${br / 1_000_000}M, carHost=${carHost ?: "ANY"}")
             log("Allowlist: ${if (allowed.isEmpty()) "not handed down (no recents filtering)" else "${allowed.size} packages"}")
             log("Session auth: ${if (VdSessionAuth.isValidAuthToken(authToken)) "configured" else "MISSING (fail-closed)"}")
             log(
@@ -391,7 +421,7 @@ class PipelineServer(
                     "${VdDeploy.STOP_REQUEST_PATH} (legacy, mtime + pid addressing)"
                 } else {
                     "${VdDeploy.stopRequestPath(sessionToken)} (this session only)"
-                }
+                },
             )
             // 采样器常驻；是否记录 / 打日志由 diagFlagEnabled() 每周期动态判定
             // （env 优先，回退标记文件）。关闭态缓冲为空、无诊断日志。
@@ -410,14 +440,19 @@ class PipelineServer(
         try {
             touchInjector.initInputManager()
             shell.start()
-            try { setupEncoder() } catch (e: Exception) { err("Fatal: encoder: ${e.message}"); return }
+            try {
+                setupEncoder()
+            } catch (e: Exception) {
+                err("Fatal: encoder: ${e.message}")
+                return
+            }
             // setupEncoder 成功时 encoder/encoderSurface 已是一对可用的
             // create→configure→createInputSurface→start 实例（见其 KDoc）。
             if (encoder == null || encoderSurface == null) return
 
             glPipeline = GlPipeline(
                 displayWidth, displayHeight, encodeWidth, encodeHeight, fps,
-                frameIntervalNanos, bitrate, diagSampler, ::diagFlagEnabled
+                frameIntervalNanos, bitrate, diagSampler, ::diagFlagEnabled,
             ).also { it.encoderSurface = encoderSurface }
 
             // Start pipeline thread — it initializes EGL/GL and signals when VD input surface is ready.
@@ -431,8 +466,11 @@ class PipelineServer(
             // S-M9: bounded wait. runPipeline countDown()s in a finally, so an EGL/GL init
             // failure surfaces here as `false` instead of parking the main thread forever
             // while running stayed true and the watchdog's outer loop never exited.
-            val ready = try { inputSurfaceReady.await(INPUT_SURFACE_READY_TIMEOUT_SECONDS, TimeUnit.SECONDS) }
-                catch (_: InterruptedException) { false }
+            val ready = try {
+                inputSurfaceReady.await(INPUT_SURFACE_READY_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            } catch (_: InterruptedException) {
+                false
+            }
             if (!ready) {
                 running = false
                 err("Fatal: EGL/GL init did not signal within ${INPUT_SURFACE_READY_TIMEOUT_SECONDS}s")
@@ -461,10 +499,17 @@ class PipelineServer(
                     compensateIncompleteCleanup()
                 },
                 armWatchdog = { startWatchdog() },
-                createVirtualDisplay = { createVirtualDisplay() }
+                createVirtualDisplay = { createVirtualDisplay() },
             )
-            if (!vdReady) { running = false; err("Fatal: failed to create VD"); return }
-            val conns = bindAndAccept() ?: run { running = false; return }
+            if (!vdReady) {
+                running = false
+                err("Fatal: failed to create VD")
+                return
+            }
+            val conns = bindAndAccept() ?: run {
+                running = false
+                return
+            }
             startLifecycleReader(conns.phoneChannel)
             startTouchReader(conns.carInput)
             lifecycle.start()
@@ -498,7 +543,9 @@ class PipelineServer(
                     runCatching { audioServer.close() }
                 }
             }
-            try { t.join() } catch (_: InterruptedException) {}
+            try {
+                t.join()
+            } catch (_: InterruptedException) {}
         } finally {
             cleanup()
             // issue #199：收尾可能发生在 Lifecycle / TouchReader 这类 **daemon** 线程上
@@ -521,13 +568,13 @@ class PipelineServer(
             height = encodeHeight,
             bitrate = bitrate,
             fps = fps,
-            iFrameInterval = I_FRAME_INTERVAL
+            iFrameInterval = I_FRAME_INTERVAL,
         )
         encoder = selected.codec
         encoderSurface = selected.surface
         log(
-            "Encoder: ${selected.name} ${encodeWidth}x${encodeHeight} CBR@${bitrate / 1_000_000}Mbps Main ${fps}fps" +
-                if (selected.skipped.isEmpty()) "" else "（跳过不可用: ${selected.skipped.joinToString(", ")}）"
+            "Encoder: ${selected.name} ${encodeWidth}x$encodeHeight CBR@${bitrate / 1_000_000}Mbps Main ${fps}fps" +
+                if (selected.skipped.isEmpty()) "" else "（跳过不可用: ${selected.skipped.joinToString(", ")}）",
         )
     }
 
@@ -561,7 +608,9 @@ class PipelineServer(
         displayId = did
         // Now that the originals are safely stored, apply the session overrides.
         vdCreator.configureEnvironment()
-        try { displayController.setDisplayImePolicy(displayId) } catch (_: Exception) {}
+        try {
+            displayController.setDisplayImePolicy(displayId)
+        } catch (_: Exception) {}
         return true
     }
 
@@ -581,7 +630,7 @@ class PipelineServer(
          * 与 brief 里 `carAudio: SocketChannel?` 的写法不同：accept 发生在返回之后，
          * 用一个恒为 null 的字段没有意义。
          */
-        val audioServer: ServerSocketChannel?
+        val audioServer: ServerSocketChannel?,
     )
 
     private fun bindAndAccept(): ConnectionSet? {
@@ -594,7 +643,7 @@ class PipelineServer(
             inputPort = Ports.INPUT_PORT,
             audioPort = Ports.AUDIO_PORT,
             onLog = { log(it) },
-            onErr = { err(it) }
+            onErr = { err(it) },
         ) ?: return null
 
         val videoServer = bounds.videoServer
@@ -603,10 +652,21 @@ class PipelineServer(
         var handedOff = false
         try {
             val phoneChannel = connectToPhoneHost() ?: return null
-            try { sendDisplayReady(phoneChannel); log("Display ready sent") } catch (e: Exception) { err("Display ready: ${e.message}"); try { phoneChannel.close() } catch (_: Exception) {}; return null }
+            try {
+                sendDisplayReady(phoneChannel)
+                log("Display ready sent")
+            } catch (e: Exception) {
+                err("Display ready: ${e.message}")
+                try {
+                    phoneChannel.close()
+                } catch (_: Exception) {}
+                return null
+            }
             lifecycle.channel = phoneChannel
-            shell.exec("input keyevent 224"); log("Waking up device to ensure VD activities resume")
-            shell.exec("am start --display $displayId -a android.intent.action.MAIN -c android.intent.category.HOME"); log("Home launched")
+            shell.exec("input keyevent 224")
+            log("Waking up device to ensure VD activities resume")
+            shell.exec("am start --display $displayId -a android.intent.action.MAIN -c android.intent.category.HOME")
+            log("Home launched")
             // issue #17：上面这条 am start 对已存在的 launcher 任务只做 bring-to-front，
             // VD 段里可能连一个 Task{ 都没有；把物理屏的 home 任务整条迁进来兜底。
             carCommands.ensureHomeTaskInDisplay(displayId)
@@ -624,8 +684,23 @@ class PipelineServer(
             // 竖屏小窗（实车 mLastNonFullscreenBounds=Rect(920,51-1641,1351)）。
             vdCreator.lockLandscapeRotation()
             // Physical panel power-off happens *after* the car connects — see below.
-            val carVideo = acceptCarChannel(videoServer, 30000) ?: run { err("Car video timeout"); try { phoneChannel.close() } catch (_: Exception) {}; return null }
-            val carInput = acceptCarChannel(inputServer, 30000) ?: run { err("Car input timeout"); try { phoneChannel.close() } catch (_: Exception) {}; try { carVideo.close() } catch (_: Exception) {}; return null }
+            val carVideo = acceptCarChannel(videoServer, 30000) ?: run {
+                err("Car video timeout")
+                try {
+                    phoneChannel.close()
+                } catch (_: Exception) {}
+                return null
+            }
+            val carInput = acceptCarChannel(inputServer, 30000) ?: run {
+                err("Car input timeout")
+                try {
+                    phoneChannel.close()
+                } catch (_: Exception) {}
+                try {
+                    carVideo.close()
+                } catch (_: Exception) {}
+                return null
+            }
             log("Car connected: video=${carVideo.remoteAddress} input=${carInput.remoteAddress}")
             // issue #338：不再深熄屏（HyperOS 睡屏会取消 BACK/HOME 注入，且多 ROM 不可恢复）。
             // 把客户端 MainActivity 拉到物理屏前台；客户端进入 STREAMING 后自动盖黑遮罩。
@@ -648,12 +723,28 @@ class PipelineServer(
             if (!running) break
             var ch: SocketChannel? = null
             try {
-                ch = SocketChannel.open(); ch.configureBlocking(false); ch.connect(addr)
+                ch = SocketChannel.open()
+                ch.configureBlocking(false)
+                ch.connect(addr)
                 val deadline = System.currentTimeMillis() + 2000
-                while (!ch.finishConnect()) { if (!running || System.currentTimeMillis() > deadline) { ch.close(); throw ConnectException("timeout") }; Thread.sleep(50) }
-                ch.configureBlocking(false); ch.socket().tcpNoDelay = true; return ch
-            } catch (e: ConnectException) { ch?.close(); if (attempt < 59) Thread.sleep(200) }
-            catch (e: Exception) { ch?.close(); err("Lifecycle connect: ${e.message}"); break }
+                while (!ch.finishConnect()) {
+                    if (!running || System.currentTimeMillis() > deadline) {
+                        ch.close()
+                        throw ConnectException("timeout")
+                    }
+                    Thread.sleep(50)
+                }
+                ch.configureBlocking(false)
+                ch.socket().tcpNoDelay = true
+                return ch
+            } catch (e: ConnectException) {
+                ch?.close()
+                if (attempt < 59) Thread.sleep(200)
+            } catch (e: Exception) {
+                ch?.close()
+                err("Lifecycle connect: ${e.message}")
+                break
+            }
         }
         return null
     }
@@ -688,7 +779,9 @@ class PipelineServer(
         val hasInjection = touchInjector.hasInjection
         val frame = buildLifecycleHandshakeFrame(authToken, displayId, hasInjection)
         val buf = ByteBuffer.wrap(frame)
-        ch.configureBlocking(true); while (buf.hasRemaining()) ch.write(buf); ch.configureBlocking(false)
+        ch.configureBlocking(true)
+        while (buf.hasRemaining()) ch.write(buf)
+        ch.configureBlocking(false)
     }
 
     internal fun acceptCarChannel(server: ServerSocketChannel, timeoutMs: Int): SocketChannel? =
@@ -704,7 +797,7 @@ class PipelineServer(
             expectedAuthToken = authToken,
             onAuthFailed = { a ->
                 err("Refused car channel from ${a.remoteAddress}: session auth handshake failed")
-            }
+            },
         )
 
     /**
@@ -750,7 +843,9 @@ class PipelineServer(
     /** Host part of the accepted socket's remote address, or null when unknown. */
     private fun remoteHostOf(ch: SocketChannel): String? = try {
         (ch.remoteAddress as? InetSocketAddress)?.address?.hostAddress
-    } catch (_: Exception) { null }
+    } catch (_: Exception) {
+        null
+    }
 
     internal fun isAllowedPeer(ch: SocketChannel): Boolean {
         val expected = carHost ?: return true // no pinning requested
@@ -801,8 +896,7 @@ class PipelineServer(
             // （S19 真机实证：20 轮循环 9 次 Broken pipe 堆栈把 vd-server.log 的 Exception 断言打爆，
             // 堆栈对断连无任何诊断价值）。
             if (!isPeerDisconnect(e)) e.printStackTrace()
-        }
-        finally {
+        } finally {
             // S-M8: EGL/GL teardown belongs to THIS thread — the EGL context was made
             // current here, and the encoder may still be inside dequeueOutputBuffer.
             // cleanup() on main/Lifecycle/TouchReader/watchdog can only request the exit
@@ -830,7 +924,11 @@ class PipelineServer(
             }
             return
         }
-        try { glPipeline.cleanup() } catch (e: Exception) { err("GL cleanup: ${e.message}") }
+        try {
+            glPipeline.cleanup()
+        } catch (e: Exception) {
+            err("GL cleanup: ${e.message}")
+        }
     }
 
     /**
@@ -845,7 +943,11 @@ class PipelineServer(
         running = false
         val t = pipelineThread ?: return
         LockSupport.unpark(t)
-        try { t.join(PIPELINE_JOIN_TIMEOUT_MS) } catch (_: InterruptedException) { Thread.currentThread().interrupt() }
+        try {
+            t.join(PIPELINE_JOIN_TIMEOUT_MS)
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+        }
         if (t.isAlive) err("Pipeline thread did not exit within ${PIPELINE_JOIN_TIMEOUT_MS}ms — GL/encoder teardown skipped")
     }
 
@@ -853,7 +955,11 @@ class PipelineServer(
 
     private fun startLifecycleReader(ch: SocketChannel) {
         daemonThread("Lifecycle", start = true) {
-            try { readLifecycleCommands(ch) } catch (e: Exception) { if (running) err("Lifecycle: ${e.message}") }
+            try {
+                readLifecycleCommands(ch)
+            } catch (e: Exception) {
+                if (running) err("Lifecycle: ${e.message}")
+            }
         }
     }
     private fun readLifecycleCommands(ch: SocketChannel) {
@@ -873,7 +979,7 @@ class PipelineServer(
                         PipeLog.log("Headless IME state=$state")
                         lifecycle.enqueue(
                             VdLifecycle.MSG_TEXT_IME_STATE,
-                            com.dilinkauto.protocol.TextInput.encodeState(state)
+                            com.dilinkauto.protocol.TextInput.encodeState(state),
                         )
                     }
                     else -> log("Lifecycle: ignored unknown cmd 0x${cmd.toString(16)}")
@@ -884,14 +990,20 @@ class PipelineServer(
         } finally {
             running = false
             r.close()
-            try { ch.close() } catch (_: Exception) {}
+            try {
+                ch.close()
+            } catch (_: Exception) {}
             cleanup()
         }
     }
 
     private fun startTouchReader(carInput: SocketChannel) {
         daemonThread("TouchReader", start = true) {
-            try { readTouchAndCommands(carInput) } catch (e: Exception) { err("Touch: ${e.message}") }
+            try {
+                readTouchAndCommands(carInput)
+            } catch (e: Exception) {
+                err("Touch: ${e.message}")
+            }
         }
     }
 
@@ -995,10 +1107,14 @@ class PipelineServer(
     }
 
     private fun readTouchAndCommands(ch: SocketChannel) {
-        val r = NioReader(ch, 65536, frameIntervalNanos/1_000_000)
+        val r = NioReader(ch, 65536, frameIntervalNanos / 1_000_000)
         try {
             while (running) {
-                val f = try { FrameCodec.readFrameBlocking(r) } catch (e: Exception) { null }
+                val f = try {
+                    FrameCodec.readFrameBlocking(r)
+                } catch (e: Exception) {
+                    null
+                }
                 if (f == null) break
                 when (f.channel) {
                     Channel.INPUT -> TextInputRoute.route(
@@ -1017,7 +1133,9 @@ class PipelineServer(
             // leaving the encoder spinning with no consumer.
             running = false
             r.close()
-            try { ch.close() } catch (_: Exception) {}
+            try {
+                ch.close()
+            } catch (_: Exception) {}
             cleanup()
         }
     }
@@ -1055,7 +1173,7 @@ class PipelineServer(
             err(
                 "[teardown-display] reset-letterbox-style not effective " +
                     "(attempt=$attempt, out=${out?.trim() ?: "<none>"}, " +
-                    "aspect=${state?.lineSequence()?.firstOrNull { it.contains("Aspect ratio") }?.trim() ?: "<unknown>"})"
+                    "aspect=${state?.lineSequence()?.firstOrNull { it.contains("Aspect ratio") }?.trim() ?: "<unknown>"})",
             )
         }
     }
@@ -1081,13 +1199,17 @@ class PipelineServer(
         // 1. Global state first — these outlive this process if we die.
         // issue #48：letterbox 残留会被用户描述成「显示尺寸/比例不对」；带读回校验 + 一次重试。
         TeardownStepPlan(TeardownStep.LETTERBOX_RESET, TEARDOWN_BUDGET_LETTERBOX_MS) {
-            try { resetLetterboxStyle() } catch (e: Exception) {
+            try {
+                resetLetterboxStyle()
+            } catch (e: Exception) {
                 err("[teardown-display] reset-letterbox-style failed: ${e.message}")
             }
         },
         TeardownStepPlan(TeardownStep.ROTATION_FREE, TEARDOWN_BUDGET_ROTATION_MS) {
             if (displayId >= 0) {
-                try { shell.exec("wm user-rotation -d $displayId free") } catch (_: Exception) {}
+                try {
+                    shell.exec("wm user-rotation -d $displayId free")
+                } catch (_: Exception) {}
             }
         },
         // 2. 先把前台 app 搬回，再把 VD 上**所有**残留 task 搬回并 resize（issue #48）；
@@ -1099,7 +1221,9 @@ class PipelineServer(
             // 把 moveTopApp 实际搬走的 task 交给批量路径跳过，避免同一 task 搬两次。
             // issue #258：批量路径自己跳过 home root task（物理屏已重建新的 home root task）。
             carCommands.moveAllTasksToDisplay(
-                displayId, 0, skipTasks = setOfNotNull(movedByTopApp)
+                displayId,
+                0,
+                skipTasks = setOfNotNull(movedByTopApp),
             ) { remaining ->
                 teardownPendingTasks = remaining.joinToString(prefix = "[", postfix = "]")
             }
@@ -1107,7 +1231,9 @@ class PipelineServer(
         // 3. Restore screen BEFORE killing shell (order matters: shell.exec needs the shell alive)
         TeardownStepPlan(TeardownStep.PANEL_RESTORED, 1_500L) {
             displayController.restorePanel()
-            try { shell.exec("input keyevent 224") } catch (_: Exception) {}
+            try {
+                shell.exec("input keyevent 224")
+            } catch (_: Exception) {}
         },
         TeardownStepPlan(TeardownStep.IME_RESTORED, 1_000L) { displayController.restoreIme() },
         // 3b. issue #48 取证：面板/IME 已恢复后再读快照，避免 dumpsys 拖慢恢复顺序。
@@ -1159,12 +1285,23 @@ class PipelineServer(
             signalPipelineStop()
         },
         TeardownStepPlan(TeardownStep.ENCODER_RELEASED, 800L) {
-            encoder?.let { try { it.stop() } catch (_: Exception) {}; try { it.release() } catch (_: Exception) {} }
+            encoder?.let {
+                try {
+                    it.stop()
+                } catch (_: Exception) {}
+                try {
+                    it.release()
+                } catch (_: Exception) {}
+            }
         },
         // S-M8: the encoder's input Surface used to be leaked — releasing the codec does not
         // release the Surface we handed it, so every session burned one for nothing.
         TeardownStepPlan(TeardownStep.ENCODER_SURFACE_RELEASED, 400L) {
-            encoderSurface?.let { try { it.release() } catch (_: Exception) {} }
+            encoderSurface?.let {
+                try {
+                    it.release()
+                } catch (_: Exception) {}
+            }
         },
         // S-M8: EGL/GL is torn down by the pipeline thread itself (releaseGlResources);
         // signalPipelineStop above is how this thread asks for it.
@@ -1176,7 +1313,7 @@ class PipelineServer(
             if (abandonedStep == TeardownStep.APPS_MOVED) {
                 err(
                     "[teardown-step] virtual-display-released runs while the abandoned apps-moved " +
-                        "thread may still be moving tasks (${teardownPendingTasks.ifBlank { "[]" }})"
+                        "thread may still be moving tasks (${teardownPendingTasks.ifBlank { "[]" }})",
                 )
             }
             vdLease.release()
@@ -1207,14 +1344,14 @@ class PipelineServer(
                 // VD 释放时告警。
                 onStepFinished = { step, outcome ->
                     if (outcome != TeardownOutcome.COMPLETED) abandonedStep = step
-                }
+                },
             ).run()
             if (report.incomplete) {
                 // issue #199 C：明确标记"这次收尾没走完"，下一次启动据此做补偿清理。
                 markCleanupIncomplete("teardown")
                 log(
                     "Cleanup incomplete (${report.elapsedMs}ms, first-bad=" +
-                        "${report.firstBadStep?.label ?: "<none>"})"
+                        "${report.firstBadStep?.label ?: "<none>"})",
                 )
             } else {
                 log("Cleanup complete")
@@ -1248,7 +1385,7 @@ class PipelineServer(
         if (!cleanupFinished.get()) {
             err(
                 "Cleanup still not finished after ${timeoutMs}ms " +
-                    "(at ${teardownProgress.ifBlank { "<unknown>" }}) — exiting anyway"
+                    "(at ${teardownProgress.ifBlank { "<unknown>" }}) — exiting anyway",
             )
         }
     }
@@ -1289,7 +1426,7 @@ class PipelineServer(
         if (!moved) {
             err(
                 "[teardown-recover] W: compensation failed (staleDisplay=$stale, " +
-                    "moveAllTasksToDisplay=false：搬迁未完成或被预算截断) — marker kept for next session"
+                    "moveAllTasksToDisplay=false：搬迁未完成或被预算截断) — marker kept for next session",
             )
             return
         }
@@ -1340,7 +1477,7 @@ internal enum class TeardownStep(val label: String) {
     ENCODER_SURFACE_RELEASED("encoder-surface-released"),
     GL_RELEASED("gl-released"),
     VIRTUAL_DISPLAY_RELEASED("virtual-display-released"),
-    COMPLETE("complete")
+    COMPLETE("complete"),
 }
 
 /**
@@ -1367,7 +1504,7 @@ internal fun isTeardownStepForward(current: TeardownStep?, next: TeardownStep): 
 internal fun runStartupSequence(
     clearStartupStopRequest: () -> Unit,
     armWatchdog: () -> Unit,
-    createVirtualDisplay: () -> Boolean
+    createVirtualDisplay: () -> Boolean,
 ): Boolean {
     clearStartupStopRequest()
     armWatchdog()
@@ -1419,7 +1556,7 @@ internal fun evaluateDiagFlag(
 internal fun buildLifecycleHandshakeFrame(
     authToken: ByteArray,
     displayId: Int,
-    hasInjection: Boolean
+    hasInjection: Boolean,
 ): ByteArray {
     require(authToken.size == VdLifecycle.AUTH_TOKEN_BYTES) {
         "Expected ${VdLifecycle.AUTH_TOKEN_BYTES}-byte lifecycle auth token, got ${authToken.size}"

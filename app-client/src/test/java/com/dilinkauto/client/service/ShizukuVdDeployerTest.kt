@@ -1,8 +1,8 @@
 package com.dilinkauto.client.service
 
 import com.dilinkauto.protocol.VdDeploy
-import com.dilinkauto.protocol.VdLifecycle
 import com.dilinkauto.protocol.VdDeployExecutor
+import com.dilinkauto.protocol.VdLifecycle
 import com.dilinkauto.protocol.VdProbeResult
 import com.dilinkauto.protocol.VdSessionAuth
 import kotlinx.coroutines.runBlocking

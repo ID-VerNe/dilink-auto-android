@@ -39,13 +39,25 @@ class CarInstallCoordinatorTest {
         var throwOnRead: Throwable? = null
         var throwOnPush: Throwable? = null
 
-        var connects = 0; var closes = 0; var pushes = 0
-        override fun connect(carIp: String): FakeSession? { connects++; return connectResult }
-        override fun readInstalledVersion(session: FakeSession): String? { throwOnRead?.let { throw it }; return installedVersion }
-        override fun pushAndInstall(session: FakeSession, apkFile: File, versionLabel: String): String {
-            pushes++; throwOnPush?.let { throw it }; return pushResult
+        var connects = 0
+        var closes = 0
+        var pushes = 0
+        override fun connect(carIp: String): FakeSession? {
+            connects++
+            return connectResult
         }
-        override fun close(session: FakeSession) { closes++ }
+        override fun readInstalledVersion(session: FakeSession): String? {
+            throwOnRead?.let { throw it }
+            return installedVersion
+        }
+        override fun pushAndInstall(session: FakeSession, apkFile: File, versionLabel: String): String {
+            pushes++
+            throwOnPush?.let { throw it }
+            return pushResult
+        }
+        override fun close(session: FakeSession) {
+            closes++
+        }
     }
 
     private class FakeCtx : ContextWrapper(null)
@@ -56,7 +68,7 @@ class CarInstallCoordinatorTest {
         myVersion: String,
         statuses: MutableList<Pair<InstallStatus, String>>,
         onReinstalled: () -> Unit = {},
-        resolveCarIp: suspend (String?) -> String? = { ip -> ip ?: "10.0.0.9" }
+        resolveCarIp: suspend (String?) -> String? = { ip -> ip ?: "10.0.0.9" },
     ) = CarInstallCoordinator<FakeSession>(
         context = FakeCtx(),
         apkFile = apk,
@@ -65,7 +77,7 @@ class CarInstallCoordinatorTest {
         onReinstalled = onReinstalled,
         status = { kind, text -> statuses += kind to text },
         resolveCarIp = resolveCarIp,
-        myVersionName = { myVersion }
+        myVersionName = { myVersion },
     )
 
     @Test
@@ -94,7 +106,10 @@ class CarInstallCoordinatorTest {
     @Test
     fun `equal versions skip the install and retain done state`() = runTest {
         val statuses = mutableListOf<Pair<InstallStatus, String>>()
-        val installer = FakeInstaller().apply { connectResult = FakeSession(); installedVersion = "0.17.0" }
+        val installer = FakeInstaller().apply {
+            connectResult = FakeSession()
+            installedVersion = "0.17.0"
+        }
         val apk = File(tmp.root, "app-server.apk").also { it.writeBytes(ByteArray(8)) }
         coordinator(apk, installer, "0.17.0", statuses).install("10.0.0.9")
         assertEquals("已最新，不应推送", 0, installer.pushes)
@@ -107,7 +122,11 @@ class CarInstallCoordinatorTest {
     fun `older installed version pushes and installs and retains done state`() = runTest {
         val statuses = mutableListOf<Pair<InstallStatus, String>>()
         var reinstalled = 0
-        val installer = FakeInstaller().apply { connectResult = FakeSession(); installedVersion = "0.17.0-dev-01"; pushResult = "Success\n" }
+        val installer = FakeInstaller().apply {
+            connectResult = FakeSession()
+            installedVersion = "0.17.0-dev-01"
+            pushResult = "Success\n"
+        }
         val apk = File(tmp.root, "app-server.apk").also { it.writeBytes(ByteArray(8)) }
         coordinator(apk, installer, "0.17.0-dev-02", statuses, onReinstalled = { reinstalled++ }).install("10.0.0.9")
         assertEquals(1, installer.pushes)
@@ -120,7 +139,10 @@ class CarInstallCoordinatorTest {
     @Test
     fun `a newer installed version skips the install`() = runTest {
         val statuses = mutableListOf<Pair<InstallStatus, String>>()
-        val installer = FakeInstaller().apply { connectResult = FakeSession(); installedVersion = "0.18.0" }
+        val installer = FakeInstaller().apply {
+            connectResult = FakeSession()
+            installedVersion = "0.18.0"
+        }
         val apk = File(tmp.root, "app-server.apk").also { it.writeBytes(ByteArray(8)) }
         coordinator(apk, installer, "0.17.0", statuses).install("10.0.0.9")
         assertEquals(0, installer.pushes)
@@ -132,7 +154,8 @@ class CarInstallCoordinatorTest {
     fun `a failed push surfaces the trimmed output`() = runTest {
         val statuses = mutableListOf<Pair<InstallStatus, String>>()
         val installer = FakeInstaller().apply {
-            connectResult = FakeSession(); installedVersion = "0.1.0"
+            connectResult = FakeSession()
+            installedVersion = "0.1.0"
             pushResult = "Failure\n[INSTALL_FAILED_ALREADY_EXISTS]\n"
         }
         val apk = File(tmp.root, "app-server.apk").also { it.writeBytes(ByteArray(8)) }
@@ -161,7 +184,10 @@ class CarInstallCoordinatorTest {
     @Test
     fun `a blank explicit ip falls back to the resolver`() = runTest {
         val statuses = mutableListOf<Pair<InstallStatus, String>>()
-        val installer = FakeInstaller().apply { connectResult = FakeSession(); installedVersion = "0.18.0" }
+        val installer = FakeInstaller().apply {
+            connectResult = FakeSession()
+            installedVersion = "0.18.0"
+        }
         val apk = File(tmp.root, "app-server.apk").also { it.writeBytes(ByteArray(8)) }
         // install("   ") → resolveCarIp 收到 "   "，我们的 resolver 返回 10.0.0.9（非空则用其值）
         coordinator(apk, installer, "0.17.0", statuses).install("   ")
@@ -174,7 +200,11 @@ class CarInstallCoordinatorTest {
     @Test
     fun `not installed null performs the first install instead of skipping`() = runTest {
         val statuses = mutableListOf<Pair<InstallStatus, String>>()
-        val installer = FakeInstaller().apply { connectResult = FakeSession(); installedVersion = null; pushResult = "Success\n" }
+        val installer = FakeInstaller().apply {
+            connectResult = FakeSession()
+            installedVersion = null
+            pushResult = "Success\n"
+        }
         val apk = File(tmp.root, "app-server.apk").also { it.writeBytes(ByteArray(8)) }
         coordinator(apk, installer, "0.18.0", statuses).install("10.0.0.9")
         assertEquals("未安装必须走首装推送", 1, installer.pushes)
@@ -185,7 +215,11 @@ class CarInstallCoordinatorTest {
     fun `real version name zero still installs over an older embedded build`() = runTest {
         // hazard 回归：versionName=0 是真实已装版本，不是未安装哨兵；不得被判成「已最新」跳过首装。
         val statuses = mutableListOf<Pair<InstallStatus, String>>()
-        val installer = FakeInstaller().apply { connectResult = FakeSession(); installedVersion = "0"; pushResult = "Success\n" }
+        val installer = FakeInstaller().apply {
+            connectResult = FakeSession()
+            installedVersion = "0"
+            pushResult = "Success\n"
+        }
         val apk = File(tmp.root, "app-server.apk").also { it.writeBytes(ByteArray(8)) }
         coordinator(apk, installer, "0.18.0", statuses).install("10.0.0.9")
         assertEquals("真实 0 版本必须推送覆盖", 1, installer.pushes)
@@ -194,7 +228,11 @@ class CarInstallCoordinatorTest {
     @Test
     fun `real version name zero point zero still installs over an older embedded build`() = runTest {
         val statuses = mutableListOf<Pair<InstallStatus, String>>()
-        val installer = FakeInstaller().apply { connectResult = FakeSession(); installedVersion = "0.0"; pushResult = "Success\n" }
+        val installer = FakeInstaller().apply {
+            connectResult = FakeSession()
+            installedVersion = "0.0"
+            pushResult = "Success\n"
+        }
         val apk = File(tmp.root, "app-server.apk").also { it.writeBytes(ByteArray(8)) }
         coordinator(apk, installer, "0.18.0", statuses).install("10.0.0.9")
         assertEquals("真实 0.0 版本必须推送覆盖", 1, installer.pushes)
@@ -205,7 +243,11 @@ class CarInstallCoordinatorTest {
     @Test
     fun `reports the structured stage kind alongside the user facing text`() = runTest {
         val statuses = mutableListOf<Pair<InstallStatus, String>>()
-        val installer = FakeInstaller().apply { connectResult = FakeSession(); installedVersion = "0.17.0-dev-01"; pushResult = "Success\n" }
+        val installer = FakeInstaller().apply {
+            connectResult = FakeSession()
+            installedVersion = "0.17.0-dev-01"
+            pushResult = "Success\n"
+        }
         val apk = File(tmp.root, "app-server.apk").also { it.writeBytes(ByteArray(8)) }
         coordinator(apk, installer, "0.17.0-dev-02", statuses).install("10.0.0.9")
 
@@ -226,8 +268,11 @@ class CarInstallCoordinatorTest {
         val installer = FakeInstaller()
         val apk = File(tmp.root, "app-server.apk").also { it.writeBytes(ByteArray(8)) }
         coordinator(
-            apk, installer, "0.18.0", statuses,
-            resolveCarIp = { null }
+            apk,
+            installer,
+            "0.18.0",
+            statuses,
+            resolveCarIp = { null },
         ).install("10.0.0.9")
         advanceTimeBy(15_000)
         advanceUntilIdle()
@@ -235,7 +280,7 @@ class CarInstallCoordinatorTest {
         assertTrue(
             "显式 IP 不可达应提示 not_reachable 而非 car_not_found",
             statuses.last().second.contains(R.string.car_install_status_not_reachable.toString()) &&
-                statuses.last().second.contains("10.0.0.9")
+                statuses.last().second.contains("10.0.0.9"),
         )
         assertEquals(0, installer.connects)
     }
