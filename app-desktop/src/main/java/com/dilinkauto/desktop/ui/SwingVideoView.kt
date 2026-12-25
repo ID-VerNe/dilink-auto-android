@@ -9,6 +9,8 @@ import java.awt.event.MouseAdapter
 import java.awt.event.MouseEvent
 import java.awt.event.MouseMotionAdapter
 import java.awt.image.BufferedImage
+import java.awt.image.DataBufferByte
+import java.awt.image.DataBufferInt
 import javax.swing.JComponent
 
 /**
@@ -20,8 +22,11 @@ import javax.swing.JComponent
  * 放在 Compose `SwingPanel` 里使用——不每帧重建 Compose ImageBitmap（计划 6.3）。
  *
  * 帧交接（audit WIN-05）：解码线程交给我们的那张 `BufferedImage` 是**复用的**
- * （JavaCV 的设计），所以本组件在 [setFrame] 里立刻拷一份自己的副本；绘制在 EDT 上
- * 从 EDT 独占的缓冲进行 —— 三条线程各碰各的图，没有共享可变像素。
+ * （JavaCV 的设计），所以本组件采用三缓冲（[writeBuffer] / [readyBuffer] / [paintBuffer]）：
+ * 解码线程在 [frameLock] 外把源图拷入私有的 [writeBuffer]，再在 [frameLock] 内做 O(1)
+ * 指针交换发布到 [readyBuffer]；EDT 在 [frameForPainting] 中于 [frameLock] 内将
+ * [readyBuffer] 与 EDT 独占的 [paintBuffer] 互换，绘制全程在锁外进行 ——
+ * 解码线程、中转槽、EDT 绘制缓冲三者互不共享可变像素。
  */
 class SwingVideoView(
     private val onTouchDown: (Float, Float) -> Unit = { _, _ -> },
@@ -30,20 +35,32 @@ class SwingVideoView(
 ) : JComponent() {
 
     /**
-     * 帧交接锁（audit WIN-05）。
+     * 写缓冲串行锁：若多个非 EDT 线程并发调用 [setFrame]，用它保护 [writeBuffer]
+     * 的锁外拷贝与发布顺序，同时绝不阻塞 EDT 取帧或鼠标坐标换算。
+     */
+    private val writeLock = Any()
+
+    /**
+     * 三缓冲指针交换锁（audit WIN-05）。
      *
-     * 解码线程写 [latest]、EDT 取帧都在它内部完成，所以"解码线程正在改写的那张图"
-     * 不可能同时被 EDT 读到。锁只覆盖两次同尺寸像素拷贝（各约 1ms @720p），
-     * 绘制本身在锁外进行。
+     * 仅保护 [readyBuffer]、[paintBuffer] 与 [readyDirty] 的 O(1) 引用互换，
+     * 像素拷贝与窗口绘制均在锁外执行。
      */
     private val frameLock = Any()
 
-    /** 解码线程投递来的最新一帧（本组件自己持有的副本，不再受解码线程影响）。 */
-    private var latest: BufferedImage? = null
+    /** 解码线程独占的写入槽（仅在 [writeLock] 内读写）。 */
+    private var writeBuffer: BufferedImage? = null
 
-    /** EDT 独占的绘制缓冲：绘制在锁外发生，所以不能直接画 [latest]。 */
+    /** 已完成拷贝、等待 EDT 取走的就绪槽（仅在 [frameLock] 内交换）。 */
+    private var readyBuffer: BufferedImage? = null
+
+    /** EDT 独占的绘制缓冲：绘制在锁外发生，解码线程永远不会写入当前正在绘制的缓冲。 */
     private var paintBuffer: BufferedImage? = null
-    private var paintStale = true
+    private var readyDirty = false
+
+    /** 最近一帧的像素尺寸（无锁发布给鼠标坐标换算，仅尺寸变化时更新）。 */
+    @Volatile
+    private var latestFrameSize: Pair<Int, Int>? = null
 
     /** 手势是否已开始（左键在内容区内按下）。 */
     private var dragging = false
@@ -82,13 +99,22 @@ class SwingVideoView(
      * **拷贝是必须的**：JavaCV 的 `Java2DFrameConverter` 对所有帧复用同一张
      * `BufferedImage`（javap 反汇编 javacv 1.5.10 证实），解码线程下一帧就会改写它，
      * 而 Swing 的绘制在 EDT 上异步发生 —— 只交换引用等于把一张正在被改写的图交出去
-     * （撕裂，audit WIN-05）。拷贝量约一帧像素（720p ≈ 3.7MB），远低于每帧新建
-     * `BufferedImage` 的分配 + GC 代价（那才是报告里不建议的做法）。
+     * （撕裂，audit WIN-05）。本方法在 [frameLock] 外将像素一次性直接拷入私有
+     * [writeBuffer]，随后在 [frameLock] 内以 O(1) 交换指针发布到 [readyBuffer]。
      */
     fun setFrame(image: BufferedImage) {
-        synchronized(frameLock) {
-            latest = blitInto(image, latest)
-            paintStale = true
+        synchronized(writeLock) {
+            val written = copyFrameInto(image, writeBuffer)
+            synchronized(frameLock) {
+                val previousReady = readyBuffer
+                readyBuffer = written
+                writeBuffer = previousReady
+                readyDirty = true
+            }
+            val currentSize = latestFrameSize
+            if (currentSize == null || currentSize.first != written.width || currentSize.second != written.height) {
+                latestFrameSize = written.width to written.height
+            }
         }
         repaint()
     }
@@ -107,14 +133,15 @@ class SwingVideoView(
     }
 
     /**
-     * 取一张可安全绘制的图：在锁内把最新一帧拷进 EDT 独占的 [paintBuffer]。
-     * 没有新帧时直接复用上次那张（复用期间解码线程只写 [latest]）。
+     * 取一张可安全绘制的图：当有新帧就绪（[readyDirty] 为 true）时，在 [frameLock] 内
+     * 以 O(1) 交换 [paintBuffer] 与 [readyBuffer]；无新帧时直接复用现有 [paintBuffer]。
      */
     private fun frameForPainting(): BufferedImage? = synchronized(frameLock) {
-        val source = latest ?: return null
-        if (paintStale) {
-            paintBuffer = blitInto(source, paintBuffer)
-            paintStale = false
+        if (readyDirty && readyBuffer != null) {
+            val previousPaint = paintBuffer
+            paintBuffer = readyBuffer
+            readyBuffer = previousPaint
+            readyDirty = false
         }
         paintBuffer
     }
@@ -137,25 +164,33 @@ class SwingVideoView(
         return Letterbox.toNormalizedClamped(px, py, Letterbox.fit(width, height, w, h))
     }
 
-    /** 最近一帧的像素尺寸；尚无画面时为 null。 */
-    private fun latestSize(): Pair<Int, Int>? = synchronized(frameLock) {
-        latest?.let { it.width to it.height }
-    }
+    /** 最近一帧的像素尺寸；尚无画面时为 null（无锁读取，不阻塞鼠标输入）。 */
+    private fun latestSize(): Pair<Int, Int>? = latestFrameSize
 
     /**
      * 把 [source] 的像素拷进 [target]（尺寸/类型不符时新建一张），返回承载结果的缓冲。
      *
-     * `AlphaComposite.Src` 让目标被完整覆盖，不做混合 —— 同尺寸下就是一次逐行 blit。
+     * 热路径（`TYPE_3BYTE_BGR` / `DataBufferByte`、`DataBufferInt` 等单 bank、零偏移、
+     * 同 `SampleModel` 的标准栅格）走 `System.arraycopy` 直接拷贝，避免每帧创建与销毁
+     * `Graphics2D`；子图或非标准栅格布局回退到 `Graphics2D` `AlphaComposite.Src` 绘制。
      */
-    private fun blitInto(source: BufferedImage, target: BufferedImage?): BufferedImage {
+    private fun copyFrameInto(source: BufferedImage, target: BufferedImage?): BufferedImage {
+        val targetType = if (source.type == BufferedImage.TYPE_CUSTOM) {
+            BufferedImage.TYPE_INT_ARGB
+        } else {
+            source.type
+        }
         val out = if (target == null ||
             target.width != source.width ||
             target.height != source.height ||
-            target.type != source.type
+            target.type != targetType
         ) {
-            BufferedImage(source.width, source.height, source.type)
+            BufferedImage(source.width, source.height, targetType)
         } else {
             target
+        }
+        if (tryDirectRasterCopy(source, out)) {
+            return out
         }
         val g = out.createGraphics()
         try {
@@ -165,5 +200,50 @@ class SwingVideoView(
             g.dispose()
         }
         return out
+    }
+
+    /**
+     * 尝试通过 `System.arraycopy` 直接复制像素数组；布局不完全匹配（如子图、非零偏移、
+     * 多 bank、不同 `SampleModel` 或自定义类型）时返回 false，交由 `Graphics2D` 回退路径处理。
+     */
+    private fun tryDirectRasterCopy(source: BufferedImage, target: BufferedImage): Boolean {
+        if (source.type == BufferedImage.TYPE_CUSTOM || source.type != target.type) return false
+        if (source.width != target.width || source.height != target.height) return false
+        if (source.isAlphaPremultiplied != target.isAlphaPremultiplied) return false
+
+        val srcRaster = source.raster
+        val dstRaster = target.raster
+        if (srcRaster.minX != 0 || srcRaster.minY != 0 || dstRaster.minX != 0 || dstRaster.minY != 0) {
+            return false
+        }
+        if (srcRaster.sampleModelTranslateX != 0 || srcRaster.sampleModelTranslateY != 0 ||
+            dstRaster.sampleModelTranslateX != 0 || dstRaster.sampleModelTranslateY != 0
+        ) {
+            return false
+        }
+        if (srcRaster.sampleModel != dstRaster.sampleModel) return false
+
+        val srcBuf = srcRaster.dataBuffer
+        val dstBuf = dstRaster.dataBuffer
+        if (srcBuf.numBanks != 1 || dstBuf.numBanks != 1) return false
+        if (srcBuf.offset != 0 || dstBuf.offset != 0) return false
+
+        return when {
+            srcBuf is DataBufferByte && dstBuf is DataBufferByte -> {
+                val srcData = srcBuf.data
+                val dstData = dstBuf.data
+                if (srcData.size != dstData.size) return false
+                System.arraycopy(srcData, 0, dstData, 0, srcData.size)
+                true
+            }
+            srcBuf is DataBufferInt && dstBuf is DataBufferInt -> {
+                val srcData = srcBuf.data
+                val dstData = dstBuf.data
+                if (srcData.size != dstData.size) return false
+                System.arraycopy(srcData, 0, dstData, 0, srcData.size)
+                true
+            }
+            else -> false
+        }
     }
 }

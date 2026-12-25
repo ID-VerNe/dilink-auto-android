@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.media.AudioManager
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
@@ -17,6 +18,7 @@ import android.os.IBinder
 import android.os.PowerManager
 import android.os.SystemClock
 import android.util.DisplayMetrics
+import android.view.KeyEvent
 import android.view.WindowManager
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
@@ -41,7 +43,6 @@ class ConnectionService : Service() {
     private var serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     @Volatile private var controlConnection: Connection? = null
     @Volatile private var vdClient: VirtualDisplayClient? = null
-    private var pendingAppLaunch: String? = null
     private var handshakeJob: Job? = null
 
     /**
@@ -1079,6 +1080,23 @@ class ConnectionService : Service() {
                 val bridge = carLogClock
                 FileLog.i("CarLog", bridge?.annotate(line, SystemClock.elapsedRealtime()) ?: line)
             }
+            DataMsg.MEDIA_ACTION -> {
+                val audioManager = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+                if (audioManager == null) {
+                    FileLog.w(TAG, "MEDIA_ACTION dropped: AudioManager unavailable")
+                } else {
+                    val downTime = SystemClock.uptimeMillis()
+                    handleMediaActionPayload(
+                        payload = frame.payload,
+                        dispatchKeyEvent = { keyAction, keyCode ->
+                            audioManager.dispatchMediaKeyEvent(
+                                KeyEvent(downTime, downTime, keyAction, keyCode, 0)
+                            )
+                        },
+                        logWarn = { msg -> FileLog.w(TAG, msg) },
+                    )
+                }
+            }
         }
     }
 
@@ -1312,9 +1330,6 @@ class ConnectionService : Service() {
         /** issue #338：手机本地切换黑屏遮罩（来自 MainActivity 双击显示、通知动作、页面按钮）。 */
         const val ACTION_SET_PHONE_SCREEN = "com.dilinkauto.client.SET_PHONE_SCREEN"
         const val EXTRA_PHONE_SCREEN_HIDDEN = "com.dilinkauto.client.extra.PHONE_SCREEN_HIDDEN"
-        const val ALLOWLIST_PREFS = AllowlistRepository.PREFS_NAME
-        const val ALLOWLIST_PACKAGES_KEY = AllowlistRepository.KEY_PACKAGES
-        const val ALLOWLIST_CONFIGURED_KEY = AllowlistRepository.KEY_CONFIGURED
         const val NOTIFICATION_ID = 1001
 
         /** Propagate log toggle to car. Called from settings UI and onCreate. */

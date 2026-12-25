@@ -81,3 +81,28 @@ jobs:
         with:
           name: dilink-auto-client-debug
           path: app-client/build/outputs/apk/debug/app-client-*.apk
+
+  script-tests:
+    # 与 build 并行的轻量脚本门禁：不下载 Android SDK、不编译 APK、不注入任何 secret。
+    # 覆盖全部 bash 脚本语法与漏检自检、全部脚本 Python py_compile、4 条接缝单测、
+    # --list/--dry-run 以及发版 Python 脚本离线冒烟测试。
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Pillow
+        run: python -m pip install --disable-pip-version-check pillow
+
+      - name: Run offline script harness
+        run: bash scripts/lib/mock-adb/run-mock-test.sh --offline-only
+
+      - name: Run release Python smoke tests
+        run: python scripts/test_release_scripts.py -v

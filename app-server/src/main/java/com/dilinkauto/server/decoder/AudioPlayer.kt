@@ -77,6 +77,34 @@ class AudioPlayer(
      */
     var diagSink: ((String) -> Unit)? = null
 
+    /**
+     * 音频焦点控制器 —— 由 `CarConnectionService` 注入（测试场景可留空或注入假实现）。
+     * 所有焦点调用均与播放线程隔离，失败只记日志，绝不影响视频会话。
+     */
+    internal var audioFocusController: AudioFocusController? = null
+
+    /** 当前正在播放的 `AudioTrack` 引用（仅用于焦点回调即时调音，释放属主仍是播放线程）。 */
+    @Volatile
+    private var activeTrack: AudioTrack? = null
+
+    /** 最近一次生效的焦点增益（0.0f 静音 / 0.2f 避让 / 1.0f 满音量）。 */
+    @Volatile
+    private var focusGain: Float = AUDIO_FOCUS_GAIN_FULL
+
+    /**
+     * 供音频焦点回调更新 `AudioTrack` 音量增益（线程安全、非致命）。
+     */
+    fun setFocusGain(gain: Float) {
+        val clamped = gain.coerceIn(AUDIO_FOCUS_GAIN_MUTED, AUDIO_FOCUS_GAIN_FULL)
+        focusGain = clamped
+        val track = activeTrack ?: return
+        try {
+            track.setVolume(clamped)
+        } catch (e: Exception) {
+            logW("AudioTrack.setVolume($clamped) failed: ${e.message}")
+        }
+    }
+
     private fun emit(line: String) {
         logSink?.invoke(line) ?: Log.i(TAG, line)
     }
@@ -279,7 +307,10 @@ class AudioPlayer(
      */
     fun stop() {
         synchronized(lifecycleLock) {
-            if (!running.getAndSet(false)) return
+            if (!running.getAndSet(false)) {
+                abandonFocusSafe()
+                return
+            }
             log("Stopping: decoded=${decodedFrames.get()} starved=${starvedFrames.get()} silence=${diag.outZero} underrun=$underrunValue maxRecoverMs=${maxRecoverMsValue.get()} queue=$queueDepthValue padIdle=${padIdleFrames.get()}")
             emitStatLine()
             jitter?.clear()
@@ -295,6 +326,15 @@ class AudioPlayer(
                 // 在 vd-server 侧用 watchdog 规避的 SIGSEGV 形态。
                 logW("Playback thread still alive after ${STOP_JOIN_TIMEOUT_MS}ms join — leaving release to the thread's finally")
             }
+            abandonFocusSafe()
+        }
+    }
+
+    private fun abandonFocusSafe() {
+        try {
+            audioFocusController?.abandonFocus()
+        } catch (e: Exception) {
+            logW("abandonFocus failed (non-fatal): ${e.message}")
         }
     }
 
@@ -326,6 +366,25 @@ class AudioPlayer(
             if (track == null) {
                 reportFatal("track fatal: Failed to create AudioTrack — audio unavailable for this session")
                 return
+            }
+            activeTrack = track
+            val controller = audioFocusController
+            if (controller != null) {
+                val effect = try {
+                    controller.requestFocus()
+                } catch (e: Exception) {
+                    logW("requestFocus failed (non-fatal): ${e.message}")
+                    AudioFocusEffect(AudioFocusState.LOST, AUDIO_FOCUS_GAIN_MUTED)
+                }
+                if (effect.state != AudioFocusState.GRANTED) {
+                    // 焦点被拒或延迟时保持静音，跳过未静音放音，待 AUDIOFOCUS_GAIN 到达后再恢复。
+                    setFocusGain(effect.volume)
+                    logW("Audio focus not granted (state=${effect.state}) — keeping AudioTrack muted")
+                } else {
+                    setFocusGain(focusGain)
+                }
+            } else {
+                setFocusGain(AUDIO_FOCUS_GAIN_FULL)
             }
             track.play()
             log("AudioTrack playing: ${firstConfig.sampleRate}Hz/${firstConfig.channelCount}ch")
@@ -445,6 +504,8 @@ class AudioPlayer(
             // 音频绝不许把异常穿到会话层（R6）；native 崩坏也只留一行 + 显式上报。
             reportFatal("playback fatal: ${e.javaClass.simpleName}: ${e.message}")
         } finally {
+            activeTrack = null
+            abandonFocusSafe()
             // 线程是它捕获的 codec/track 的唯一释放属主（无论正常退出还是抛异常）。
             try { codec?.stop() } catch (_: Exception) {}
             try { codec?.release() } catch (_: Exception) {}

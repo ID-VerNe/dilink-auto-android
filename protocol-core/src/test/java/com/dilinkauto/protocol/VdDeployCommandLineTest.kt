@@ -2,6 +2,7 @@ package com.dilinkauto.protocol
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Test
 
 /**
@@ -103,5 +104,27 @@ class VdDeployCommandLineTest {
         assertTrue(bg.launchCommand.contains(" setsid "))
         assertTrue(!fg.launchCommand.contains(" setsid "))
         assertTrue(fg.launchCommand.contains(" exec "))
+    }
+
+    @Test
+    fun commandLine_rejectsClasspathSeparatorTraversalAndControlCharacters() {
+        val badJarPaths = listOf(
+            "",
+            "   ",
+            "/sdcard/DiLinkAuto/vd-server.jar:/data/local/tmp/canary.jar",
+            "/sdcard/DiLinkAuto/../data/local/tmp/evil.jar",
+            "/sdcard/DiLinkAuto/vd-server.jar\n/data/local/tmp/evil.jar",
+            "/sdcard/DiLinkAuto/vd-server.jar\r/data/local/tmp/evil.jar",
+            "/sdcard/DiLinkAuto/vd-server.jar\u0000",
+            "/sdcard/DiLinkAuto/vd-server.jar\t",
+        )
+        for (bad in badJarPaths) {
+            try {
+                VdDeploy.commandLine(bad, log, args, background = false)
+                fail("非法 jarPath 应抛出 IllegalArgumentException: $bad")
+            } catch (_: IllegalArgumentException) {
+                // 预期拒绝
+            }
+        }
     }
 }

@@ -106,9 +106,9 @@ The held adb shell process **is** the device-side engine's liveness anchor: clos
 
 The left rail also carries Home / Back / Recents nav buttons; these go out on the 9639 input channel as `GO_HOME` / `GO_BACK` / `GO_RECENT` (`ui/DesktopWindow.kt:364-366`; `input/InputSender.kt:18-21`).
 
-Failure panel: when the session terminates before ever reaching STREAMING (connection refused, handshake rejected, deploy failure, VD-ready timeout), the window keeps open on a `DISCONNECTED` panel showing the error and a retry button — a startup failure must not look like an immediate crash (`ui/DesktopWindow.kt:208-220`, `:312-337`; exemption rule `DesktopApp.kt:297-309`).
+Staged loading & recovery card: `SwingPanel` is mounted only once `SessionState.STREAMING` is reached and `firstFrameReceived` becomes `true` (and no self-heal alert is active). During `IDLE → CONNECTING → HANDSHAKING → WAITING_VD → first frame`, the mirror view renders a staged Compose progress card showing the active phase, target host, and elapsed time. On any startup failure or unexpected post-streaming disconnect, the window stays open at its current monitor and bounds, unmounts `SwingPanel`, and shows a centered recovery card with the disconnect reason and actions for Reconnect, Open Log, and Display Settings (`ui/MirrorStateViews.kt`, `ui/DesktopWindow.kt`, `DesktopApp.kt`).
 
-Session-end signal is identity-guarded: only the generation not superseded by a newer one closes the window, so "apply & reconnect" cannot close it by mistake (`DesktopApp.kt:46-52`, `:293-309`; `ui/DesktopWindow.kt:64-68`).
+Session-end cleanup is identity-guarded: only the generation not superseded by a newer one closes `adbDeployer` (`DesktopApp.kt`). Manual window close via the OS close button still runs `DesktopApp.stop()` cleanly and exits with code 0 (`DesktopMain.kt`).
 
 ## Decode: D3D11VA and Software Fallback
 
@@ -122,8 +122,8 @@ Pipeline: network thread `feed()` → `FeedGate` (wait for CONFIG, then IDR afte
 ### Black-Screen Self-Heal and Reconnect Budget
 
 - Sustained-black detection reuses the shared `protocol-core` `BlackScreenDetector`; the desktop widens the sustain window to 10 s (the car uses the 3 s default), and gates escalation on "decoding still alive" so a legitimately dark VD (empty launcher, phone screen off) does not burn reconnects (`video/VideoDecodePipeline.kt:31-33`, `:110-125`, `:410-417`; `architecture.md` §Black screen self-heal).
-- On sustained black, or on decode-stall escalation, the desktop rebuilds a session generation (the phone tears down and recreates the VD, which is what a wedged compositor needs) (`DesktopApp.kt:394-418`, `:420-439`).
-- The automatic-reconnect budget is process-global and shared by both triggers: at most **2** automatic reconnects; after that the app only logs and leaves reconnection to the user via Display → "apply & reconnect" (`DesktopApp.kt:127-133`, `:406-418`, `:427-439`, `:482-483`).
+- On sustained black, or on decode-stall escalation, the desktop rebuilds a session generation (the phone tears down and recreates the VD, which is what a wedged compositor needs) (`DesktopApp.kt`).
+- The automatic-reconnect budget is process-global and shared by both triggers: at most **2** automatic reconnects; once exceeded, `DesktopApp` logs a warning and publishes `selfHealAlert` so `DesktopWindow` unmounts `SwingPanel` and presents an explicit recovery card with Reconnect, Open Log, and Continue Watching (`DesktopApp.kt`, `ui/MirrorStateViews.kt`).
 
 ## `--probe` Link Probe
 

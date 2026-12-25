@@ -2,15 +2,36 @@
 # DiLink-Auto 双手机 E2E — mock 回放自测（harness §2.6 层③）
 #
 # 一条命令验证「编排逻辑」而不碰真机：
-#   1. bash -n 全部 .sh + py_compile explore.py（层①语法）
+#   1. bash -n 全部 .sh + py_compile 全部脚本 .py（层①语法）
 #   2. --list / --dry-run（层②构造）
 #   3. PATH=mock-adb 跑 S01+S02+S03 快乐路径全编排（层③回放）
 #   4. 断言产物：summary.txt 有 S01 PASS、sequence.jsonl 有 op 记录、退出码 0
+#
+# 参数：
+#   --offline-only  仅执行层⓪~②（环境、语法、单测、--list/--dry-run），不要求本地构建 APK。
 #
 # 边界：mock 不过 ≈ 真机不过（编排 bug）；真机不过可用 mock 复现编排 bug。
 # mock 与真机输出格式差（\r\n/编码）本身是假阳性来源——fixture 应从真机抄录。
 
 set -uo pipefail
+OFFLINE_ONLY=0
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --offline-only)
+      OFFLINE_ONLY=1
+      ;;
+    -h|--help)
+      echo "用法：bash scripts/lib/mock-adb/run-mock-test.sh [--offline-only]"
+      exit 0
+      ;;
+    *)
+      echo "✗ 未知参数：$1（支持：--offline-only）" >&2
+      exit 2
+      ;;
+  esac
+  shift
+done
+
 ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
 cd "$ROOT"
 
@@ -68,12 +89,15 @@ if [ -n "$UNCOVERED" ]; then
 else
   ok "层①覆盖清单完整（无漏检 bash 脚本）"
 fi
+PY_FILES=(scripts/*.py scripts/lib/*.py scripts/lib/mock-adb/*.py)
 PY_FAIL=0
-for f in scripts/lib/*.py; do
+PY_COUNT=0
+for f in "${PY_FILES[@]}"; do
   [ -f "$f" ] || continue
+  PY_COUNT=$((PY_COUNT + 1))
   python -m py_compile "$f" || { bad "py_compile 失败：$f"; PY_FAIL=1; }
 done
-if [ "$PY_FAIL" = "0" ]; then ok "py_compile 通过"; fi
+if [ "$PY_FAIL" = "0" ]; then ok "py_compile 全部通过（${PY_COUNT} 个文件）"; fi
 
 # 接缝单测（issue #31 回归钉子）：CAR_STATE_SAMPLER 注入验证 car_state_now 边界
 bash scripts/lib/test-car-state-now.sh > /dev/null 2>&1 \
@@ -104,9 +128,21 @@ if [ "$FAIL" != "0" ]; then
 fi
 
 step "2/4 层②构造：--list / --dry-run"
-bash scripts/e2e-dual-device.sh --list > /dev/null 2>&1 && ok "--list 通过" || bad "--list 失败"
-bash scripts/e2e-dual-device.sh --phone mockA --car mockB --scenario S01 --dry-run > /dev/null 2>&1 \
+# 置顶 mock adb：无 Android SDK 的离线/CI 环境（ubuntu-latest）没有真机 adb，
+# 而 e2e-dual-device.sh 在构造阶段前会校验 command -v adb。
+PATH="$MOCK:$PATH" bash scripts/e2e-dual-device.sh --list > /dev/null 2>&1 && ok "--list 通过" || bad "--list 失败"
+PATH="$MOCK:$PATH" bash scripts/e2e-dual-device.sh --phone mockA --car mockB --scenario S01 --dry-run > /dev/null 2>&1 \
   && ok "--dry-run 通过" || bad "--dry-run 失败"
+
+if [ "$OFFLINE_ONLY" = "1" ]; then
+  echo
+  if [ "$FAIL" = "0" ]; then
+    echo "mock 离线自测全部通过 ✓（--offline-only：已跳过层③/④回放与产物断言）"
+    exit 0
+  fi
+  echo "mock 离线自测有 $FAIL 个失败项"
+  exit 1
+fi
 
 step "3/4 层③回放：mock adb 跑 S01+S02+S03+S21 全编排"
 rm -rf "$STATE"; mkdir -p "$STATE"
