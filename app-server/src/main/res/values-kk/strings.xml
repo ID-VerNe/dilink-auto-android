@@ -85,4 +85,5 @@
     <string name="app_state_pinned">Бекітілген</string>
     <string name="mirror_touch_surface_desc">Айналанатын телефон экраны</string>
     <string name="mirror_touch_surface_role">Сенсорлық экран</string>
+    <string name="cancel_connect_button">Қосылуды болдырмау</string>
 </resources>

@@ -85,4 +85,5 @@
     <string name="app_state_pinned">Замацавана</string>
     <string name="mirror_touch_surface_desc">Люстраваны экран тэлефона</string>
     <string name="mirror_touch_surface_role">Сэнсарны экран</string>
+    <string name="cancel_connect_button">Скасаваць падключэнне</string>
 </resources>

@@ -85,4 +85,5 @@
     <string name="app_state_pinned">Qadalgan</string>
     <string name="mirror_touch_surface_desc">Aks ettirilgan telefon ekrani</string>
     <string name="mirror_touch_surface_role">Sensorli ekran</string>
+    <string name="cancel_connect_button">Ulanishni bekor qilish</string>
 </resources>

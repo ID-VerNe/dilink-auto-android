@@ -85,4 +85,5 @@
     <string name="app_state_pinned">Закреплено</string>
     <string name="mirror_touch_surface_desc">Зеркальный экран телефона</string>
     <string name="mirror_touch_surface_role">Сенсорный экран</string>
+    <string name="cancel_connect_button">Отменить подключение</string>
 </resources>

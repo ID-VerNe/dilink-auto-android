@@ -85,4 +85,5 @@
     <string name="app_state_pinned">Закріплено</string>
     <string name="mirror_touch_surface_desc">Дзеркальний екран телефона</string>
     <string name="mirror_touch_surface_role">Сенсорний екран</string>
+    <string name="cancel_connect_button">Скасувати підключення</string>
 </resources>

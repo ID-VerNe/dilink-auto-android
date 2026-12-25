@@ -85,4 +85,5 @@
     <string name="app_state_pinned">Fixado</string>
     <string name="mirror_touch_surface_desc">Tela espelhada do celular</string>
     <string name="mirror_touch_surface_role">Tela sensível ao toque</string>
+    <string name="cancel_connect_button">Cancelar conexão</string>
 </resources>
