@@ -88,6 +88,8 @@ import com.dilinkauto.server.ui.theme.MusicColor
 import com.dilinkauto.server.ui.theme.NavBarBackgroundColor
 import com.dilinkauto.server.ui.theme.NavigationColor
 import com.dilinkauto.server.ui.theme.OtherColor
+import com.dilinkauto.server.ui.theme.OutlineBorderColor
+import com.dilinkauto.server.ui.theme.PinnedColor
 import com.dilinkauto.server.ui.theme.carColors
 import kotlin.math.max
 

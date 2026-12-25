@@ -22,8 +22,6 @@ internal object Palette {
     val Border = Color(0xFF7E7E8C)
     val FocusRing = Color(0xFFFFFFFF)
     // 兼容早期命名/语义化别名
-    val SurfaceLow = Color(0xFF17171B)
-    val Card = Color(0xFF1B1B1F)
     val CardSurface = Card
     val ListSurface = Card
     val InputSurface = Button

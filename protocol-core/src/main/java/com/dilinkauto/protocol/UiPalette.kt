@@ -25,8 +25,6 @@ object UiPalette {
     val OUTLINE: Int = 0xFF6E7681.toInt()
     val MASK_HINT: Int = 0xFF7A7A7A.toInt()
 
-    // 浅色主题（日间强光驾驶）共享色板
-
     // 浅色主题（日间强光驾驶）共享色板：主色与文本对比度均满足 ≥ 4.5:1
     val LIGHT_PRIMARY: Int = 0xFF00639B.toInt()
     val LIGHT_ON_PRIMARY: Int = 0xFFFFFFFF.toInt()

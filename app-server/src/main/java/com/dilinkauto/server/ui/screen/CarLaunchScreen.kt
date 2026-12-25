@@ -119,41 +119,7 @@ fun CarLaunchScreen(service: CarConnectionService, infoChips: List<InfoChip> = e
     var showSettingsDrawer by remember { mutableStateOf(false) }
     LaunchedEffect(canShowSettings) {
         if (!canShowSettings) showSettingsDrawer = false
-=======
-    val themeMode by service.carPrefs.themeModeFlow.collectAsState()
-    // issue #201：用户主动断开是**持久化**状态，进程重启后重新打开 App 也不会自动连，
-    // 只能点「重新连接」。IDLE 态必须据此换文案，否则「就绪，等待连接」会被当成故障。
-    // 普通读取即可：进入/离开 IDLE 都由上面被观察的 state 触发重组。
-    val disconnectedByUser = service.carPrefs.userDisconnected
-
-    // Both layouts below render the very same card; hoisting the wiring here
-    // keeps the 11-argument call and its callbacks in one place.
-    val statusCard: @Composable () -> Unit = {
-        ConnectionStatusCard(
-            state = state,
-            phoneName = phoneName,
-            statusMessage = statusMessage,
-            disconnectedByUser = disconnectedByUser,
-            devMode = devMode,
-            onDevModeChange = { service.carPrefs.devMode = it },
-            audioEnabled = audioEnabled,
-            phoneAudioSupported = phoneAudioSupported,
-            onAudioEnabledChange = { service.carPrefs.audioEnabled = it },
-            startupDpi = startupDpi,
-            onStartupDpiChange = { service.carPrefs.startupDpi = it },
-            dpiNote = dpiHintText(DpiHint.of(startupDpi, effectiveVdDpi, effectiveVdSafeMaxDpi)),
-            startupFps = startupFps,
-            onStartupFpsChange = { service.setStartupFps(it) },
-            measuredFps = measuredFps,
-            startupBitrate = startupBitrate,
-            onStartupBitrateChange = { service.carPrefs.startupBitrate = it },
-            vdAreaTier = vdAreaTier,
-            onVdAreaTierChange = { service.carPrefs.vdAreaTier = it },
-            themeMode = themeMode,
-            onThemeModeChange = { service.carPrefs.themeMode = it },
-            onReconnect = { service.reconnect() }
-        )
->>>>>>> pr/454
+    }
     }
 
     val audioSummary = stringResource(
