@@ -46,7 +46,7 @@
 | 变异 A（`<= 0` → `< 0`） | `CarAutoUpdatePolicyTest` 同版本用例红 | `only a strictly older car triggers FAILED`；`AssertionError: expected:<CAR_CURRENT> but was:<TRIGGER>`；6 tests 1 failed；`BUILD FAILED`（`red-A-policy.xml`、`red-A-console.txt`） |
 | 变异 B（删冷却分支） | `CarAutoUpdatePolicyTest` 冷却用例红 | `cooldown blocks retry loop within five minutes FAILED`；`AssertionError: expected:<COOLDOWN> but was:<TRIGGER>`；6 tests 1 failed；`BUILD FAILED`（`red-B-policy.xml`、`red-B-console.txt`） |
 | 变异 C（开关默认值 `false` → `true`） | `CarAutoUpdateWiringTest` 默认关用例红 | `switch is read with default off and registered in FLAGS FAILED`；`AssertionError: 开关必须从 prefs 读取且默认 false（PIPE-FLAG-001）`；5 tests 1 failed；`BUILD FAILED`（`red-C-wiring.xml`、`red-C-console.txt`） |
-| 还原后绿档（门禁） | 全套门禁绿 | `BUILD SUCCESSFUL in 55s`，`120 actionable tasks: 45 executed, 75 up-to-date`；app-client 36 suites / 222 tests / 0 failures（`CarAutoUpdatePolicyTest` 6、`CarAutoUpdateWiringTest` 5） |
+| 还原后绿档（门禁） | 全套门禁绿 | `BUILD SUCCESSFUL in 55s`，`120 actionable tasks: 45 executed, 75 up-to-date`；app-client **38 suites / 233 tests / 0 failures**（`CarAutoUpdatePolicyTest` 6、`CarAutoUpdateWiringTest` 5），vd-server 65 suites / 430 tests / 0 failures（评审整改后按 JUnit XML 聚合复核，见 §8 `gate-console-final.txt`） |
 
 ## 5. 偏差
 
@@ -80,6 +80,7 @@
   - `.tmp/e2e392/mi9-server-logcat.txt` — `740c5de498afb4af533b2be83fd68ebd08c26780bd970825b483b8c46b04cbac`（MI 9 logcat 过滤 `CarConnectionService` / adbd 授权 / 包更新）
   - `.tmp/e2e392/device-state.txt` — `b4a408c1272e753b301341bddaf33edc7f2db3fe83c28d852ea512dc3ddfa266`（事后 MI 9 包版本 `20261225-2359` / Redmi prefs / 会话摘要）
   - `.tmp/e2e392/gate-console.txt` — `5793f88cf04c5563e333c2da7bcc48469a83cc0b46b6097c8a483e776daee17d`（还原后门禁原始输出 `BUILD SUCCESSFUL in 55s`）
+  - `.tmp/e2e392/gate-console-final.txt` — `af63cad5a06e1d3b77cd9aa67722cfafa4e98de7a14755373c164c31f3a04818`（评审整改后复跑门禁原始输出 `BUILD SUCCESSFUL in 1m 6s`，`120 actionable tasks: 15 executed, 105 up-to-date`；JUnit XML 聚合：app-client 38 suites / 233 tests / 0 failures，vd-server 65 suites / 430 tests / 0 failures）
 - 变异红 / 绿档（仓库外 `.tmp/mut392/`，SHA256 小写）：
   - `.tmp/mut392/red-A-policy.xml` — `e4e5643c817ff0898fa7e5429896865ef20dd33642c1f91d1af5f22705a2c9ec`（变异 A 红档）
   - `.tmp/mut392/red-A-console.txt` — `ff53a05017278bfca7961ef55482047924494225c96f086714d9090e428d9886`
