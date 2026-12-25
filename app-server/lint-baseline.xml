@@ -2,10 +2,32 @@
 <issues format="6" by="lint 8.2.2" type="baseline" client="gradle" dependencies="false" name="AGP (8.2.2)" variant="all" version="8.2.2">
 
     <issue
+        id="InlinedApi"
+        message="Field requires API level 30 (current min is 26): `android.media.MediaFormat#KEY_LOW_LATENCY`"
+        errorLine1="                    setInteger(MediaFormat.KEY_LOW_LATENCY, 1)"
+        errorLine2="                               ~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/com/dilinkauto/server/decoder/VideoDecoder.kt"
+            line="425"
+            column="32"/>
+    </issue>
+
+    <issue
         id="NotificationPermission"
         message="When targeting Android 13 or higher, posting a permission requires holding the `POST_NOTIFICATIONS` permission (usage from com.dilinkauto.protocol.ForegroundNotifier)">
         <location
             file="src/main/AndroidManifest.xml"/>
+    </issue>
+
+    <issue
+        id="OldTargetApi"
+        message="Not targeting the latest versions of Android; compatibility modes apply. Consider testing and updating this version. Consult the android.os.Build.VERSION_CODES javadoc for details."
+        errorLine1="        targetSdk = 34"
+        errorLine2="        ~~~~~~~~~~~~~~">
+        <location
+            file="build.gradle.kts"
+            line="13"
+            column="9"/>
     </issue>
 
     <issue
@@ -31,14 +53,168 @@
     </issue>
 
     <issue
-        id="StringFormatInvalid"
-        message="Incorrect formatting string `video_fps_hint`; missing conversion character in &apos;`% C`&apos;?"
-        errorLine1="    &lt;string name=&quot;video_fps_hint&quot;>24 FPS cuts 20% CPU/GPU and Wi-Fi load vs 30 FPS&lt;/string>"
-        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        id="GradleDependency"
+        message="A newer version of androidx.core:core-ktx than 1.12.0 is available: 1.20.0"
+        errorLine1="    implementation(&quot;androidx.core:core-ktx:1.12.0&quot;)"
+        errorLine2="                    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="build.gradle.kts"
+            line="136"
+            column="21"/>
+    </issue>
+
+    <issue
+        id="GradleDependency"
+        message="A newer version of androidx.lifecycle:lifecycle-runtime-ktx than 2.7.0 is available: 2.11.1"
+        errorLine1="    implementation(&quot;androidx.lifecycle:lifecycle-runtime-ktx:2.7.0&quot;)"
+        errorLine2="                    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="build.gradle.kts"
+            line="137"
+            column="21"/>
+    </issue>
+
+    <issue
+        id="GradleDependency"
+        message="A newer version of androidx.activity:activity-compose than 1.8.2 is available: 1.13.1"
+        errorLine1="    implementation(&quot;androidx.activity:activity-compose:1.8.2&quot;)"
+        errorLine2="                    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="build.gradle.kts"
+            line="138"
+            column="21"/>
+    </issue>
+
+    <issue
+        id="GradleDependency"
+        message="A newer version of org.jetbrains.kotlinx:kotlinx-coroutines-android than 1.7.3 is available: 1.11.0"
+        errorLine1="    implementation(&quot;org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3&quot;)"
+        errorLine2="                    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="build.gradle.kts"
+            line="146"
+            column="21"/>
+    </issue>
+
+    <issue
+        id="ModifierParameter"
+        message="Modifier parameter should be the first optional parameter"
+        errorLine1="    modifier: Modifier = Modifier"
+        errorLine2="    ~~~~~~~~">
+        <location
+            file="src/main/java/com/dilinkauto/server/ui/nav/NavBarComponents.kt"
+            line="26"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="ModifierParameter"
+        message="Modifier parameter should be the first optional parameter"
+        errorLine1="    modifier: Modifier = Modifier"
+        errorLine2="    ~~~~~~~~">
+        <location
+            file="src/main/java/com/dilinkauto/server/ui/nav/PersistentNavBar.kt"
+            line="86"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;wireless_mode_badge&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;wireless_mode_badge&quot;>Wireless&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="58"
-            column="5"/>
+            line="32"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;launch_settings_button_title&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;launch_settings_button_title&quot;>Display &amp;amp; connection settings&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="35"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;launch_settings_drawer_title&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;launch_settings_drawer_title&quot;>Display &amp;amp; connection settings&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="36"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;launch_settings_close&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;launch_settings_close&quot;>Close settings&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="37"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;launch_settings_summary&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;launch_settings_summary&quot;>%1$s · %2$s · %3$d FPS&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="38"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;launch_settings_summary_audio_on&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;launch_settings_summary_audio_on&quot;>Audio on&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="39"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;launch_settings_summary_audio_off&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;launch_settings_summary_audio_off&quot;>Audio off&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="40"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;launch_settings_summary_scale_auto&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;launch_settings_summary_scale_auto&quot;>Auto scale&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="41"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;launch_settings_summary_scale_dpi&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;launch_settings_summary_scale_dpi&quot;>%1$d DPI&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="42"
+            column="13"/>
     </issue>
 
     <issue
@@ -48,7 +224,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="34"
+            line="45"
             column="13"/>
     </issue>
 
@@ -59,7 +235,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="35"
+            line="46"
             column="13"/>
     </issue>
 
@@ -70,7 +246,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="36"
+            line="47"
             column="13"/>
     </issue>
 
@@ -81,114 +257,15 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="37"
-            column="13"/>
-    </issue>
-
-    <issue
-        id="MissingTranslation"
-        message="&quot;startup_dpi_title&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
-        errorLine1="    &lt;string name=&quot;startup_dpi_title&quot;>Startup DPI&lt;/string>"
-        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values/strings.xml"
-            line="40"
-            column="13"/>
-    </issue>
-
-    <issue
-        id="MissingTranslation"
-        message="&quot;startup_dpi_desc&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
-        errorLine1="    &lt;string name=&quot;startup_dpi_desc&quot;>0 = auto-calibrate (recommended for most cars)&lt;/string>"
-        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values/strings.xml"
-            line="41"
-            column="13"/>
-    </issue>
-
-    <issue
-        id="MissingTranslation"
-        message="&quot;startup_dpi_hint&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
-        errorLine1="    &lt;string name=&quot;startup_dpi_hint&quot;>Higher DPI = larger UI. Values 120–480. May squeeze portrait-only apps.&lt;/string>"
-        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values/strings.xml"
-            line="42"
-            column="13"/>
-    </issue>
-
-    <issue
-        id="MissingTranslation"
-        message="&quot;dpi_hint_static&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
-        errorLine1="    &lt;string name=&quot;dpi_hint_static&quot;>Inputs outside 120–480 or above this viewport\&apos;s cap fall back to the auto-calibrated DPI&lt;/string>"
-        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values/strings.xml"
-            line="43"
-            column="13"/>
-    </issue>
-
-    <issue
-        id="MissingTranslation"
-        message="&quot;dpi_hint_basis&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
-        errorLine1="    &lt;string name=&quot;dpi_hint_basis&quot;>(based on the previous session\&apos;s viewport)&lt;/string>"
-        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values/strings.xml"
-            line="44"
-            column="13"/>
-    </issue>
-
-    <issue
-        id="MissingTranslation"
-        message="&quot;dpi_hint_auto&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
-        errorLine1="    &lt;string name=&quot;dpi_hint_auto&quot;>Last session ran at %1$d dpi; viewport cap %2$d dpi %3$s&lt;/string>"
-        errorLine2="            ~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values/strings.xml"
-            line="45"
-            column="13"/>
-    </issue>
-
-    <issue
-        id="MissingTranslation"
-        message="&quot;dpi_hint_in_range&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
-        errorLine1="    &lt;string name=&quot;dpi_hint_in_range&quot;>Last session ran at %1$d dpi; viewport cap %2$d dpi, %3$d dpi will be used as-is %4$s&lt;/string>"
-        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values/strings.xml"
-            line="46"
-            column="13"/>
-    </issue>
-
-    <issue
-        id="MissingTranslation"
-        message="&quot;dpi_hint_over_cap&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
-        errorLine1="    &lt;string name=&quot;dpi_hint_over_cap&quot;>Last session ran at %1$d dpi; viewport cap %2$d dpi, %3$d dpi exceeds the cap so the auto-calibrated value is used %4$s&lt;/string>"
-        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values/strings.xml"
-            line="47"
-            column="13"/>
-    </issue>
-
-    <issue
-        id="MissingTranslation"
-        message="&quot;dpi_hint_invalid&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
-        errorLine1="    &lt;string name=&quot;dpi_hint_invalid&quot;>Last session ran at %1$d dpi; viewport cap %2$d dpi, %3$d dpi is out of range so the auto-calibrated value is used %4$s&lt;/string>"
-        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values/strings.xml"
             line="48"
             column="13"/>
     </issue>
 
     <issue
         id="MissingTranslation"
-        message="&quot;video_bitrate_title&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
-        errorLine1="    &lt;string name=&quot;video_bitrate_title&quot;>Video Bitrate&lt;/string>"
-        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        message="&quot;startup_dpi_title&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;startup_dpi_title&quot;>Display scale (DPI)&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
             line="51"
@@ -197,9 +274,9 @@
 
     <issue
         id="MissingTranslation"
-        message="&quot;video_bitrate_desc&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
-        errorLine1="    &lt;string name=&quot;video_bitrate_desc&quot;>Lower bitrate reduces Wi-Fi transmission &amp;amp; decoder pressure&lt;/string>"
-        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~">
+        message="&quot;startup_dpi_desc&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;startup_dpi_desc&quot;>Auto adjusts text and icon size for your car screen&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
             line="52"
@@ -208,9 +285,9 @@
 
     <issue
         id="MissingTranslation"
-        message="&quot;video_bitrate_hint&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
-        errorLine1="    &lt;string name=&quot;video_bitrate_hint&quot;>Recommended: 2.5–4 Mbps for weak car chips (Snapdragon 439)&lt;/string>"
-        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~">
+        message="&quot;startup_dpi_hint&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;startup_dpi_hint&quot;>Higher values make text and buttons larger (120–480). Very high values may crowd some apps.&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
             line="53"
@@ -219,9 +296,31 @@
 
     <issue
         id="MissingTranslation"
-        message="&quot;video_fps_title&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
-        errorLine1="    &lt;string name=&quot;video_fps_title&quot;>Target FPS&lt;/string>"
+        message="&quot;dpi_hint_static&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;dpi_hint_static&quot;>Values outside 120–480 or above your screen limit automatically use Auto&lt;/string>"
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="54"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;dpi_hint_basis&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;dpi_hint_basis&quot;>(from last session)&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="55"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;dpi_hint_auto&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;dpi_hint_auto&quot;>Last session used %1$d DPI; screen limit is %2$d DPI %3$s&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
             line="56"
@@ -230,9 +329,9 @@
 
     <issue
         id="MissingTranslation"
-        message="&quot;video_fps_desc&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
-        errorLine1="    &lt;string name=&quot;video_fps_desc&quot;>Frame rate sent to decoder. Lower FPS reduces CPU/GPU load&lt;/string>"
-        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~">
+        message="&quot;dpi_hint_in_range&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;dpi_hint_in_range&quot;>Last session used %1$d DPI; screen limit is %2$d DPI, %3$d DPI will be applied %4$s&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
             line="57"
@@ -241,9 +340,9 @@
 
     <issue
         id="MissingTranslation"
-        message="&quot;video_fps_hint&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
-        errorLine1="    &lt;string name=&quot;video_fps_hint&quot;>24 FPS cuts 20% CPU/GPU and Wi-Fi load vs 30 FPS&lt;/string>"
-        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~">
+        message="&quot;dpi_hint_over_cap&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;dpi_hint_over_cap&quot;>Last session used %1$d DPI; screen limit is %2$d DPI, %3$d DPI exceeds the limit so Auto is used %4$s&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
             line="58"
@@ -252,9 +351,9 @@
 
     <issue
         id="MissingTranslation"
-        message="&quot;video_fps_hint_measured&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
-        errorLine1="    &lt;string name=&quot;video_fps_hint_measured&quot;>Measured %1$s fps on the current stream (target %2$d fps). 30/60 FPS is still pending an on-vehicle check — read this number before keeping it&lt;/string>"
-        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        message="&quot;dpi_hint_invalid&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;dpi_hint_invalid&quot;>Last session used %1$d DPI; screen limit is %2$d DPI, %3$d DPI is out of range so Auto is used %4$s&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
             line="59"
@@ -263,9 +362,9 @@
 
     <issue
         id="MissingTranslation"
-        message="&quot;vd_area_tier_title&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
-        errorLine1="    &lt;string name=&quot;vd_area_tier_title&quot;>VD composite area tier&lt;/string>"
-        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~">
+        message="&quot;video_bitrate_title&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;video_bitrate_title&quot;>Video quality (Bitrate)&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
             line="62"
@@ -274,9 +373,9 @@
 
     <issue
         id="MissingTranslation"
-        message="&quot;vd_area_tier_desc_off&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
-        errorLine1="    &lt;string name=&quot;vd_area_tier_desc_off&quot;>Default: cap at 1.6x car width (min 1600), ~44% less composite area. Applies on next connect.&lt;/string>"
-        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        message="&quot;video_bitrate_desc&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;video_bitrate_desc&quot;>Lower values improve stability on weaker Wi-Fi or slower head units&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
             line="63"
@@ -285,12 +384,89 @@
 
     <issue
         id="MissingTranslation"
-        message="&quot;vd_area_tier_desc_on&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
-        errorLine1="    &lt;string name=&quot;vd_area_tier_desc_on&quot;>Keyboard compatibility: keeps the 2560 cap, full IME but largest composite area. Applies on next connect.&lt;/string>"
-        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        message="&quot;video_bitrate_hint&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;video_bitrate_hint&quot;>Recommended: 2.5–4 Mbps for smooth playback on standard car screens&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
             line="64"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;video_fps_title&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;video_fps_title&quot;>Frame rate (FPS)&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="67"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;video_fps_desc&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;video_fps_desc&quot;>Lower frame rates reduce lag and keep your car screen responsive&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="68"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;video_fps_hint&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;video_fps_hint&quot;>24 FPS balances smooth motion with lower wireless and processor load&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="69"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;video_fps_hint_measured&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;video_fps_hint_measured&quot;>Measured %1$s FPS on the current stream (target %2$d FPS)&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="70"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;vd_area_tier_title&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;vd_area_tier_title&quot;>Keyboard compatibility mode&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="73"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;vd_area_tier_desc_off&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;vd_area_tier_desc_off&quot;>Standard mode: optimized screen area for smoother performance. Applies on next connect.&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="74"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;vd_area_tier_desc_on&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;vd_area_tier_desc_on&quot;>Compatibility mode: maximizes on-screen keyboard visibility with slightly higher load. Applies on next connect.&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="75"
             column="13"/>
     </issue>
 
@@ -301,7 +477,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="67"
+            line="78"
             column="13"/>
     </issue>
 
@@ -312,7 +488,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="68"
+            line="79"
             column="13"/>
     </issue>
 
@@ -323,7 +499,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="69"
+            line="80"
             column="13"/>
     </issue>
 
@@ -334,7 +510,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="70"
+            line="81"
             column="13"/>
     </issue>
 
@@ -345,7 +521,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="71"
+            line="82"
             column="13"/>
     </issue>
 
@@ -356,7 +532,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="72"
+            line="83"
             column="13"/>
     </issue>
 
@@ -367,7 +543,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="73"
+            line="84"
             column="13"/>
     </issue>
 
@@ -378,7 +554,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="74"
+            line="85"
             column="13"/>
     </issue>
 
@@ -389,7 +565,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="75"
+            line="86"
             column="13"/>
     </issue>
 
@@ -400,7 +576,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="76"
+            line="87"
             column="13"/>
     </issue>
 
@@ -411,7 +587,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="77"
+            line="88"
             column="13"/>
     </issue>
 
@@ -422,7 +598,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="78"
+            line="89"
             column="13"/>
     </issue>
 
@@ -433,18 +609,18 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="79"
+            line="90"
             column="13"/>
     </issue>
 
     <issue
         id="MissingTranslation"
         message="&quot;status_disconnected_by_user&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
-        errorLine1="    &lt;string name=&quot;status_disconnected_by_user&quot;>Disconnected as requested — press Reconnect to connect again&lt;/string>"
+        errorLine1="    &lt;string name=&quot;status_disconnected_by_user&quot;>Disconnected for this session — tap Reconnect now to connect again&lt;/string>"
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="93"
+            line="104"
             column="13"/>
     </issue>
 
@@ -455,7 +631,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="94"
+            line="105"
             column="13"/>
     </issue>
 
@@ -466,7 +642,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="95"
+            line="106"
             column="13"/>
     </issue>
 
@@ -477,7 +653,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="120"
+            line="131"
             column="13"/>
     </issue>
 
@@ -488,7 +664,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="128"
+            line="139"
             column="13"/>
     </issue>
 
@@ -499,7 +675,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="129"
+            line="140"
             column="13"/>
     </issue>
 
@@ -510,7 +686,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="130"
+            line="141"
             column="13"/>
     </issue>
 
@@ -521,7 +697,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="131"
+            line="142"
             column="13"/>
     </issue>
 
@@ -532,7 +708,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="136"
+            line="147"
             column="13"/>
     </issue>
 
@@ -543,7 +719,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="137"
+            line="148"
             column="13"/>
     </issue>
 
@@ -554,7 +730,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="140"
+            line="151"
             column="13"/>
     </issue>
 
@@ -565,7 +741,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="141"
+            line="152"
             column="13"/>
     </issue>
 
@@ -576,7 +752,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="142"
+            line="153"
             column="13"/>
     </issue>
 
@@ -587,7 +763,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="143"
+            line="154"
             column="13"/>
     </issue>
 
@@ -598,7 +774,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="144"
+            line="155"
             column="13"/>
     </issue>
 
@@ -609,7 +785,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="147"
+            line="158"
             column="13"/>
     </issue>
 
@@ -620,7 +796,40 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="148"
+            line="159"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;action_disconnect&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;action_disconnect&quot;>Disconnect&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="160"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;action_disconnect_confirm_title&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;action_disconnect_confirm_title&quot;>Disconnect phone?&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="161"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;action_disconnect_confirm_body&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;action_disconnect_confirm_body&quot;>Active projection will stop and automatic reconnect will pause until you tap Reconnect.&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="162"
             column="13"/>
     </issue>
 
@@ -631,7 +840,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="151"
+            line="165"
             column="13"/>
     </issue>
 
@@ -642,7 +851,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="152"
+            line="166"
             column="13"/>
     </issue>
 
@@ -653,7 +862,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="153"
+            line="167"
             column="13"/>
     </issue>
 
@@ -664,7 +873,29 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="154"
+            line="168"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;now_playing_collapse&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;now_playing_collapse&quot;>Minimize media bar&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="169"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;now_playing_expand&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;now_playing_expand&quot;>Expand media bar&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="170"
             column="13"/>
     </issue>
 
@@ -675,7 +906,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="157"
+            line="173"
             column="13"/>
     </issue>
 
@@ -686,7 +917,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="158"
+            line="174"
             column="13"/>
     </issue>
 
@@ -697,7 +928,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="159"
+            line="175"
             column="13"/>
     </issue>
 
@@ -708,7 +939,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="160"
+            line="176"
             column="13"/>
     </issue>
 
@@ -719,7 +950,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="161"
+            line="177"
             column="13"/>
     </issue>
 
@@ -730,7 +961,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="162"
+            line="178"
             column="13"/>
     </issue>
 
@@ -741,7 +972,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="163"
+            line="179"
             column="13"/>
     </issue>
 
@@ -752,7 +983,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="164"
+            line="180"
             column="13"/>
     </issue>
 
@@ -763,7 +994,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="165"
+            line="181"
             column="13"/>
     </issue>
 
@@ -774,7 +1005,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="166"
+            line="182"
             column="13"/>
     </issue>
 
@@ -785,7 +1016,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="170"
+            line="186"
             column="13"/>
     </issue>
 
@@ -796,7 +1027,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="171"
+            line="187"
             column="13"/>
     </issue>
 
@@ -807,7 +1038,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="172"
+            line="188"
             column="13"/>
     </issue>
 
@@ -818,7 +1049,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="173"
+            line="189"
             column="13"/>
     </issue>
 
@@ -829,7 +1060,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="174"
+            line="190"
             column="13"/>
     </issue>
 
@@ -840,7 +1071,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="175"
+            line="191"
             column="13"/>
     </issue>
 
@@ -851,7 +1082,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="176"
+            line="192"
             column="13"/>
     </issue>
 
@@ -862,7 +1093,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="178"
+            line="194"
             column="13"/>
     </issue>
 
@@ -873,7 +1104,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="179"
+            line="195"
             column="13"/>
     </issue>
 
@@ -884,7 +1115,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="180"
+            line="196"
             column="13"/>
     </issue>
 
@@ -895,7 +1126,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="181"
+            line="197"
             column="13"/>
     </issue>
 
@@ -906,7 +1137,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="182"
+            line="198"
             column="13"/>
     </issue>
 
@@ -917,7 +1148,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="183"
+            line="199"
             column="13"/>
     </issue>
 
@@ -928,7 +1159,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="184"
+            line="200"
             column="13"/>
     </issue>
 
@@ -939,7 +1170,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="185"
+            line="201"
             column="13"/>
     </issue>
 
@@ -950,7 +1181,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="186"
+            line="202"
             column="13"/>
     </issue>
 
@@ -961,7 +1192,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="187"
+            line="203"
             column="13"/>
     </issue>
 
@@ -972,7 +1203,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="188"
+            line="204"
             column="13"/>
     </issue>
 
@@ -983,7 +1214,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="189"
+            line="205"
             column="13"/>
     </issue>
 
@@ -994,7 +1225,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="190"
+            line="206"
             column="13"/>
     </issue>
 
@@ -1005,7 +1236,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="191"
+            line="207"
             column="13"/>
     </issue>
 
@@ -1016,7 +1247,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="192"
+            line="208"
             column="13"/>
     </issue>
 
@@ -1027,7 +1258,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="193"
+            line="209"
             column="13"/>
     </issue>
 
@@ -1038,7 +1269,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="194"
+            line="210"
             column="13"/>
     </issue>
 
@@ -1049,7 +1280,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="195"
+            line="211"
             column="13"/>
     </issue>
 
@@ -1060,7 +1291,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="197"
+            line="213"
             column="13"/>
     </issue>
 
@@ -1071,7 +1302,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="198"
+            line="214"
             column="13"/>
     </issue>
 
@@ -1082,7 +1313,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="199"
+            line="215"
             column="13"/>
     </issue>
 
@@ -1093,7 +1324,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="200"
+            line="216"
             column="13"/>
     </issue>
 
@@ -1104,7 +1335,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="201"
+            line="217"
             column="13"/>
     </issue>
 
@@ -1115,7 +1346,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="202"
+            line="218"
             column="13"/>
     </issue>
 
@@ -1126,7 +1357,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="203"
+            line="219"
             column="13"/>
     </issue>
 
@@ -1137,8 +1368,175 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="204"
+            line="220"
             column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;phone_screen_status_hidden&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;phone_screen_status_hidden&quot;>Phone screen · Hidden&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="225"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;phone_screen_status_shown&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;phone_screen_status_shown&quot;>Phone screen · On&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="226"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;pinned_badge_desc&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;pinned_badge_desc&quot;>Pinned&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="227"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="DataExtractionRules"
+        message="The attribute `android:allowBackup` is deprecated from Android 12 and higher and may be removed in future versions. Consider adding the attribute `android:dataExtractionRules` specifying an `@xml` resource which configures cloud backups and device transfers on Android 12 and higher."
+        errorLine1="        android:allowBackup=&quot;false&quot;"
+        errorLine2="                             ~~~~~">
+        <location
+            file="src/main/AndroidManifest.xml"
+            line="18"
+            column="30"/>
+    </issue>
+
+    <issue
+        id="ObsoleteSdkInt"
+        message="This folder configuration (`v26`) is unnecessary; `minSdkVersion` is 26. Merge all the resources in this folder into `mipmap-anydpi`.">
+        <location
+            file="src/main/res/mipmap-anydpi-v26"/>
+    </issue>
+
+    <issue
+        id="UnusedResources"
+        message="The resource `R.string.app_manage_hint` appears to be unused"
+        errorLine1="    &lt;string name=&quot;app_manage_hint&quot;>Long-press an app to pin, uninstall, or see info&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="178"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="UnusedResources"
+        message="The resource `R.string.phone_screen_title` appears to be unused"
+        errorLine1="    &lt;string name=&quot;phone_screen_title&quot;>Phone screen&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="222"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="UnusedResources"
+        message="The resource `R.string.phone_screen_hidden_desc` appears to be unused"
+        errorLine1="    &lt;string name=&quot;phone_screen_hidden_desc&quot;>Hidden by black mask (mirroring continues)&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="223"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="UnusedResources"
+        message="The resource `R.string.phone_screen_shown_desc` appears to be unused"
+        errorLine1="    &lt;string name=&quot;phone_screen_shown_desc&quot;>Visible on phone — switch off to hide&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="224"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="IconLauncherShape"
+        message="Launcher icons should not fill every pixel of their square region; see the design guide for details">
+        <location
+            file="src/main/res/mipmap-hdpi/ic_launcher.png"/>
+    </issue>
+
+    <issue
+        id="IconLauncherShape"
+        message="Launcher icons should not fill every pixel of their square region; see the design guide for details">
+        <location
+            file="src/main/res/mipmap-xhdpi/ic_launcher.png"/>
+    </issue>
+
+    <issue
+        id="IconLauncherShape"
+        message="Launcher icons should not fill every pixel of their square region; see the design guide for details">
+        <location
+            file="src/main/res/mipmap-xxhdpi/ic_launcher.png"/>
+    </issue>
+
+    <issue
+        id="IconLauncherShape"
+        message="Launcher icons should not fill every pixel of their square region; see the design guide for details">
+        <location
+            file="src/main/res/mipmap-xxxhdpi/ic_launcher_art.png"/>
+    </issue>
+
+    <issue
+        id="MonochromeLauncherIcon"
+        message="The application adaptive icon is missing a monochrome tag"
+        errorLine1="&lt;adaptive-icon xmlns:android=&quot;http://schemas.android.com/apk/res/android&quot;>"
+        errorLine2="^">
+        <location
+            file="src/main/res/mipmap-anydpi-v26/ic_launcher.xml"
+            line="3"
+            column="1"/>
+    </issue>
+
+    <issue
+        id="ViewConstructor"
+        message="Custom view `MirrorContainer` is missing constructor used by tools: `(Context)` or `(Context,AttributeSet)` or `(Context,AttributeSet,int)`"
+        errorLine1="private class MirrorContainer("
+        errorLine2="              ~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/com/dilinkauto/server/ui/screen/MirrorScreen.kt"
+            line="112"
+            column="15"/>
+    </issue>
+
+    <issue
+        id="ViewConstructor"
+        message="Custom view `MirrorTouchProxy` is missing constructor used by tools: `(Context)` or `(Context,AttributeSet)` or `(Context,AttributeSet,int)`"
+        errorLine1="private class MirrorTouchProxy("
+        errorLine2="              ~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/com/dilinkauto/server/ui/screen/MirrorScreen.kt"
+            line="140"
+            column="15"/>
+    </issue>
+
+    <issue
+        id="ClickableViewAccessibility"
+        message="`onTouch` lambda should call `View#performClick` when a click is detected"
+        errorLine1="        setOnTouchListener { view, event ->"
+        errorLine2="                           ^">
+        <location
+            file="src/main/java/com/dilinkauto/server/ui/screen/MirrorScreen.kt"
+            line="148"
+            column="28"/>
     </issue>
 
 </issues>
