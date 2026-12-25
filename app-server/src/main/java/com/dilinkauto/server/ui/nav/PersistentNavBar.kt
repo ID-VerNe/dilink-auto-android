@@ -46,15 +46,33 @@ private fun rememberNavBarSize(): Dp {
 /**
  * 两种布局共用的导航动作（审计 R3-DRY-16，issue #152-PA）。
  *
- * 左 rail 自上而下渲染 Home/Back/Recent/Eject；底部 bar 取逆序
- * （Eject/Recent/Back/Home），保证设备旋转后每个键仍落在同一物理侧。issue #341
- * 在 rail 顺序末尾追加可选的输入键：横屏位于左 rail 底部，竖屏位于底栏最左槽位。
+ * 左 rail 自上而下渲染 Home/Back/Recent/[Input] + 分割线 + Eject；底部 bar 取逆序
+ * （Eject + 分割线 + [Input]/Recent/Back/Home），保证设备旋转后每个键仍落在同一物理侧，
+ * 同时将破坏性的断开键视觉隔离在导航栏末端。
  * [modifier] 承担各布局的尺寸（rail 用纵向 padding，bar 用 `weight(1f)`），
  * 按键集合本身只在一处定义。
  *
  * [connected] 只闸住新增的最近键（见 [NavBarLayout.isEnabled]）；其余按键维持
  * #152 之前的行为。
  */
+@Composable
+private fun NavEjectDivider(vertical: Boolean) {
+    val dividerColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.28f)
+    Box(
+        modifier = if (vertical) {
+            Modifier
+                .width(1.dp)
+                .height(32.dp)
+                .background(dividerColor)
+        } else {
+            Modifier
+                .width(40.dp)
+                .height(1.dp)
+                .background(dividerColor)
+        }
+    )
+}
+
 @Composable
 private fun NavActionButtons(
     onBack: () -> Unit,
@@ -70,6 +88,9 @@ private fun NavActionButtons(
 ) {
     for (action in NavBarLayout.actions(reverse, inputAvailable)) {
         val enabled = NavBarLayout.isEnabled(action, connected, inputAvailable)
+        if (!reverse && action == NavAction.Eject) {
+            NavEjectDivider(vertical = false)
+        }
         when (action) {
             NavAction.Home -> NavActionButton(
                 icon = Icons.Default.Home,
@@ -113,6 +134,9 @@ private fun NavActionButtons(
                 modifier = modifier
             )
         }
+        if (reverse && action == NavAction.Eject) {
+            NavEjectDivider(vertical = true)
+        }
     }
 }
 
@@ -141,7 +165,9 @@ fun PersistentNavBar(
         horizontalAlignment = Alignment.CenterHorizontally,
         // 有 chip 时 chip 与按键作为一个居中的整组，避免按键位置被顶到栏底后跳变。
         // 宽度仍严格绑定 rememberNavBarSize() 以保持 H.264 编码视口对齐；200% 字体或矮屏下允许纵向滚动。
-        verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
+        // 5 键（各 48dp）+ 1dp 分割线 + 信息 chip 需塞进 1280x800@2.4（约 333dp 高）：
+        // 间距 2dp、上下 padding 2dp，保证 5 键均保持 48dp 触控高度且不裁剪。
+        verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
         contentPadding = PaddingValues(vertical = 2.dp, horizontal = 4.dp),
         modifier = modifier
             .width(navBarDp)
@@ -182,8 +208,8 @@ fun PersistentBottomNavBar(
             .background(NavBarBackgroundColor)
             .padding(horizontal = 12.dp, vertical = 4.dp)
     ) {
-        // 底栏取逆序（Eject, Recent, Back, Home），旋转后与 rail 自上而下的顺序互为镜像；
-        // weight(1f) 均分各键槽位。issue #341：输入键逆序后位于最左槽位（物理左侧）。
+        // 底栏取逆序（Eject | [Input], Recent, Back, Home），旋转后与 rail 自上而下的顺序互为镜像；
+        // weight(1f) 均分各键槽位，分割线把 Eject 孤立在最左槽位。
         NavActionButtons(
             onBack = onBack, onHome = onHome, onRecent = onRecent,
             onDisconnect = onDisconnect, connected = connected,

@@ -59,6 +59,7 @@ fun AllowlistScreen(onBack: () -> Unit) {
     }
 
     val allowlistRepo = remember { AllowlistRepository(context) }
+    val iconCache = remember { AllowlistIconCache<BitmapPainter>() }
     var allowed by remember { mutableStateOf(allowlistRepo.getAllowedPackages() ?: emptySet()) }
     var query by rememberSaveable { mutableStateOf("") }
 
@@ -179,15 +180,26 @@ fun AllowlistScreen(onBack: () -> Unit) {
                             .padding(horizontal = 12.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        val icon = remember(row.pkg) {
-                            try { pm.getApplicationIcon(row.pkg) } catch (_: PackageManager.NameNotFoundException) { null }
-                        }
-                        if (icon != null) {
-                            val bmp = remember(row.pkg) {
-                                IconRenderer.toBitmap(icon, 28, rescale = false)
+                        val painter by produceState<BitmapPainter?>(
+                            initialValue = iconCache.getIfPresent(row.pkg),
+                            key1 = row.pkg,
+                            key2 = iconCache
+                        ) {
+                            when (val cached = iconCache.lookup(row.pkg)) {
+                                is AllowlistIconCache.LookupResult.Present -> value = cached.value
+                                AllowlistIconCache.LookupResult.Missing -> value = null
+                                AllowlistIconCache.LookupResult.NotLoaded -> {
+                                    value = null
+                                    value = iconCache.getOrLoad(row.pkg) {
+                                        loadAllowlistIconPainter(pm, row.pkg)
+                                    }
+                                }
                             }
+                        }
+                        val currentPainter = painter
+                        if (currentPainter != null) {
                             Icon(
-                                painter = BitmapPainter(bmp.asImageBitmap()),
+                                painter = currentPainter,
                                 contentDescription = null,
                                 modifier = Modifier.size(28.dp)
                             )
@@ -224,3 +236,15 @@ fun AllowlistScreen(onBack: () -> Unit) {
         }
     }
 }
+
+/** 在后台线程查询应用图标并光栅化为可复用的 [BitmapPainter]；包缺失时返回 null。 */
+private fun loadAllowlistIconPainter(pm: PackageManager, pkg: String): BitmapPainter? {
+    val icon = try {
+        pm.getApplicationIcon(pkg)
+    } catch (_: PackageManager.NameNotFoundException) {
+        return null
+    } ?: return null
+    val bmp = IconRenderer.toBitmap(icon, 28, rescale = false)
+    return BitmapPainter(bmp.asImageBitmap())
+}
+

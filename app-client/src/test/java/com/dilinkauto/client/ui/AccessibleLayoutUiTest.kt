@@ -59,10 +59,9 @@ class AccessibleLayoutUiTest {
             }
         }
 
-        // 步骤标题具备 Heading 语义
-        composeRule.onNodeWithText(res(R.string.onboarding_welcome_title)).assert(isHeading)
-        // 横屏 + 200% 缩放下底部主操作按钮可滚动触达
-        composeRule.onNodeWithText(res(R.string.onboarding_continue)).performScrollTo().assertIsDisplayed()
+        // 步骤标题具备 Heading 语义，横屏 + 200% 缩放下正文可滚动且固定底栏主按钮始终可见
+        composeRule.onNodeWithText(res(R.string.onboarding_welcome_title)).performScrollTo().assert(isHeading)
+        composeRule.onNodeWithText(res(R.string.onboarding_continue)).assertIsDisplayed()
     }
 
     @Test
@@ -159,7 +158,7 @@ class AccessibleLayoutUiTest {
     }
 
     @Test
-    fun carSetupInstallSectionRendersInstallAndRetryButtonsAt200PercentScale() {
+    fun carSetupInstallSectionRendersStatusAt200PercentScale() {
         composeRule.setContent {
             DiLinkAutoTheme {
                 CompositionLocalProvider(LocalDensity provides Density(density = 1f, fontScale = 2.0f)) {
@@ -168,10 +167,6 @@ class AccessibleLayoutUiTest {
                             CarSetupInstallSection(
                                 installStatus = "安装失败",
                                 installStatusKind = InstallStatus.ERROR,
-                                onInstallOnCar = {},
-                                onSkip = {},
-                                carInstallBtn = res(R.string.onboarding_car_install_btn),
-                                carSkipBtn = res(R.string.onboarding_skip_btn),
                             )
                         }
                     }
@@ -179,6 +174,6 @@ class AccessibleLayoutUiTest {
             }
         }
 
-        composeRule.onNodeWithText(res(R.string.car_app_retry)).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("安装失败").performScrollTo().assertIsDisplayed()
     }
 }

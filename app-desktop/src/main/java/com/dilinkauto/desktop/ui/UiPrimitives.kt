@@ -41,10 +41,14 @@ import kotlinx.coroutines.flow.MutableStateFlow
 
 /** 页面或面板主标题：自动声明 `heading()` 无障碍语义。 */
 @Composable
-internal fun ScreenTitle(text: String, modifier: Modifier = Modifier) {
+internal fun ScreenTitle(
+    text: String,
+    modifier: Modifier = Modifier,
+    style: TextStyle = TextStyle(color = Palette.Text, fontSize = 16.sp),
+) {
     BasicText(
         text = text,
-        style = TextStyle(color = Palette.Text, fontSize = 16.sp),
+        style = style,
         modifier = modifier.semantics { heading() },
     )
 }
@@ -141,3 +145,6 @@ internal val NoHardwareDecode = MutableStateFlow(false)
 internal val NoApps = MutableStateFlow(emptyList<AppEntry>())
 internal val NoLastError = MutableStateFlow<String?>(null)
 internal val NoState = MutableStateFlow(SessionState.IDLE)
+internal val NoFirstFrameReceived = MutableStateFlow(false)
+internal val NoReachedStreaming = MutableStateFlow(false)
+internal val NoStreamingDuration = MutableStateFlow<Long?>(null)

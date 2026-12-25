@@ -22,6 +22,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
@@ -41,6 +42,8 @@ fun ScreenTitle(
     color: Color = Color.White,
     fontWeight: FontWeight? = null,
     textAlign: TextAlign? = null,
+    maxLines: Int = Int.MAX_VALUE,
+    overflow: TextOverflow = TextOverflow.Clip,
 ) {
     Text(
         text = text,
@@ -48,6 +51,8 @@ fun ScreenTitle(
         color = color,
         fontWeight = fontWeight,
         textAlign = textAlign,
+        maxLines = maxLines,
+        overflow = overflow,
         modifier = modifier.semantics { heading() },
     )
 }

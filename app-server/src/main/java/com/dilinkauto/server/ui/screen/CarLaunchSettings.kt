@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -40,7 +41,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dilinkauto.server.R
 import com.dilinkauto.server.ui.SectionHeading
-import com.dilinkauto.server.ui.adaptiveMinHeight
 import com.dilinkauto.server.ui.adaptiveMinWidth
 import com.dilinkauto.server.ui.theme.CardElevatedColor
 import com.dilinkauto.server.ui.theme.ChipUnselectedColor
@@ -173,8 +173,8 @@ internal fun SettingSection(
         // wraps onto a second line instead of overflowing the card edge.
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             presets.forEach { (label, value) ->
                 val isSelected = selectedPresetValue == value
@@ -187,8 +187,8 @@ internal fun SettingSection(
                         // container measured 2.00:1 (audit UX-03).
                         contentColor = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
                     ),
-                    modifier = Modifier.adaptiveMinHeight(30.dp),
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                    modifier = Modifier.heightIn(min = 48.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
                 ) {
                     Text(label, style = MaterialTheme.typography.labelSmall, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal)
                 }

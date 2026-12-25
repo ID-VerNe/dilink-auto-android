@@ -1,0 +1,500 @@
+package com.dilinkauto.desktop.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.dilinkauto.desktop.DesktopApp
+import com.dilinkauto.desktop.SessionState
+import kotlinx.coroutines.delay
+
+/** 镜像页当前应当呈现的表面模式（确保 SwingPanel 与 Compose 恢复/加载卡片严格互斥）。 */
+internal enum class MirrorSurfaceMode {
+    /** 启动/握手/等待 VD/等待首帧阶段：不挂载 SwingPanel，展示分阶段加载卡片。 */
+    LOADING,
+    /** 已进入 STREAMING 且已收到首帧、无自愈弹窗：挂载全屏无遮挡 SwingPanel。 */
+    LIVE_VIDEO,
+    /** 启动失败或推流中意外断开：卸载 SwingPanel，展示居中恢复卡片。 */
+    RECOVERY,
+    /** 黑屏/解码卡顿自动重连达到上限（2 次）：卸载 SwingPanel，展示自愈恢复提示。 */
+    SELF_HEAL_ALERT,
+}
+
+/**
+ * 纯状态推导函数：决定镜像页该挂载 [SwingPanel] 还是展示 Compose 卡片。
+ *
+ * 严格遵守 AWT z-order 约束（WIN-01）：只在 [MirrorSurfaceMode.LIVE_VIDEO] 时挂载
+ * `SwingPanel`，其余状态完全不组合 `SwingPanel`。
+ */
+internal fun resolveMirrorSurfaceMode(
+    hasSession: Boolean,
+    state: SessionState,
+    firstFrameReceived: Boolean,
+    selfHealAlert: DesktopApp.SelfHealAlert?,
+): MirrorSurfaceMode {
+    if (!hasSession) return MirrorSurfaceMode.LOADING
+    if (state == SessionState.DISCONNECTED) return MirrorSurfaceMode.RECOVERY
+    if (selfHealAlert != null) return MirrorSurfaceMode.SELF_HEAL_ALERT
+    if (state == SessionState.STREAMING && firstFrameReceived) return MirrorSurfaceMode.LIVE_VIDEO
+    return MirrorSurfaceMode.LOADING
+}
+
+/** 连接建立的四个阶段，对应进度条上的四个节点。 */
+internal enum class ConnectionStep(val label: String) {
+    CONNECT("连接"),
+    HANDSHAKE("握手"),
+    VIRTUAL_DISPLAY("虚拟显示"),
+    FIRST_FRAME("首帧画面"),
+}
+
+/**
+ * 返回当前连接阶段在四步进度条中的下标（0..3），-1 表示尚未开始（IDLE / DISCONNECTED）。
+ */
+internal fun activeStepIndex(state: SessionState, firstFrameReceived: Boolean): Int = when (state) {
+    SessionState.IDLE -> -1
+    SessionState.CONNECTING -> 0
+    SessionState.HANDSHAKING -> 1
+    SessionState.WAITING_VD -> 2
+    SessionState.STREAMING -> if (firstFrameReceived) 4 else 3
+    SessionState.DISCONNECTED -> -1
+}
+
+/** 当前阶段的可读标签（同时保留协议状态名便于排查）。 */
+internal fun phaseLabel(state: SessionState, firstFrameReceived: Boolean): String = when (state) {
+    SessionState.IDLE -> "准备连接 (IDLE)"
+    SessionState.CONNECTING -> "建立控制连接 (CONNECTING)"
+    SessionState.HANDSHAKING -> "协议握手与参数协商 (HANDSHAKING)"
+    SessionState.WAITING_VD -> "等待手机虚拟显示就绪 (WAITING_VD)"
+    SessionState.STREAMING -> if (firstFrameReceived) "镜像推流中 (STREAMING)" else "等待首帧视频画面 (FIRST_FRAME)"
+    SessionState.DISCONNECTED -> "连接已断开 (DISCONNECTED)"
+}
+
+/** 把秒数格式化为简洁时长（如 `8s`、`14m 22s`）。 */
+internal fun formatElapsed(seconds: Long): String {
+    val safe = seconds.coerceAtLeast(0L)
+    val mins = safe / 60L
+    val secs = safe % 60L
+    return if (mins > 0L) "${mins}m ${secs}s" else "${secs}s"
+}
+
+/**
+ * 分阶段启动加载视图：首帧视频到达前替代空白黑屏 SwingPanel。
+ *
+ * 显示当前连接阶段、目标手机主机、实时已耗时以及四步进度条。
+ */
+@Composable
+internal fun StagedLoadingView(
+    phoneHost: String,
+    sessionState: SessionState,
+    firstFrameReceived: Boolean,
+    sessionGeneration: Int?,
+    modifier: Modifier = Modifier,
+) {
+    var elapsedSeconds by remember(sessionGeneration) { mutableLongStateOf(0L) }
+    LaunchedEffect(sessionGeneration) {
+        elapsedSeconds = 0L
+        while (true) {
+            delay(1_000L)
+            elapsedSeconds += 1L
+        }
+    }
+
+    val currentStep = activeStepIndex(sessionState, firstFrameReceived)
+
+    MirrorCardBackdrop(modifier = modifier) {
+        MirrorCardContainer {
+            CardHeader(
+                badgeGlyph = "◌",
+                badgeAccent = Palette.Accent,
+                dotColor = Palette.Accent,
+                title = "正在建立镜像连接",
+                subtitle = "目标主机 $phoneHost · ${phaseLabel(sessionState, firstFrameReceived)} · 已耗时 ${formatElapsed(elapsedSeconds)}",
+            )
+            ConnectionStepsStrip(
+                activeStep = currentStep,
+                isActiveLoading = true,
+            )
+        }
+    }
+}
+
+/**
+ * 断连 / 启动失败恢复卡片（对齐已批准的设计稿）。
+ *
+ * 推流中断或启动失败时保留窗口及所在显示器位置，提供「重新连接」「打开日志」「显示设置」。
+ */
+@Composable
+internal fun DisconnectRecoveryCard(
+    phoneHost: String,
+    reachedStreaming: Boolean,
+    streamingDurationSeconds: Long?,
+    error: String?,
+    logNotice: String?,
+    onReconnect: () -> Unit,
+    onOpenLog: () -> Unit,
+    onOpenDisplaySettings: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val title = if (reachedStreaming) "连接已中断" else "连接未建立"
+    val summary = if (reachedStreaming) {
+        val durationPart = streamingDurationSeconds?.let { "（已投屏 ${formatElapsed(it)}）" } ?: ""
+        val reasonPart = error?.takeIf { it.isNotBlank() }?.let { "\n断开原因：$it" } ?: ""
+        "与 $phoneHost 的连接已中断$durationPart，窗口位置已保留。$reasonPart"
+    } else {
+        error?.takeIf { it.isNotBlank() } ?: "无法连接到 $phoneHost，会话已断开。"
+    }
+
+    MirrorCardBackdrop(modifier = modifier) {
+        MirrorCardContainer {
+            CardHeader(
+                badgeGlyph = "!",
+                badgeAccent = Palette.Warning,
+                dotColor = Palette.Warning,
+                title = title,
+                subtitle = summary,
+            )
+            ConnectionStepsStrip(
+                activeStep = -1,
+                isActiveLoading = false,
+            )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                CardPrimaryButton("重新连接", onClick = onReconnect)
+                CardSecondaryButton("打开日志", onClick = onOpenLog)
+                CardSecondaryButton("显示设置", onClick = onOpenDisplaySettings)
+            }
+            if (!logNotice.isNullOrBlank()) {
+                LogNoticeBanner(logNotice)
+            }
+        }
+    }
+}
+
+/**
+ * 自愈重连达到上限（2 次）时的可操作恢复卡片。
+ *
+ * 卸载 SwingPanel 后展示，提供「重新连接」「打开日志」「继续观看」。
+ */
+@Composable
+internal fun SelfHealRecoveryCard(
+    alert: DesktopApp.SelfHealAlert,
+    logNotice: String?,
+    onReconnect: () -> Unit,
+    onOpenLog: () -> Unit,
+    onContinueWatching: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val causeText = when (alert.reason) {
+        DesktopApp.SelfHealReason.SUSTAINED_BLACK_SCREEN ->
+            "检测到持续黑屏，已完成 ${alert.attemptsExhausted} 次自动重连并停止自动重试。"
+        DesktopApp.SelfHealReason.DECODE_STALLED ->
+            "解码器反复重建仍无新画面，已完成 ${alert.attemptsExhausted} 次自动重连并停止自动重试。"
+    }
+
+    MirrorCardBackdrop(modifier = modifier) {
+        MirrorCardContainer {
+            CardHeader(
+                badgeGlyph = "!",
+                badgeAccent = Palette.Warning,
+                dotColor = Palette.Warning,
+                title = "自动恢复已达上限",
+                subtitle = "$causeText\n你可以发起新一轮重连、查看 desktop.log，或在手机确为暗色界面时选择继续观看。",
+            )
+            ConnectionStepsStrip(
+                activeStep = -1,
+                isActiveLoading = false,
+            )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                CardPrimaryButton("重新连接", onClick = onReconnect)
+                CardSecondaryButton("打开日志", onClick = onOpenLog)
+                CardSecondaryButton("继续观看", onClick = onContinueWatching)
+            }
+            if (!logNotice.isNullOrBlank()) {
+                LogNoticeBanner(logNotice)
+            }
+        }
+    }
+}
+
+// ─── 共享卡片原语（与批准设计稿一致的深色高对比结构） ───
+
+@Composable
+private fun MirrorCardBackdrop(
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(Palette.Backdrop)
+            .padding(24.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        content()
+    }
+}
+
+@Composable
+private fun MirrorCardContainer(content: @Composable () -> Unit) {
+    Column(
+        modifier = Modifier
+            .widthIn(max = 520.dp)
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(Palette.Card)
+            .border(1.dp, Palette.Divider, RoundedCornerShape(12.dp))
+            .padding(28.dp),
+        verticalArrangement = Arrangement.spacedBy(20.dp),
+    ) {
+        content()
+    }
+}
+
+@Composable
+private fun CardHeader(
+    badgeGlyph: String,
+    badgeAccent: Color,
+    dotColor: Color,
+    title: String,
+    subtitle: String,
+) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(44.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(Palette.Button)
+                .border(1.dp, Palette.Divider, RoundedCornerShape(8.dp)),
+            contentAlignment = Alignment.Center,
+        ) {
+            BasicText(
+                text = badgeGlyph,
+                style = TextStyle(
+                    color = badgeAccent,
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.SemiBold,
+                ),
+            )
+        }
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(6.dp)
+                        .clip(CircleShape)
+                        .background(dotColor),
+                )
+                ScreenTitle(
+                    text = title,
+                    style = TextStyle(
+                        color = Palette.Text,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    ),
+                )
+            }
+            BasicText(
+                text = subtitle,
+                style = TextStyle(
+                    color = Palette.TextDim,
+                    fontSize = 14.sp,
+                    lineHeight = 20.sp,
+                ),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ConnectionStepsStrip(
+    activeStep: Int,
+    isActiveLoading: Boolean,
+) {
+    val steps = ConnectionStep.entries
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .background(Palette.SurfaceLow)
+            .border(1.dp, Palette.Divider, RoundedCornerShape(8.dp))
+            .padding(horizontal = 12.dp, vertical = 16.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.Top,
+    ) {
+        steps.forEachIndexed { index, step ->
+            val completed = isActiveLoading && activeStep > index
+            val current = isActiveLoading && activeStep == index
+            val dotFill = when {
+                completed || current -> Palette.PrimaryContainer
+                else -> Palette.ButtonActive
+            }
+            val dotBorder = when {
+                completed || current -> Palette.Accent
+                else -> Palette.Divider
+            }
+            val labelColor = when {
+                current -> Palette.Text
+                completed -> Palette.TextDim
+                else -> Palette.TextDim
+            }
+
+            Column(
+                modifier = Modifier.weight(1f),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(1.dp)
+                            .background(
+                                when {
+                                    index == 0 -> Color.Transparent
+                                    isActiveLoading && activeStep >= index -> Palette.Accent
+                                    else -> Palette.Divider
+                                },
+                            ),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(10.dp)
+                            .clip(CircleShape)
+                            .background(dotFill)
+                            .border(1.dp, dotBorder, CircleShape),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(1.dp)
+                            .background(
+                                when {
+                                    index == steps.lastIndex -> Color.Transparent
+                                    isActiveLoading && activeStep > index -> Palette.Accent
+                                    else -> Palette.Divider
+                                },
+                            ),
+                    )
+                }
+                BasicText(
+                    text = step.label,
+                    style = TextStyle(
+                        color = labelColor,
+                        fontSize = 11.sp,
+                        fontWeight = if (current) FontWeight.SemiBold else FontWeight.Medium,
+                        textAlign = TextAlign.Center,
+                    ),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CardPrimaryButton(label: String, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(Palette.PrimaryContainer)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 9.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        BasicText(
+            text = label,
+            style = TextStyle(
+                color = Palette.OnPrimaryContainer,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium,
+            ),
+        )
+    }
+}
+
+@Composable
+private fun CardSecondaryButton(label: String, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(Palette.Button)
+            .border(1.dp, Palette.Divider, RoundedCornerShape(8.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 9.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        BasicText(
+            text = label,
+            style = TextStyle(
+                color = Palette.Text,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium,
+            ),
+        )
+    }
+}
+
+@Composable
+private fun LogNoticeBanner(notice: String) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .background(Palette.SurfaceLow)
+            .border(1.dp, Palette.Divider, RoundedCornerShape(8.dp))
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+    ) {
+        BasicText(
+            text = notice,
+            style = TextStyle(
+                color = Palette.TextDim,
+                fontSize = 12.sp,
+                lineHeight = 16.sp,
+            ),
+        )
+    }
+}

@@ -199,26 +199,15 @@ internal class CarAdbTracker(
                 // 阶段二：issue #269 —— 连接失败不再一次就放弃。原实现在
                 // `connectTcpAdb` 之后无条件 `return@launch`，第一次失败后只能等
                 // 下一次 startTcpAdbTrack 被调用，现场表现为 62s 空窗。
-                for (attempt in 0 until TcpAdbReconnectPolicy.maxAttempts()) {
-                    if (!isActive || usbReady) return@launch
-                    val delayMs = TcpAdbReconnectPolicy.delayMsBeforeAttempt(attempt) ?: break
-                    delay(delayMs)
-                    if (usbReady) return@launch
-                    host = getPhoneHost() ?: host
-                    log("Dev mode: TCP ADB connecting to $host:${Ports.ADB_PORT} (attempt ${attempt + 1})", "I")
-                    connectTcpAdb(host)
-                    if (adbController?.isConnected == true) {
-                        lastAdbHost = host
-                        return@launch
-                    }
-                }
-                if (!usbReady) {
-                    log(
-                        "Dev mode: TCP ADB connect gave up after " +
-                            "${TcpAdbReconnectPolicy.maxAttempts()} attempts",
-                        "W"
-                    )
-                }
+                runTcpAdbBackoffAttempts(
+                    shouldAbort = { usbReady },
+                    resolveHost = {
+                        host = getPhoneHost() ?: host
+                        host
+                    },
+                    attemptVerb = "connecting",
+                    exhaustedPhrase = "connect gave up after",
+                )
             } finally {
                 tcpAdbConnecting = false
             }
@@ -368,28 +357,46 @@ internal class CarAdbTracker(
         tcpAdbConnecting = true
         scope.launch(Dispatchers.IO) {
             try {
-                for (attempt in 0 until TcpAdbReconnectPolicy.maxAttempts()) {
-                    val delayMs = TcpAdbReconnectPolicy.delayMsBeforeAttempt(attempt) ?: break
-                    delay(delayMs)
-                    if (usbReady || usbAdb?.isConnected == true) return@launch
-                    val host = getPhoneHost() ?: continue
-                    log("Dev mode: TCP ADB reconnecting to $host:${Ports.ADB_PORT} (attempt ${attempt + 1})", "I")
-                    connectTcpAdb(host)
-                    if (adbController?.isConnected == true) {
-                        lastAdbHost = host
-                        return@launch
-                    }
-                }
-                if (!usbReady) {
-                    log(
-                        "Dev mode: TCP ADB reconnect exhausted " +
-                            "${TcpAdbReconnectPolicy.maxAttempts()} attempts",
-                        "W"
-                    )
-                }
+                runTcpAdbBackoffAttempts(
+                    shouldAbort = { usbReady || usbAdb?.isConnected == true },
+                    resolveHost = getPhoneHost,
+                    attemptVerb = "reconnecting",
+                    exhaustedPhrase = "reconnect exhausted",
+                )
             } finally {
                 tcpAdbConnecting = false
             }
+        }
+    }
+
+    /**
+     * 按 [TcpAdbReconnectPolicy] 退避节奏执行 TCP ADB 连接重试（issue #269）。
+     */
+    private suspend fun CoroutineScope.runTcpAdbBackoffAttempts(
+        shouldAbort: () -> Boolean,
+        resolveHost: () -> String?,
+        attemptVerb: String,
+        exhaustedPhrase: String,
+    ) {
+        for (attempt in 0 until TcpAdbReconnectPolicy.maxAttempts()) {
+            if (!isActive || shouldAbort()) return
+            val delayMs = TcpAdbReconnectPolicy.delayMsBeforeAttempt(attempt) ?: break
+            delay(delayMs)
+            if (shouldAbort()) return
+            val host = resolveHost() ?: continue
+            log("Dev mode: TCP ADB $attemptVerb to $host:${Ports.ADB_PORT} (attempt ${attempt + 1})", "I")
+            connectTcpAdb(host)
+            if (adbController?.isConnected == true) {
+                lastAdbHost = host
+                return
+            }
+        }
+        if (!usbReady) {
+            log(
+                "Dev mode: TCP ADB $exhaustedPhrase " +
+                    "${TcpAdbReconnectPolicy.maxAttempts()} attempts",
+                "W"
+            )
         }
     }
 

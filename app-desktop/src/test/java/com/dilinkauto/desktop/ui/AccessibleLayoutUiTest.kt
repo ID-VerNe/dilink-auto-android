@@ -76,21 +76,26 @@ class AccessibleLayoutUiTest {
     }
 
     @Test
-    fun videoFailurePanelExposesHeadingSemantics() {
+    fun disconnectRecoveryCardExposesHeadingSemantics() {
         composeRule.setContent {
             CompositionLocalProvider(LocalDensity provides Density(density = 1f, fontScale = 2.0f)) {
-                Box(Modifier.size(width = 640.dp, height = 320.dp)) {
-                    VideoFailurePanel(
+                Box(Modifier.size(width = 640.dp, height = 420.dp)) {
+                    DisconnectRecoveryCard(
+                        phoneHost = "192.168.43.1",
+                        reachedStreaming = false,
+                        streamingDurationSeconds = null,
                         error = "连接超时",
-                        onRetry = {},
-                        onReconfigure = {},
+                        logNotice = null,
+                        onReconnect = {},
+                        onOpenLog = {},
+                        onOpenDisplaySettings = {},
                     )
                 }
             }
         }
 
         composeRule.onNodeWithText("连接未建立").assert(isHeading).assertIsDisplayed()
-        composeRule.onNodeWithText("重试连接").assertIsDisplayed()
+        composeRule.onNodeWithText("重新连接").assertIsDisplayed()
     }
 
     @Test

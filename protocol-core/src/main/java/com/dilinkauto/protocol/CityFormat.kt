@@ -1,6 +1,7 @@
 package com.dilinkauto.protocol
 
 import com.google.gson.JsonParser
+import java.net.URI
 import java.net.URLEncoder
 
 /**
@@ -137,6 +138,31 @@ object CityFormat {
             Math.sin(dLon / 2) * Math.sin(dLon / 2)
         return earthRadius * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))
     }
+
+    /**
+     * 供日志输出使用的 URL 脱敏：仅保留 `scheme://host[:port]/path`，
+     * 剥离 userinfo、查询参数（`?key=` / `&location=` 等）与 fragment（`#...`），
+     * 避免高德 API key、GPS 坐标或自定义天气接口令牌落入 logcat。
+     *
+     * 畸形 URL 或缺少 scheme/host 时返回占位符 `<invalid-url>`，不在解析失败路径泄露敏感片段。
+     */
+    fun redactUrlForLog(rawUrl: String): String {
+        val trimmed = rawUrl.trim()
+        if (trimmed.isEmpty()) return INVALID_URL_PLACEHOLDER
+        val withoutQueryOrFragment = trimmed.substringBefore('?').substringBefore('#')
+        return try {
+            val uri = URI(withoutQueryOrFragment)
+            val scheme = uri.scheme?.takeIf { it.isNotBlank() } ?: return INVALID_URL_PLACEHOLDER
+            val host = uri.host?.takeIf { it.isNotBlank() } ?: return INVALID_URL_PLACEHOLDER
+            val portPart = if (uri.port != -1) ":${uri.port}" else ""
+            val pathPart = uri.rawPath.orEmpty()
+            "$scheme://$host$portPart$pathPart"
+        } catch (_: Exception) {
+            INVALID_URL_PLACEHOLDER
+        }
+    }
+
+    private const val INVALID_URL_PLACEHOLDER = "<invalid-url>"
 
     /** Gson 的 `JsonElement.asString` 只在字符串/数字等原始类型上可用，数组（直辖市 city）返回 null。 */
     private fun com.google.gson.JsonElement?.asOptionalString(): String? {

@@ -12,12 +12,9 @@ internal enum class NavAction { Home, Back, Recent, Eject, Input }
 /**
  * 导航栏的按键集合与可用性策略（issue #152-PA、issue #341）。
  *
- * 横屏左栏自顶向下 `Home / Back / Recent / Eject`；竖屏底栏取严格逆序
- * `Eject / Recent / Back / Home`，保证旋转后每个键仍落在同一物理侧
- * （沿用 issue #152 之前的既有约定，只是多了一个 [NavAction.Recent]）。
- *
- * issue #341：输入键 [NavAction.Input] 只在镜像页文本输入 READY 时追加到 rail 末尾，
- * 竖屏底栏逆序后落在**最左槽位**（物理左侧，与横屏左侧 rail 同侧），不再用右下角悬浮按钮。
+ * 横屏左栏自顶向下 `Home / Back / Recent / [Input] / Eject`；竖屏底栏取严格逆序
+ * `Eject / [Input] / Recent / Back / Home`，保证旋转后每个键仍落在同一物理侧，
+ * 同时让破坏性的断开键 [NavAction.Eject] 始终孤立在导航栏末端，避免日常操作误触。
  */
 internal object NavBarLayout {
 
@@ -28,7 +25,13 @@ internal object NavBarLayout {
         NavAction.Eject
     )
 
-    private val RAIL_ORDER_WITH_INPUT = RAIL_ORDER + NavAction.Input
+    private val RAIL_ORDER_WITH_INPUT = listOf(
+        NavAction.Home,
+        NavAction.Back,
+        NavAction.Recent,
+        NavAction.Input,
+        NavAction.Eject
+    )
 
     /**
      * @param reverse 竖屏底栏传 `true`：返回 rail 顺序的镜像。

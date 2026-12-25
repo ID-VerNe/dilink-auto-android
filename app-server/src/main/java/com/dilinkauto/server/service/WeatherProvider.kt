@@ -148,6 +148,7 @@ internal class WeatherProvider(
         // 由 60s 按请求方 IP 定位（旧行为，不阻断天气）。
         val city = cityResolver.resolve()
         val url = CityFormat.buildWeatherUrl(carPrefs.weatherApiBaseUrl, city)
+        val safeUrl = CityFormat.redactUrlForLog(url)
         try {
             val conn = (URL(url).openConnection() as HttpURLConnection).apply {
                 connectTimeout = 5_000
@@ -160,14 +161,14 @@ internal class WeatherProvider(
                 val code = conn.responseCode
                 if (code != 200) {
                     val retryAfterMs = WeatherFormat.parseRetryAfterMs(conn.getHeaderField("Retry-After"))
-                    Log.w(TAG, "fetch failed: HTTP $code retryAfterMs=${retryAfterMs ?: "-"} url=$url")
+                    Log.w(TAG, "fetch failed: HTTP $code retryAfterMs=${retryAfterMs ?: "-"} url=$safeUrl")
                     return@withContext FetchResult.Failure(retryAfterMs)
                 }
                 val data = conn.inputStream.bufferedReader().use { reader ->
                     WeatherParser.parse(reader.readText())
                 }
                 if (data == null) {
-                    Log.w(TAG, "fetch failed: parse returned null url=$url")
+                    Log.w(TAG, "fetch failed: parse returned null url=$safeUrl")
                     FetchResult.Failure(null)
                 } else {
                     FetchResult.Success(data)
@@ -175,7 +176,8 @@ internal class WeatherProvider(
             }
         } catch (e: Exception) {
             // 关键：这里曾静默吞掉 NetworkOnMainThreadException，导致回签时无线索（issue #41）。
-            Log.w(TAG, "fetch failed: ${e.javaClass.simpleName} url=$url", e)
+            // 不传 e 本身，避免异常消息回显自定义 weatherApiBaseUrl 中的查询令牌。
+            Log.w(TAG, "fetch failed: ${e.javaClass.simpleName} url=$safeUrl")
             FetchResult.Failure(null)
         }
     }
