@@ -1,0 +1,299 @@
+package com.dilinkauto.client.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.InstallMobile
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.dilinkauto.client.R
+import com.dilinkauto.client.service.UpdateManager
+import com.dilinkauto.client.service.UpdateState
+
+private val UPDATE_GREEN = Color(0xFF4CAF50)
+private val UPDATE_GREEN_BG = Color(0xFF1B3A2A)
+private val UPDATE_ORANGE = Color(0xFFFFA726)
+private val UPDATE_RED = Color(0xFFEF5350)
+private val UPDATE_SUBTEXT = Color(0xFFB0BEC5)
+private val UPDATE_TRACK = Color(0xFF30363D)
+
+/**
+ * 主界面顶部的更新横幅（issue #391）：只在发现新版本 / 下载中 / 待安装 /
+ * 安装中时占位，不打扰日常连接流程。
+ */
+@Composable
+fun MainUpdateBanner() {
+    val state by UpdateManager.updateState.collectAsState()
+    var dismissedVersion by remember { mutableStateOf<String?>(null) }
+
+    when (val s = state) {
+        is UpdateState.Available -> {
+            if (dismissedVersion == s.version) return
+            Spacer(Modifier.height(24.dp))
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = UPDATE_GREEN_BG)
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.Download, contentDescription = null, tint = UPDATE_GREEN, modifier = Modifier.size(24.dp))
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(stringResource(R.string.updates_available_title), fontWeight = FontWeight.Medium, color = Color.White)
+                            Text(stringResource(R.string.updates_available, s.version), style = MaterialTheme.typography.bodySmall, color = UPDATE_SUBTEXT)
+                        }
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            onClick = { UpdateManager.downloadUpdate() },
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = UPDATE_GREEN)
+                        ) {
+                            Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(stringResource(R.string.updates_update_btn))
+                        }
+                        OutlinedButton(
+                            onClick = { dismissedVersion = s.version },
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Text(stringResource(R.string.updates_dismiss_btn), color = Color.Gray)
+                        }
+                    }
+                }
+            }
+        }
+        is UpdateState.Downloading -> {
+            Spacer(Modifier.height(24.dp))
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text(stringResource(R.string.updates_downloading_title, s.version), fontWeight = FontWeight.Medium, color = Color.White)
+                    Spacer(Modifier.height(8.dp))
+                    LinearProgressIndicator(
+                        progress = s.progress / 100f,
+                        modifier = Modifier.fillMaxWidth(),
+                        color = MaterialTheme.colorScheme.primary,
+                        trackColor = UPDATE_TRACK
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(stringResource(R.string.updates_downloading, s.progress), style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+                }
+            }
+        }
+        is UpdateState.ReadyToInstall -> {
+            Spacer(Modifier.height(24.dp))
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = UPDATE_GREEN_BG)
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.CheckCircle, contentDescription = null, tint = UPDATE_GREEN, modifier = Modifier.size(24.dp))
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(stringResource(R.string.updates_ready_title), fontWeight = FontWeight.Medium, color = Color.White)
+                            Text(stringResource(R.string.updates_ready, s.version), style = MaterialTheme.typography.bodySmall, color = UPDATE_SUBTEXT)
+                        }
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Button(
+                        onClick = { UpdateManager.installUpdate() },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = UPDATE_GREEN)
+                    ) {
+                        Icon(Icons.Default.InstallMobile, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(R.string.updates_install_btn))
+                    }
+                }
+            }
+        }
+        is UpdateState.Installing -> {
+            Spacer(Modifier.height(24.dp))
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.primary)
+                    Spacer(Modifier.width(12.dp))
+                    Text(stringResource(R.string.updates_installing, s.version), style = MaterialTheme.typography.bodySmall, color = UPDATE_SUBTEXT)
+                }
+            }
+        }
+        else -> Unit
+    }
+}
+
+/**
+ * 设置页「关于」卡片内的更新区（issue #391）：状态 + 检查/下载/安装按钮 +
+ * 自动检查/自动下载两个持久化开关。
+ */
+@Composable
+fun AboutUpdateSection() {
+    val state by UpdateManager.updateState.collectAsState()
+    var autoCheck by remember { mutableStateOf(UpdateManager.isAutoCheckEnabled()) }
+    var autoDownload by remember { mutableStateOf(UpdateManager.isAutoDownloadEnabled()) }
+
+    Spacer(Modifier.height(16.dp))
+
+    when (val s = state) {
+        is UpdateState.Idle -> {
+            TextButton(onClick = { UpdateManager.checkForUpdate(force = true) }, contentPadding = PaddingValues(0.dp)) {
+                Text(stringResource(R.string.updates_check_phone), color = MaterialTheme.colorScheme.primary)
+            }
+        }
+        is UpdateState.Checking -> {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.primary)
+                Spacer(Modifier.width(12.dp))
+                Text(stringResource(R.string.updates_checking), style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+            }
+        }
+        is UpdateState.UpToDate -> {
+            Text(stringResource(R.string.updates_up_to_date, s.version), style = MaterialTheme.typography.bodySmall, color = UPDATE_GREEN)
+            TextButton(onClick = { UpdateManager.checkForUpdate(force = true) }, contentPadding = PaddingValues(0.dp)) {
+                Text(stringResource(R.string.updates_check_phone), color = MaterialTheme.colorScheme.primary)
+            }
+        }
+        is UpdateState.Available -> {
+            Text(stringResource(R.string.updates_available, s.version), style = MaterialTheme.typography.bodySmall, color = UPDATE_ORANGE)
+            Text(
+                stringResource(R.string.updates_size_mb, s.sizeBytes / (1024.0 * 1024.0)),
+                style = MaterialTheme.typography.bodySmall,
+                color = Color.Gray
+            )
+            Spacer(Modifier.height(8.dp))
+            Button(
+                onClick = { UpdateManager.downloadUpdate() },
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp)
+            ) {
+                Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(R.string.updates_download_btn))
+            }
+        }
+        is UpdateState.Downloading -> {
+            LinearProgressIndicator(
+                progress = s.progress / 100f,
+                modifier = Modifier.fillMaxWidth(),
+                color = MaterialTheme.colorScheme.primary,
+                trackColor = UPDATE_TRACK
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(stringResource(R.string.updates_downloading, s.progress), style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+        }
+        is UpdateState.ReadyToInstall -> {
+            Text(stringResource(R.string.updates_ready, s.version), style = MaterialTheme.typography.bodySmall, color = UPDATE_GREEN)
+            Spacer(Modifier.height(8.dp))
+            Button(
+                onClick = { UpdateManager.installUpdate() },
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = UPDATE_GREEN)
+            ) {
+                Icon(Icons.Default.InstallMobile, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(R.string.updates_install_btn))
+            }
+        }
+        is UpdateState.Installing -> {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.primary)
+                Spacer(Modifier.width(12.dp))
+                Text(stringResource(R.string.updates_installing, s.version), style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+            }
+        }
+        is UpdateState.Error -> {
+            Text(s.message, style = MaterialTheme.typography.bodySmall, color = UPDATE_RED)
+            Spacer(Modifier.height(4.dp))
+            TextButton(onClick = { UpdateManager.checkForUpdate(force = true) }, contentPadding = PaddingValues(0.dp)) {
+                Text(stringResource(R.string.updates_retry), color = MaterialTheme.colorScheme.primary)
+            }
+        }
+    }
+
+    Spacer(Modifier.height(8.dp))
+
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(stringResource(R.string.updates_auto_check), color = Color.White)
+            Text(stringResource(R.string.updates_auto_check_desc), style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+        }
+        Switch(
+            checked = autoCheck,
+            onCheckedChange = { enabled ->
+                autoCheck = enabled
+                UpdateManager.setAutoCheckEnabled(enabled)
+            }
+        )
+    }
+
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(stringResource(R.string.updates_auto_download), color = Color.White)
+            Text(stringResource(R.string.updates_auto_download_desc), style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+        }
+        Switch(
+            checked = autoDownload,
+            onCheckedChange = { enabled ->
+                autoDownload = enabled
+                UpdateManager.setAutoDownloadEnabled(enabled)
+            }
+        )
+    }
+}

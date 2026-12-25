@@ -199,4 +199,32 @@
     <string name="phone_screen_visible_hint">隐藏后双击黑屏可重新显示。</string>
     <string name="phone_screen_mask_hint">手机屏幕已隐藏 · 双击显示</string>
     <string name="phone_screen_mask_reveal_a11y">手机屏幕已隐藏。双击可显示手机屏幕。</string>
+
+    <!-- Phone self-update (issue #391) -->
+    <string name="updates_check_phone">检查手机端更新</string>
+    <string name="updates_checking">正在检查更新…</string>
+    <string name="updates_up_to_date">手机端已是最新版本 (v%1$s)</string>
+    <string name="updates_available">手机端有新版本可用：v%1$s</string>
+    <string name="updates_size_mb">%1$.1f MB</string>
+    <string name="updates_download_btn">下载更新</string>
+    <string name="updates_downloading">正在下载… %1$d%%</string>
+    <string name="updates_ready">手机端：v%1$s 已就绪</string>
+    <string name="updates_install_btn">安装更新</string>
+    <string name="updates_retry">重试</string>
+    <string name="updates_available_title">发现新版本</string>
+    <string name="updates_update_btn">更新</string>
+    <string name="updates_dismiss_btn">忽略</string>
+    <string name="updates_downloading_title">正在下载更新 v%1$s</string>
+    <string name="updates_ready_title">准备安装</string>
+    <string name="updates_installing">正在安装 v%1$s…</string>
+    <string name="updates_auto_check">启动时自动检查更新</string>
+    <string name="updates_auto_check_desc">每 6 小时最多检查一次</string>
+    <string name="updates_auto_download">发现新版本后自动下载</string>
+    <string name="updates_auto_download_desc">校验安装包后提示手动安装</string>
+    <string name="update_invalid_manifest">更新清单无效</string>
+    <string name="update_checksum_mismatch">更新包校验失败（SHA-256 不一致）</string>
+    <string name="update_version_mismatch">更新包版本与清单不一致</string>
+    <string name="update_signature_mismatch">更新包签名与当前应用不一致</string>
+    <string name="update_check_failed">检查更新失败：%1$s</string>
+    <string name="update_install_failed">安装失败：%1$s</string>
 </resources>

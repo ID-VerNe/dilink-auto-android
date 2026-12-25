@@ -200,4 +200,32 @@
     <string name="update_file_not_found">Update file not found</string>
     <string name="update_installer_error">Could not open installer: %s</string>
     <string name="update_rate_limit">GitHub rate limit reached. Try again later.</string>
+
+    <!-- Phone self-update (issue #391) -->
+    <string name="updates_check_phone">Check for phone update</string>
+    <string name="updates_checking">Checking for updates…</string>
+    <string name="updates_up_to_date">Phone: up to date (v%1$s)</string>
+    <string name="updates_available">Phone: v%1$s available</string>
+    <string name="updates_size_mb">%1$.1f MB</string>
+    <string name="updates_download_btn">Download Update</string>
+    <string name="updates_downloading">Downloading… %1$d%%</string>
+    <string name="updates_ready">Phone: v%1$s ready</string>
+    <string name="updates_install_btn">Install Update</string>
+    <string name="updates_retry">Retry</string>
+    <string name="updates_available_title">Update Available</string>
+    <string name="updates_update_btn">Update</string>
+    <string name="updates_dismiss_btn">Dismiss</string>
+    <string name="updates_downloading_title">Downloading Update v%1$s</string>
+    <string name="updates_ready_title">Ready to Install</string>
+    <string name="updates_installing">Installing v%1$s…</string>
+    <string name="updates_auto_check">Check for updates on launch</string>
+    <string name="updates_auto_check_desc">Checks at most once every 6 hours</string>
+    <string name="updates_auto_download">Download updates automatically</string>
+    <string name="updates_auto_download_desc">Verifies the APK and asks before installing</string>
+    <string name="update_invalid_manifest">Update manifest is invalid</string>
+    <string name="update_checksum_mismatch">Update checksum mismatch — download discarded</string>
+    <string name="update_version_mismatch">Update APK version does not match the manifest</string>
+    <string name="update_signature_mismatch">Update APK signature does not match this app</string>
+    <string name="update_check_failed">Update check failed: %1$s</string>
+    <string name="update_install_failed">Install failed: %1$s</string>
 </resources>

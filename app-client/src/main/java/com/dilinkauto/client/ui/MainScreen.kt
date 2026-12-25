@@ -137,6 +137,9 @@ fun MainScreen(
             // Service status
             StatusCard(serviceState)
 
+            // 手机端自更新（issue #391）：仅在发现新版本/下载/待安装/安装中时显示。
+            MainUpdateBanner()
+
             // issue #338：投屏中且用户临时显示了手机屏幕时，给出明确的「隐藏」入口。
             if (serviceState == com.dilinkauto.client.service.SessionState.STREAMING && !phoneScreenHidden) {
                 Spacer(Modifier.height(24.dp))

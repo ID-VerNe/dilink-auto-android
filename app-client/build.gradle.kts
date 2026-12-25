@@ -138,6 +138,9 @@ dependencies {
     implementation("androidx.compose.material:material-icons-extended")
 
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3")
+    // issue #391：自更新清单 update.json 解析（只用 JsonParser 树 API，不走反射）。
+    // 与 :protocol-core 的天气解析同版本，本机 Gradle 缓存已有。
+    implementation("com.google.code.gson:gson:2.10.1")
     implementation("dev.mobile:dadb:1.2.10")
     implementation("dev.rikka.shizuku:api:13.1.5")
     implementation("dev.rikka.shizuku:aidl:13.1.5")

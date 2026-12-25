@@ -26,6 +26,11 @@ object AppPrefs {
     // IdleExitPolicy.sanitizeManualTimeoutMin 夹取。
     const val MANUAL_IDLE_TIMEOUT_MIN = "manual_idle_timeout_min"
 
+    // 手机端自更新（issue #391）：设置页持久化偏好，默认开；属产品持久偏好，
+    // 按 docs/FLAGS.md 归类不登记为临时开关。
+    const val UPDATE_AUTO_CHECK = "update_auto_check"
+    const val UPDATE_AUTO_DOWNLOAD = "update_auto_download"
+
     // Car-side session/settings state (CarConnectionService reads+writes).
     // The desktop app mirrors these same key names in DesktopSettings for
     // config parity — keep both ends resolving to these constants.

@@ -203,7 +203,18 @@ Manages the Shizuku lifecycle and provides shell-level command execution via `IS
 - `execBackground(command)` is fire-and-forget (used for `app_process` so the server outlives the shell stream) and **returns `Boolean`** — `false` when Shizuku is unavailable, the binder is dead, or `newProcess` threw. Callers must treat `false` as "the engine never launched" (audit A-M7, see *Honest deploy status* above). The command is passed to `sh -c` verbatim; the caller decides backgrounding (`setsid … &`), and stripping a trailing `&` and re-adding one used to produce `… & &`, a shell syntax error.
 - `probeVdServer()` runs the shared `VdDeploy.probeCommand` (`pgrep -f`-based `[P]ipelineServer` existence check — no `ps`/`pidof` needed; `pkill -0` is unusable, see `VdDeploy`) and returns `VdProbeResult.ALIVE / GONE / UNKNOWN`, deciding from **stdout only**. This is the Shizuku counterpart of the car/desktop exit-code probe; it deliberately does **not** implement its own wait loop anymore — the convergence rules (two consecutive GONE) live in protocol-core's `vdAwaitExit`. `UNKNOWN` when Shizuku is unavailable or the probe fails, which the deploy sequence treats as "accept the exit" so a dead transport never stalls deployment.
 
-`execAndWait` is used for `shellSync` and `execBackground` + `probeVdServer` for `launch`/`probe` by the `VdDeployExecutor` in `ConnectionService.startVdServerViaShizuku`. The former `waitForVdServerExit(timeoutMs)` polling helper and the `copyToFile` shell-streaming helper are gone.
+`execAndWait` is used for `shellSync` and `execBackground` + `probeVdServer` for `launch`/`probe` by the `VdDeployExecutor` in `ConnectionService.startVdServerViaShizuku`. The former `waitForVdServerExit(timeoutMs)` polling helper stayed gone; `copyToFile(source, destinationPath)` was **restored** in issue #391 for self-update staging — the app's own `filesDir` is not readable by shell UID, so `pm install` needs `cat > '$destinationPath'` streamed into the `newProcess` stdin pipe (30 s deadline, FD closed in `finally`).
+
+### Self-update (UpdateManager, issue #391)
+
+Phone-only in-app updater that consumes the `update.json` manifest published by `.github/workflows/build-release.yml` (issue #390). It is a singleton object (`UpdateManager`) exposing `StateFlow<UpdateState>`; no GitHub API call is made — the manifest is fetched from the fixed URL [`https://github.com/ID-VerNe/dilink-auto-android/releases/latest/download/update.json`](https://github.com/ID-VerNe/dilink-auto-android/releases/latest/download/update.json).
+
+- **State machine** (`UpdateState.kt`): sealed `UpdateState` (`Idle / Checking / Available / Downloading / ReadyToInstall / Installing / UpToDate / Error`) driven by pure `UpdateStateMachine` transitions — one in-flight operation at a time (`startCheck` is rejected while checking/downloading/ready/installing); `UpdatePolicy` holds the version-gate (`Versioning.compareVersions`), the 6 h auto-check cooldown and download progress math (all unit-tested).
+- **Manifest validation** (`UpdateManifest.kt`): strict Gson tree-API parse (no reflection) — `schema == 1` as a JSON number, `version` matching `^\d{8}-\d{4}$`, `tag == "v$version"`, phone APK name/size/sha256/https URL, sha256 hex 64 chars; anything else is rejected as an invalid manifest. Helpers `sha256Hex` / `verifySha256` / `signerDigestsMatch` live here.
+- **Download & verify** (`UpdateManager.kt`): streams to `update.apk.tmp` in `filesDir` with progress, then verifies in order — byte size, SHA-256, and `PackageManager.getPackageArchiveInfo(GET_SIGNING_CERTIFICATES)` → package name equals own package, `versionName == manifest.version`, and `apkContentsSigners` digests equal the installed app's signing certificate (`signerDigestsMatch`). Only after all pass is the temp file renamed to `update.apk`; failures delete the temp and surface a localized error.
+- **Install** (`ApkInstaller.kt`): three-tier fallback, install is always user-initiated (button): (1) Shizuku — stage to `/data/local/tmp/update.apk` via direct copy or `ShizukuManager.copyToFile`, then `execAndWait("pm install -r …")` checking stdout for `Success`; (2) `dadb` install over loopback `127.0.0.1:${Ports.ADB_PORT}` using the app's ADB key pair; (3) system installer via the existing `FileProvider` (`ACTION_VIEW` + `application/vnd.android.package-archive`, `REQUEST_INSTALL_PACKAGES` permission) so the user confirms in the OEM installer UI. On Shizuku/dadb success the staged APK is deleted and state moves to `UpToDate`; if the system installer UI is launched the state falls back to `ReadyToInstall` so a cancelled install can be retried.
+- **Automation**: `init(context)` cleans stale `update.apk.tmp` / `update.apk`; `MainActivity.onResume` (and the onboarding-complete path) calls `checkForUpdate(force = false)`, which checks `update_auto_check` and the 6 h cooldown (`update_last_check_ms`, written only after a successful manifest fetch). Manual "check now" (`force = true`) bypasses both. When a newer version is found and `update_auto_download` is on (both prefs default **on**, `AppPrefs.UPDATE_AUTO_CHECK` / `UPDATE_AUTO_DOWNLOAD`), the download starts automatically; install never auto-starts.
+- **UI** (`UpdateUi.kt`): `MainUpdateBanner` under the status card on the home screen (state-dependent text + `更新`/`下载更新`/`安装更新`/`重试`/`忽略` actions, progress bar while downloading) and `AboutUpdateSection` inside the Settings "About" card (current version, manual check, two auto switches). All labels live in the 10 `values*/strings.xml` locales.
 
 ### FileLog
 
@@ -243,6 +254,9 @@ Later, behaviour-preserving seams added more coverage on top of that:
 | `CarIpLocatorTest` (7) | car-ADB discovery strategies |
 | `ConnectionServiceInitGuardTest` (4) | init-guard invariants |
 | `AdversarialM2Test` (2) | hostile-input characteristics |
+| `UpdateManifestTest` (6) | `update.json` strict parsing — happy path, wrong schema type (`"1"` string), version/tag mismatch, missing/absent phone APK, non-https URL, bad sha256 length; plus `verifySha256` and `signerDigestsMatch` |
+| `UpdateStateMachineTest` (7) | transition table for every `UpdateState`, single-in-flight guards, 6 h auto-check cooldown (`UpdatePolicy`), version gate via `Versioning.compareVersions`, download progress/percent math |
+| `ApkInstallerTest` (2) | `stageApkForShizuku` direct-copy path into a writable staging directory: content copied byte-for-byte, and an existing stale target is overwritten |
 
 See [./IMPLEMENTATION_REPORT_TESTING.md](./IMPLEMENTATION_REPORT_TESTING.md) for the full-project report (all six modules, the locked cross-module invariants, and the audit findings that were deliberately left in place as characterization tests). The app-client findings recorded there that this document references by id: **C-5** (Versioning zero-sentinel), **C-6** (InstallStatus English-substring classification), and the `AppCategorizer` gap.
 
@@ -259,6 +273,7 @@ See [./IMPLEMENTATION_REPORT_TESTING.md](./IMPLEMENTATION_REPORT_TESTING.md) for
 | `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` | Battery exemption so streaming stays alive when the screen is off |
 | `POST_NOTIFICATIONS` | Foreground service notification (Android 13+) |
 | `INTERNET` / `ACCESS_NETWORK_STATE` / `ACCESS_WIFI_STATE` / `CHANGE_WIFI_STATE` | TCP sockets, smart network callback, mDNS |
+| `REQUEST_INSTALL_PACKAGES` | Self-update fallback: launching the system package installer for the downloaded APK (`UpdateManager` → `ApkInstaller` fallback when Shizuku/dadb install is unavailable, issue #391) |
 
 `NotificationService` and the corresponding `BIND_NOTIFICATION_LISTENER_SERVICE` permission are **removed** from the manifest and onboarding (independent project; left the GitHub fork network on 2026-11-01).
 
@@ -267,7 +282,8 @@ See [./IMPLEMENTATION_REPORT_TESTING.md](./IMPLEMENTATION_REPORT_TESTING.md) for
 - Jetpack Compose + Material 3 (Compose BOM 2023.10.01)
 - `material-icons-extended` (still present in `build.gradle.kts`; the perf audit recommended dropping it but the dep has not been removed)
 - `kotlinx-coroutines`
-- `dev.mobile:dadb:1.2.10` (WiFi ADB for car-app install)
+- `dev.mobile:dadb:1.2.10` (WiFi ADB for car-app install and self-update fallback install)
+- `com.google.code.gson:gson:2.10.1` (tree-API parsing of the update manifest, issue #391)
 - `dev.rikka.shizuku:api / aidl / provider:13.1.5`
 - Protocol module (`:protocol`) — shared with the car app and VD server (`:protocol` also pulls in the pure-JVM `:protocol-core`)
 - `app-server.apk` and `vd-server.jar` embedded in `app-client/src/main/assets/` by the `embedServerApk` and `buildVdServer` tasks (only the phone APK is installed manually; the car APK and VD JAR are pushed/embedded automatically). `buildVdServer` dexes `:vd-server` + `:protocol` + `:protocol-core` + the Kotlin stdlib and coroutines into a single JAR for `app_process`; `embedServerApk` refuses to ship a stale APK when the server module has not been built.

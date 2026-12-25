@@ -312,6 +312,7 @@ fun SettingsScreen(
                     Text(stringResource(R.string.about_lib_compose), style = MaterialTheme.typography.bodySmall, color = Color.Gray)
                     Text(stringResource(R.string.about_lib_coroutines), style = MaterialTheme.typography.bodySmall, color = Color.Gray)
                     Text(stringResource(R.string.about_lib_scrcpy), style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+                    AboutUpdateSection()
                 }
             }
 

@@ -198,4 +198,32 @@
     <string name="phone_screen_visible_hint">Un écran masqué réapparaît en touchant deux fois l’écran noir.</string>
     <string name="phone_screen_mask_hint">Écran du téléphone masqué · Touchez deux fois pour afficher</string>
     <string name="phone_screen_mask_reveal_a11y">Écran du téléphone masqué. Touchez deux fois pour afficher l’écran du téléphone.</string>
+
+    <!-- Phone self-update (issue #391) -->
+    <string name="updates_check_phone">Vérifier la mise à jour du téléphone</string>
+    <string name="updates_checking">Vérification des mises à jour…</string>
+    <string name="updates_up_to_date">Téléphone : à jour (v%1$s)</string>
+    <string name="updates_available">Téléphone : v%1$s disponible</string>
+    <string name="updates_size_mb">%1$.1f Mo</string>
+    <string name="updates_download_btn">Télécharger la mise à jour</string>
+    <string name="updates_downloading">Téléchargement… %1$d%%</string>
+    <string name="updates_ready">Téléphone : v%1$s prête</string>
+    <string name="updates_install_btn">Installer la mise à jour</string>
+    <string name="updates_retry">Réessayer</string>
+    <string name="updates_available_title">Mise à jour disponible</string>
+    <string name="updates_update_btn">Mettre à jour</string>
+    <string name="updates_dismiss_btn">Ignorer</string>
+    <string name="updates_downloading_title">Téléchargement de la mise à jour v%1$s</string>
+    <string name="updates_ready_title">Prêt à installer</string>
+    <string name="updates_installing">Installation de la v%1$s…</string>
+    <string name="updates_auto_check">Rechercher les mises à jour au démarrage</string>
+    <string name="updates_auto_check_desc">Vérifie au plus une fois toutes les 6 heures</string>
+    <string name="updates_auto_download">Télécharger les mises à jour automatiquement</string>
+    <string name="updates_auto_download_desc">Vérifie l’APK puis propose l’installation</string>
+    <string name="update_invalid_manifest">Manifeste de mise à jour invalide</string>
+    <string name="update_checksum_mismatch">Somme de contrôle incorrecte — téléchargement rejeté</string>
+    <string name="update_version_mismatch">La version de l’APK ne correspond pas au manifeste</string>
+    <string name="update_signature_mismatch">La signature de l’APK ne correspond pas à cette application</string>
+    <string name="update_check_failed">Échec de la recherche de mise à jour : %1$s</string>
+    <string name="update_install_failed">Échec de l’installation : %1$s</string>
 </resources>

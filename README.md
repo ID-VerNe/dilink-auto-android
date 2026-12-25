@@ -22,6 +22,7 @@
 | 接收端 | 车机 APK 与 Windows 桌面端说同一套协议；桌面端提供镜像窗口、鼠标触摸、应用启动器、D3D11VA 硬解（失败自动回退软解）与 `--probe` 链路探针 |
 | 稳定性 | VD 租约与建屏复用、停止哨兵优雅停机、清理幂等、持续黑屏自愈（3 s 判据）、IDR 请求闸门、无车机连接时按超时自动停服 |
 | 诊断 | 诊断日志开关（release 默认关）、Share Logs 打包 `vd-server.log`、CarLog 跨端时钟基准（回传延迟可换算） |
+| 手机端自更新 | 手机 App 自动检查最新 [Release](https://github.com/ID-VerNe/dilink-auto-android/releases/latest) 的 `update.json`（默认启动检查 + 6 小时冷却，可关），校验 SHA-256 与签名后自动下载（可关），安装走 Shizuku → 本机 dadb → 系统安装器三级降级，全程手动确认安装 |
 
 ## 与 upstream 的关系
 

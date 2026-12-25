@@ -5,6 +5,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import com.dilinkauto.client.service.UpdateManager
 import com.dilinkauto.protocol.AndroidPlatformHooks
 import java.io.ByteArrayOutputStream
 
@@ -15,6 +16,7 @@ class ClientApp : Application() {
         AndroidPlatformHooks.install()
         createNotificationChannels()
         ShizukuManager.init(this)
+        UpdateManager.init(this)
     }
 
     private fun createNotificationChannels() {
