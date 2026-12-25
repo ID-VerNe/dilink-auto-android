@@ -245,7 +245,14 @@ fun DesktopWindow(app: DesktopApp, onClose: () -> Unit) {
                             key(current!!.generation) {
                                 SwingPanel(
                                     background = Color.Black,
-                                    factory = { current.videoView },
+                                    factory = {
+                                        current.videoView.apply {
+                                            onToggleFullscreen = { setFullscreen(!fullscreen) }
+                                        }
+                                    },
+                                    update = { view ->
+                                        view.onToggleFullscreen = { setFullscreen(!fullscreen) }
+                                    },
                                     modifier = Modifier
                                         .fillMaxSize()
                                         .semantics { contentDescription = SwingVideoView.ACCESSIBLE_NAME },
@@ -381,6 +388,7 @@ fun DesktopWindow(app: DesktopApp, onClose: () -> Unit) {
                 }
             }
         }
+        }
     }
 }
 
@@ -444,10 +452,10 @@ internal fun NavRail(
             modifier = Modifier.selectableGroup(),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            RailButton("镜像", onClick = { onSelectView(DesktopView.MIRROR) }, selected = view == DesktopView.MIRROR)
-            RailButton("连接", onClick = { onSelectView(DesktopView.SETUP) }, selected = view == DesktopView.SETUP)
-            RailButton("应用", onClick = { onSelectView(DesktopView.APPS) }, selected = view == DesktopView.APPS)
-            RailButton("显示", onClick = { onSelectView(DesktopView.DISPLAY) }, selected = view == DesktopView.DISPLAY)
+            RailButton("镜像", onClick = { onSelectView(DesktopView.MIRROR) }, selected = view == DesktopView.MIRROR, role = Role.Tab)
+            RailButton("连接", onClick = { onSelectView(DesktopView.SETUP) }, selected = view == DesktopView.SETUP, role = Role.Tab)
+            RailButton("应用", onClick = { onSelectView(DesktopView.APPS) }, selected = view == DesktopView.APPS, role = Role.Tab)
+            RailButton("显示", onClick = { onSelectView(DesktopView.DISPLAY) }, selected = view == DesktopView.DISPLAY, role = Role.Tab)
         }
 
         Spacer(Modifier.height(4.dp))
@@ -473,13 +481,14 @@ private fun RailButton(
             onClick = onClick,
         )
     } else {
-        Modifier.clickable(role = Role.Button, onClick = onClick)
+        Modifier.clickable(role = role, onClick = onClick)
     }
     val shape = RoundedCornerShape(8.dp)
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .height(IntrinsicSize.Min)
+            .accessibleFocusRing(shape)
             .clip(shape)
             .background(if (selected == true) Palette.ButtonActive else Palette.Button)
             .border(

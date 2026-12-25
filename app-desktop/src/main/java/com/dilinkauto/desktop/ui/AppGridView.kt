@@ -77,6 +77,7 @@ private fun AppTile(app: AppEntry, onClick: () -> Unit) {
     val shape = RoundedCornerShape(10.dp)
     Column(
         modifier = Modifier
+            .accessibleFocusRing(shape)
             .clip(shape)
             .background(Palette.Button)
             .border(1.dp, Palette.Border, shape)
