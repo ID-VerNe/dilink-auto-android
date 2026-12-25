@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -29,9 +30,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import com.dilinkauto.protocol.TextInput
 import com.dilinkauto.server.R
 import com.dilinkauto.server.service.AcControlState
@@ -154,6 +159,12 @@ fun CarShell(service: CarConnectionService) {
     val showStreamingMode = hasApps &&
             (isConnected || state == CarConnectionService.State.CONNECTING)
 
+    // 导航栏断开键二次确认弹窗：若弹窗打开期间手机端自行断开，自动收起弹窗。
+    var showDisconnectConfirm by remember { mutableStateOf(false) }
+    LaunchedEffect(showStreamingMode) {
+        if (!showStreamingMode) showDisconnectConfirm = false
+    }
+
     // When VD stack empties (after back presses), go to home screen
     LaunchedEffect(service) {
         service.vdStackEmpty.collect {
@@ -192,12 +203,7 @@ fun CarShell(service: CarConnectionService) {
             currentScreen = Screen.APP
         }
     }
-    val onDisconnect = remember(service) {
-        {
-            service.disconnectFromPhone()
-            currentScreen = Screen.HOME
-        }
-    }
+    val onDisconnect = remember { { showDisconnectConfirm = true } }
 
     // 叶子宿主：应用详情弹窗与空调弹出设置块，各自独立收集所需状态流。
     AppInfoDialogHost(service = service)
@@ -206,6 +212,60 @@ fun CarShell(service: CarConnectionService) {
         sheetState = acSheetState,
         onDismiss = onDismissAcSheet,
     )
+
+    if (showDisconnectConfirm) {
+        AlertDialog(
+            onDismissRequest = { showDisconnectConfirm = false },
+            title = {
+                Text(
+                    stringResource(R.string.action_disconnect_confirm_title),
+                    color = Color.White,
+                    style = MaterialTheme.typography.titleLarge
+                )
+            },
+            text = {
+                Text(
+                    stringResource(R.string.action_disconnect_confirm_body),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodyLarge
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showDisconnectConfirm = false
+                        service.disconnectFromPhone()
+                        currentScreen = Screen.HOME
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = Color.White
+                    ),
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
+                    Text(
+                        stringResource(R.string.action_disconnect),
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showDisconnectConfirm = false },
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
+                    Text(
+                        stringResource(R.string.action_cancel),
+                        color = Color.White,
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                }
+            },
+            containerColor = MaterialTheme.colorScheme.surface,
+            titleContentColor = Color.White,
+            textContentColor = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
 
     if (showStreamingMode) {
         val textInputHolder = remember(service) {

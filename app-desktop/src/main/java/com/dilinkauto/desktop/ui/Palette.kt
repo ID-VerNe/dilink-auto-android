@@ -9,12 +9,17 @@ import androidx.compose.ui.graphics.Color
  * 被窗口外壳、应用网格与显示面板共用，因此不再锁在窗口文件里。
  */
 internal object Palette {
-    val Backdrop = Color(0xFF101014)
-    val Rail = Color(0xFF1B1B1F)
-    val Button = Color(0xFF2A2A31)
-    val ButtonActive = Color(0xFF3A3A42)
-    val Divider = Color(0xFF33333A)
-    val Text = Color(0xFFE6E6E9)
-    val TextDim = Color(0xFF9A9AA2)
+    val Backdrop = Color(0xFF111317)
+    val SurfaceLow = Color(0xFF1A1C20)
+    val Card = Color(0xFF1E2024)
+    val Rail = Color(0xFF1E2024)
+    val Button = Color(0xFF282A2E)
+    val ButtonActive = Color(0xFF333539)
+    val Divider = Color(0xFF434655)
+    val Text = Color(0xFFE2E2E8)
+    val TextDim = Color(0xFFC3C6D7)
     val Accent = Color(0xFF4C8DFF)
+    val PrimaryContainer = Color(0xFF2563EB)
+    val OnPrimaryContainer = Color(0xFFEEEFFF)
+    val Warning = Color(0xFFFFB95F)
 }
