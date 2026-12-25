@@ -9,8 +9,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -20,8 +22,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dilinkauto.server.ui.theme.NavBarBackgroundColor
@@ -65,6 +69,10 @@ data class InfoChip(val text: String, val onClick: (() -> Unit)? = null)
 @Composable
 fun InfoChipColumn(chips: List<InfoChip>, modifier: Modifier = Modifier) {
     if (chips.isEmpty()) return
+    val railTextStyle = MaterialTheme.typography.labelMedium.copy(
+        fontSize = 12.sp,
+        fontFeatureSettings = "tnum"
+    )
     Column(
         modifier = modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -75,43 +83,48 @@ fun InfoChipColumn(chips: List<InfoChip>, modifier: Modifier = Modifier) {
                 Text(
                     text = chip.text,
                     color = Color.White,
-                    style = MaterialTheme.typography.labelMedium.copy(
-                        fontSize = 12.sp,
-                        fontFeatureSettings = "tnum"
-                    ),
+                    style = railTextStyle,
                     textAlign = TextAlign.Center,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             } else {
-                ClickableInfoChip(chip)
+                ClickableInfoChip(
+                    chip = chip,
+                    textStyle = railTextStyle,
+                    minHeight = 44.dp,
+                )
             }
         }
     }
 }
 
 /**
- * 可点 chip 的统一形态（issue #278-PA）：胶囊描边 + `clickable`。
- * 描边与既有展示 chip 视觉区分（可点语义可发现性）；文本样式与展示 chip 完全一致，
- * 栏内高度不跳变。左栏 76dp 定宽内水平 padding 收敛（4dp），撑不破栏宽。
+ * 可点 chip 的统一形态（issue #278-PA）：胶囊描边 + `clickable` + 触控下限。
+ * 保证至少 48dp 宽与 [minHeight] 高（左栏 44dp、竖屏顶栏 48dp），
+ * 并在左栏 76dp 定宽内收敛水平内边距，撑不破栏宽。
  */
 @Composable
-private fun ClickableInfoChip(chip: InfoChip) {
+private fun ClickableInfoChip(
+    chip: InfoChip,
+    textStyle: TextStyle,
+    minHeight: Dp,
+) {
+    val shape = RoundedCornerShape(50)
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
-            .clip(RoundedCornerShape(50))
-            .border(1.dp, Color.White.copy(alpha = 0.5f), RoundedCornerShape(50))
+            .widthIn(min = 48.dp)
+            .heightIn(min = minHeight)
+            .clip(shape)
+            .border(1.dp, MaterialTheme.colorScheme.primary, shape)
             .clickable(onClickLabel = chip.text) { chip.onClick?.invoke() }
-            .padding(horizontal = 4.dp, vertical = 2.dp)
+            .padding(horizontal = 8.dp, vertical = 2.dp)
     ) {
         Text(
             text = chip.text,
             color = Color.White,
-            style = MaterialTheme.typography.labelMedium.copy(
-                fontSize = 12.sp,
-                fontFeatureSettings = "tnum"
-            ),
+            style = textStyle,
             textAlign = TextAlign.Center,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
@@ -143,7 +156,11 @@ fun InfoBar(chips: List<InfoChip>, modifier: Modifier = Modifier) {
                     overflow = TextOverflow.Ellipsis
                 )
             } else {
-                ClickableInfoChip(chip)
+                ClickableInfoChip(
+                    chip = chip,
+                    textStyle = MaterialTheme.typography.titleMedium,
+                    minHeight = 48.dp,
+                )
             }
         }
     }

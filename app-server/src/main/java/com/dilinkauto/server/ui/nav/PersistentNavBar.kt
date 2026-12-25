@@ -83,6 +83,7 @@ private fun NavActionButtons(
     inputActive: Boolean = false,
     onInput: () -> Unit = {},
     reverse: Boolean = false,
+    compact: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     for (action in NavBarLayout.actions(reverse, inputAvailable)) {
@@ -96,6 +97,7 @@ private fun NavActionButtons(
                 label = stringResource(R.string.nav_home),
                 onClick = onHome,
                 enabled = enabled,
+                compact = compact,
                 modifier = modifier
             )
             NavAction.Back -> NavActionButton(
@@ -103,6 +105,7 @@ private fun NavActionButtons(
                 label = stringResource(R.string.nav_back),
                 onClick = onBack,
                 enabled = enabled,
+                compact = compact,
                 modifier = modifier
             )
             NavAction.Recent -> NavActionButton(
@@ -110,6 +113,7 @@ private fun NavActionButtons(
                 label = stringResource(R.string.nav_recent),
                 onClick = onRecent,
                 enabled = enabled,
+                compact = compact,
                 modifier = modifier
             )
             NavAction.Eject -> NavActionButton(
@@ -118,6 +122,7 @@ private fun NavActionButtons(
                 onClick = onDisconnect,
                 enabled = enabled,
                 tint = MaterialTheme.colorScheme.error,
+                compact = compact,
                 modifier = modifier
             )
             NavAction.Input -> NavActionButton(
@@ -130,6 +135,7 @@ private fun NavActionButtons(
                 } else {
                     MaterialTheme.colorScheme.onSurfaceVariant
                 },
+                compact = compact,
                 modifier = modifier
             )
         }
@@ -159,26 +165,35 @@ fun PersistentNavBar(
     onInput: () -> Unit = {}
 ) {
     val navBarDp = rememberNavBarSize()
+    val compact = NavBarLayout.useCompactRailButtons(
+        screenHeightDp = LocalConfiguration.current.screenHeightDp,
+        inputAvailable = inputAvailable,
+        hasClickableChip = chips.any { it.onClick != null },
+    )
 
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         // 有 chip 时 chip 与按键作为一个居中的整组，避免按键位置被顶到栏底后跳变。
-        // 5 键（各 48dp）+ 1dp 分割线 + 信息 chip 需塞进 1280x800@2.4（约 333dp 高）：
-        // 间距 2dp、上下 padding 2dp，保证 5 键均保持 48dp 触控高度且不裁剪。
-        verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
+        // 5 键 + 44dp 空调 chip 同现于 1280x800@2.4（333dp 高）时走紧凑态（2dp 间距 + 44dp 键高），
+        // 总高 332dp ≤ 333dp，防止底部输入键被挤出屏幕外；其余场景维持 3dp 间距 + 48dp 键高。
+        verticalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 3.dp, Alignment.CenterVertically),
         modifier = modifier
             .width(navBarDp)
             .fillMaxHeight()
             .background(NavBarBackgroundColor)
             .padding(vertical = 2.dp, horizontal = 4.dp)
     ) {
-        InfoChipColumn(chips = chips, modifier = Modifier.padding(bottom = 2.dp))
+        InfoChipColumn(
+            chips = chips,
+            modifier = if (compact) Modifier else Modifier.padding(bottom = 2.dp),
+        )
         NavActionButtons(
             onBack = onBack, onHome = onHome, onRecent = onRecent,
             onDisconnect = onDisconnect, connected = connected,
             inputAvailable = inputAvailable,
             inputActive = inputActive,
-            onInput = onInput
+            onInput = onInput,
+            compact = compact,
         )
     }
 }

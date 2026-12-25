@@ -64,4 +64,44 @@ internal object NavBarLayout {
         NavAction.Input -> inputAvailable
         else -> true
     }
+
+    /** 左侧常驻栏启用紧凑按钮高度的屏幕高度阈值（dp）：1280×800@2.4 为 333dp < 360dp。 */
+    const val COMPACT_RAIL_HEIGHT_THRESHOLD_DP = 360
+
+    /**
+     * 当 5 个导航键与 44dp 可点空调 chip 同时出现在 333dp 车机横屏左栏时，
+     * 收缩导航键至 44dp（36dp 图标 + 4dp 上下内边距）并收紧间距至 2dp，
+     * 防止底部输入键被顶出屏幕外。
+     */
+    fun useCompactRailButtons(
+        screenHeightDp: Int,
+        inputAvailable: Boolean,
+        hasClickableChip: Boolean,
+    ): Boolean = screenHeightDp < COMPACT_RAIL_HEIGHT_THRESHOLD_DP && inputAvailable && hasClickableChip
+
+    /** 估算左栏总高度（dp），用于单测钉死 333dp 视口不溢出的几何约束。 */
+    fun estimatedRailHeightDp(
+        plainChipCount: Int,
+        clickableChipCount: Int,
+        inputAvailable: Boolean,
+        screenHeightDp: Int,
+    ): Int {
+        val compact = useCompactRailButtons(
+            screenHeightDp = screenHeightDp,
+            inputAvailable = inputAvailable,
+            hasClickableChip = clickableChipCount > 0,
+        )
+        val buttonCount = actions(reverse = false, inputAvailable = inputAvailable).size
+        val buttonHeight = if (compact) 44 else 48
+        val railGap = if (compact) 2 else 3
+        val totalChips = plainChipCount + clickableChipCount
+        val chipsHeight = if (totalChips == 0) {
+            0
+        } else {
+            plainChipCount * 16 + clickableChipCount * 44 + (totalChips - 1) * 2 + if (compact) 0 else 2
+        }
+        val childCount = (if (totalChips > 0) 1 else 0) + buttonCount
+        val outerVerticalPadding = 4
+        return outerVerticalPadding + chipsHeight + buttonCount * buttonHeight + (childCount - 1).coerceAtLeast(0) * railGap
+    }
 }
