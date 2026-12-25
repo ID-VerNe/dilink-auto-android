@@ -69,6 +69,7 @@ internal fun CheckRow(
             .padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        val boxShape = RoundedCornerShape(4.dp)
         Box(
             modifier = Modifier
                 .size(16.dp)

@@ -228,7 +228,7 @@ fun InstallStageProgress(
                                 color = MaterialTheme.colorScheme.primary)
                             "pending" -> Box(modifier = Modifier
                                 .size(6.dp)
-                                .background(Color(0xFF30363D), RoundedCornerShape(3.dp)))
+                                .background(MaterialTheme.colorScheme.outline, RoundedCornerShape(3.dp)))
                         }
                     }
                     Spacer(Modifier.width(8.dp))

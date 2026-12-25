@@ -475,7 +475,7 @@ fun AppGrid(
                         onClick = { onAppClick(app.packageName) },
                         onUninstall = { pendingUninstall = tile },
                         onAppInfo = { onAppInfo(app.packageName) },
-                        onTogglePin = { togglePin(app.packageName) }
+                        onTogglePin = { onTogglePin(app.packageName) }
                     )
                 }
             }

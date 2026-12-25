@@ -19,13 +19,15 @@ val CarDark = darkColorScheme(
     primary = Color(UiPalette.PRIMARY),
     onPrimary = Color(UiPalette.ON_PRIMARY),
     secondary = Color(UiPalette.SECONDARY),
+    onSecondary = Color(UiPalette.ON_SECONDARY),
     tertiary = Color(0xFF4CAF50),
     background = Color(UiPalette.BACKGROUND),
     surface = Color(UiPalette.SURFACE),
     surfaceVariant = Color(0xFF1E2430),
     onBackground = Color(UiPalette.ON_BACKGROUND),
     onSurface = Color(UiPalette.ON_SURFACE),
-    onSurfaceVariant = Color(0xFFAAAAAA),
+    onSurfaceVariant = Color(UiPalette.ON_SURFACE_VARIANT),
+    outline = Color(UiPalette.OUTLINE),
     error = Color(0xFFEF5350)
 )
 
@@ -95,4 +97,4 @@ val ChipUnselectedColor = Color(0xFF21262D)
 val CardElevatedColor = Color(0xFF1A2332)
 
 /** Unfocused text-field border. */
-val OutlineBorderColor = Color(0xFF2A2F3A)
+val OutlineBorderColor = Color(UiPalette.OUTLINE)

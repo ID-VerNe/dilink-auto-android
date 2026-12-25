@@ -19,16 +19,19 @@ internal object Palette {
     val Text = Color(0xFFE2E2E8)
     val TextDim = Color(0xFFC3C6D7)
     val Accent = Color(0xFF4C8DFF)
-    val PrimaryContainer = Color(0xFF2563EB)
-    val OnPrimaryContainer = Color(0xFFEEEFFF)
-    val Warning = Color(0xFFFFB95F)
-    // #446 连接向导/显示设置引入的语义色别名（沿用 HEAD 配色体系）
+    val Border = Color(0xFF7E7E8C)
+    val FocusRing = Color(0xFFFFFFFF)
+    // 兼容早期命名/语义化别名
+    val SurfaceLow = Color(0xFF17171B)
+    val Card = Color(0xFF1B1B1F)
     val CardSurface = Card
     val ListSurface = Card
     val InputSurface = Button
-    val Border = Divider
     val TextMuted = TextDim
     val AccentText = Accent
-    val OnAccent = Color(0xFF0B1220)
+    val OnAccent = Backdrop
     val Error = Color(0xFFFFB4AB)
+    val PrimaryContainer = Color(0xFF2563EB)
+    val OnPrimaryContainer = Color(0xFFEEEFFF)
+    val Warning = Color(0xFFFFB95F)
 }

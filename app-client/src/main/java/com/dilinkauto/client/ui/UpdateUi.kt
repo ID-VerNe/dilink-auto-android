@@ -49,7 +49,6 @@ private val UPDATE_GREEN_BG = Color(0xFF1B3A2A)
 private val UPDATE_ORANGE = Color(0xFFFFA726)
 private val UPDATE_RED = Color(0xFFEF5350)
 private val UPDATE_SUBTEXT = Color(0xFFB0BEC5)
-private val UPDATE_TRACK = Color(0xFF30363D)
 
 /**
  * 主界面顶部的更新横幅（issue #391）：只在发现新版本 / 下载中 / 待安装 /
@@ -95,7 +94,7 @@ fun MainUpdateBanner() {
                             modifier = Modifier.weight(1f),
                             shape = RoundedCornerShape(12.dp)
                         ) {
-                            Text(stringResource(R.string.updates_dismiss_btn), color = Color.Gray)
+                            Text(stringResource(R.string.updates_dismiss_btn), color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
@@ -115,7 +114,7 @@ fun MainUpdateBanner() {
                         progress = s.progress / 100f,
                         modifier = Modifier.fillMaxWidth(),
                         color = MaterialTheme.colorScheme.primary,
-                        trackColor = UPDATE_TRACK
+                        trackColor = MaterialTheme.colorScheme.outline
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(stringResource(R.string.updates_downloading, s.progress), style = MaterialTheme.typography.bodySmall, color = Color.Gray)
@@ -227,7 +226,7 @@ fun AboutUpdateSection() {
                 progress = s.progress / 100f,
                 modifier = Modifier.fillMaxWidth(),
                 color = MaterialTheme.colorScheme.primary,
-                trackColor = UPDATE_TRACK
+                trackColor = MaterialTheme.colorScheme.outline
             )
             Spacer(Modifier.height(8.dp))
             Text(stringResource(R.string.updates_downloading, s.progress), style = MaterialTheme.typography.bodySmall, color = Color.Gray)

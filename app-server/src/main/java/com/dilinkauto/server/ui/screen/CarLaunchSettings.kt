@@ -1,5 +1,6 @@
 package com.dilinkauto.server.ui.screen
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -180,6 +181,7 @@ internal fun SettingSection(
                 Button(
                     onClick = { onValueChange(value) },
                     shape = RoundedCornerShape(8.dp),
+                    border = if (isSelected) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = if (isSelected) MaterialTheme.colorScheme.primary else ChipUnselectedColor,
                         // onPrimary is black in this theme: white on the light-blue

@@ -16,6 +16,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.dilinkauto.protocol.AppCategory
 import com.dilinkauto.server.ServerApp
@@ -30,19 +33,31 @@ fun NavActionButton(
     label: String,
     onClick: () -> Unit,
     enabled: Boolean = true,
+    active: Boolean = false,
     tint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     compact: Boolean = false,
     modifier: Modifier = Modifier
 ) {
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
+    val containerColor = if (active) MaterialTheme.colorScheme.primary else Color.Transparent
+    val resolvedTint = if (active) {
+        if (enabled) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.38f)
+    } else {
+        if (enabled) tint else tint.copy(alpha = 0.38f)
+    }
+    val shape = if (active) RoundedCornerShape(50) else RoundedCornerShape(8.dp)
+
+    Box(
+        contentAlignment = Alignment.Center,
         modifier = modifier
             // The icon is 40dp, so without a floor the touch target in the rail
             // was only 40dp wide — under the 44–48dp guidance, on a control that
             // is tapped blind while driving (audit UX-11). The rail has 68dp of
             // usable width, so a 48dp floor fits without clipping.
             .widthIn(min = 48.dp)
-            .clip(RoundedCornerShape(8.dp))
+            .heightIn(min = 48.dp)
+            .clip(shape)
+            .background(containerColor)
+            .semantics { selected = active }
             // 禁用态（issue #152-PA 的「最近」键在重握手窗口内）不响应点击，
             // 避免把 GO_RECENT 发进正在拆除的连接、刷 `dropped` 日志。
             .clickable(enabled = enabled, onClick = onClick)
@@ -53,9 +68,19 @@ fun NavActionButton(
         Icon(
             icon,
             contentDescription = label,
-            tint = if (enabled) tint else tint.copy(alpha = 0.38f),
-            modifier = Modifier.size(if (compact) 36.dp else 40.dp)
+            tint = resolvedTint,
+            modifier = Modifier.size(if (compact) 36.dp else if (active) 34.dp else 40.dp)
         )
+        if (active) {
+            // WCAG 2.2 SC 1.4.1：激活态除实心胶囊外增加 3dp 指示条，灰度下仍可分辨
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .width(20.dp)
+                    .height(3.dp)
+                    .background(MaterialTheme.colorScheme.onPrimary, RoundedCornerShape(1.5.dp))
+            )
+        }
     }
 }
 

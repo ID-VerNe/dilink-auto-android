@@ -14,9 +14,13 @@ package com.dilinkauto.protocol
 object UiPalette {
     val PRIMARY: Int = 0xFF4FC3F7.toInt()
     val ON_PRIMARY: Int = 0xFF000000.toInt()
-    val SECONDARY: Int = 0xFF1A73E8.toInt()
+    val SECONDARY: Int = 0xFF58A6FF.toInt()
+    val ON_SECONDARY: Int = 0xFF000000.toInt()
     val BACKGROUND: Int = 0xFF0D1117.toInt()
     val SURFACE: Int = 0xFF161B22.toInt()
     val ON_BACKGROUND: Int = 0xFFFFFFFF.toInt()
     val ON_SURFACE: Int = 0xFFFFFFFF.toInt()
+    val ON_SURFACE_VARIANT: Int = 0xFFB0BEC5.toInt()
+    val OUTLINE: Int = 0xFF6E7681.toInt()
+    val MASK_HINT: Int = 0xFF7A7A7A.toInt()
 }

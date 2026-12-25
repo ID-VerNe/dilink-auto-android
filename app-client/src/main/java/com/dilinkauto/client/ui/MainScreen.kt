@@ -135,7 +135,7 @@ fun MainScreen(
                                 Text(stringResource(R.string.samsung_settings_guide), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
                             }
                             TextButton(onClick = { samsungWarningDismissed = true }) {
-                                Text(stringResource(R.string.onboarding_skip_btn), style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+                                Text(stringResource(R.string.onboarding_skip_btn), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                     }

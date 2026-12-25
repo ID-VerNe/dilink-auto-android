@@ -92,6 +92,7 @@
     <string name="onboarding_start">Start Using DiLink-Auto</string>
     <string name="onboarding_skip_btn">Skip for now</string>
     <string name="onboarding_granted_label">Granted</string>
+    <string name="onboarding_step_progress">Step %1$d of %2$d</string>
 
     <!-- Share Logs -->
     <string name="share_logs_title">Share Logs</string>

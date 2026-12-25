@@ -2,6 +2,7 @@ package com.dilinkauto.desktop.ui
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -67,10 +68,12 @@ fun AppGridView(
 
 @Composable
 private fun AppTile(app: AppEntry, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(10.dp)
     Column(
         modifier = Modifier
-            .clip(RoundedCornerShape(10.dp))
+            .clip(shape)
             .background(Palette.Button)
+            .border(1.dp, Palette.Border, shape)
             .clickable(onClick = onClick)
             .padding(10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,

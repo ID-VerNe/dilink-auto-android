@@ -111,12 +111,7 @@ private fun NavActionButtons(
                 label = stringResource(R.string.ime_input_button),
                 onClick = onInput,
                 enabled = enabled,
-                tint = if (inputActive) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
-                compact = compact,
+                active = inputActive,
                 modifier = modifier
             )
         }
