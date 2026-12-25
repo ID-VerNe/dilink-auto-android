@@ -27,10 +27,44 @@ import com.dilinkauto.protocol.PlatformLog
  * [com.dilinkauto.desktop.ui.SwingVideoView]，应用列表在
  * [com.dilinkauto.desktop.apps.AppCatalog]，窗口模式的编排在 [DesktopApp]。
  */
-fun main(args: Array<String>) {
+internal sealed class StartupPlan {
+    data class ExitMissingHost(val usage: String) : StartupPlan()
+    data class Probe(val config: DesktopConfig) : StartupPlan()
+    data class Window(val config: DesktopConfig) : StartupPlan()
+}
+
+internal fun resolveStartupPlan(
+    args: Array<String>,
+    settings: DesktopSettings,
+    configFilePath: String,
+): StartupPlan {
     val probe = args.contains("--probe")
     val positional = args.filterNot { it.startsWith("--") }
 
+    val host = positional.getOrNull(0)?.takeIf { it.isNotBlank() }
+        ?: settings.devPhoneIp.ifBlank { null }
+
+    if (probe && host == null) {
+        val usage = "用法: app-desktop [手机IP] [宽=1280] [高=720] [--probe]\n" +
+            "也可在 $configFilePath 里填写 \"dev_phone_ip\"。"
+        return StartupPlan.ExitMissingHost(usage)
+    }
+
+    val width = positional.getOrNull(1)?.toIntOrNull() ?: DEFAULT_VIEWPORT_WIDTH
+    val height = positional.getOrNull(2)?.toIntOrNull() ?: DEFAULT_VIEWPORT_HEIGHT
+
+    val config = DesktopConfig(
+        phoneHost = host.orEmpty(),
+        viewportWidth = width,
+        viewportHeight = height,
+        targetFps = settings.startupFps,
+        bitrate = settings.startupBitrate,
+        dpiOverride = settings.startupDpi,
+    )
+    return if (probe) StartupPlan.Probe(config) else StartupPlan.Window(config)
+}
+
+fun main(args: Array<String>) {
     // 1) 配置：先读 config.json（首次运行落一份默认配置，方便用户直接编辑）。
     val configFile = DesktopPaths.configFile()
     val settingsStore = DesktopSettingsStore(configFile)
@@ -44,39 +78,44 @@ fun main(args: Array<String>) {
     installDesktopLogging(log)
     log.info(TAG, "config: ${configFile.absolutePath} (log_enabled=${settings.logEnabled})")
 
-    // 3) 手机 IP：命令行 > config.json，都没有就给用法提示。
-    val host = positional.getOrNull(0)?.takeIf { it.isNotBlank() }
-        ?: settings.devPhoneIp.ifBlank { null }
-    if (host == null) {
-        val usage = "用法: app-desktop [手机IP] [宽=1280] [高=720] [--probe]\n" +
-            "也可在 ${configFile.absolutePath} 里填写 \"dev_phone_ip\"。"
-        println(usage)
-        log.info(TAG, "缺少手机 IP，已退出")
-        log.close()
-        return
-    }
+    // 3) 启动模式：--probe 仍要求提供手机 IP；GUI 模式即使未配置 IP 也始终打开窗口进入连接向导。
+    when (val plan = resolveStartupPlan(args, settings, configFile.absolutePath)) {
+        is StartupPlan.ExitMissingHost -> {
+            println(plan.usage)
+            log.info(TAG, "缺少手机 IP，已退出")
+            log.close()
+            return
+        }
 
-    val width = positional.getOrNull(1)?.toIntOrNull() ?: DEFAULT_VIEWPORT_WIDTH
-    val height = positional.getOrNull(2)?.toIntOrNull() ?: DEFAULT_VIEWPORT_HEIGHT
+        is StartupPlan.Probe -> {
+            val config = plan.config
+            log.info(
+                TAG,
+                "探针目标 ${config.phoneHost} 视口 ${config.viewportWidth}x${config.viewportHeight} " +
+                    "fps=${config.targetFps} bitrate=${config.bitrate} dpiOverride=${config.dpiOverride}",
+            )
+            try {
+                ProbeRunner(config, log).run()
+            } finally {
+                log.close()
+            }
+        }
 
-    val config = DesktopConfig(
-        phoneHost = host,
-        viewportWidth = width,
-        viewportHeight = height,
-        targetFps = settings.startupFps,
-        bitrate = settings.startupBitrate,
-        dpiOverride = settings.startupDpi,
-    )
-    log.info(
-        TAG,
-        "连接目标 ${config.phoneHost} 视口 ${width}x$height fps=${config.targetFps} " +
-            "bitrate=${config.bitrate} dpiOverride=${config.dpiOverride} hwaccel=${settings.startupHwaccel}",
-    )
-
-    try {
-        if (probe) ProbeRunner(config, log).run() else runWindow(config, settings, configFile, log)
-    } finally {
-        log.close()
+        is StartupPlan.Window -> {
+            val config = plan.config
+            val targetLabel = config.phoneHost.ifBlank { "(未配置，进入连接向导)" }
+            log.info(
+                TAG,
+                "连接目标 $targetLabel 视口 ${config.viewportWidth}x${config.viewportHeight} " +
+                    "fps=${config.targetFps} bitrate=${config.bitrate} dpiOverride=${config.dpiOverride} " +
+                    "hwaccel=${settings.startupHwaccel}",
+            )
+            try {
+                runWindow(config, settings, configFile, log)
+            } finally {
+                log.close()
+            }
+        }
     }
 }
 

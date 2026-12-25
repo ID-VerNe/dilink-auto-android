@@ -22,4 +22,13 @@ internal object Palette {
     val PrimaryContainer = Color(0xFF2563EB)
     val OnPrimaryContainer = Color(0xFFEEEFFF)
     val Warning = Color(0xFFFFB95F)
+    // #446 连接向导/显示设置引入的语义色别名（沿用 HEAD 配色体系）
+    val CardSurface = Card
+    val ListSurface = Card
+    val InputSurface = Button
+    val Border = Divider
+    val TextMuted = TextDim
+    val AccentText = Accent
+    val OnAccent = Color(0xFF0B1220)
+    val Error = Color(0xFFFFB4AB)
 }

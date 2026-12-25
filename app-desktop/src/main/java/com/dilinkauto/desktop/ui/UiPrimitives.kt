@@ -1,21 +1,28 @@
 package com.dilinkauto.desktop.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dilinkauto.desktop.SessionState
@@ -33,13 +40,16 @@ import kotlinx.coroutines.flow.MutableStateFlow
 /** 小节标题。 */
 @Composable
 internal fun SectionTitle(text: String) {
-    BasicText(text, style = TextStyle(color = Palette.Text, fontSize = 14.sp))
+    BasicText(
+        text,
+        style = TextStyle(color = Palette.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold),
+    )
 }
 
 /** 正文说明。 */
 @Composable
 internal fun Body(text: String) {
-    BasicText(text, style = TextStyle(color = Palette.TextDim, fontSize = 12.sp))
+    BasicText(text, style = TextStyle(color = Palette.TextDim, fontSize = 12.sp, lineHeight = 18.sp))
 }
 
 /** 无 material 依赖的勾选行：左侧一个方块 + 标签。 */
@@ -50,7 +60,7 @@ internal fun CheckRow(
     onCheckedChange: (Boolean) -> Unit,
     enabled: Boolean = true,
 ) {
-    val color = if (enabled) Palette.Text else Palette.TextDim
+    val color = if (enabled) Palette.Text else Palette.TextMuted
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -63,30 +73,117 @@ internal fun CheckRow(
             modifier = Modifier
                 .size(16.dp)
                 .clip(RoundedCornerShape(4.dp))
-                .background(if (checked) Palette.Accent else Palette.Button),
+                .background(if (checked) Palette.Accent else Palette.Button)
+                .border(1.dp, if (checked) Palette.Accent else Palette.Border, RoundedCornerShape(4.dp)),
             contentAlignment = Alignment.Center,
         ) {
-            if (checked) BasicText("✓", style = TextStyle(color = Palette.Backdrop, fontSize = 11.sp))
+            if (checked) BasicText("✓", style = TextStyle(color = Palette.OnAccent, fontSize = 11.sp))
         }
         Spacer(Modifier.width(8.dp))
         BasicText(label, style = TextStyle(color = color, fontSize = 13.sp))
     }
 }
 
-/** 无 material 依赖的按钮。[primary] = 强调色底 + 深色文字（如「重试连接」）。 */
+/** 无 material 依赖的胶囊开关（用于连接向导与显示设置中的显式同意开关）。 */
 @Composable
-internal fun ActionButton(label: String, onClick: () -> Unit, primary: Boolean = false) {
+internal fun ToggleSwitch(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    enabled: Boolean = true,
+    modifier: Modifier = Modifier,
+) {
+    val trackColor = if (checked) Palette.Accent else Palette.InputSurface
+    val borderColor = if (checked) Palette.Accent else Palette.Border
+    val knobColor = if (checked) Palette.OnAccent else Palette.TextDim
+
     Box(
-        modifier = Modifier
-            .clip(RoundedCornerShape(8.dp))
-            .background(if (primary) Palette.Accent else Palette.Button)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+        modifier = modifier
+            .alpha(if (enabled) 1f else 0.5f)
+            .size(width = 38.dp, height = 22.dp)
+            .clip(CircleShape)
+            .background(trackColor)
+            .border(1.dp, borderColor, CircleShape)
+            .clickable(enabled = enabled) { onCheckedChange(!checked) }
+            .padding(3.dp),
+        contentAlignment = if (checked) Alignment.CenterEnd else Alignment.CenterStart,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(14.dp)
+                .clip(CircleShape)
+                .background(knobColor),
+        )
+    }
+}
+
+/** 无 material 依赖的单行输入框，带边框与占位提示。 */
+@Composable
+internal fun TextInputField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String = "",
+    isError: Boolean = false,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(8.dp)
+    val borderColor = if (isError) Palette.Error else Palette.Border
+    Box(
+        modifier = modifier
+            .height(40.dp)
+            .clip(shape)
+            .background(Palette.InputSurface)
+            .border(1.dp, borderColor, shape)
+            .padding(horizontal = 12.dp),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        if (value.isEmpty() && placeholder.isNotEmpty()) {
+            BasicText(
+                text = placeholder,
+                style = TextStyle(color = Palette.TextMuted, fontSize = 14.sp),
+            )
+        }
+        BasicTextField(
+            value = value,
+            onValueChange = onValueChange,
+            singleLine = true,
+            textStyle = TextStyle(color = Palette.Text, fontSize = 14.sp),
+            cursorBrush = SolidColor(Palette.Accent),
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
+/** 无 material 依赖的按钮。[primary] = 强调色底 + 深色文字（如「连接」「重试连接」）。 */
+@Composable
+internal fun ActionButton(
+    label: String,
+    onClick: () -> Unit,
+    primary: Boolean = false,
+    enabled: Boolean = true,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(8.dp)
+    val bgColor = if (primary) Palette.Accent else Palette.Button
+    val textColor = if (primary) Palette.OnAccent else Palette.Text
+    Box(
+        modifier = modifier
+            .alpha(if (enabled) 1f else 0.45f)
+            .clip(shape)
+            .background(bgColor)
+            .then(
+                if (primary) Modifier else Modifier.border(1.dp, Palette.Border, shape),
+            )
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 9.dp),
         contentAlignment = Alignment.Center,
     ) {
         BasicText(
             label,
-            style = TextStyle(color = if (primary) Palette.Backdrop else Palette.Text, fontSize = 13.sp),
+            style = TextStyle(
+                color = textColor,
+                fontSize = 13.sp,
+                fontWeight = if (primary) FontWeight.SemiBold else FontWeight.Medium,
+            ),
         )
     }
 }

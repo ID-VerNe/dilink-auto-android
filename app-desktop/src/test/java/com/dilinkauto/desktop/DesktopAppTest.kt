@@ -497,6 +497,64 @@ class DesktopAppTest {
         }
     }
 
+    @Test
+    fun `未配置手机 IP 时启动保持空闲且 connect 会落盘并启动会话`() {
+        val app = newApp(freePort(), phoneHost = "")
+        try {
+            app.start()
+            Thread.sleep(150)
+
+            assertNull("未配置主机时 phoneHost 应为 null", app.phoneHost)
+            assertNull("未配置主机时不得启动会话", app.session.value)
+
+            app.connect(host = "127.0.0.1", devMode = true)
+            val session = awaitSession(app)
+            assertEquals("127.0.0.1", app.phoneHost)
+            assertTrue(app.devMode)
+            assertEquals(listOf("127.0.0.1"), app.recentHosts)
+            assertEquals(1, session.generation)
+
+            val saved = DesktopSettingsStore(configFile).load {}
+            assertEquals("127.0.0.1", saved.devPhoneIp)
+            assertTrue(saved.devMode)
+            assertEquals(listOf("127.0.0.1"), saved.recentHosts)
+        } finally {
+            app.stop()
+        }
+    }
+
+    @Test
+    fun `restart 支持同时更新手机 IP 与 dev_mode 并持久化`() {
+        val app = newApp(freePort(), settings = DesktopSettings(devPhoneIp = "127.0.0.1", devMode = false))
+        try {
+            app.start()
+            awaitSession(app)
+
+            app.restart(
+                dpiOverride = 240,
+                hwaccelEnabled = true,
+                phoneHost = "127.0.0.1",
+                devMode = true,
+            )
+            awaitCondition("重连完成") { app.session.value?.generation == 2 }
+
+            assertEquals("127.0.0.1", app.phoneHost)
+            assertTrue(app.devMode)
+            assertEquals(240, app.startupDpi)
+            assertTrue(app.startupHwaccel)
+            assertEquals(listOf("127.0.0.1"), app.recentHosts)
+
+            val saved = DesktopSettingsStore(configFile).load {}
+            assertEquals("127.0.0.1", saved.devPhoneIp)
+            assertTrue(saved.devMode)
+            assertEquals(240, saved.startupDpi)
+            assertTrue(saved.startupHwaccel)
+            assertEquals(listOf("127.0.0.1"), saved.recentHosts)
+        } finally {
+            app.stop()
+        }
+    }
+
     // ─── 辅助 ───
 
     private val configFile: File get() = File(tmp.root, "config.json")
@@ -509,6 +567,7 @@ class DesktopAppTest {
         settings: DesktopSettings = DesktopSettings(),
         logFile: File? = null,
         openFileWithOs: (File) -> Boolean = { false },
+        phoneHost: String = "127.0.0.1",
     ): DesktopApp {
         val collected = logLines
         val log = DesktopLog(
@@ -522,7 +581,7 @@ class DesktopAppTest {
             settings = settings,
             log = log,
             initialConfig = DesktopConfig(
-                phoneHost = "127.0.0.1",
+                phoneHost = phoneHost,
                 controlPort = controlPort,
                 videoPort = videoPort,
                 inputPort = inputPort,

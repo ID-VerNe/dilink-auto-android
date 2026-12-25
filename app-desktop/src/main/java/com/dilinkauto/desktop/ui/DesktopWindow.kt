@@ -47,7 +47,7 @@ import com.dilinkauto.desktop.display.Screens
 import javax.swing.SwingUtilities
 
 /** 主视图：镜像（手机画面）/ 应用启动器 / 显示设置。 */
-enum class DesktopView { MIRROR, APPS, DISPLAY }
+enum class DesktopView { SETUP, MIRROR, APPS, DISPLAY }
 
 /**
  * 桌面窗口外壳：左侧导航栏 + 主视图。
@@ -71,6 +71,9 @@ enum class DesktopView { MIRROR, APPS, DISPLAY }
 @Composable
 fun DesktopWindow(app: DesktopApp, onClose: () -> Unit) {
     val session by app.session.collectAsState()
+    val phoneHost by app.phoneHostFlow.collectAsState()
+    val devMode by app.devModeFlow.collectAsState()
+    val recentHosts by app.recentHostsFlow.collectAsState()
     val ended by (session?.sessionEnded ?: NoSessionEnded).collectAsState()
     val keepAwake by app.keepAwakeOn.collectAsState()
     val hardwareInUse by (session?.hardwareDecode ?: NoHardwareDecode).collectAsState()
@@ -94,7 +97,9 @@ fun DesktopWindow(app: DesktopApp, onClose: () -> Unit) {
         }
     }
 
-    var view by remember { mutableStateOf(DesktopView.MIRROR) }
+    var view by remember {
+        mutableStateOf(if (app.phoneHost == null) DesktopView.SETUP else DesktopView.MIRROR)
+    }
     // 窗口宽度额外加上导航栏（audit WIN-14）：视频面板占的是"窗口宽 − 导航栏宽"，
     // 只有把导航栏算进去，这块区域才与握手视口同比例，画面不出现上下黑边。
     val windowState = rememberWindowState(
@@ -171,7 +176,7 @@ fun DesktopWindow(app: DesktopApp, onClose: () -> Unit) {
 
     Window(
         onCloseRequest = onClose,
-        title = "DiLink Desktop — ${app.phoneHost}",
+        title = "DiLink Desktop — ${phoneHost ?: "未配置"}",
         state = windowState,
         // F11 切全屏：窗口类应用的标准快捷键，不占导航栏。
         onKeyEvent = { event ->
@@ -195,7 +200,19 @@ fun DesktopWindow(app: DesktopApp, onClose: () -> Unit) {
             )
             Box(Modifier.fillMaxSize()) {
                 val current = session
-                if (view == DesktopView.MIRROR) {
+                if (view == DesktopView.MIRROR && phoneHost == null) {
+                    ConnectionSetupView(
+                        initialHost = "",
+                        initialDevMode = devMode,
+                        recentHosts = recentHosts,
+                        onConnect = { host, nextDevMode ->
+                            app.connect(host = host, devMode = nextDevMode)
+                            view = DesktopView.MIRROR
+                        },
+                        onOpenDisplaySettings = { view = DesktopView.DISPLAY },
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                } else if (view == DesktopView.MIRROR) {
                     // 只在"镜像"页且处于 LIVE_VIDEO 时挂载 SwingPanel（audit WIN-01）：
                     // AWT 组件恒在 Compose 内容之上，绝不能在已挂载的 SwingPanel 上叠加
                     // Compose 浮层。首帧未到达、断连恢复或自愈上限提示时完全不组合 SwingPanel。
@@ -256,6 +273,18 @@ fun DesktopWindow(app: DesktopApp, onClose: () -> Unit) {
                 }
 
                 when (view) {
+                    DesktopView.SETUP -> ConnectionSetupView(
+                        initialHost = phoneHost.orEmpty(),
+                        initialDevMode = devMode,
+                        recentHosts = recentHosts,
+                        onConnect = { host, nextDevMode ->
+                            app.connect(host = host, devMode = nextDevMode)
+                            view = DesktopView.MIRROR
+                        },
+                        onOpenDisplaySettings = { view = DesktopView.DISPLAY },
+                        modifier = Modifier.fillMaxSize(),
+                    )
+
                     DesktopView.APPS -> AppGridView(
                         apps = appList,
                         onLaunch = { pkg ->
@@ -271,6 +300,8 @@ fun DesktopWindow(app: DesktopApp, onClose: () -> Unit) {
 
                     DesktopView.DISPLAY -> DisplaySettingsView(
                         state = DisplayPanelState(
+                            phoneHost = phoneHost.orEmpty(),
+                            devMode = devMode,
                             screens = screens,
                             fullscreen = fullscreen,
                             dpi = app.startupDpi,
@@ -301,6 +332,7 @@ fun DesktopWindow(app: DesktopApp, onClose: () -> Unit) {
                             windowState.size = DpSize(width.dp, height.dp)
                         },
                         onToggleKeepAwake = { app.setKeepAwake(it) },
+                        onOpenConnectionSetup = { view = DesktopView.SETUP },
                         onTogglePhoneScreen = { on ->
                             // 命令真的进了输入通道才翻转本地开关（audit WIN-12）：
                             // 输入口未连上时 setDisplayPower 返回 false，若照翻，
@@ -313,8 +345,13 @@ fun DesktopWindow(app: DesktopApp, onClose: () -> Unit) {
                                 phoneScreenHint = "开关未变：输入口尚未连上，请稍后重试"
                             }
                         },
-                        onApplyAndReconnect = { dpi, hwaccel ->
-                            app.restart(dpiOverride = dpi, hwaccelEnabled = hwaccel)
+                        onApplyAndReconnect = { host, nextDevMode, dpi, hwaccel ->
+                            app.restart(
+                                dpiOverride = dpi,
+                                hwaccelEnabled = hwaccel,
+                                phoneHost = host,
+                                devMode = nextDevMode,
+                            )
                         },
                         modifier = Modifier.fillMaxSize(),
                     )
@@ -344,6 +381,7 @@ private fun NavRail(
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         RailButton("镜像", onClick = { onSelectView(DesktopView.MIRROR) }, selected = view == DesktopView.MIRROR)
+        RailButton("连接", onClick = { onSelectView(DesktopView.SETUP) }, selected = view == DesktopView.SETUP)
         RailButton("应用", onClick = { onSelectView(DesktopView.APPS) }, selected = view == DesktopView.APPS)
         RailButton("显示", onClick = { onSelectView(DesktopView.DISPLAY) }, selected = view == DesktopView.DISPLAY)
 
