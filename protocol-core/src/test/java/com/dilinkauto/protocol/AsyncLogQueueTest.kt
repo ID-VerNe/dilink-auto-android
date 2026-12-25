@@ -1,9 +1,11 @@
 package com.dilinkauto.protocol
 
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -80,5 +82,22 @@ class AsyncLogQueueTest {
         val got = mutableListOf<String>()
         q.consume { got.add(it) } // 已关闭且无元素，应立即返回
         assertTrue(got.isEmpty())
+    }
+
+    @Test
+    fun `consume supports suspending sink in FIFO order`() = runTest {
+        val q = AsyncLogQueue<String>()
+        q.offer("first")
+        q.offer("second")
+        q.offer("third")
+        q.close()
+        val got = mutableListOf<String>()
+        q.consume { item ->
+            delay(1)
+            yield()
+            got.add(item)
+        }
+        assertEquals(listOf("first", "second", "third"), got)
+        assertEquals(0, q.pendingCount)
     }
 }

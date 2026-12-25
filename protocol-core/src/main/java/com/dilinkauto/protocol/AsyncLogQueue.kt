@@ -44,7 +44,7 @@ class AsyncLogQueue<T : Any>(capacity: Int = Channel.UNLIMITED) {
      * Suspends while empty; returns when the channel is [close]d or the
      * calling coroutine is cancelled.
      */
-    suspend fun consume(sink: (T) -> Unit) {
+    suspend fun consume(sink: suspend (T) -> Unit) {
         for (item in channel) {
             pending.decrementAndGet()
             sink(item)
