@@ -32,6 +32,9 @@ class DesktopLog(
 
     private val lock = Any()
 
+    /** 当前日志文件路径（未配置文件输出时为 null）；供桌面 UI 的「打开日志」使用。 */
+    val logFile: File? get() = file
+
     init {
         if (fileEnabled) rotateIfTooLarge(file)
     }

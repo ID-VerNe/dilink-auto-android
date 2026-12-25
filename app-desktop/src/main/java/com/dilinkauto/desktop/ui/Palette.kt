@@ -10,6 +10,8 @@ import androidx.compose.ui.graphics.Color
  */
 internal object Palette {
     val Backdrop = Color(0xFF0F131C)
+    val SurfaceLow = Color(0xFF1A1C20)
+    val Card = Color(0xFF1E2024)
     val Rail = Color(0xFF181C24)
     val CardSurface = Color(0xFF181C24)
     val ListSurface = Color(0xFF1C2028)
@@ -24,5 +26,8 @@ internal object Palette {
     val Accent = Color(0xFF38BDF8)
     val AccentText = Color(0xFF8ED5FF)
     val OnAccent = Color(0xFF001E2C)
+    val PrimaryContainer = Color(0xFF2563EB)
+    val OnPrimaryContainer = Color(0xFFEEEFFF)
+    val Warning = Color(0xFFFFB95F)
     val Error = Color(0xFFFFB4AB)
 }

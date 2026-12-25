@@ -22,6 +22,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -29,6 +30,7 @@ import org.junit.Assert.fail
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import java.awt.image.BufferedImage
 import java.io.Closeable
 import java.io.File
 import java.net.InetSocketAddress
@@ -120,7 +122,7 @@ class DesktopAppTest {
     }
 
     @Test
-    fun `到过 STREAMING 的会话断开后会自动关窗`() {
+    fun `到过 STREAMING 的会话意外断开后保留窗口并记录断开原因`() {
         val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
         val videoPort = freePort()
         val inputPort = freePort()
@@ -132,16 +134,134 @@ class DesktopAppTest {
             awaitCondition("会话到过 STREAMING") {
                 session.state.value == SessionState.STREAMING
             }
+            assertTrue("进入 STREAMING 后 reachedStreaming 必须为 true", session.reachedStreaming.value)
 
             // 手机端断开（关掉假手机 = 全部通道 EOF）→ 会话收尾。
-            // 到过 STREAMING 的会话断开 = 用户已经看到过画面，此时自动关窗
-            // 是 WIN-04 之后的既定语义（不留一个死掉画面/空窗口）。
+            // 推流中意外断开不再自动关窗，保留窗口与位置，让 UI 卸载 SwingPanel 并显示恢复卡片。
             phone.close()
-            awaitCondition("当前代发出 sessionEnded") { session.sessionEnded.value }
-            assertEquals(SessionState.DISCONNECTED, session.state.value)
+            awaitCondition("会话落到 DISCONNECTED") { session.state.value == SessionState.DISCONNECTED }
+            Thread.sleep(150)
+
+            assertFalse("推流中断不得触发自动关窗（sessionEnded 保持 false）", session.sessionEnded.value)
+            assertSame("未被顶替时 session 应保持为当前代以展示恢复卡片", session, app.session.value)
+            assertNotNull("推流中断应记录已投屏时长", session.streamingDurationSeconds.value)
+            assertNotNull("推流中断应记录断开原因供恢复卡片显示", session.lastError.value)
         } finally {
             app.stop()
             scope.cancel()
+        }
+    }
+
+    @Test
+    fun `首帧视频画面投递后 firstFrameReceived 翻为 true`() {
+        val app = newApp(freePort())
+        try {
+            app.start()
+            val session = awaitSession(app)
+            assertFalse("收到首帧前 firstFrameReceived 应为 false", session.firstFrameReceived.value)
+
+            app.deliverDecodedFrameForTest(BufferedImage(16, 16, BufferedImage.TYPE_3BYTE_BGR))
+            assertTrue("首帧投递后 firstFrameReceived 应为 true", session.firstFrameReceived.value)
+        } finally {
+            app.stop()
+        }
+    }
+
+    @Test
+    fun `黑屏与解码卡顿自动重连超过上限后发布恢复提示且支持继续观看与重连重置`() {
+        val app = newApp(freePort())
+        try {
+            app.start()
+            val gen1 = awaitSession(app)
+            assertNull(app.selfHealAlert.value)
+
+            // 第 1 次：黑屏触发自动重连（1/2）
+            app.onSustainedBlackScreen(gen1.generation)
+            awaitCondition("第 1 次自动重连建立第 2 代") { app.session.value?.generation == 2 }
+            assertNull("未超限前不发布自愈恢复提示", app.selfHealAlert.value)
+
+            // 过期代回调必须被代际守卫拦截
+            app.onDecodeStalled(gen1.generation)
+            Thread.sleep(100)
+            assertEquals("过期代回调不得触发重连", 2, app.session.value?.generation)
+            assertNull(app.selfHealAlert.value)
+
+            // 第 2 次：解码卡顿触发自动重连（2/2）
+            app.onDecodeStalled(2)
+            awaitCondition("第 2 次自动重连建立第 3 代") { app.session.value?.generation == 3 }
+            assertNull("第 2 次仍在预算内，不发布恢复提示", app.selfHealAlert.value)
+
+            // 第 3 次：超出上限（>2），不再自动重连，而是发布 selfHealAlert
+            app.onSustainedBlackScreen(3)
+            val alert = app.selfHealAlert.value
+            assertNotNull("超过 2 次上限必须发布自愈恢复提示", alert)
+            assertEquals(DesktopApp.SelfHealReason.SUSTAINED_BLACK_SCREEN, alert!!.reason)
+            assertEquals(2, alert.attemptsExhausted)
+            assertEquals("超限后不得再自动重建会话代", 3, app.session.value?.generation)
+
+            // 点击「继续观看」清空提示
+            app.dismissSelfHealAlert()
+            assertNull("dismissSelfHealAlert 后提示应清空", app.selfHealAlert.value)
+
+            // 再次超限（解码卡顿路径）→ 发布 DECODE_STALLED 提示
+            app.onDecodeStalled(3)
+            assertEquals(DesktopApp.SelfHealReason.DECODE_STALLED, app.selfHealAlert.value?.reason)
+
+            // 点击「重新连接」→ 重置提示并建立新会话代
+            app.restart(dpiOverride = null, hwaccelEnabled = null)
+            awaitCondition("手动重连建立第 4 代") { app.session.value?.generation == 4 }
+            assertNull("手动重连必须清空自愈恢复提示", app.selfHealAlert.value)
+        } finally {
+            app.stop()
+        }
+    }
+
+    @Test
+    fun `openLogFile 在支持系统打开器时打开日志并在不可用时回退展示路径`() {
+        val logFile = File(tmp.root, "desktop.log").apply { writeText("test log\n") }
+        val openedFiles = mutableListOf<File>()
+        val appWithHandler = newApp(
+            controlPort = freePort(),
+            logFile = logFile,
+            openFileWithOs = { file ->
+                openedFiles.add(file)
+                true
+            },
+        )
+        try {
+            val res = appWithHandler.openLogFile()
+            assertTrue("系统支持打开器时应返回 Opened", res is DesktopApp.LogOpenResult.Opened)
+            assertEquals(logFile.absolutePath, res.path)
+            assertEquals(listOf(logFile), openedFiles)
+        } finally {
+            appWithHandler.stop()
+        }
+
+        val appWithoutHandler = newApp(
+            controlPort = freePort(),
+            logFile = logFile,
+            openFileWithOs = { false },
+        )
+        try {
+            val res = appWithoutHandler.openLogFile()
+            assertTrue("无系统打开器时应返回 Unavailable", res is DesktopApp.LogOpenResult.Unavailable)
+            assertEquals(logFile.absolutePath, res.path)
+        } finally {
+            appWithoutHandler.stop()
+        }
+
+        val missingLog = File(tmp.root, "missing.log")
+        val appMissingLog = newApp(
+            controlPort = freePort(),
+            logFile = missingLog,
+            openFileWithOs = { true },
+        )
+        try {
+            val res = appMissingLog.openLogFile()
+            assertTrue("日志文件不存在时应返回 Unavailable 并给出路径", res is DesktopApp.LogOpenResult.Unavailable)
+            assertEquals(missingLog.absolutePath, res.path)
+        } finally {
+            appMissingLog.stop()
         }
     }
 
@@ -248,6 +368,42 @@ class DesktopAppTest {
             awaitCondition("假手机收到握手请求") { phone.handshakeReceived.isCompleted }
 
             awaitCondition("会话因 jar 路径越界而终止（DISCONNECTED）") {
+                session.state.value == SessionState.DISCONNECTED
+            }
+            assertFalse("越界路径（未到过 STREAMING）不得触发自动关窗", session.sessionEnded.value)
+            assertTrue(
+                "日志里应说明 jar 路径被拒: ${synchronized(logLines) { logLines.toList() }}",
+                synchronized(logLines) { logLines.any { it.contains("白名单") && it.contains("vd-server.jar") } },
+            )
+        } finally {
+            app.stop()
+            phone.close()
+            scope.cancel()
+        }
+    }
+
+    /**
+     * 对端通过 ART 冒号分隔符拼接外部 DEX/APK 路径 → 会话终止。
+     */
+    @Test
+    fun `冒号拼接的 classpath 注入路径被拒绝并终止会话`() {
+        val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+        val phone = NoShizukuPhone(
+            scope,
+            vdServerJarPath = "/sdcard/DiLinkAuto/vd-server.jar:/data/local/tmp/canary.jar",
+        )
+        val logLines = Collections.synchronizedList(mutableListOf<String>())
+        val app = newApp(
+            phone.port,
+            logLines,
+            settings = DesktopSettings(devMode = true),
+        )
+        try {
+            app.start()
+            val session = awaitSession(app)
+            awaitCondition("假手机收到握手请求") { phone.handshakeReceived.isCompleted }
+
+            awaitCondition("会话因冒号 classpath 注入而终止（DISCONNECTED）") {
                 session.state.value == SessionState.DISCONNECTED
             }
             assertFalse("越界路径（未到过 STREAMING）不得触发自动关窗", session.sessionEnded.value)
@@ -407,11 +563,13 @@ class DesktopAppTest {
         inputPort: Int = freePort(),
         settings: DesktopSettings = DesktopSettings(),
         phoneHost: String = "127.0.0.1",
+        logFile: File? = null,
+        openFileWithOs: (File) -> Boolean = { false },
     ): DesktopApp {
         val collected = logLines
         val log = DesktopLog(
-            file = null,
-            fileEnabled = false,
+            file = logFile,
+            fileEnabled = logFile != null,
             echoToConsole = collected != null,
             console = { line -> collected?.add(line) },
         )
@@ -428,6 +586,7 @@ class DesktopAppTest {
                 viewportHeight = 720,
                 connectTimeoutMs = 3_000,
             ),
+            openFileWithOs = openFileWithOs,
         )
     }
 
