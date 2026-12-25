@@ -97,8 +97,8 @@
 
     <!-- Connection Status -->
     <string name="status_ready_to_connect">Ready to connect</string>
-    <!-- issue #201：用户主动断开是持久化状态，重启 App 也不会自动连，必须明确提示。 -->
-    <string name="status_disconnected_by_user">Disconnected as requested — press Reconnect to connect again</string>
+    <!-- 用户主动断开仅在本次行程内暂停自动重连，车机冷启动后会恢复自动连接。 -->
+    <string name="status_disconnected_by_user">Disconnected for this session — tap Reconnect now to connect again</string>
     <string name="reconnect_button">Reconnect</string>
     <string name="reconnect_button_after_disconnect">Reconnect now</string>
     <string name="status_connecting">Connecting…</string>
@@ -163,6 +163,9 @@
     <!-- Destructive action confirmation -->
     <string name="action_uninstall_confirm_title">Uninstall %1$s?</string>
     <string name="action_uninstall_confirm_body">This uninstalls the app from your phone. It cannot be undone.</string>
+    <string name="action_disconnect">Disconnect</string>
+    <string name="action_disconnect_confirm_title">Disconnect phone?</string>
+    <string name="action_disconnect_confirm_body">Active projection will stop and automatic reconnect will pause until you tap Reconnect.</string>
 
     <!-- Now playing transport -->
     <string name="now_playing_previous">Previous</string>
