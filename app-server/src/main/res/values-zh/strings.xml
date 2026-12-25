@@ -101,6 +101,7 @@
     <string name="status_disconnected_by_user">已按上次操作断开，点「重新连接」才会连上</string>
     <string name="reconnect_button">重新连接</string>
     <string name="reconnect_button_after_disconnect">立即重新连接</string>
+    <string name="cancel_connect_button">取消连接</string>
     <string name="status_connecting">正在连接…</string>
     <string name="status_connected">已连接</string>
     <string name="status_streaming">正在投屏</string>
@@ -144,6 +145,8 @@
     <string name="status_waiting_video">正在等待视频流…</string>
     <string name="status_no_adb">请将手机连接至车机 USB 接口</string>
     <string name="status_no_phone_ip">无法获取手机 IP 地址</string>
+    <string name="status_manual_connect_failed">连接 %1$s 失败</string>
+    <string name="status_connect_cancelled">已取消连接</string>
 
     <!-- App Context Actions -->
     <string name="action_uninstall">卸载</string>

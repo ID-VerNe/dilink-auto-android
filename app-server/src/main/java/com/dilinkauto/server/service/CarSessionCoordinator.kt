@@ -224,7 +224,11 @@ internal class CarSessionCoordinator(
     )
 
     fun setStatusMessage(resId: Int, vararg formatArgs: Any) {
-        _statusMessage.value = if (formatArgs.isEmpty()) context.getString(resId) else context.getString(resId, *formatArgs)
+        _statusMessage.value = if (formatArgs.isEmpty()) {
+            context.resources.getString(resId)
+        } else {
+            context.resources.getString(resId, *formatArgs)
+        }
     }
 
     private fun carLogSend(msg: String, level: String = "I") = logWriter.send(msg, level)
@@ -368,9 +372,16 @@ internal class CarSessionCoordinator(
     /** 探针专用上报：不受 `LOG_TOGGLE` 影响，否则手机上关着诊断日志时探针等于没跑。 */
     private fun probeLog(msg: String, level: String = "I") = logWriter.sendUnconditional(msg, level)
 
-    fun beginConnect(host: String, port: Int, trigger: ConnectTrigger) {
+    fun beginConnect(
+        host: String,
+        port: Int,
+        trigger: ConnectTrigger,
+        manualAttempt: Boolean = trigger == ConnectTrigger.USER_MANUAL_IP || trigger == ConnectTrigger.USER_EXPLICIT_CONNECT
+    ) {
         if (!allowReconnect(trigger)) return
         connectionScope?.cancel()
+        _state.value = CarConnectionService.State.CONNECTING
+        setStatusMessage(R.string.status_connecting)
         val parent = Job()
         connectionScope = parent
         scope.launch(parent) {
@@ -378,7 +389,7 @@ internal class CarSessionCoordinator(
         }
         armBydVehicleProbe(parent)
         logWriter.sendUnconditional("${AutoReconnectPolicy.LOG_MARKER} start (trigger=${trigger.label}, host=$host)")
-        connectToPhone(host, port)
+        connectToPhone(host, port, manualAttempt = manualAttempt)
     }
 
     fun connectManual(host: String, port: Int = Ports.DEFAULT_PORT) {
@@ -386,7 +397,37 @@ internal class CarSessionCoordinator(
         // 却没有连接 Job」的中间态（用户触发一定放行，这里只是不让时序倒置）。
         if (!allowReconnect(ConnectTrigger.USER_MANUAL_IP)) return
         _state.value = CarConnectionService.State.CONNECTING
-        beginConnect(host, port, ConnectTrigger.USER_MANUAL_IP)
+        beginConnect(host, port, ConnectTrigger.USER_MANUAL_IP, manualAttempt = true)
+    }
+
+    /**
+     * 用户在 CONNECTING 阶段主动取消本次连接：停止所有探测与建连任务并回到 IDLE，
+     * 但不写入 `userDisconnected`，不影响后续自动发现或重新连接。
+     */
+    fun cancelConnect() {
+        if (_state.value != CarConnectionService.State.CONNECTING) return
+        carLogSend("User cancelled connect")
+        connectionScope?.cancel()
+        connectionScope = null
+        connectJob?.cancel()
+        connectJob = null
+        discoveryJob?.cancel()
+        discoveryJob = null
+        reHandshakeInFlight = false
+        viewportGate.reset()
+        disconnectAllConnections(clearListeners = true)
+
+        wifiReady = false
+        vdServerStarted = false
+        shizukuMode = false
+        handshakeDone = false
+        handshakeAllowedPackages = emptySet()
+        _phoneName.value = ""
+        _videoReady.value = false
+        surfaceWait.reset()
+        setStatusMessage(R.string.status_connect_cancelled)
+        _state.value = CarConnectionService.State.IDLE
+        scope.launch { updateNotification(R.string.notification_searching) }
     }
 
     fun trackScope(): CoroutineScope =
@@ -462,7 +503,7 @@ internal class CarSessionCoordinator(
         return WifiGatewayProbe.gatewayIp(context)
     }
 
-    fun connectToPhone(host: String, port: Int) {
+    fun connectToPhone(host: String, port: Int, manualAttempt: Boolean = false) {
         if (handshakeDone && controlConnection?.isConnected == true) {
             carLogSend("connectToPhone: session active, skipping ($host:$port)")
             return
@@ -506,6 +547,15 @@ internal class CarSessionCoordinator(
                 } else {
                     disconnectAllConnections(clearListeners = true)
                     connectJob = null
+                    if (manualAttempt) {
+                        // 手动 IP 连接不启 Wi-Fi 轮询，握手前失败必须取消父作用域并回到 IDLE 给出失败提示；
+                        // 自动发现（manualAttempt=false）保持 CONNECTING，让 3s 探测循环继续重试。
+                        connectionScope?.cancel()
+                        connectionScope = null
+                        setStatusMessage(R.string.status_manual_connect_failed, host)
+                        _state.value = CarConnectionService.State.IDLE
+                        scope.launch { updateNotification(R.string.notification_searching) }
+                    }
                 }
             }
         }

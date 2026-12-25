@@ -203,6 +203,7 @@ class CarConnectionService : Service() {
     // ─── External UI Facade Methods ───
     fun setStartupFps(value: Int) = sessionCoordinator.setStartupFps(value)
     fun connectManual(host: String, port: Int = Ports.DEFAULT_PORT) = sessionCoordinator.connectManual(host, port)
+    fun cancelConnect() = sessionCoordinator.cancelConnect()
     fun onUsbDeviceFromActivity(device: UsbDevice) = adbTracker.onUsbDeviceFromActivity(device)
 
     fun onMirrorSurfaceCreated(surface: Surface) = sessionCoordinator.onMirrorSurfaceCreated(surface)

@@ -65,6 +65,23 @@ class CarLaunchScreenReconnectTest {
         )
     }
 
+    @Test
+    fun `status card shows phoneName alongside statusMessage and exposes cancel during connecting`() {
+        assertTrue(
+            "ConnectionStatusCard 不得在 phoneName 非空时吞掉 statusMessage",
+            !launchSrc.contains("if (phoneName.isNotEmpty()) phoneName else statusMessage"),
+        )
+        assertTrue(
+            "CONNECTING 状态必须渲染取消连接按钮",
+            launchSrc.contains("R.string.cancel_connect_button") &&
+                launchSrc.contains("onCancelConnect = { service.cancelConnect() }"),
+        )
+        assertTrue(
+            "CarConnectionService 必须暴露 cancelConnect() 入口",
+            serviceSrc.contains("fun cancelConnect() = sessionCoordinator.cancelConnect()"),
+        )
+    }
+
     /** Gradle 测试工作目录不保证是仓库根，向上找到含源文件的目录。 */
     private fun sourceOf(relativePath: String): String {
         var dir: File? = File(".").absoluteFile

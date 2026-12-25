@@ -240,13 +240,18 @@ class ConnectionService : Service() {
         restoreStaleHeadlessIme()
     }
 
-    /** Snapshot the device's local IPv4 addresses for CarIpLocator's sweep (audit A-M8). */
+    /** Snapshot the device's local IPv4 addresses for CarIpLocator's sweep and UI display (audit A-M8). */
     private fun refreshSubnetSnapshot() {
         val localIps = NetUtil.localIpv4Addresses()
-        CarIpLocator.setLocalSubnetSnapshot(localIps)
+        updateLocalIpSnapshot(localIps)
         if (localIps.isNotEmpty()) {
             FileLog.i(TAG, "Local IPv4 snapshot for car scan: ${localIps.joinToString(", ")}")
         }
+    }
+
+    internal fun updateLocalIpSnapshot(localIps: List<String>) {
+        CarIpLocator.setLocalSubnetSnapshot(localIps)
+        _localIpAddresses.value = localIps
     }
 
     /**
@@ -447,6 +452,7 @@ class ConnectionService : Service() {
                 }
 
                 override fun onNetworkLostConfirmed(network: Network) {
+                    refreshSubnetSnapshot()
                     resetConnectionForNetworkChange()
                 }
 
@@ -576,6 +582,7 @@ class ConnectionService : Service() {
 
     private suspend fun listenAndHandleOneConnection() {
         _serviceState.value = State.WAITING
+        withContext(Dispatchers.IO) { refreshSubnetSnapshot() }
         updateNotification(R.string.notification_waiting)
         FileLog.i(TAG, "Listening for car connection on port ${Ports.DEFAULT_PORT}...")
 
@@ -619,7 +626,7 @@ class ConnectionService : Service() {
             updateNotification(R.string.notification_connected)
             FileLog.i(TAG, "Car connected (control, session #$sessionId), waiting for handshake")
 
-            ctrl.onFrames(Channel.CONTROL) { frame -> handleControlFrame(frame) }
+            ctrl.onFrames(Channel.CONTROL) { frame -> handleControlFrame(frame, ctrl, sessionId) }
             ctrl.onFrames(Channel.DATA) { frame -> handleDataFrame(frame) }
 
             val disconnected = CompletableDeferred<Unit>()
@@ -667,14 +674,20 @@ class ConnectionService : Service() {
 
     // ─── Frame Handlers ───
 
-    private fun handleControlFrame(frame: FrameCodec.Frame) {
+    private fun handleControlFrame(frame: FrameCodec.Frame, conn: Connection, sessionId: Int) {
         FileLog.d(TAG, "Control frame: type=0x${frame.messageType.toString(16)}")
         when (frame.messageType) {
             ControlMsg.HANDSHAKE_REQUEST -> {
                 // issue #76：先置位再解码；即使 payload 损坏，也能在超时日志里
                 // 区分「对端发了但本端没处理完」与「对端一直没发」。
                 handshakeReceived = true
-                val req = HandshakeRequest.decode(frame.payload)
+                val req = try {
+                    HandshakeRequest.decode(frame.payload)
+                } catch (e: Exception) {
+                    FileLog.e(TAG, "Handshake decode failed (session #$sessionId)", e)
+                    teardownFailedHandshake(conn, sessionId)
+                    return
+                }
                 // issue #276：在读到握手的同一刻采样手机时钟，建立 CarLog 跨端基准。
                 // 首连与旋转重握手都走这里；老车机不带时钟尾字段 → 返回 null，原样透传。
                 carLogClock = CarLogClockBridge.fromHandshake(
@@ -700,12 +713,31 @@ class ConnectionService : Service() {
                         // Connection's reader also guards its listener, but this
                         // coroutine must not die silently: a failed handshake
                         // has to tear the session down, not just kill the job.
-                        FileLog.e(TAG, "Handshake failed", e)
+                        FileLog.e(TAG, "Handshake failed (session #$sessionId)", e)
+                        teardownFailedHandshake(conn, sessionId)
                     }
                 }
             }
             // LAUNCH_APP, GO_BACK, GO_HOME, APP_UNINSTALL, APP_INFO
             // now go directly Car → VD via port 9639 Channel.CONTROL
+        }
+    }
+
+    /**
+     * 握手异常时主动断开当前会话的控制连接，解除 `disconnected.await()` 阻塞并触发
+     * `cleanupSession(sessionId)`。用 `sessionId` 与连接引用双守卫，防止迟到失败误断新会话。
+     */
+    internal fun teardownFailedHandshake(conn: Connection?, sessionId: Int) {
+        if (sessionId != activeSessionId) {
+            FileLog.d(TAG, "teardownFailedHandshake: stale session #$sessionId (active #$activeSessionId) — skipping")
+            return
+        }
+        if (conn != null && controlConnection === conn) {
+            try {
+                conn.disconnect()
+            } catch (e: Exception) {
+                FileLog.w(TAG, "teardownFailedHandshake: disconnect failed: ${e.message}")
+            }
         }
     }
 
@@ -1277,6 +1309,10 @@ class ConnectionService : Service() {
 
         private val _serviceState = MutableStateFlow(State.IDLE)
         val serviceState: StateFlow<State> = _serviceState.asStateFlow()
+
+        /** 本机最新 IPv4 地址快照（由 refreshSubnetSnapshot 随网络事件与 WAITING 进入刷新）。 */
+        private val _localIpAddresses = MutableStateFlow<List<String>>(emptyList())
+        val localIpAddresses: StateFlow<List<String>> = _localIpAddresses.asStateFlow()
 
         /** issue #338：STREAMING 期间是否处于全屏黑遮罩（默认隐藏；仅本会话内存态）。 */
         private val _phoneScreenHidden = MutableStateFlow(false)

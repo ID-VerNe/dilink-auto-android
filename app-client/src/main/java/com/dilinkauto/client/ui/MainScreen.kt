@@ -34,6 +34,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -43,12 +44,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import com.dilinkauto.client.R
 import com.dilinkauto.client.service.ConnectionService
 import com.dilinkauto.client.service.InstallStatus
+import com.dilinkauto.protocol.Ports
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -273,12 +278,31 @@ private fun PhoneScreenVisibleCard(onHidePhoneScreen: () -> Unit) {
 
 @Composable
 fun StatusCard(state: com.dilinkauto.client.service.SessionState) {
-    // NetworkInterface enumeration is a blocking syscall — off the composition
-    // thread (audit A-L22), mirroring AllowlistScreen's load pattern: state
-    // starts empty and LaunchedEffect fills it on IO.
-    var ipAddresses by remember { mutableStateOf<List<String>>(emptyList()) }
-    LaunchedEffect(Unit) {
-        ipAddresses = withContext(Dispatchers.IO) { getLocalIpAddresses() }
+    // 订阅服务侧随网络变化刷新的 IP 快照，并在状态切换或界面回到前台时于 IO 线程重读本机网卡，
+    // 避免用户打开 App 后再开启/关闭个人热点时一直展示陈旧或空白 IP（audit A-L22）。
+    val serviceIps by ConnectionService.localIpAddresses.collectAsState()
+    var localIps by remember { mutableStateOf<List<String>>(emptyList()) }
+    var resumeTick by remember { mutableStateOf(0) }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                resumeTick++
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    LaunchedEffect(state, resumeTick, serviceIps) {
+        localIps = withContext(Dispatchers.IO) { getLocalIpAddresses() }
+    }
+
+    val ipAddresses = if (localIps.isNotEmpty()) {
+        localIps
+    } else {
+        serviceIps.map { "$it:${Ports.DEFAULT_PORT}" }
     }
 
     val (color, title, subtitle) = when (state) {
