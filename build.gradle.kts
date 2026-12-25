@@ -5,6 +5,10 @@ plugins {
     id("org.jetbrains.kotlin.jvm") version "1.9.22" apply false
     // Compose Desktop（JetBrains 版，仅 :app-desktop 使用）。1.6.2 对应 Kotlin 1.9.22。
     id("org.jetbrains.compose") version "1.6.2" apply false
+    // 静态分析与代码格式门禁（全 6 个模块统一应用）：
+    // Detekt 1.23.5 基于 Kotlin 1.9.22 构建，Spotless 6.25.0 兼容 Gradle 8.7。
+    id("io.gitlab.arturbosch.detekt") version "1.23.5" apply false
+    id("com.diffplug.spotless") version "6.25.0" apply false
 }
 
 // Build revision: <short sha>[-dirty] — computed once here at root
@@ -63,5 +67,40 @@ run {
         extra["appVersionName"] = rawName
         extra["appVersionCode"] = legacyCode
         logger.lifecycle("[version] $rawName → versionCode $legacyCode（非日期格式，读 app.versionCode）")
+    }
+}
+
+// 全 6 个模块统一接入 Detekt（静态分析 + 基线）与 Spotless（ktlint 格式化 + ratchetFrom）。
+subprojects {
+    apply(plugin = "io.gitlab.arturbosch.detekt")
+    apply(plugin = "com.diffplug.spotless")
+
+    extensions.configure<io.gitlab.arturbosch.detekt.extensions.DetektExtension> {
+        buildUponDefaultConfig = true
+        allRules = false
+        config.setFrom(rootProject.files("config/detekt/detekt.yml"))
+        baseline = file("$projectDir/detekt-baseline.xml")
+        parallel = true
+    }
+
+    tasks.withType<io.gitlab.arturbosch.detekt.Detekt>().configureEach {
+        jvmTarget = "17"
+    }
+
+    tasks.withType<io.gitlab.arturbosch.detekt.DetektCreateBaselineTask>().configureEach {
+        jvmTarget = "17"
+    }
+
+    extensions.configure<com.diffplug.gradle.spotless.SpotlessExtension> {
+        // 仅校验相对 origin/main 发生变更或新增的 Kotlin 文件，避免存量文件在特性分支产生无关 diff。
+        ratchetFrom("origin/main")
+        kotlin {
+            target("src/**/*.kt")
+            ktlint("1.3.1")
+                .setEditorConfigPath(rootProject.file(".editorconfig"))
+                .editorConfigOverride(
+                    mapOf("ktlint_function_naming_ignore_when_annotated_with" to "Composable"),
+                )
+        }
     }
 }

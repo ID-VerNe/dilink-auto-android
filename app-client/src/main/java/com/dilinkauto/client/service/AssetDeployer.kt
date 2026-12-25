@@ -2,43 +2,33 @@ package com.dilinkauto.client.service
 
 import android.content.res.AssetManager
 import com.dilinkauto.client.FileLog
+import com.dilinkauto.protocol.VdDeploy
 import java.io.File
-import java.util.zip.CRC32
 
 /**
- * Unpacks bundled assets to disk, skipping the write when the on-disk copy
- * already matches.
+ * 将内嵌资产解包到磁盘，仅在磁盘副本与当前资产的 SHA-256 不一致时重写。
  *
- * Extracted from [ConnectionService]: `extractAsset` and
- * `ensureVdServerJarCurrent` each independently implemented the same
- * read-asset → CRC32 → compare-with-target → `writeAtomically` sequence, so a
- * fix to one silently skipped the other (docs/audit-srp-dry.md DRY-4).
- *
- * The CRC comparison is the reason this exists at all rather than a plain copy.
- * The deployed `vd-server.jar` outlives the process while [extract] runs only
- * once per process, so without this check `app_process` can silently load a
- * stale engine — the app still runs and still logs, it just runs old code.
+ * 使用密码学哈希 SHA-256（取代易碰撞的 CRC32），并在读取或写入失败时 fail-closed
+ * （不再回退到磁盘上未经校验的旧文件），阻断外部篡改与降级执行（CWE-732 / CWE-367）。
  */
 internal class AssetDeployer(private val source: AssetSource) {
 
     /**
-     * CRC of the on-disk file if the write happened or the file was already
-     * current; `null` if the asset could not be read or written.
+     * 解包结果：成功时携带已校验的小写十六进制 SHA-256 摘要，失败时返回 [Failed]。
      */
     sealed class Result {
-        /** Target now matches the asset. [crc] is its CRC. */
-        data class Current(val crc: Long) : Result()
+        /** 目标文件已与内嵌资产一致。[sha256] 为其 SHA-256 摘要。 */
+        data class Current(val sha256: String) : Result()
 
-        /** Target was written from a newer/different asset. [crc] is its CRC. */
-        data class Written(val crc: Long, val bytes: Int) : Result()
+        /** 目标文件已按最新资产原子重写。[sha256] 为其 SHA-256 摘要。 */
+        data class Written(val sha256: String, val bytes: Int) : Result()
 
-        /** The asset could not be read or written. */
+        /** 读取资产或写入目标失败。 */
         data class Failed(val reason: String) : Result()
     }
 
     /**
-     * Ensures [target] holds the current contents of [assetName], writing only
-     * when the CRCs differ.
+     * 确保 [target] 内容与 [assetName] 的 SHA-256 一致，仅在摘要不同时原子写入。
      */
     fun extract(assetName: String, target: File): Result {
         val assetBytes = try {
@@ -48,20 +38,18 @@ internal class AssetDeployer(private val source: AssetSource) {
             return Result.Failed("read: ${e.message}")
         }
 
-        val assetCrc = crc32(assetBytes)
+        val assetSha256 = sha256(assetBytes)
 
-        // mkdirs must precede the existence check: the jar lands in
-        // /sdcard/DiLinkAuto, which does not exist on a fresh install.
         target.parentFile?.mkdirs()
-        if (target.exists()) {
-            val fileCrc = try {
-                crc32(target.readBytes())
+        if (target.exists() && target.isFile) {
+            val fileSha256 = try {
+                sha256(target.readBytes())
             } catch (_: Exception) {
-                null // unreadable target — fall through and overwrite
+                null // 目标不可读 — 强制覆盖
             }
-            if (fileCrc == assetCrc) {
-                FileLog.i(TAG, "$assetName up-to-date (crc=$assetCrc)")
-                return Result.Current(assetCrc)
+            if (fileSha256 == assetSha256) {
+                FileLog.i(TAG, "$assetName up-to-date (sha256=$assetSha256)")
+                return Result.Current(assetSha256)
             }
         }
 
@@ -69,9 +57,9 @@ internal class AssetDeployer(private val source: AssetSource) {
             writeAtomically(target, assetBytes)
             FileLog.i(
                 TAG,
-                "$assetName deployed to ${target.absolutePath} (${assetBytes.size} bytes, crc=$assetCrc)"
+                "$assetName deployed to ${target.absolutePath} (${assetBytes.size} bytes, sha256=$assetSha256)",
             )
-            Result.Written(assetCrc, assetBytes.size)
+            Result.Written(assetSha256, assetBytes.size)
         } catch (e: Exception) {
             FileLog.w(TAG, "Failed to extract $assetName: ${e.message}")
             Result.Failed("write: ${e.message}")
@@ -79,53 +67,28 @@ internal class AssetDeployer(private val source: AssetSource) {
     }
 
     /**
-     * Ensures [target] holds the current contents of [assetName] and reports
-     * which jar will run.
+     * 确保 [target] 与内嵌资产 [assetName] 的 SHA-256 一致。
      *
-     * @return the CRC of the jar now in place: verified current, freshly
-     *   written, or the last usable on-disk copy when the refresh failed
-     *   (that copy still runs); `-1` when there is no usable file and the
-     *   caller should decide whether to abort.
+     * @return 已校验通过的小写十六进制 SHA-256 摘要；任意读取/写入失败时返回 `null`
+     *   （fail-closed，绝不回退到磁盘上未经验证的旧文件）。
      */
-    fun ensureCurrent(assetName: String, target: File): Long =
+    fun ensureCurrent(assetName: String, target: File): String? =
         when (val r = extract(assetName, target)) {
-            is Result.Current -> r.crc
+            is Result.Current -> r.sha256
             is Result.Written -> {
-                FileLog.i(TAG, "VD jar refreshed: ${target.absolutePath} (${r.bytes} bytes, crc=${r.crc})")
-                r.crc
+                FileLog.i(TAG, "VD jar refreshed: ${target.absolutePath} (${r.bytes} bytes, sha256=${r.sha256})")
+                r.sha256
             }
             is Result.Failed -> {
-                FileLog.e(TAG, "VD jar refresh failed: ${r.reason}")
-                // A usable jar already on disk is still usable; otherwise the
-                // caller has to decide whether to abort. The CRC of that file
-                // is returned so the caller can log/report exactly which jar
-                // will run (audit A-L15: both branches used to return -1L
-                // unconditionally, making the KDoc's "usable value" contract
-                // unreachable and every caller's fallback branch dead).
-                usableExistingCrc(target)
+                FileLog.e(TAG, "VD jar refresh failed (fail-closed): ${r.reason}")
+                null
             }
         }
 
-    /**
-     * CRC of a non-empty readable [target], or -1 when there is no usable
-     * file (missing, empty, unreadable). Read failure means the state is
-     * unknown, which is what the -1 sentinel tells the caller.
-     */
-    private fun usableExistingCrc(target: File): Long = try {
-        if (!target.exists() || target.length() == 0L) -1L else crc32(target.readBytes())
-    } catch (_: Exception) {
-        -1L
-    }
-
-    private fun crc32(bytes: ByteArray): Long = CRC32().apply { update(bytes) }.value
+    private fun sha256(bytes: ByteArray): String = VdDeploy.sha256Hex(bytes)
 
     /**
-     * Write via a temp file + rename so a crash mid-write cannot leave a
-     * truncated jar that still passes an existence check.
-     *
-     * Falls back to a direct write when rename fails: on FUSE-backed storage
-     * (some emulated external volumes) rename can fail, and a complete-but-
-     * unrenamed file still beats losing the asset entirely.
+     * 通过同目录临时文件 + 原子 rename 写入，避免中途崩溃留下截断文件。
      */
     private fun writeAtomically(target: File, bytes: ByteArray) = writeViaTempFile(target, bytes)
 

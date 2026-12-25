@@ -1,5 +1,6 @@
 package com.dilinkauto.server.ui.screen
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -9,8 +10,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -30,18 +35,26 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dilinkauto.server.R
-import com.dilinkauto.server.ui.theme.CardElevatedColor
-import com.dilinkauto.server.ui.theme.ChipUnselectedColor
-import com.dilinkauto.server.ui.theme.WarningColor
+import com.dilinkauto.server.ui.SectionHeading
+import com.dilinkauto.server.ui.adaptiveMinWidth
+import com.dilinkauto.server.ui.theme.CarThemeMode
+import com.dilinkauto.server.ui.theme.carColors
 
 /**
  * Settings row + WiFi-ADB setup card from the car launch screen.
@@ -84,7 +97,7 @@ internal fun SettingSection(
      * issue #202 评审第 2 条：输入框下方的"实际生效值 / 视口上限"提示。
      * null = 这一段不需要（比特率/帧率/档位只有 DPI 会被视口上限削减）。
      */
-    note: String? = null
+    note: String? = null,
 ) {
     val focusManager = LocalFocusManager.current
 
@@ -104,63 +117,80 @@ internal fun SettingSection(
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
+                    SectionHeading(
                         title,
-                        color = Color.White,
-                        style = MaterialTheme.typography.titleSmall
+                        color = MaterialTheme.colorScheme.onSurface,
+                        style = MaterialTheme.typography.titleSmall,
                     )
                     Spacer(Modifier.width(8.dp))
                     Text(
                         currentValueText,
-                        color = WarningColor,
+                        color = MaterialTheme.carColors.warning,
                         style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                     )
                 }
                 Spacer(Modifier.height(2.dp))
                 Text(
                     subtitle,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodySmall
+                    style = MaterialTheme.typography.bodySmall,
                 )
             }
 
             // Manual Input field
+            val compactLabel = if (manualSuffix.isNotEmpty()) manualSuffix else stringResource(R.string.manual_custom_hint)
+            val inputA11yDescription = settingInputContentDescription(title, manualSuffix)
             OutlinedTextField(
                 value = rawText,
                 onValueChange = { input -> rawText = input.filter { it.isDigit() }.take(3) },
                 singleLine = true,
+                label = {
+                    Text(
+                        compactLabel,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                },
                 placeholder = {
                     Text(
-                        if (manualSuffix.isNotEmpty()) manualSuffix else stringResource(R.string.manual_custom_hint),
+                        compactLabel,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodySmall
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.bodySmall,
                     )
                 },
                 keyboardOptions = KeyboardOptions(
                     keyboardType = KeyboardType.Number,
-                    imeAction = ImeAction.Done
+                    imeAction = ImeAction.Done,
                 ),
                 keyboardActions = KeyboardActions(onDone = {
                     commit()
                     focusManager.clearFocus()
                 }),
                 modifier = Modifier
-                    .width(96.dp)
+                    .adaptiveMinWidth(96.dp, maxWidth = 148.dp)
+                    .semantics { contentDescription = inputA11yDescription }
                     .onFocusChanged { focusState ->
-                        if (focusState.isFocused) hadFocus = true
-                        else if (hadFocus) commit()
+                        if (focusState.isFocused) {
+                            hadFocus = true
+                        } else if (hadFocus) {
+                            commit()
+                        }
                     },
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedTextColor = Color.White,
-                    unfocusedTextColor = Color.White,
+                    focusedTextColor = MaterialTheme.colorScheme.onSurface,
+                    unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
                     focusedBorderColor = MaterialTheme.colorScheme.primary,
-                    unfocusedBorderColor = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                    unfocusedBorderColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                ),
             )
         }
 
@@ -169,23 +199,33 @@ internal fun SettingSection(
         // Preset chips — FlowRow so a longer translation or a narrow viewport
         // wraps onto a second line instead of overflowing the card edge.
         FlowRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            modifier = Modifier
+                .fillMaxWidth()
+                .selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             presets.forEach { (label, value) ->
                 val isSelected = selectedPresetValue == value
                 Button(
                     onClick = { onValueChange(value) },
                     shape = RoundedCornerShape(8.dp),
+                    border = if (isSelected) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = if (isSelected) MaterialTheme.colorScheme.primary else ChipUnselectedColor,
-                        // onPrimary is black in this theme: white on the light-blue
-                        // container measured 2.00:1 (audit UX-03).
-                        contentColor = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+                        containerColor = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.carColors.chipUnselected,
+                        // 选中态严格使用 onPrimary，避免浅色主色按钮上出现低对比度文字（audit UX-03）。
+                        contentColor = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
                     ),
-                    modifier = Modifier.height(30.dp),
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                    // 车机触控下限 48dp，使用 sizeIn/widthIn/heightIn 允许大字号缩放时自适应增高不裁字。
+                    modifier = Modifier
+                        .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                        .widthIn(min = 48.dp)
+                        .heightIn(min = 48.dp)
+                        .semantics {
+                            selected = isSelected
+                            role = Role.RadioButton
+                        },
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                 ) {
                     Text(label, style = MaterialTheme.typography.labelSmall, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal)
                 }
@@ -197,7 +237,7 @@ internal fun SettingSection(
             hint,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.bodySmall,
-            lineHeight = 16.sp
+            lineHeight = 16.sp,
         )
         // issue #202：越界回落对用户不可见的问题在这里补齐 —— 用 WarningColor 与普通
         // hint 区分开，明确"填的不是实际生效的那个数"。
@@ -205,33 +245,110 @@ internal fun SettingSection(
             Spacer(Modifier.height(4.dp))
             Text(
                 note,
-                color = WarningColor,
+                color = MaterialTheme.carColors.warning,
                 style = MaterialTheme.typography.bodySmall,
-                lineHeight = 16.sp
+                lineHeight = 16.sp,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             )
         }
     }
 }
+
+/**
+ * 昼夜主题一键切换行（自动 / 浅色 / 深色）。
+ *
+ * 复用与 [SettingSection] 一致的芯片按钮视觉与 onPrimary 高对比度规则，
+ * 选中后立即写入 [com.dilinkauto.server.service.CarPrefs.themeMode] 并触发全界面重组。
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun ThemeModeSection(
+    selectedMode: CarThemeMode,
+    onModeChange: (CarThemeMode) -> Unit,
+) {
+    val options = listOf(
+        CarThemeMode.AUTO to stringResource(R.string.theme_mode_auto),
+        CarThemeMode.LIGHT to stringResource(R.string.theme_mode_light),
+        CarThemeMode.DARK to stringResource(R.string.theme_mode_dark),
+    )
+    val currentLabel = options.first { it.first == selectedMode }.second
+
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                stringResource(R.string.theme_mode_title),
+                color = MaterialTheme.colorScheme.onSurface,
+                style = MaterialTheme.typography.titleSmall,
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                currentLabel,
+                color = MaterialTheme.carColors.warning,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+            )
+        }
+        Spacer(Modifier.height(2.dp))
+        Text(
+            stringResource(R.string.theme_mode_desc),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodySmall,
+        )
+        Spacer(Modifier.height(8.dp))
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            options.forEach { (mode, label) ->
+                val isSelected = selectedMode == mode
+                Button(
+                    onClick = { onModeChange(mode) },
+                    shape = RoundedCornerShape(8.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.carColors.chipUnselected,
+                        contentColor = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    ),
+                    modifier = Modifier.height(34.dp),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+                ) {
+                    Text(
+                        label,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 生成 [SettingSection] 手动输入框的无障碍名称：96dp 窄输入框的浮动标签只放单位或短提示，
+ * 读屏器通过此组合串同时播报设置项标题与单位（WCAG 2.2 SC 4.1.2 / 3.3.2）。
+ */
+internal fun settingInputContentDescription(title: String, manualSuffix: String): String =
+    if (manualSuffix.isNotEmpty()) "$title ($manualSuffix)" else title
 
 @Composable
 internal fun WifiAdbSetupCard() {
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = CardElevatedColor)
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.carColors.cardElevated),
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
-            Text(
+            SectionHeading(
                 stringResource(R.string.wifi_adb_setup_title),
-                color = WarningColor,
-                style = MaterialTheme.typography.titleSmall
+                color = MaterialTheme.carColors.warning,
+                style = MaterialTheme.typography.titleSmall,
             )
             Spacer(Modifier.height(8.dp))
             Text(
                 stringResource(R.string.wifi_adb_setup_desc),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodySmall,
-                lineHeight = 18.sp
+                lineHeight = 18.sp,
             )
         }
     }

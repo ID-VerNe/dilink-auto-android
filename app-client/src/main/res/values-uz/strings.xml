@@ -8,26 +8,14 @@
     <string name="notification_title">DiLink Auto</string>
     <string name="notification_connected">Avtomobilga ulandi</string>
     <string name="notification_waiting">Avtomobil ulanishi kutilmoqda…</string>
-    <string name="notification_streaming">Avtomobil displeyiga uzatilmoqda</string>
     <string name="accessibility_description">DiLink Auto avtomobil displeyidagi tegishlarni telefonga uzatish uchun maxsus imkoniyatlardan foydalanadi.</string>
 
     <!-- Asosiy ekran -->
     <string name="main_title">DiLink Auto</string>
     <string name="main_subtitle">Telefon mijozi</string>
-    <string name="how_to_connect_title">Qanday ulanish kerak</string>
-    <string name="how_to_step_1">1.  Telefoningizda WiFi ulanish nuqtasini yoqing</string>
-    <string name="how_to_step_2">2.  Avtomobilni telefoningizning WiFi ulanish nuqtasiga ulang</string>
-    <string name="how_to_step_3">3.  Telefonni avtomobilning USB portiga ulang</string>
-    <string name="how_to_step_4">4.  Quyidagi Xizmatni boshlash tugmasini bosing</string>
-    <string name="how_to_footer">Avtomobil birinchi foydalanishda ilovani avtomatik o\'rnatadi va WiFi orqali ulanadi.</string>
     <string name="start_service">Xizmatni boshlash</string>
     <string name="stop_service">Xizmatni to\'xtatish</string>
-    <string name="manual_ip">IP qo\'lda</string>
-    <string name="install_btn">O\'rnatish</string>
-    <string name="auto_detect_install">Avtoaniqlash va o\'rnatish</string>
     <string name="install_on_car">Avtomobilga o\'rnatish</string>
-    <string name="car_ip_hint">masalan, 192.168.43.100</string>
-    <string name="car_ip_label">Avtomobil IP manzili</string>
 
     <!-- Holat -->
     <string name="status_stopped">Xizmat to\'xtatilgan</string>
@@ -82,6 +70,8 @@
     <string name="onboarding_battery_desc">Ekran o\'chiq bo\'lganda ulanishni faol saqlaydi. Busiz telefon uyquga ketganda uzatish to\'xtaydi.</string>
     <string name="onboarding_accessibility_title">Maxsus imkoniyatlar xizmati</string>
     <string name="onboarding_accessibility_desc">Avtomobilning sensorli ekrani telefoningizni boshqarishiga imkon beradi. Busiz ekranni ko\'rasiz, lekin tegina olmaysiz.</string>
+    <string name="onboarding_notifications_title">Bildirishnomalar</string>
+    <string name="onboarding_notifications_desc">Translatsiya paytida bildirishnomada boshqaruv tugmalarini (To\'xtatish va Ekranni ko\'rsatish/yashirish) ko\'rsatadi.</string>
     <string name="onboarding_car_setup_title">Ulanishdan oldin</string>
     <string name="onboarding_car_setup_desc">Ulanishdan oldin hammasi tayyorligiga ishonch hosil qiling:</string>
     <string name="onboarding_car_prereq_wifi_adb">Avtomobilda Wi-Fi ADB yoqilgan</string>
@@ -89,37 +79,27 @@
     <string name="onboarding_car_prereq_connected">Avtomobil hotspotga ulangan</string>
     <string name="onboarding_car_prereq_installed">Avtomobil ilovasi o\'rnatilgan</string>
     <string name="onboarding_car_install_btn">Avtomobilga o\'rnatish</string>
-    <string name="onboarding_car_installing">Avtomobil ilovasi o\'rnatilmoqda…</string>
-    <string name="onboarding_car_installed">Avtomobil ilovasi o\'rnatildi!</string>
     <string name="onboarding_done_title">Hammasi tayyor</string>
     <string name="onboarding_done_desc">Hammasi tayyor. Boshlash uchun pastga teging.</string>
     <string name="onboarding_grant">Ruxsat berish</string>
-    <string name="onboarding_skip">O\'tkazib yuborish</string>
     <string name="onboarding_continue">Davom etish</string>
     <string name="onboarding_start">DiLink-Auto dan foydalanishni boshlash</string>
     <string name="onboarding_skip_btn">Hozircha o\'tkazib yuborish</string>
     <string name="onboarding_granted_label">Berilgan</string>
+    <string name="onboarding_step_progress">%1$d / %2$d-qadam</string>
 
     <!-- Loglarni ulashish -->
     <string name="share_logs_title">Loglarni ulashish</string>
     <string name="share_logs_desc">Loglarni ZIP-ga joylab, muammolarni xabar qilish uchun GitHub-da vazifa ochish</string>
     <string name="share_logs_button">Ulashish</string>
-    <string name="share_logs_zipped">Loglar %s ichiga joylandi</string>
     <string name="share_logs_no_logs">Log fayllari topilmadi</string>
 
     <!-- Avtomobilga o'rnatish (Sozlamalar) -->
-    <string name="car_install_title">Avtomobilga o\'rnatish</string>
-    <string name="car_install_desc">Avtomobil ADB yoqilgan bo\'lishi kerak (5555-port)</string>
-    <string name="car_install_ip_label">Avtomobil IP manzili</string>
-    <string name="car_install_ip_hint">Avtoaniqlash uchun bo\'sh qoldiring</string>
-    <string name="car_install_button">Avtomobilga o\'rnatish</string>
 
     <!-- Car App -->
     <string name="car_app_title">Avtomobil ilovasi</string>
     <string name="car_app_desc">Avtomobil ilovasini WiFi ADB orqali o\'rnating yoki yangilang</string>
-    <string name="car_app_install">O\'rnatish</string>
     <string name="car_app_retry">Qayta urinish</string>
-    <string name="car_app_installed">Avtomobil ilovasi o\'rnatildi</string>
 
     <!-- Samsung-Specific Warnings -->
     <string name="samsung_warning_title">Samsung qurilmasi aniqlandi</string>
@@ -142,9 +122,6 @@
     <string name="car_install_status_pushing">APK yuborilmoqda</string>
     <string name="car_install_status_installing_stage">O\'rnatilmoqda</string>
     <string name="car_install_status_launching">Ishga tushirilmoqda</string>
-    <string name="car_install_title_installed">Avtomobil ilovasi o\'rnatildi</string>
-    <string name="car_install_title_failed">O\'rnatish muvaffaqiyatsiz tugadi</string>
-    <string name="car_install_title_installing">Avtomobilga o\'rnatilmoqda</string>
     <string name="car_install_status_connecting_to">%s ga ulanilmoqda…</string>
     <string name="car_install_status_not_reachable">%s 5555-portda mavjud emas</string>
     <string name="car_install_status_car_not_found">Avtomobil topilmadi. USB orqali ulang yoki WiFi ADB-ni tekshiring.</string>
@@ -157,6 +134,8 @@
     <string name="car_install_status_error">Xato: %s</string>
     <string name="car_install_status_car_apk_not_found">Avtomobil APK topilmadi</string>
     <string name="car_install_status_auth_needed">Avtorizatsiya talab qilinadi — Avtomobil ekranidagi USB nosozliklarni tuzatish dialogini qabul qiling, so\'ngra Qayta urinish uchun Davom etish tugmasini bosing</string>
+    <string name="car_install_status_invalid_ip">Noto\'g\'ri IP manzil: %1$s</string>
+    <string name="car_install_status_already_in_progress">O\'rnatish allaqachon davom etmoqda</string>
 
     <!-- Auto-Update Status -->
 
@@ -164,7 +143,6 @@
     <string name="notification_action_stop">To\'xtatish</string>
 
     <!-- Update Manager Errors -->
-    <string name="update_no_release">Reliz topilmadi</string>
     <string name="update_no_version">Joriy versiyani aniqlab bo\'lmadi</string>
     <string name="update_download_http_error">Yuklab olishda xato: HTTP %d</string>
     <string name="update_invalid_apk">Yuklab olingan APK yaroqsiz</string>
@@ -227,4 +205,9 @@
     <string name="update_check_failed">Yangilanishlarni tekshirish muvaffaqiyatsiz: %1$s</string>
     <string name="update_install_failed">O‘rnatish muvaffaqiyatsiz: %1$s</string>
     <string name="update_unknown_sources_required">Avval noma’lum ilovalarni o‘rnatishga ruxsat bering — ruxsat sahifasi ochiq; so‘ng «Qayta urinish» tugmasini bosing</string>
+    <string name="onboarding_car_installing">Avtomobil ilovasi o\'rnatilmoqda…</string>
+    <string name="manual_ip">IP qo\'lda</string>
+    <string name="car_install_ip_label">Avtomobil IP manzili</string>
+    <string name="car_install_ip_hint">Avtoaniqlash uchun bo\'sh qoldiring</string>
+    <string name="car_ip_hint">masalan, 192.168.43.100</string>
 </resources>

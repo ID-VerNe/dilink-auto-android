@@ -14,6 +14,15 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
+/** 空调轮询档位（issue #278-PB 实车反馈：不可见时不轮询全量，省资源）。 */
+internal enum class AcPollMode {
+    /** 只在侧边栏显示 chip：只读温度 + 开关，5s 一次。 */
+    IDLE,
+
+    /** 弹出设置块打开：全量读 6 项，1s 一次。 */
+    SHEET,
+}
+
 /**
  * 空调设置的反射读写层（issue #278-PA 温度档 / #278-PB 全量控制）。
  *
@@ -44,15 +53,6 @@ import kotlinx.coroutines.sync.withLock
  * 所有写操作（含温度）用 [writeMutex] 串行，保证连点按操作顺序落地而不是乱序覆盖。
  * 回读重试的等待走 [sleepMs] 接缝（默认真 `Thread.sleep`，单测注入 no-op）。
  */
-/** 空调轮询档位（issue #278-PB 实车反馈：不可见时不轮询全量，省资源）。 */
-internal enum class AcPollMode {
-    /** 只在侧边栏显示 chip：只读温度 + 开关，5s 一次。 */
-    IDLE,
-
-    /** 弹出设置块打开：全量读 6 项，1s 一次。 */
-    SHEET,
-}
-
 internal class AcSettingsProvider(
     private val scope: CoroutineScope,
     private val context: Context?,
@@ -199,7 +199,7 @@ internal class AcSettingsProvider(
             sink.value = next
             log(
                 "read t=$temp started=${next.started} wind=$windLevel/${AcWindMode.from(windMode)} " +
-                    "cycle=$cycleMode vent=$ventilation ac=$compressor reason=$reason"
+                    "cycle=$cycleMode vent=$ventilation ac=$compressor reason=$reason",
             )
         }
     }
@@ -478,7 +478,7 @@ internal class AcSettingsProvider(
     /** 全 int 参数的写方法（`start(0)` / `setAcWindLevel(0, n)` / …）。 */
     private fun invokeWrite(dev: Any, method: String, args: IntArray): Int? = runCatching {
         val types = Array<Class<*>>(args.size) { Int::class.javaPrimitiveType!! }
-        val boxed = Array<Any>(args.size) { args[it] as Any }
+        val boxed = Array<Any>(args.size) { args[it] }
         dev.javaClass.getMethod(method, *types).invoke(dev, *boxed) as? Int
     }.getOrElse {
         lastWriteError = describe(it)

@@ -52,7 +52,7 @@ class AudioPlayer(
      * 不挂到 `CarPrefs`：S4 只落地了 `audioEnabled`，本节不新增持久化项，故用
      * 构造参数 + 常量默认值。
      */
-    private val bufferMs: Int = AUDIO_JITTER_BUFFER_DEFAULT_MS
+    private val bufferMs: Int = AUDIO_JITTER_BUFFER_DEFAULT_MS,
 ) {
 
     /** 日志回调 —— 由 CarConnectionService 接到 `carLogSend`（同 `VideoDecoder.logSink`）。 */
@@ -76,6 +76,34 @@ class AudioPlayer(
      * 否则正式包上车后一行诊断都看不到。接线同 #191 的 [onFatal]。
      */
     var diagSink: ((String) -> Unit)? = null
+
+    /**
+     * 音频焦点控制器 —— 由 `CarConnectionService` 注入（测试场景可留空或注入假实现）。
+     * 所有焦点调用均与播放线程隔离，失败只记日志，绝不影响视频会话。
+     */
+    internal var audioFocusController: AudioFocusController? = null
+
+    /** 当前正在播放的 `AudioTrack` 引用（仅用于焦点回调即时调音，释放属主仍是播放线程）。 */
+    @Volatile
+    private var activeTrack: AudioTrack? = null
+
+    /** 最近一次生效的焦点增益（0.0f 静音 / 0.2f 避让 / 1.0f 满音量）。 */
+    @Volatile
+    private var focusGain: Float = AUDIO_FOCUS_GAIN_FULL
+
+    /**
+     * 供音频焦点回调更新 `AudioTrack` 音量增益（线程安全、非致命）。
+     */
+    fun setFocusGain(gain: Float) {
+        val clamped = gain.coerceIn(AUDIO_FOCUS_GAIN_MUTED, AUDIO_FOCUS_GAIN_FULL)
+        focusGain = clamped
+        val track = activeTrack ?: return
+        try {
+            track.setVolume(clamped)
+        } catch (e: Exception) {
+            logW("AudioTrack.setVolume($clamped) failed: ${e.message}")
+        }
+    }
 
     private fun emit(line: String) {
         logSink?.invoke(line) ?: Log.i(TAG, line)
@@ -279,7 +307,10 @@ class AudioPlayer(
      */
     fun stop() {
         synchronized(lifecycleLock) {
-            if (!running.getAndSet(false)) return
+            if (!running.getAndSet(false)) {
+                abandonFocusSafe()
+                return
+            }
             log("Stopping: decoded=${decodedFrames.get()} starved=${starvedFrames.get()} silence=${diag.outZero} underrun=$underrunValue maxRecoverMs=${maxRecoverMsValue.get()} queue=$queueDepthValue padIdle=${padIdleFrames.get()}")
             emitStatLine()
             jitter?.clear()
@@ -288,13 +319,24 @@ class AudioPlayer(
             val t = playbackThread
             playbackThread = null
             t?.interrupt()
-            try { t?.join(STOP_JOIN_TIMEOUT_MS) } catch (_: InterruptedException) {}
+            try {
+                t?.join(STOP_JOIN_TIMEOUT_MS)
+            } catch (_: InterruptedException) {}
             if (t != null && t.isAlive) {
                 // 播放线程卡在 native 调用里；它捕获的 track/decoder 由它自己的 finally
                 // 释放。此处 release 会把实例从活着的 native 调用下抽走 —— 那正是本仓库
                 // 在 vd-server 侧用 watchdog 规避的 SIGSEGV 形态。
                 logW("Playback thread still alive after ${STOP_JOIN_TIMEOUT_MS}ms join — leaving release to the thread's finally")
             }
+            abandonFocusSafe()
+        }
+    }
+
+    private fun abandonFocusSafe() {
+        try {
+            audioFocusController?.abandonFocus()
+        } catch (e: Exception) {
+            logW("abandonFocus failed (non-fatal): ${e.message}")
         }
     }
 
@@ -326,6 +368,25 @@ class AudioPlayer(
             if (track == null) {
                 reportFatal("track fatal: Failed to create AudioTrack — audio unavailable for this session")
                 return
+            }
+            activeTrack = track
+            val controller = audioFocusController
+            if (controller != null) {
+                val effect = try {
+                    controller.requestFocus()
+                } catch (e: Exception) {
+                    logW("requestFocus failed (non-fatal): ${e.message}")
+                    AudioFocusEffect(AudioFocusState.LOST, AUDIO_FOCUS_GAIN_MUTED)
+                }
+                if (effect.state != AudioFocusState.GRANTED) {
+                    // 焦点被拒或延迟时保持静音，跳过未静音放音，待 AUDIOFOCUS_GAIN 到达后再恢复。
+                    setFocusGain(effect.volume)
+                    logW("Audio focus not granted (state=${effect.state}) — keeping AudioTrack muted")
+                } else {
+                    setFocusGain(focusGain)
+                }
+            } else {
+                setFocusGain(AUDIO_FOCUS_GAIN_FULL)
             }
             track.play()
             log("AudioTrack playing: ${firstConfig.sampleRate}Hz/${firstConfig.channelCount}ch")
@@ -363,8 +424,12 @@ class AudioPlayer(
                     if (c != null) {
                         val freshly = buildDecoder(c)
                         if (freshly != null) {
-                            try { codec?.stop() } catch (_: Exception) {}
-                            try { codec?.release() } catch (_: Exception) {}
+                            try {
+                                codec?.stop()
+                            } catch (_: Exception) {}
+                            try {
+                                codec?.release()
+                            } catch (_: Exception) {}
                             codec = freshly
                             appliedGeneration = configGeneration
                             log("Decoder reconfigured for new CONFIG")
@@ -445,11 +510,21 @@ class AudioPlayer(
             // 音频绝不许把异常穿到会话层（R6）；native 崩坏也只留一行 + 显式上报。
             reportFatal("playback fatal: ${e.javaClass.simpleName}: ${e.message}")
         } finally {
+            activeTrack = null
+            abandonFocusSafe()
             // 线程是它捕获的 codec/track 的唯一释放属主（无论正常退出还是抛异常）。
-            try { codec?.stop() } catch (_: Exception) {}
-            try { codec?.release() } catch (_: Exception) {}
-            try { track?.stop() } catch (_: Exception) {}
-            try { track?.release() } catch (_: Exception) {}
+            try {
+                codec?.stop()
+            } catch (_: Exception) {}
+            try {
+                codec?.release()
+            } catch (_: Exception) {}
+            try {
+                track?.stop()
+            } catch (_: Exception) {}
+            try {
+                track?.release()
+            } catch (_: Exception) {}
         }
     }
 
@@ -479,7 +554,7 @@ class AudioPlayer(
             onStillWaiting = { waited ->
                 logW(
                     "No CONFIG within ${waited}ms — still waiting up to ${hardTimeoutMs}ms " +
-                        "(playback stays silent until CONFIG arrives)"
+                        "(playback stays silent until CONFIG arrives)",
                 )
             },
             onTimeout = { waited ->
@@ -525,7 +600,9 @@ class AudioPlayer(
 
     private fun buildDecoder(config: AudioPayload.Config): MediaCodec? = try {
         val format = MediaFormat.createAudioFormat(
-            MediaFormat.MIMETYPE_AUDIO_AAC, config.sampleRate, config.channelCount
+            MediaFormat.MIMETYPE_AUDIO_AAC,
+            config.sampleRate,
+            config.channelCount,
         ).apply {
             setByteBuffer("csd-0", ByteBuffer.wrap(config.csd))
         }
@@ -546,7 +623,9 @@ class AudioPlayer(
         }
         val frameBytes = PCM_SAMPLES_PER_FRAME * config.channelCount * BYTES_PER_SAMPLE
         val minBytes = AudioTrack.getMinBufferSize(
-            config.sampleRate, channelMask, AudioFormat.ENCODING_PCM_16BIT
+            config.sampleRate,
+            channelMask,
+            AudioFormat.ENCODING_PCM_16BIT,
         )
         val bufferBytes = maxOf(minBytes, frameBytes * TRACK_BUFFER_FRAMES)
         val t = AudioTrack.Builder()
@@ -554,14 +633,14 @@ class AudioPlayer(
                 AudioAttributes.Builder()
                     .setUsage(AudioAttributes.USAGE_MEDIA)
                     .setContentType(AudioAttributes.CONTENT_TYPE_MOVIE)
-                    .build()
+                    .build(),
             )
             .setAudioFormat(
                 AudioFormat.Builder()
                     .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
                     .setSampleRate(config.sampleRate)
                     .setChannelMask(channelMask)
-                    .build()
+                    .build(),
             )
             .setBufferSizeInBytes(bufferBytes)
             .setTransferMode(AudioTrack.MODE_STREAM)
@@ -582,7 +661,7 @@ class AudioPlayer(
                     channelCount = config.channelCount,
                     requestedBytes = bufferBytes,
                     minBytes = minBytes,
-                )
+                ),
             )
             t
         }
@@ -623,7 +702,11 @@ class AudioPlayer(
                 return wrote
             }
             if (outId >= 0) {
-                val outBuf = try { codec.getOutputBuffer(outId) } catch (_: Exception) { null }
+                val outBuf = try {
+                    codec.getOutputBuffer(outId)
+                } catch (_: Exception) {
+                    null
+                }
                 if (outBuf != null && info.size > 0) {
                     outBuf.position(info.offset)
                     outBuf.limit(info.offset + info.size)
@@ -633,7 +716,9 @@ class AudioPlayer(
                     diag.onOutput(pcm)
                     wrote += writePcm(track, pcm)
                 }
-                try { codec.releaseOutputBuffer(outId, false) } catch (_: Exception) {}
+                try {
+                    codec.releaseOutputBuffer(outId, false)
+                } catch (_: Exception) {}
             } else if (outId == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
                 log("Output format changed: ${codec.outputFormat}")
             } else {
@@ -684,7 +769,7 @@ class AudioPlayer(
                 inMin = diag.inMinBytes,
                 inMax = diag.inMaxBytes,
                 outRmsMax = rmsMax,
-            )
+            ),
         )
         // 单独一行便于 `grep AudioDiag` 同时抓发送侧与接收侧，不依赖上面那行是否被改动。
         emitDiag(
@@ -695,7 +780,7 @@ class AudioPlayer(
                 inMax = diag.inMaxBytes,
                 outZero = diag.outZero,
                 outRmsMax = rmsMax,
-            )
+            ),
         )
     }
 

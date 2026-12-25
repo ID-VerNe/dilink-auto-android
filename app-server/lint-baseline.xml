@@ -1,0 +1,1542 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<issues format="6" by="lint 8.2.2" type="baseline" client="gradle" dependencies="false" name="AGP (8.2.2)" variant="all" version="8.2.2">
+
+    <issue
+        id="InlinedApi"
+        message="Field requires API level 30 (current min is 26): `android.media.MediaFormat#KEY_LOW_LATENCY`"
+        errorLine1="                    setInteger(MediaFormat.KEY_LOW_LATENCY, 1)"
+        errorLine2="                               ~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/com/dilinkauto/server/decoder/VideoDecoder.kt"
+            line="425"
+            column="32"/>
+    </issue>
+
+    <issue
+        id="NotificationPermission"
+        message="When targeting Android 13 or higher, posting a permission requires holding the `POST_NOTIFICATIONS` permission (usage from com.dilinkauto.protocol.ForegroundNotifier)">
+        <location
+            file="src/main/AndroidManifest.xml"/>
+    </issue>
+
+    <issue
+        id="OldTargetApi"
+        message="Not targeting the latest versions of Android; compatibility modes apply. Consider testing and updating this version. Consult the android.os.Build.VERSION_CODES javadoc for details."
+        errorLine1="        targetSdk = 34"
+        errorLine2="        ~~~~~~~~~~~~~~">
+        <location
+            file="build.gradle.kts"
+            line="13"
+            column="9"/>
+    </issue>
+
+    <issue
+        id="CoarseFineLocation"
+        message="If you need access to FINE location, you must request both `ACCESS_FINE_LOCATION` and `ACCESS_COARSE_LOCATION`"
+        errorLine1="    &lt;uses-permission android:name=&quot;android.permission.ACCESS_FINE_LOCATION&quot; />"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/AndroidManifest.xml"
+            line="11"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="UnspecifiedRegisterReceiverFlag"
+        message="`usbReceiver` \&#xA;is missing `RECEIVER_EXPORTED` or `RECEIVER_NOT_EXPORTED` flag for unprotected \&#xA;broadcasts registered for com.dilinkauto.server.USB_PERMISSION"
+        errorLine1="            context.registerReceiver(usbReceiver, filter)"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/com/dilinkauto/server/service/CarAdbTracker.kt"
+            line="128"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="GradleDependency"
+        message="A newer version of androidx.core:core-ktx than 1.12.0 is available: 1.20.0"
+        errorLine1="    implementation(&quot;androidx.core:core-ktx:1.12.0&quot;)"
+        errorLine2="                    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="build.gradle.kts"
+            line="136"
+            column="21"/>
+    </issue>
+
+    <issue
+        id="GradleDependency"
+        message="A newer version of androidx.lifecycle:lifecycle-runtime-ktx than 2.7.0 is available: 2.11.1"
+        errorLine1="    implementation(&quot;androidx.lifecycle:lifecycle-runtime-ktx:2.7.0&quot;)"
+        errorLine2="                    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="build.gradle.kts"
+            line="137"
+            column="21"/>
+    </issue>
+
+    <issue
+        id="GradleDependency"
+        message="A newer version of androidx.activity:activity-compose than 1.8.2 is available: 1.13.1"
+        errorLine1="    implementation(&quot;androidx.activity:activity-compose:1.8.2&quot;)"
+        errorLine2="                    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="build.gradle.kts"
+            line="138"
+            column="21"/>
+    </issue>
+
+    <issue
+        id="GradleDependency"
+        message="A newer version of org.jetbrains.kotlinx:kotlinx-coroutines-android than 1.7.3 is available: 1.11.0"
+        errorLine1="    implementation(&quot;org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3&quot;)"
+        errorLine2="                    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="build.gradle.kts"
+            line="146"
+            column="21"/>
+    </issue>
+
+    <issue
+        id="ModifierParameter"
+        message="Modifier parameter should be the first optional parameter"
+        errorLine1="    modifier: Modifier = Modifier"
+        errorLine2="    ~~~~~~~~">
+        <location
+            file="src/main/java/com/dilinkauto/server/ui/nav/NavBarComponents.kt"
+            line="26"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="ModifierParameter"
+        message="Modifier parameter should be the first optional parameter"
+        errorLine1="    modifier: Modifier = Modifier"
+        errorLine2="    ~~~~~~~~">
+        <location
+            file="src/main/java/com/dilinkauto/server/ui/nav/PersistentNavBar.kt"
+            line="86"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;wireless_mode_badge&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;wireless_mode_badge&quot;>Wireless&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="32"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;launch_settings_button_title&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;launch_settings_button_title&quot;>Display &amp;amp; connection settings&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="35"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;launch_settings_drawer_title&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;launch_settings_drawer_title&quot;>Display &amp;amp; connection settings&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="36"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;launch_settings_close&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;launch_settings_close&quot;>Close settings&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="37"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;launch_settings_summary&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;launch_settings_summary&quot;>%1$s · %2$s · %3$d FPS&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="38"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;launch_settings_summary_audio_on&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;launch_settings_summary_audio_on&quot;>Audio on&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="39"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;launch_settings_summary_audio_off&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;launch_settings_summary_audio_off&quot;>Audio off&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="40"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;launch_settings_summary_scale_auto&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;launch_settings_summary_scale_auto&quot;>Auto scale&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="41"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;launch_settings_summary_scale_dpi&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;launch_settings_summary_scale_dpi&quot;>%1$d DPI&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="42"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;audio_mirror_title&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;audio_mirror_title&quot;>Audio mirroring&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="45"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;audio_mirror_desc_on&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;audio_mirror_desc_on&quot;>Your phone stays muted while mirroring — sound plays on the car&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="46"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;audio_mirror_desc_off&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;audio_mirror_desc_off&quot;>Audio is not sent to the car&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="47"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;audio_mirror_unsupported&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;audio_mirror_unsupported&quot;>Phone does not support audio mirroring (requires Android 11 or newer)&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="48"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;startup_dpi_title&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;startup_dpi_title&quot;>Display scale (DPI)&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="51"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;startup_dpi_desc&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;startup_dpi_desc&quot;>Auto adjusts text and icon size for your car screen&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="52"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;startup_dpi_hint&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;startup_dpi_hint&quot;>Higher values make text and buttons larger (120–480). Very high values may crowd some apps.&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="53"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;dpi_hint_static&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;dpi_hint_static&quot;>Values outside 120–480 or above your screen limit automatically use Auto&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="54"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;dpi_hint_basis&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;dpi_hint_basis&quot;>(from last session)&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="55"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;dpi_hint_auto&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;dpi_hint_auto&quot;>Last session used %1$d DPI; screen limit is %2$d DPI %3$s&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="56"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;dpi_hint_in_range&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;dpi_hint_in_range&quot;>Last session used %1$d DPI; screen limit is %2$d DPI, %3$d DPI will be applied %4$s&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="57"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;dpi_hint_over_cap&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;dpi_hint_over_cap&quot;>Last session used %1$d DPI; screen limit is %2$d DPI, %3$d DPI exceeds the limit so Auto is used %4$s&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="58"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;dpi_hint_invalid&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;dpi_hint_invalid&quot;>Last session used %1$d DPI; screen limit is %2$d DPI, %3$d DPI is out of range so Auto is used %4$s&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="59"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;video_bitrate_title&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;video_bitrate_title&quot;>Video quality (Bitrate)&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="62"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;video_bitrate_desc&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;video_bitrate_desc&quot;>Lower values improve stability on weaker Wi-Fi or slower head units&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="63"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;video_bitrate_hint&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;video_bitrate_hint&quot;>Recommended: 2.5–4 Mbps for smooth playback on standard car screens&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="64"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;video_fps_title&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;video_fps_title&quot;>Frame rate (FPS)&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="67"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;video_fps_desc&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;video_fps_desc&quot;>Lower frame rates reduce lag and keep your car screen responsive&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="68"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;video_fps_hint&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;video_fps_hint&quot;>24 FPS balances smooth motion with lower wireless and processor load&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="69"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;video_fps_hint_measured&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;video_fps_hint_measured&quot;>Measured %1$s FPS on the current stream (target %2$d FPS)&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="70"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;vd_area_tier_title&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;vd_area_tier_title&quot;>Keyboard compatibility mode&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="73"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;vd_area_tier_desc_off&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;vd_area_tier_desc_off&quot;>Standard mode: optimized screen area for smoother performance. Applies on next connect.&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="74"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;vd_area_tier_desc_on&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;vd_area_tier_desc_on&quot;>Compatibility mode: maximizes on-screen keyboard visibility with slightly higher load. Applies on next connect.&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="75"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;preset_auto&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;preset_auto&quot;>Auto&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="78"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;preset_dpi_160&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;preset_dpi_160&quot;>160 (Standard)&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="79"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;preset_bitrate_2m&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;preset_bitrate_2m&quot;>2M (Fastest)&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="80"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;preset_bitrate_2_5m&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;preset_bitrate_2_5m&quot;>2.5M (Recommended)&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="81"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;preset_bitrate_3m&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;preset_bitrate_3m&quot;>3M (Balanced)&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="82"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;preset_bitrate_4m&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;preset_bitrate_4m&quot;>4M (Default)&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="83"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;preset_bitrate_6m&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;preset_bitrate_6m&quot;>6M (High quality)&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="84"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;preset_fps_20&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;preset_fps_20&quot;>20 FPS (Eco)&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="85"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;preset_fps_24&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;preset_fps_24&quot;>24 FPS (Recommended)&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="86"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;preset_fps_30&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;preset_fps_30&quot;>30 FPS (Smooth)&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="87"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;preset_fps_60&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;preset_fps_60&quot;>60 FPS (High refresh)&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="88"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;fps_value&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;fps_value&quot;>%1$d FPS&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="89"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;manual_custom_hint&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;manual_custom_hint&quot;>Custom&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="90"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;status_disconnected_by_user&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;status_disconnected_by_user&quot;>Disconnected for this session — tap Reconnect now to connect again&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="104"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;reconnect_button&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;reconnect_button&quot;>Reconnect&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="105"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;reconnect_button_after_disconnect&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;reconnect_button_after_disconnect&quot;>Reconnect now&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="106"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;status_connecting_tcp_adb&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;status_connecting_tcp_adb&quot;>Connecting TCP ADB to %s…&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="131"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;status_no_adb&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;status_no_adb&quot;>Connect phone to car USB port&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="139"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;status_no_phone_ip&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;status_no_phone_ip&quot;>Could not determine phone IP address&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="140"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;status_blank_host&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French), &quot;zh&quot; (Chinese)"
+        errorLine1="    &lt;string name=&quot;status_blank_host&quot;>Enter a phone address first&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="141"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;status_bad_port&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French), &quot;zh&quot; (Chinese)"
+        errorLine1="    &lt;string name=&quot;status_bad_port&quot;>Port must be 1–65535&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="142"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;action_cancel&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;action_cancel&quot;>Cancel&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="147"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;action_ok&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;action_ok&quot;>OK&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="148"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;app_info_package&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;app_info_package&quot;>Package&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="151"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;app_info_version&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;app_info_version&quot;>Version&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="152"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;app_info_version_code&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;app_info_version_code&quot;>Version code&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="153"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;app_info_target_sdk&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;app_info_target_sdk&quot;>Target SDK&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="154"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;app_info_installed&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;app_info_installed&quot;>Installed&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="155"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;action_uninstall_confirm_title&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;action_uninstall_confirm_title&quot;>Uninstall %1$s?&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="158"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;action_uninstall_confirm_body&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;action_uninstall_confirm_body&quot;>This uninstalls the app from your phone. It cannot be undone.&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="159"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;action_disconnect&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;action_disconnect&quot;>Disconnect&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="160"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;action_disconnect_confirm_title&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;action_disconnect_confirm_title&quot;>Disconnect phone?&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="161"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;action_disconnect_confirm_body&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;action_disconnect_confirm_body&quot;>Active projection will stop and automatic reconnect will pause until you tap Reconnect.&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="162"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;now_playing_previous&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;now_playing_previous&quot;>Previous&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="165"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;now_playing_play&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;now_playing_play&quot;>Play&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="166"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;now_playing_pause&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;now_playing_pause&quot;>Pause&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="167"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;now_playing_next&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;now_playing_next&quot;>Next&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="168"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;now_playing_collapse&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;now_playing_collapse&quot;>Minimize media bar&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="169"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;now_playing_expand&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;now_playing_expand&quot;>Expand media bar&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="170"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;search_apps&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;search_apps&quot;>Search apps&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="173"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;clear_search&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;clear_search&quot;>Clear search&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="174"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;no_apps_match&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;no_apps_match&quot;>No apps match “%1$s”&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="175"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;pin_to_top&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;pin_to_top&quot;>Pin to top&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="176"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;unpin_from_top&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;unpin_from_top&quot;>Unpin from top&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="177"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;app_manage_hint&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;app_manage_hint&quot;>Long-press an app to pin, uninstall, or see info&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="178"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;searching_for_phone&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;searching_for_phone&quot;>Searching for phone&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="179"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;phone_hint&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;phone_hint&quot;>Make sure DiLink Auto is running on your phone\nand both devices are on the same network&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="180"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;connecting&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;connecting&quot;>Connecting&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="181"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;connected_waiting_for_data&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;connected_waiting_for_data&quot;>Connected - waiting for data&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="182"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;ac_title&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;ac_title&quot;>AC&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="186"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;ac_chip_off&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;ac_chip_off&quot;>Off&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="187"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;ac_state_on&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;ac_state_on&quot;>On&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="188"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;ac_state_off&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;ac_state_off&quot;>Off&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="189"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;ac_write_failed&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;ac_write_failed&quot;>Setting not applied, please retry&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="190"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;ac_temp_down&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;ac_temp_down&quot;>Lower temperature&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="191"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;ac_temp_up&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;ac_temp_up&quot;>Raise temperature&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="192"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;ac_action_turn_on&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;ac_action_turn_on&quot;>Turn on&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="194"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;ac_action_turn_off&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;ac_action_turn_off&quot;>Turn off&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="195"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;ac_wind_level&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;ac_wind_level&quot;>Fan&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="196"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;ac_wind_up&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;ac_wind_up&quot;>Raise fan level&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="197"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;ac_wind_down&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;ac_wind_down&quot;>Lower fan level&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="198"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;ac_wind_mode&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;ac_wind_mode&quot;>Airflow&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="199"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;ac_wind_mode_face&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;ac_wind_mode_face&quot;>Face&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="200"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;ac_wind_mode_face_foot&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;ac_wind_mode_face_foot&quot;>Face+Feet&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="201"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;ac_wind_mode_foot&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;ac_wind_mode_foot&quot;>Feet&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="202"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;ac_wind_mode_foot_defrost&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;ac_wind_mode_foot_defrost&quot;>Feet+Defrost&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="203"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;ac_wind_mode_defrost&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;ac_wind_mode_defrost&quot;>Defrost&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="204"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;ac_wind_mode_face_foot_defrost&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;ac_wind_mode_face_foot_defrost&quot;>Face+Feet+Defrost&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="205"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;ac_wind_mode_face_defrost&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;ac_wind_mode_face_defrost&quot;>Face+Defrost&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="206"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;ac_cycle&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;ac_cycle&quot;>Circulation&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="207"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;ac_cycle_inner&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;ac_cycle_inner&quot;>Inner&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="208"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;ac_cycle_outer&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;ac_cycle_outer&quot;>Outer&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="209"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;ac_ventilation&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;ac_ventilation&quot;>Vent&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="210"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;ac_compressor&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;ac_compressor&quot;>A/C&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="211"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;ime_input_button&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;ime_input_button&quot;>Input&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="213"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;ime_send&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;ime_send&quot;>Send&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="214"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;ime_delete_phone&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;ime_delete_phone&quot;>Delete&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="215"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;ime_done&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;ime_done&quot;>Done&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="216"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;ime_search&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;ime_search&quot;>Search&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="217"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;ime_collapse&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;ime_collapse&quot;>Hide&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="218"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;ime_input_hint&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;ime_input_hint&quot;>Type text for phone&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="219"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;ime_input_not_ready&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;ime_input_not_ready&quot;>Phone input box not ready. Tap an input field on the mirror first.&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="220"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;phone_screen_status_hidden&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;phone_screen_status_hidden&quot;>Phone screen · Hidden&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="225"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;phone_screen_status_shown&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;phone_screen_status_shown&quot;>Phone screen · On&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="226"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;pinned_badge_desc&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
+        errorLine1="    &lt;string name=&quot;pinned_badge_desc&quot;>Pinned&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="227"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="DataExtractionRules"
+        message="The attribute `android:allowBackup` is deprecated from Android 12 and higher and may be removed in future versions. Consider adding the attribute `android:dataExtractionRules` specifying an `@xml` resource which configures cloud backups and device transfers on Android 12 and higher."
+        errorLine1="        android:allowBackup=&quot;false&quot;"
+        errorLine2="                             ~~~~~">
+        <location
+            file="src/main/AndroidManifest.xml"
+            line="18"
+            column="30"/>
+    </issue>
+
+    <issue
+        id="ObsoleteSdkInt"
+        message="This folder configuration (`v26`) is unnecessary; `minSdkVersion` is 26. Merge all the resources in this folder into `mipmap-anydpi`.">
+        <location
+            file="src/main/res/mipmap-anydpi-v26"/>
+    </issue>
+
+    <issue
+        id="UnusedResources"
+        message="The resource `R.string.app_manage_hint` appears to be unused"
+        errorLine1="    &lt;string name=&quot;app_manage_hint&quot;>Long-press an app to pin, uninstall, or see info&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="178"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="UnusedResources"
+        message="The resource `R.string.phone_screen_title` appears to be unused"
+        errorLine1="    &lt;string name=&quot;phone_screen_title&quot;>Phone screen&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="222"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="UnusedResources"
+        message="The resource `R.string.phone_screen_hidden_desc` appears to be unused"
+        errorLine1="    &lt;string name=&quot;phone_screen_hidden_desc&quot;>Hidden by black mask (mirroring continues)&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="223"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="UnusedResources"
+        message="The resource `R.string.phone_screen_shown_desc` appears to be unused"
+        errorLine1="    &lt;string name=&quot;phone_screen_shown_desc&quot;>Visible on phone — switch off to hide&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="224"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="IconLauncherShape"
+        message="Launcher icons should not fill every pixel of their square region; see the design guide for details">
+        <location
+            file="src/main/res/mipmap-hdpi/ic_launcher.png"/>
+    </issue>
+
+    <issue
+        id="IconLauncherShape"
+        message="Launcher icons should not fill every pixel of their square region; see the design guide for details">
+        <location
+            file="src/main/res/mipmap-xhdpi/ic_launcher.png"/>
+    </issue>
+
+    <issue
+        id="IconLauncherShape"
+        message="Launcher icons should not fill every pixel of their square region; see the design guide for details">
+        <location
+            file="src/main/res/mipmap-xxhdpi/ic_launcher.png"/>
+    </issue>
+
+    <issue
+        id="IconLauncherShape"
+        message="Launcher icons should not fill every pixel of their square region; see the design guide for details">
+        <location
+            file="src/main/res/mipmap-xxxhdpi/ic_launcher_art.png"/>
+    </issue>
+
+    <issue
+        id="MonochromeLauncherIcon"
+        message="The application adaptive icon is missing a monochrome tag"
+        errorLine1="&lt;adaptive-icon xmlns:android=&quot;http://schemas.android.com/apk/res/android&quot;>"
+        errorLine2="^">
+        <location
+            file="src/main/res/mipmap-anydpi-v26/ic_launcher.xml"
+            line="3"
+            column="1"/>
+    </issue>
+
+    <issue
+        id="ViewConstructor"
+        message="Custom view `MirrorContainer` is missing constructor used by tools: `(Context)` or `(Context,AttributeSet)` or `(Context,AttributeSet,int)`"
+        errorLine1="private class MirrorContainer("
+        errorLine2="              ~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/com/dilinkauto/server/ui/screen/MirrorScreen.kt"
+            line="112"
+            column="15"/>
+    </issue>
+
+    <issue
+        id="ViewConstructor"
+        message="Custom view `MirrorTouchProxy` is missing constructor used by tools: `(Context)` or `(Context,AttributeSet)` or `(Context,AttributeSet,int)`"
+        errorLine1="private class MirrorTouchProxy("
+        errorLine2="              ~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/com/dilinkauto/server/ui/screen/MirrorScreen.kt"
+            line="140"
+            column="15"/>
+    </issue>
+
+    <issue
+        id="ClickableViewAccessibility"
+        message="`onTouch` lambda should call `View#performClick` when a click is detected"
+        errorLine1="        setOnTouchListener { view, event ->"
+        errorLine2="                           ^">
+        <location
+            file="src/main/java/com/dilinkauto/server/ui/screen/MirrorScreen.kt"
+            line="148"
+            column="28"/>
+    </issue>
+
+</issues>

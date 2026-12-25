@@ -8,6 +8,7 @@ androidxActivityCompose = "1.8.2"
 composeBom = "2023.10.01"
 kotlinxCoroutines = "1.7.3"
 junit = "4.13.2"
+robolectric = "4.11.1"
 
 [libraries]
 # build-logic 约定插件编译期依赖
@@ -25,9 +26,12 @@ androidx-compose-material3 = { group = "androidx.compose.material3", name = "mat
 androidx-compose-material-icons-extended = { group = "androidx.compose.material", name = "material-icons-extended" }
 kotlinx-coroutines-android = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-android", version.ref = "kotlinxCoroutines" }
 
-# 单元测试公共依赖
+# 单元测试与调试公共依赖
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 kotlinx-coroutines-test = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-test", version.ref = "kotlinxCoroutines" }
+androidx-compose-ui-test-junit4 = { group = "androidx.compose.ui", name = "ui-test-junit4" }
+androidx-compose-ui-test-manifest = { group = "androidx.compose.ui", name = "ui-test-manifest" }
+robolectric = { group = "org.robolectric", name = "robolectric", version.ref = "robolectric" }
 
 [bundles]
 android-app-common = [
@@ -43,4 +47,6 @@ android-app-common = [
 android-app-unit-test = [
     "junit",
     "kotlinx-coroutines-test",
+    "androidx-compose-ui-test-junit4",
+    "robolectric",
 ]

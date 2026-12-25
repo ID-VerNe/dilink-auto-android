@@ -57,14 +57,24 @@
 ## 4. 构建与验证（PowerShell）
 
 ```powershell
-# 本机全模块单测（按需挑模块，避免每次全跑）
-.\gradlew.bat :protocol-core:test :vd-server:test :app-server:test
+# 代码格式自动修复（Spotless + ktlint，仅处理相对 origin/main 变更的 Kotlin 文件）
+.\gradlew.bat spotlessApply
 
-# 与 CI 对齐的最小门禁
-.\gradlew.bat :app-client:assembleDebug :app-client:testDebugUnitTest :vd-server:testDebugUnitTest
+# 与 CI 对齐的完整六模块门禁（五模块 Linux/Android + 桌面端 Windows）
+.\gradlew.bat :app-client:assembleDebug :app-client:testDebugUnitTest :vd-server:testDebugUnitTest :app-server:testDebugUnitTest :protocol-core:test :protocol:testDebugUnitTest :app-desktop:test
+
+# 与 CI lint job 对齐（四模块 Android Lint + 全 6 模块 Detekt + Spotless ktlint）
+.\gradlew.bat :app-client:lintDebug :app-server:lintDebug :vd-server:lintDebug :protocol:lintDebug detekt spotlessCheck
+
+# 与 CI script-tests 对齐的离线脚本与发版 Python 检查（需已激活含 Pillow 的 .vnev，PowerShell 中调用 Git Bash）
+bash scripts/lib/mock-adb/run-mock-test.sh --offline-only
+python scripts/test_release_scripts.py -v
+
+# 仅跑单个模块单测时可按需裁剪（如开发期快速回归）
+.\gradlew.bat :protocol-core:test :app-desktop:test
 ```
 
-`.github/workflows/build.yml` 在 PR 上实际执行的是 `:app-client:assembleDebug :app-client:testDebugUnitTest :vd-server:testDebugUnitTest`（`:vd-server` 承载 BuildRevisionNotInlinedTest，issue #178）；其余模块的单测需要本机跑。PR 的「测试」段必须贴原始输出（不是「已通过」）。
+`.github/workflows/build.yml` 在 push 与 PR 上并行运行四条门禁并由 `ci-gate` 汇总最终状态（PR 推送新提交会自动取消同一 PR 的旧运行，`push main` 不取消）：`lint`（四模块 Android Lint `:app-client:lintDebug :app-server:lintDebug :vd-server:lintDebug :protocol:lintDebug` + 全 6 模块 Detekt + Spotless ktlint；`:app-server`/`:vd-server` 存量基线锁定，Detekt 基线按模块锁定，Spotless ratchetFrom origin/main 且 checkout fetch-depth: 0）、`build-and-test`（发版脚本单测 + `:app-client:assembleDebug :app-client:testDebugUnitTest :vd-server:testDebugUnitTest :app-server:testDebugUnitTest :protocol-core:test :protocol:testDebugUnitTest`，`:vd-server` 承载 BuildRevisionNotInlinedTest，issue #178）、`script-tests`（`bash scripts/lib/mock-adb/run-mock-test.sh --offline-only` + `python scripts/test_release_scripts.py -v`）、`test-desktop`（`windows-latest` 执行 `:app-desktop:test`）。CI 复用 runner 预装 Android SDK，Gradle 启用 caching/parallel。`.github/workflows/build-release.yml` 通过共享的 `.github/workflows/verify-reusable.yml` 作为发版前置阻塞 `verify` job。PR 的「测试」段必须贴原始输出（不是「已通过」）。
 
 ## 5. 现场取证
 
@@ -72,6 +82,24 @@
 - 车机日志：release 构建下诊断日志默认关闭（`CarLogWriter.setEnabled(BuildConfig.DEBUG)`），需先在设置里打开；重点看 `[VideoDecoder]` 的 `Fed ... drops= inputFails= queue=` 与 `Rendered` 计数。
 - 桌面端日志：`%APPDATA%\DiLinkAuto\desktop.log`，每秒一行 `decoded fps / total / rebuilds / recv / cfg / hw`。
 - 日志与截图属于证据，不要修改原文后贴出；长日志截取关键行并标注文件路径。
+
+### 5.1 真机实测收尾（2026-12-25 Redmi 事故后新增）
+
+- **手机实测结束必须恢复设备原状**：不仅 `adb shell svc power stayon false` 并关屏，测试期间改过的系统设置（息屏超时、锁屏开关、开发者选项等）也必须改回原值，绝不允许留下「永不熄屏 / 禁用锁屏 / 直接进入系统」。
+- **改前先快照**：执行前先记录原值，例如 `adb shell settings get system screen_off_timeout`（并留一份到设备 `/sdcard/DiLinkAuto/screen-timeout.snapshot` 便于回滚）、`adb shell locksettings get-disabled`。
+- **收尾验收（逐条核对）**：
+  - `settings get system screen_off_timeout` 为正常值（本机 Redmi 原值 `120000`），不得为 `2147483647`；
+  - `settings get global stay_on_while_plugged_in` 为 `0`；
+  - `locksettings get-disabled` 为 `false`，`settings get secure lockscreen.disabled` 为 `0`；
+  - `dumpsys power | grep -E 'mWakefulness=|mStayOn='` 显示 `mStayOn=false`，实测结束应处于 `Asleep`。
+- **HyperOS 坑与恢复手法**（Redmi / Android 14 实测）：HyperOS 会拦截 `adb shell settings put`（`SecurityException: com.android.shell was not granted WRITE_SETTINGS`），同时 `adb shell input tap` / `uiautomator2` 注入会被 `INJECT_EVENTS` 拒绝。恢复系统设置可临时放行 shell 的 appop：
+  ```powershell
+  adb -s <serial> shell appops set com.android.shell WRITE_SETTINGS allow
+  adb -s <serial> shell settings put system screen_off_timeout 120000
+  adb -s <serial> shell locksettings set-disabled false
+  adb -s <serial> shell appops set com.android.shell WRITE_SETTINGS default   # 改完立刻还原
+  ```
+  若确实需要模拟点击，须先在开发者选项打开「USB 调试（安全设置）」；不要为了图省事长期放行 appop 或禁用锁屏。
 
 ## 6. 文档与计划目录
 
@@ -119,7 +147,7 @@ gh workflow run build-release.yml -R ID-VerNe/dilink-auto-android --ref main
 - 正式签名上线后**旧包不能覆盖安装**，手机与车机都要先卸载。
 - `app-client` 的 `embedServerApk` 现在按客户端变体内嵌车机包（issue #37）：release 客户端内嵌正式签名车机包，debug 客户端内嵌 debug 包；`build-release.yml` 有证书摘要比对门禁，别把这条门禁删了。
 - `buildVdServer` 必须同时依赖 `:protocol:bundleLibRuntimeToJarDebug` —— release-only 构建里否则会因找不到 protocol 的 debug `classes.jar` 而 D8 失败。
-- `environment: release` 当前**没有**保护规则（`/environments` 返回 `total_count: 0`），合并到 main 就会直接发版，别以为有审批闸门。
+- `environment: release` 当前**没有**人工审批保护规则（`/environments` 返回 `total_count: 0`），但 `build-release.yml` 已在 `release` 之前加入只读阻塞 `verify` job（复用 `verify-reusable.yml` 跑 `:app-client:lintDebug` + `:app-client:assembleDebug` + 单测，不注入签名 secret）；`verify` 通过后才会进入 `release` 自动发版，别以为有人工审批闸门。
 - workflow 已改为 `push main` 触发、CI 现算版本（issue #390），不再用 tag 过滤器；`workflow_dispatch` 可手动补发。
 - `Leave fork network` 不可逆且无 API；本仓库 2026-11-01 实测脱离后 issues / PR / Release / secrets 均保留（只是 `parent` 变 `null`），但操作前仍建议导出备份。
 

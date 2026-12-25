@@ -2,6 +2,7 @@ package com.dilinkauto.desktop
 
 import com.dilinkauto.desktop.apps.AppCatalog
 import com.dilinkauto.desktop.apps.AppEntry
+import com.dilinkauto.desktop.config.DesktopPaths
 import com.dilinkauto.desktop.config.DesktopSettings
 import com.dilinkauto.desktop.config.DesktopSettingsStore
 import com.dilinkauto.desktop.deploy.AdbDeploy
@@ -23,6 +24,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import java.awt.Desktop
+import java.awt.image.BufferedImage
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.Executors
@@ -45,11 +48,12 @@ import javax.swing.SwingUtilities
  *
  * 三处"会话生命周期"的约定（都是踩过坑的，改动前先读）：
  *  - 会话结束信号只由**未被下一代顶替**的那一代发出（audit WIN-04）：
- *    [closeSession] 先摘 `_session`，协程侧再比对身份，避免"应用并重连"误关窗口；
- *  - 且只由**到过 STREAMING** 的会话发出（2026-10-09）：启动失败（连接被拒、
- *    部署失败）不关窗 —— 用户还没看到任何画面就整窗退出，等于"闪退"；
+ *    [closeSession] 先摘 `_session`，协程侧再比对身份；
+ *  - 推流中断或启动失败均**不自动关窗** —— 保留窗口与当前显示器位置，由 UI 卸载
+ *    `SwingPanel` 并显示恢复卡片（重新连接 / 打开日志 / 显示设置）；
  *  - 部署失败/等待 VD 超时都会**终止会话**而不是静默挂着（audit WIN-06）；
- *  - 持续黑屏最多自动重连 [MAX_BLACK_SCREEN_RECONNECTS] 次（audit WIN-07）。
+ *  - 持续黑屏或解码器反复重建最多自动重连 [MAX_BLACK_SCREEN_RECONNECTS] 次（audit WIN-07），
+ *    超限后发布 [selfHealAlert] 供 UI 展示可操作的恢复提示。
  *
  * 职责边界：本类只管"把 [DesktopConnectionService] / [VideoDecodePipeline] /
  * [AppCatalog] / 窗口组件接起来"，协议、解码、渲染各自在自己的类里。
@@ -59,7 +63,25 @@ class DesktopApp(
     private var settings: DesktopSettings,
     private val log: DesktopLog,
     initialConfig: DesktopConfig,
+    private val openFileWithOs: (File) -> Boolean = ::openFileWithDesktop,
+    private val adbDeployer: AdbDeployer = AdbDeployer(),
 ) {
+
+    /** 自动自愈达到上限的触发原因。 */
+    enum class SelfHealReason { SUSTAINED_BLACK_SCREEN, DECODE_STALLED }
+
+    /** 自动自愈重试次数耗尽后发布的 UI 恢复提示。 */
+    data class SelfHealAlert(
+        val reason: SelfHealReason,
+        val attemptsExhausted: Int,
+    )
+
+    /** 打开 `desktop.log` 的结果：成功拉起系统程序，或退回向用户展示路径。 */
+    sealed interface LogOpenResult {
+        val path: String
+        data class Opened(override val path: String) : LogOpenResult
+        data class Unavailable(override val path: String, val reason: String) : LogOpenResult
+    }
 
     /**
      * 一次连接的全部运行时对象。重启后整代替换 —— UI 收集 [session] 拿到当前代，
@@ -71,9 +93,15 @@ class DesktopApp(
         val apps: StateFlow<List<AppEntry>>,
         val sessionEnded: StateFlow<Boolean>,
         val state: StateFlow<SessionState>,
+        /** 解码管线是否已投递首帧画面；为 true 且处于 STREAMING 时 UI 才挂载 SwingPanel。 */
+        val firstFrameReceived: StateFlow<Boolean>,
+        /** 本代会话是否曾进入过 STREAMING（用于区分启动失败与推流中断的恢复文案）。 */
+        val reachedStreaming: StateFlow<Boolean>,
+        /** 曾进入 STREAMING 后断开时的已投屏时长（秒）；未到过 STREAMING 时为 null。 */
+        val streamingDurationSeconds: StateFlow<Long?>,
         /** 当前是否真在用硬解；回退软解后变 false（Phase 5b）。 */
         val hardwareDecode: StateFlow<Boolean>,
-        /** 会话异常终止的原因（失败面板显示用，2026-10-10）；取消/正常结束保持 null。 */
+        /** 会话异常终止或中断的原因（恢复卡片显示用）；取消/主动停机保持 null。 */
         val lastError: StateFlow<String?>,
         private val input: InputSender,
     ) {
@@ -97,6 +125,11 @@ class DesktopApp(
     private val _session = MutableStateFlow<Session?>(null)
     val session: StateFlow<Session?> = _session.asStateFlow()
 
+    private val _selfHealAlert = MutableStateFlow<SelfHealAlert?>(null)
+
+    /** 自动黑屏/解码卡顿重连耗尽（2 次）后发布的恢复提示；重连或点击"继续观看"后清空。 */
+    val selfHealAlert: StateFlow<SelfHealAlert?> = _selfHealAlert.asStateFlow()
+
     private val keepAwake = KeepAwake()
 
     private val _keepAwakeOn = MutableStateFlow(settings.keepAwake)
@@ -107,18 +140,40 @@ class DesktopApp(
     /** 本机能否阻止息屏（非 Windows / JNA 不可用时为 false，UI 据此禁用开关）。 */
     val keepAwakeSupported: Boolean = keepAwake.isSupported
 
-    /** 连接目标（窗口标题用）。 */
-    val phoneHost: String get() = config.phoneHost
+    private val _phoneHost = MutableStateFlow(initialConfig.phoneHost.trim().ifEmpty { null })
+
+    /** 当前连接目标主机（未配置时为 null，窗口停在连接向导）。 */
+    val phoneHostFlow: StateFlow<String?> = _phoneHost.asStateFlow()
+
+    /** 连接目标（窗口标题与兼容读取用；未配置时为 null）。 */
+    val phoneHost: String? get() = _phoneHost.value
+
+    private val _devMode = MutableStateFlow(settings.devMode)
+
+    /** 是否已显式开启 ADB 开发者模式（默认 false）。 */
+    val devModeFlow: StateFlow<Boolean> = _devMode.asStateFlow()
+    val devMode: Boolean get() = _devMode.value
+
+    private val _recentHosts = MutableStateFlow(settings.recentHosts)
+
+    /** 最近保存的手机主机列表（用于连接向导一键选择）。 */
+    val recentHostsFlow: StateFlow<List<String>> = _recentHosts.asStateFlow()
+    val recentHosts: List<String> get() = _recentHosts.value
+
+    private val _startupDpi = MutableStateFlow(settings.startupDpi)
+    val startupDpiFlow: StateFlow<Int> = _startupDpi.asStateFlow()
+
+    private val _startupHwaccel = MutableStateFlow(settings.startupHwaccel)
+    val startupHwaccelFlow: StateFlow<Boolean> = _startupHwaccel.asStateFlow()
 
     /** 握手视口尺寸（窗口初始尺寸用）。 */
     val viewportWidth: Int get() = config.viewportWidth
     val viewportHeight: Int get() = config.viewportHeight
 
     /** 显示面板的初值；改这两个值需要走 [restart]（握手参数只在建连时发一次）。 */
-    val startupDpi: Int get() = settings.startupDpi
-    val startupHwaccel: Boolean get() = settings.startupHwaccel
+    val startupDpi: Int get() = _startupDpi.value
+    val startupHwaccel: Boolean get() = _startupHwaccel.value
 
-    private val adbDeployer = AdbDeployer()
     private val lifecycle = Executors.newSingleThreadExecutor { runnable ->
         Thread(runnable, "DesktopApp").apply { isDaemon = true }
     }
@@ -137,28 +192,84 @@ class DesktopApp(
     private var pipeline: VideoDecodePipeline? = null
     private var generation = 0
 
-    /** 建第一代会话。 */
-    fun start() = lifecycle.execute { openSession() }
+    /** 建第一代会话；未配置手机 IP 时保持空闲，等待用户在连接向导中输入。 */
+    fun start() = lifecycle.execute {
+        if (config.phoneHost.isBlank()) {
+            log.info(TAG, "未配置手机 IP，保持空闲并等待连接向导输入")
+            return@execute
+        }
+        openSession()
+    }
+
+    /**
+     * 从连接向导发起连接：在 [lifecycle] 线程持久化 `dev_phone_ip`、`dev_mode` 与 `recent_hosts`
+     * 后启动新会话。
+     */
+    fun connect(host: String, devMode: Boolean? = null) = lifecycle.execute {
+        val trimmed = host.trim()
+        if (trimmed.isEmpty()) {
+            log.warn(TAG, "忽略空主机连接请求")
+            return@execute
+        }
+        val next = settings.copy(
+            devPhoneIp = trimmed,
+            devMode = devMode ?: settings.devMode,
+        ).withRecentHost(trimmed)
+        persistAndApply(next, targetHost = trimmed)
+        log.info(TAG, "连接向导发起连接：host=$trimmed devMode=${next.devMode}")
+        openSession()
+    }
 
     /**
      * 改"需要重新握手才能生效"的参数并重连。
      *
      * @param dpiOverride 新的 DPI 覆盖（0=自动）；null 表示不改
      * @param hwaccelEnabled 是否启用 D3D11VA 硬解；null 表示不改
+     * @param phoneHost 新的手机 IP/主机名；null 表示不改
+     * @param devMode 是否开启 ADB 开发者模式；null 表示不改
      */
-    fun restart(dpiOverride: Int?, hwaccelEnabled: Boolean?) = lifecycle.execute {
-        val next = settings.copy(
+    fun restart(
+        dpiOverride: Int?,
+        hwaccelEnabled: Boolean?,
+        phoneHost: String? = null,
+        devMode: Boolean? = null,
+    ) = lifecycle.execute {
+        val trimmedHost = phoneHost?.trim()?.takeIf { it.isNotEmpty() }
+        val base = settings.copy(
+            devPhoneIp = trimmedHost ?: settings.devPhoneIp,
+            devMode = devMode ?: settings.devMode,
             // DPI 按协议区间夹紧（audit WIN-08）：区间单点定义在 VdDeployArgs，
             // 桌面端此前自己夹 0..640，与手机侧 120..480 不一致。
             startupDpi = dpiOverride?.let(VdDeployArgs::coerceDpiOverride) ?: settings.startupDpi,
             startupHwaccel = hwaccelEnabled ?: settings.startupHwaccel,
         )
+        val next = if (trimmedHost != null) base.withRecentHost(trimmedHost) else base
+        val effectiveHost = trimmedHost ?: config.phoneHost
+        persistAndApply(next, targetHost = effectiveHost)
+        log.info(
+            TAG,
+            "重连：host=${config.phoneHost.ifBlank { "(未配置)" }} devMode=${next.devMode} " +
+                "dpiOverride=${config.dpiOverride} hwaccel=$hwaccel",
+        )
+        if (config.phoneHost.isNotBlank()) {
+            openSession()
+        }
+    }
+
+    /** 必须在 [lifecycle] 线程调用：统一写入 settings、落盘并刷新状态流。 */
+    private fun persistAndApply(next: DesktopSettings, targetHost: String) {
         settings = next
         settingsStore.save(next) { log.warn("config", it) }
-        config = config.copy(dpiOverride = next.startupDpi)
+        config = config.copy(
+            phoneHost = targetHost,
+            dpiOverride = next.startupDpi,
+        )
         hwaccel = next.startupHwaccel
-        log.info(TAG, "重连：dpiOverride=${config.dpiOverride} hwaccel=$hwaccel")
-        openSession()
+        _phoneHost.value = targetHost.ifBlank { null }
+        _devMode.value = next.devMode
+        _recentHosts.value = next.recentHosts
+        _startupDpi.value = next.startupDpi
+        _startupHwaccel.value = next.startupHwaccel
     }
 
     /** 切换"会话期间保持本机常亮"（Phase 5d）。 */
@@ -174,6 +285,37 @@ class DesktopApp(
             _keepAwakeOn.value = enabled
             log.info(TAG, "保持常亮：$enabled")
             applyKeepAwake()
+        }
+    }
+
+    /** 用户在自愈恢复提示里选择"继续观看"时，关闭提示并恢复当前视频画面。 */
+    fun dismissSelfHealAlert() {
+        _selfHealAlert.value = null
+    }
+
+    /**
+     * 用操作系统默认程序打开当前 `desktop.log`。
+     *
+     * 若日志文件尚未创建或当前环境不支持系统文件打开器，则返回 [LogOpenResult.Unavailable]，
+     * 由 UI 直接把日志路径展示给用户。
+     */
+    fun openLogFile(): LogOpenResult {
+        val target = log.logFile ?: DesktopPaths.logFile()
+        val path = target.absolutePath
+        if (!target.isFile) {
+            return LogOpenResult.Unavailable(
+                path = path,
+                reason = "日志文件尚未生成（请确认 config.json 中 log_enabled 为 true）",
+            )
+        }
+        val opened = runCatching { openFileWithOs(target) }.getOrDefault(false)
+        return if (opened) {
+            LogOpenResult.Opened(path)
+        } else {
+            LogOpenResult.Unavailable(
+                path = path,
+                reason = "当前系统无法自动打开日志文件，请手动查看路径",
+            )
         }
     }
 
@@ -195,9 +337,12 @@ class DesktopApp(
     // ─── 会话代管理 ───
 
     private fun openSession() {
-        if (stopped.get()) return
+        if (stopped.get() || config.phoneHost.isBlank()) return
         closeSession()
+        // 每次新建会话代（含手动点击「重新连接」）都清空上一轮自愈提示。
+        _selfHealAlert.value = null
 
+        val currentGeneration = ++generation
         val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
         val service = DesktopConnectionService(scope, config)
         // SwingVideoView 必须在 EDT 上创建（audit D-L5）：它内部设 opaque、加
@@ -209,6 +354,8 @@ class DesktopApp(
                 onTouchDown = { x, y -> service.inputSender.down(x, y) },
                 onTouchMove = { x, y -> service.inputSender.move(x, y) },
                 onTouchUp = { x, y -> service.inputSender.up(x, y) },
+                onGoBack = { service.inputSender.goBack() },
+                onGoHome = { service.inputSender.goHome() },
             )
         }
 
@@ -220,16 +367,28 @@ class DesktopApp(
 
         val sessionEnded = MutableStateFlow(false)
         val stateFlow = MutableStateFlow(SessionState.IDLE)
+        val firstFrameFlow = MutableStateFlow(false)
+        val reachedStreamingFlow = MutableStateFlow(false)
+        val streamingDurationFlow = MutableStateFlow<Long?>(null)
         val hardwareFlow = MutableStateFlow(hwaccel)
-        // 失败面板显示用（2026-10-10）：runSession 的 catch 汇聚所有失败原因。
+        // 恢复卡片显示用：runSession 的 catch 与推流中断原因统一汇聚到 lastError。
         val errorFlow = MutableStateFlow<String?>(null)
         service.onSessionError = { errorFlow.value = it }
-        // 本会话是否真正到过 STREAMING —— "断开自动关窗"的豁免判据（见下方协程）。
         val reachedStreaming = java.util.concurrent.atomic.AtomicBoolean(false)
+        val streamingStartedAtNanos = java.util.concurrent.atomic.AtomicLong(0L)
         service.onStateChanged = { state ->
             log.info("state", "$state")
             stateFlow.value = state
-            if (state == SessionState.STREAMING) reachedStreaming.set(true)
+            if (state == SessionState.STREAMING && reachedStreaming.compareAndSet(false, true)) {
+                reachedStreamingFlow.value = true
+                streamingStartedAtNanos.set(System.nanoTime())
+            }
+            if (state == SessionState.DISCONNECTED) {
+                val startedAt = streamingStartedAtNanos.get()
+                if (startedAt != 0L && streamingDurationFlow.value == null) {
+                    streamingDurationFlow.value = ((System.nanoTime() - startedAt) / 1_000_000_000L).coerceAtLeast(0L)
+                }
+            }
             // 只有真正开始推流才申请常亮；断开即释放，避免"连不上却一直亮着"。
             when (state) {
                 SessionState.STREAMING -> applyKeepAwake()
@@ -239,7 +398,7 @@ class DesktopApp(
         }
 
         // Phase 5c：手机没有 Shizuku 时由本端用 adb.exe 部署 VD server。
-        service.onVdDeployRequired = { response -> deployVdServer(response) }
+        service.onVdDeployRequired = { response -> deployVdServer(response, service.localHost) }
 
         val dumper = FrameDumper(log)
         val pipeline = VideoDecodePipeline(
@@ -248,13 +407,14 @@ class DesktopApp(
             onLog = { log.info("video", it) }
             onImage = { image ->
                 videoView.setFrame(image)
+                if (!firstFrameFlow.value) firstFrameFlow.value = true
                 dumper.maybeDump(image, framesDecoded.get())
             }
-            // WIN-07：码流持续黑屏（编码器卡死但 TCP 仍通）时升级到自动重连。
-            onSustainedBlackScreen = { onSustainedBlackScreen() }
+            // WIN-07：码流持续黑屏（编码器卡死但 TCP 仍通）时升级到自动重连或 UI 恢复提示。
+            onSustainedBlackScreen = { onSustainedBlackScreen(currentGeneration) }
             // D-M3：解码器连续重建到上限仍出不了画面（坏 CONFIG 重放等）时升级，
             // 否则循环会以 ~2 次/秒无限转，唯一症状是统计行 rebuilds= 增长。
-            onDecodeStalled = { onDecodeStalled() }
+            onDecodeStalled = { onDecodeStalled(currentGeneration) }
             // D-M1：解码线程被抛弃 = native 解码器泄漏。这里只大声记 WARN（
             // SessionStatsLogger 的统计行也带上它），让"泄漏"有可观测的信号。
             onDecoderAbandoned = { log.warn(TAG, "解码线程被抛弃（native 解码器无法回收）—— 见 decoder 日志") }
@@ -265,13 +425,15 @@ class DesktopApp(
         // 每秒一条会话统计（SRP-12：循环本体在 SessionStatsLogger）。
         SessionStatsLogger(log, pipeline) { hardwareFlow.value = it }.start(scope)
 
-        val currentGeneration = ++generation
         val session = Session(
             generation = currentGeneration,
             videoView = videoView,
             apps = catalog.apps,
             sessionEnded = sessionEnded,
             state = stateFlow,
+            firstFrameReceived = firstFrameFlow,
+            reachedStreaming = reachedStreamingFlow,
+            streamingDurationSeconds = streamingDurationFlow,
             hardwareDecode = hardwareFlow,
             lastError = errorFlow,
             input = service.inputSender,
@@ -291,21 +453,14 @@ class DesktopApp(
             log.info("session", "已结束（解码帧总数=${pipeline.framesDecoded.get()}）")
             keepAwake.disable()
             // 代际守卫（audit WIN-04 / D-03）：只有**仍未被下一代顶替**的会话才
-            // 收掉 adb 并把"结束"发给窗口。「应用并重连」会先结束旧代、再建新代，
-            // 旧代那个 true 落在 UI 还在收集它的时候就会把窗口关掉退出 —— 正常
-            // 断连（_session 仍是这一代）才该关窗。
-            //
-            // 启动失败豁免（2026-10-09 真机）：**从未到过 STREAMING** 的会话断开
-            // 不关窗。否则"双击 exe 时手机端 app 还没启动" → Connection refused
-            // → 3 秒即整窗退出，用户视角就是"闪退"（实测 desktop.log 09:23:37
-            // 全程）。窗口留着停在 DISCONNECTED，用户开好手机端后点「应用并重连」。
+            // 收掉 adb。推流中意外断连不再发射 sessionEnded = true —— 窗口保留在
+            // 当前显示器与位置，由 DesktopWindow 卸载 SwingPanel 并展示恢复卡片。
             if (_session.value === session) {
                 // D-03：正常断连（手机侧 DISCONNECT / EOF）也必须关掉 adbDeployer
                 // —— 桌面端持有的 `adb shell` 进程就是设备侧引擎的存活锚点，不关
-                // 则引擎与 adb.exe 一直活到用户关窗或「应用并重连」（VirtualDisplay
+                // 则引擎与 adb.exe 一直活到用户关窗或「重新连接」（VirtualDisplay
                 // 泄漏）。此前只有 openSession/stop 调 closeSession() 才走到这里。
                 runCatching { adbDeployer.close() }
-                if (reachedStreaming.get()) sessionEnded.value = true
             }
         }
     }
@@ -348,14 +503,17 @@ class DesktopApp(
      * `VD_PORTS_BOUND`，失败没有任何回报 —— 悄悄 return 会让会话与 UI 一起
      * 停在"正在连接 …"，看不出是在重试还是已经死了。
      */
-    private suspend fun deployVdServer(response: HandshakeResponse) {
+    private suspend fun deployVdServer(response: HandshakeResponse, localHost: String?) {
         if (!settings.devMode) {
             log.warn(
                 TAG,
                 "手机无 Shizuku（method=${response.connectionMethod}）且未开启 dev_mode —— " +
-                    "无法部署 VD server。请在 ${configFile.name} 里设 \"dev_mode\": true",
+                    "无法部署 VD server。请在「连接设置」或「显示」页开启 ADB 开发者模式后重试",
             )
-            throw IOException("未开启 dev_mode，无法部署 VD server（无 Shizuku）")
+            throw IOException(
+                "未开启 ADB 开发者模式（dev_mode），无法部署 VD server（手机无 Shizuku）。" +
+                    "请点击「连接设置」开启后重试。",
+            )
         }
         // 对端可控字段的白名单校验（audit D-01，CRITICAL）：adbPort 与
         // vdServerJarPath 都来自握手响应，会原样进入 `adb -s host:port shell
@@ -364,6 +522,7 @@ class DesktopApp(
         // 抛出去终止会话，让用户在日志里看到真实原因。
         AdbDeploy.checkAdbPort(response.adbPort)
         val jarPath = AdbDeploy.sanitizeJarPath(response.vdServerJarPath)
+        val jarSha256 = AdbDeploy.checkJarSha256(response.vdServerJarSha256)
         // vdWidth/vdHeight 的钳制不在本方法里：AdbDeploy.plan 对 phoneVd*>0 的
         // 输入统一走 clampVdDimension（evenMin2 + coerceIn(2,4096)），与 D-M4
         // 共用一条实现；0/负值在那里退回视口尺寸。
@@ -371,9 +530,14 @@ class DesktopApp(
             config = config,
             adbPort = response.adbPort,
             jarPath = jarPath,
-            log = { log.info("adb", it) },
+            expectedSha256 = jarSha256,
             phoneVdWidth = response.vdWidth,
             phoneVdHeight = response.vdHeight,
+            carHost = localHost?.takeIf { it.isNotBlank() } ?: VdDeployArgs.CAR_HOST_ANY,
+            allowedPackages = response.allowedPackages,
+            authToken = response.sessionAuthToken,
+            lifecycleTokenHex = response.lifecycleToken.ifEmpty { null },
+            log = { log.info("adb", it) },
         )
         if (!deployed) {
             throw IOException(
@@ -403,13 +567,18 @@ class DesktopApp(
      * I 帧，而检测器的"只升级一次"闩锁是**按会话**重置的 —— 只靠它就会变成重连风暴。
      * 预算用完后只记日志，把决定权交回用户（「显示」页的"应用并重连"）。
      */
-    private fun onSustainedBlackScreen() {
+    internal fun onSustainedBlackScreen(fromGeneration: Int = _session.value?.generation ?: -1) {
+        if (stopped.get() || _session.value?.generation != fromGeneration) return
         val attempt = blackScreenReconnects.incrementAndGet()
         if (attempt > MAX_BLACK_SCREEN_RECONNECTS) {
             log.warn(
                 TAG,
                 "疑似持续黑屏：本进程内已自动重连 $MAX_BLACK_SCREEN_RECONNECTS 次，不再自动重试 —— " +
-                    "若画面确实卡住，请在「显示」页点「应用并重连」",
+                    "已在镜像区展示恢复提示供用户手动选择",
+            )
+            _selfHealAlert.value = SelfHealAlert(
+                reason = SelfHealReason.SUSTAINED_BLACK_SCREEN,
+                attemptsExhausted = MAX_BLACK_SCREEN_RECONNECTS,
             )
             return
         }
@@ -422,20 +591,30 @@ class DesktopApp(
      *
      * 升级动作与持续黑屏相同（重建一代会话，让手机侧重新起编码器），但共用同一份
      * 预算：两者都是"这一代已经没救了"，让它们各自重连只会把窗口变成重连风暴。
-     * 预算用尽后只记日志 —— 已经大声告诉用户去哪手动重连了。
+     * 预算用尽后记日志并发布 [selfHealAlert]，由 UI 卸载视频面板并展示恢复选项。
      */
-    private fun onDecodeStalled() {
+    internal fun onDecodeStalled(fromGeneration: Int = _session.value?.generation ?: -1) {
+        if (stopped.get() || _session.value?.generation != fromGeneration) return
         val attempt = blackScreenReconnects.incrementAndGet()
         if (attempt > MAX_BLACK_SCREEN_RECONNECTS) {
             log.warn(
                 TAG,
                 "解码器反复重建仍无画面：本进程内已自动重连 $MAX_BLACK_SCREEN_RECONNECTS 次，" +
-                    "不再自动重试 —— 请在「显示」页点「应用并重连」",
+                    "不再自动重试 —— 已在镜像区展示恢复提示供用户手动选择",
+            )
+            _selfHealAlert.value = SelfHealAlert(
+                reason = SelfHealReason.DECODE_STALLED,
+                attemptsExhausted = MAX_BLACK_SCREEN_RECONNECTS,
             )
             return
         }
         log.warn(TAG, "解码器反复重建仍无画面：自动重连（第 $attempt/$MAX_BLACK_SCREEN_RECONNECTS 次）")
         restart(dpiOverride = null, hwaccelEnabled = null)
+    }
+
+    /** 测试可见：走真实 [VideoDecodePipeline.onImage] 回调投递一帧，验证首帧状态流。 */
+    internal fun deliverDecodedFrameForTest(image: BufferedImage) {
+        pipeline?.onImage?.invoke(image)
     }
 
     /**
@@ -481,5 +660,13 @@ class DesktopApp(
 
         /** 本进程内允许自动发起的"持续黑屏重连"次数（audit WIN-07）。 */
         const val MAX_BLACK_SCREEN_RECONNECTS = 2
+
+        private fun openFileWithDesktop(file: File): Boolean {
+            if (!Desktop.isDesktopSupported()) return false
+            val desktop = Desktop.getDesktop()
+            if (!desktop.isSupported(Desktop.Action.OPEN)) return false
+            desktop.open(file)
+            return true
+        }
     }
 }

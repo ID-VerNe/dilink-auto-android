@@ -1,16 +1,24 @@
 package com.dilinkauto.vdserver
 
 import android.media.MediaCodec
-import android.media.MediaCodecInfo
-import android.media.MediaFormat
-import android.opengl.*
+import android.opengl.EGL14
+import android.opengl.EGLConfig
+import android.opengl.EGLContext
+import android.opengl.EGLDisplay
+import android.opengl.EGLExt
+import android.opengl.EGLSurface
+import android.opengl.GLES11Ext
+import android.opengl.GLES20
+import android.opengl.Matrix
 import android.os.Bundle
 import android.os.SystemClock
-import android.view.InputDevice
-import android.view.MotionEvent
 import android.view.Surface
-import com.dilinkauto.protocol.*
-import java.lang.reflect.Method
+import com.dilinkauto.protocol.ComposeDecision
+import com.dilinkauto.protocol.FrameCodec
+import com.dilinkauto.protocol.FrameRateBudget
+import com.dilinkauto.protocol.SyncRequestGate
+import com.dilinkauto.protocol.VideoConfig
+import com.dilinkauto.protocol.VideoMsg
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
@@ -108,25 +116,32 @@ internal class GlPipeline(
      */
     fun initEglAndSurfaceTexture() {
         val display = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
-        val ver = IntArray(2); EGL14.eglInitialize(display, ver, 0, ver, 1)
+        val ver = IntArray(2)
+        EGL14.eglInitialize(display, ver, 0, ver, 1)
         val cfgA = intArrayOf(EGL14.EGL_RED_SIZE, 8, EGL14.EGL_GREEN_SIZE, 8, EGL14.EGL_BLUE_SIZE, 8, EGL14.EGL_ALPHA_SIZE, 8, EGL14.EGL_RENDERABLE_TYPE, EGL14.EGL_OPENGL_ES2_BIT, EGL14.EGL_SURFACE_TYPE, EGL14.EGL_WINDOW_BIT, EGL14.EGL_NONE)
-        val cfgs = arrayOfNulls<EGLConfig>(1); val nc = IntArray(1)
+        val cfgs = arrayOfNulls<EGLConfig>(1)
+        val nc = IntArray(1)
         EGL14.eglChooseConfig(display, cfgA, 0, cfgs, 0, 1, nc, 0)
         val ctx = EGL14.eglCreateContext(display, cfgs[0], EGL14.EGL_NO_CONTEXT, intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, 2, EGL14.EGL_NONE), 0)
         val surf = EGL14.eglCreateWindowSurface(display, cfgs[0], encoderSurface, intArrayOf(EGL14.EGL_NONE), 0)
         EGL14.eglMakeCurrent(display, surf, surf, ctx)
-        eglDisplay = display; eglContext = ctx; eglSurface = surf
+        eglDisplay = display
+        eglContext = ctx
+        eglSurface = surf
 
         Matrix.setIdentityM(texMatrix, 0)
         // GL program
-        glProgram = createProgram(); GLES20.glUseProgram(glProgram)
+        glProgram = createProgram()
+        GLES20.glUseProgram(glProgram)
         glPosLoc = GLES20.glGetAttribLocation(glProgram, "aPosition")
         glTexLoc = GLES20.glGetAttribLocation(glProgram, "aTexCoord")
         uTexMatrixLoc = GLES20.glGetUniformLocation(glProgram, "uTexMatrix")
         GLES20.glViewport(0, 0, encodeWidth, encodeHeight)
 
         // Create GL texture for SurfaceTexture (VD input)
-        val texIds = IntArray(1); GLES20.glGenTextures(1, texIds, 0); stTexId = texIds[0]
+        val texIds = IntArray(1)
+        GLES20.glGenTextures(1, texIds, 0)
+        stTexId = texIds[0]
         GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, stTexId)
         GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
         GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
@@ -177,19 +192,23 @@ internal class GlPipeline(
         // so updateTexImage() picks the queue's most recent frame instead of a
         // stale/black one.
         var nextFrameNanos = System.nanoTime()
-        var frameCount = 0L; var keyFrameCount = 0L
+        var frameCount = 0L
+        var keyFrameCount = 0L
         // issue #153-PA：周期日志改按「帧循环拍数」触发。原实现按产出的编码帧数
         // （frameCount）触发，静止短路后 frames 几乎不涨，120 帧门槛要几分钟才到，
         // 既观测不到 idleSkip，也会让 e2e 的 wait_stream_alive 误判「流静止」。
-        var tickCount = 0L; var lastLogTick = 0L
+        var tickCount = 0L
+        var lastLogTick = 0L
         // issue #206：窗口增量与墙钟基线统一由 PipelineWindowTracker 维护（单测可注入假时钟）。
         // 累计值（frames/ticks/idleSkip/tex/cb）原样保留；`mpixPerSec` 按本窗口实际
         // 发送帧数算（旧实现是循环外按目标 fps 算常量，帧更少反而吞吐更高）。
         val windowTracker = PipelineWindowTracker(
-            initial = PipelineCounters(0, 0, 0, 0, 0, frameCbCount.get())
+            initial = PipelineCounters(0, 0, 0, 0, 0, frameCbCount.get()),
         )
-        var texUpdates = 0L; var swapFails = 0L
-        var sendDrops = 0L; var lastWriteMs = 0L
+        var texUpdates = 0L
+        var swapFails = 0L
+        var sendDrops = 0L
+        var lastWriteMs = 0L
         // issue #203：连续「有内容但仍未达目标帧率」的窗口数（到 FPS_MISS_WARN_WINDOWS 打一条 W）。
         var fpsMissWindows = 0L
         // issue #153-PA：静止画面短路的状态与计数。lastComposeNanos=0 表示本会话
@@ -202,12 +221,14 @@ internal class GlPipeline(
         // 有界队列 + 独立写线程（issue #3）：本线程只入队，写慢不再反压 updateTexImage。
         val sender = VideoFrameSender(
             writeFrame = { FrameCodec.writeFrameToChannel(carVideo, it) },
-            closeChannel = { runCatching { carVideo.close() } }
+            closeChannel = { runCatching { carVideo.close() } },
         )
         sender.start()
-        PipeLog.log("Pipeline: ${encodeWidth}x${encodeHeight} ${fps}fps ${bitrate/1_000_000}Mbps")
+        PipeLog.log("Pipeline: ${encodeWidth}x$encodeHeight ${fps}fps ${bitrate / 1_000_000}Mbps")
 
         try {
+            // 仅在循环入口与周期节拍（plan.periodicLog）判诊断开关，避免每帧同步碰 /sdcard。
+            var diagEnabled = if (diagSampler != null) flagCheck() else false
             while (running()) {
                 tickCount++
                 val waitNs = nextFrameNanos - System.nanoTime()
@@ -246,13 +267,17 @@ internal class GlPipeline(
                     GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
                     GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, stTexId)
                     GLES20.glUniformMatrix4fv(uTexMatrixLoc, 1, false, texMatrix, 0)
-                    val qb = quadBuf!!; qb.position(0)
-                    GLES20.glVertexAttribPointer(glPosLoc, 2, GLES20.GL_FLOAT, false, 16, qb); GLES20.glEnableVertexAttribArray(glPosLoc)
-                    qb.position(2); GLES20.glVertexAttribPointer(glTexLoc, 2, GLES20.GL_FLOAT, false, 16, qb); GLES20.glEnableVertexAttribArray(glTexLoc)
+                    val qb = quadBuf!!
+                    qb.position(0)
+                    GLES20.glVertexAttribPointer(glPosLoc, 2, GLES20.GL_FLOAT, false, 16, qb)
+                    GLES20.glEnableVertexAttribArray(glPosLoc)
+                    qb.position(2)
+                    GLES20.glVertexAttribPointer(glTexLoc, 2, GLES20.GL_FLOAT, false, 16, qb)
+                    GLES20.glEnableVertexAttribArray(glTexLoc)
                     GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
                     val ptsNanos = computeFramePtsNanos(hasNewFrame, st.timestamp, nowNanos)
                     EGLExt.eglPresentationTimeANDROID(eglDisplay, eglSurface, ptsNanos)
-                    if (flagCheck()) diagSampler?.recordPresentation(ptsNanos)
+                    if (diagEnabled) diagSampler?.recordPresentation(ptsNanos)
                     if (!EGL14.eglSwapBuffers(eglDisplay, eglSurface)) swapFails++
                     lastComposeNanos = nowNanos
                     if (action == ComposeDecision.Action.KEEP_ALIVE) keepAliveCount++
@@ -267,16 +292,18 @@ internal class GlPipeline(
                         if (idx >= 0) {
                             val buf = encoder.getOutputBuffer(idx)
                             if (buf != null && bufInfo.size > 0) {
-                                val payload = ByteArray(bufInfo.size); buf.get(payload)
+                                val payload = ByteArray(bufInfo.size)
+                                buf.get(payload)
                                 val isConfig = (bufInfo.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG) != 0
                                 val msgType = if (isConfig) VideoMsg.CONFIG else VideoMsg.FRAME
                                 val isKey = (bufInfo.flags and MediaCodec.BUFFER_FLAG_KEY_FRAME) != 0
                                 if (isKey) keyFrameCount++
                                 // CONFIG 帧不带有效 PTS，只对编码帧记录编码器输出时间戳。
-                                if (!isConfig && flagCheck()) diagSampler?.recordEncoderBuffer(bufInfo.presentationTimeUs)
+                                if (!isConfig && diagEnabled) diagSampler?.recordEncoderBuffer(bufInfo.presentationTimeUs)
                                 // 入队即返回：写不进队列时按直播优先策略丢 P 帧，本线程不回退。
                                 sender.offer(msgType, payload, isKey)
-                                drained++; frameCount++
+                                drained++
+                                frameCount++
                                 // issue #254：只记第一帧（CONFIG 也计入，但要能证明建屏先于出帧）。
                                 if (frameCount == 1L) onFirstFrame()
                             }
@@ -293,7 +320,10 @@ internal class GlPipeline(
                         lastWriteMs = stats.maxWriteNanos / 1_000_000
                         if (adaptive.onFrameWritten(stats.maxWriteNanos)) {
                             applyBitrate(encoder, adaptive.currentBitrate)
-                            if (adaptive.needsSyncFrame) { requestSyncFrameThrottled(encoder, "bitrate drop"); adaptive.onBitrateApplied() }
+                            if (adaptive.needsSyncFrame) {
+                                requestSyncFrameThrottled(encoder, "bitrate drop")
+                                adaptive.onBitrateApplied()
+                            }
                         }
                     }
                     if (plan.applyAdaptiveBitrate && stats.dropped > 0) {
@@ -330,7 +360,7 @@ internal class GlPipeline(
                             keepAlives = keepAliveCount,
                             texUpdates = texUpdates,
                             callbacks = callbacksNow,
-                        )
+                        ),
                     )
                     // issue #203：实际生效帧率（effFps / newFps）由 pipelineStatLine 按
                     // 「本窗口帧增量 × 1000 / winMs」打印，与 #206 的 mpixPerSec 同一时间口径。
@@ -355,20 +385,23 @@ internal class GlPipeline(
                             win = win,
                             width = displayWidth,
                             height = displayHeight,
-                        )
+                        ),
                     )
-                    // issue #370：诊断开关开启时，随既有周期节拍补一行 PTS 单调性与
-                    // 窗口帧率摘要；开关关闭（flagCheck=false）或采样器为 null 时整段不产生日志。
-                    if (flagCheck()) diagSampler?.let { sampler ->
-                        val pts = PtsMonotonic.analyze(sampler.presentationSnapshot())
-                        val enc = sampler.encoderBufferSnapshot()
-                        val effFps = PtsWindowFps.fps(win.frames, win.windowMs)
-                        PipeLog.log(
-                            "[PtsDiag] pts=${pts.points} mono=${pts.monotonic} " +
-                                "backtracks=${pts.backtracks} maxDrop=${pts.maxBacktrackNanos}ns " +
-                                "enc=${enc.size} effFps=${pipelineFpsText(effFps)} " +
-                                "winMs=${win.windowMs} winFrames=${win.frames} winKeepAlive=${win.keepAlives}"
-                        )
+                    // issue #370：诊断开关开启时，随既有周期节拍刷新开关并补一行 PTS 单调性与
+                    // 窗口帧率摘要；开关关闭（diagEnabled=false）或采样器为 null 时整段不产生日志。
+                    diagSampler?.let { sampler ->
+                        diagEnabled = flagCheck()
+                        if (diagEnabled) {
+                            val pts = PtsMonotonic.analyze(sampler.presentationSnapshot())
+                            val enc = sampler.encoderBufferSnapshot()
+                            val effFps = PtsWindowFps.fps(win.frames, win.windowMs)
+                            PipeLog.log(
+                                "[PtsDiag] pts=${pts.points} mono=${pts.monotonic} " +
+                                    "backtracks=${pts.backtracks} maxDrop=${pts.maxBacktrackNanos}ns " +
+                                    "enc=${enc.size} effFps=${pipelineFpsText(effFps)} " +
+                                    "winMs=${win.windowMs} winFrames=${win.frames} winKeepAlive=${win.keepAlives}",
+                            )
+                        }
                     }
                     // issue #203：目标帧率是否兑现按本窗口实测**新帧率**判断，连续若干窗口
                     // 不达标才留一条 W —— 不在此处禁用任何档位，是否可达由实车回签判定。
@@ -381,7 +414,7 @@ internal class GlPipeline(
                             PipeLog.log(
                                 "W [Fps] target $fps not reached: newFps=${pipelineFpsText(newFps)} " +
                                     "for $fpsMissWindows windows " +
-                                    "(winMs=${win.windowMs} winFrames=${win.frames} winTicks=${win.ticks})"
+                                    "(winMs=${win.windowMs} winFrames=${win.frames} winTicks=${win.ticks})",
                             )
                         }
                     } else if (activeEnough) {
@@ -425,7 +458,7 @@ internal class GlPipeline(
             val lastGrant = syncRequestGate.grantsMs.lastOrNull()
             PipeLog.log(
                 "Pipeline: IDR request throttled ($reason, window ${VideoConfig.SYNC_FRAME_REQUEST_WINDOW_MS}ms/" +
-                    "${VideoConfig.SYNC_FRAME_REQUEST_MAX_PER_WINDOW} grants, last grant ${lastGrant?.let { now - it } ?: -1L}ms ago)"
+                    "${VideoConfig.SYNC_FRAME_REQUEST_MAX_PER_WINDOW} grants, last grant ${lastGrant?.let { now - it } ?: -1L}ms ago)",
             )
             return false
         }
@@ -433,8 +466,20 @@ internal class GlPipeline(
         requestSyncFrame(enc)
         return true
     }
-    private fun applyBitrate(enc: MediaCodec, br: Int) { try { val p = Bundle(); p.putInt(MediaCodec.PARAMETER_KEY_VIDEO_BITRATE, br); enc.setParameters(p) } catch (_: Exception) {} }
-    private fun requestSyncFrame(enc: MediaCodec) { try { val p = Bundle(); p.putInt(MediaCodec.PARAMETER_KEY_REQUEST_SYNC_FRAME, 0); enc.setParameters(p) } catch (_: Exception) {} }
+    private fun applyBitrate(enc: MediaCodec, br: Int) {
+        try {
+            val p = Bundle()
+            p.putInt(MediaCodec.PARAMETER_KEY_VIDEO_BITRATE, br)
+            enc.setParameters(p)
+        } catch (_: Exception) {}
+    }
+    private fun requestSyncFrame(enc: MediaCodec) {
+        try {
+            val p = Bundle()
+            p.putInt(MediaCodec.PARAMETER_KEY_REQUEST_SYNC_FRAME, 0)
+            enc.setParameters(p)
+        } catch (_: Exception) {}
+    }
 
     private fun createProgram(): Int {
         val vs = loadShader(GLES20.GL_VERTEX_SHADER, VERTEX_SHADER_SRC)
@@ -447,7 +492,10 @@ internal class GlPipeline(
             GLES20.glDeleteShader(fs)
         }
     }
-    private fun loadShader(type: Int, src: String): Int = GLES20.glCreateShader(type).also { GLES20.glShaderSource(it, src); GLES20.glCompileShader(it) }
+    private fun loadShader(type: Int, src: String): Int = GLES20.glCreateShader(type).also {
+        GLES20.glShaderSource(it, src)
+        GLES20.glCompileShader(it)
+    }
 
     /**
      * Tear down EGL/GL resources. Idempotent.
@@ -462,10 +510,12 @@ internal class GlPipeline(
     fun cleanup(
         deleteProgram: (Int) -> Unit = { if (it != 0) GLES20.glDeleteProgram(it) },
         deleteTextures: (Int) -> Unit = { if (it != 0) GLES20.glDeleteTextures(1, intArrayOf(it), 0) },
-        terminateDisplay: (EGLDisplay) -> Unit = { EGL14.eglTerminate(it) }
+        terminateDisplay: (EGLDisplay) -> Unit = { EGL14.eglTerminate(it) },
     ) {
         if (!glTornDown.compareAndSet(false, true)) return
-        val d = eglDisplay; val s = eglSurface; val c = eglContext
+        val d = eglDisplay
+        val s = eglSurface
+        val c = eglContext
         if (glProgram != 0) {
             deleteProgram(glProgram)
             glProgram = 0
@@ -478,7 +528,9 @@ internal class GlPipeline(
         if (d != null && s != null) EGL14.eglDestroySurface(d, s)
         if (d != null && c != null) EGL14.eglDestroyContext(d, c)
         if (d != null) terminateDisplay(d)
-        eglDisplay = null; eglSurface = null; eglContext = null
+        eglDisplay = null
+        eglSurface = null
+        eglContext = null
         // Stop the frame-callback looper BEFORE releasing the SurfaceTexture it
         // may still be posting from. Fallback for the path where pipelineLoop
         // never ran (its own finally is the primary stopper); quitSafely is
@@ -490,14 +542,20 @@ internal class GlPipeline(
         stTexture?.setOnFrameAvailableListener(null, null)
         cbThread?.let { t ->
             t.quitSafely()
-            try { t.join(CB_THREAD_JOIN_TIMEOUT_MS) } catch (_: InterruptedException) { Thread.currentThread().interrupt() }
+            try {
+                t.join(CB_THREAD_JOIN_TIMEOUT_MS)
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+            }
             if (t.isAlive) {
                 PipeLog.err("GL: PipeCB thread still alive after ${CB_THREAD_JOIN_TIMEOUT_MS}ms — releasing SurfaceTexture anyway")
             }
         }
         cbThread = null
-        vdInputSurface?.release(); vdInputSurface = null
-        stTexture?.release(); stTexture = null
+        vdInputSurface?.release()
+        vdInputSurface = null
+        stTexture?.release()
+        stTexture = null
     }
 
     internal fun setTestResources(program: Int, textureId: Int, display: EGLDisplay?) {
@@ -522,22 +580,22 @@ internal class GlPipeline(
 
         internal const val VERTEX_SHADER_SRC =
             "uniform mat4 uTexMatrix;\n" +
-            "attribute vec4 aPosition;\n" +
-            "attribute vec4 aTexCoord;\n" +
-            "varying vec2 vTexCoord;\n" +
-            "void main() {\n" +
-            "    gl_Position = aPosition;\n" +
-            "    vTexCoord = (uTexMatrix * aTexCoord).xy;\n" +
-            "}"
+                "attribute vec4 aPosition;\n" +
+                "attribute vec4 aTexCoord;\n" +
+                "varying vec2 vTexCoord;\n" +
+                "void main() {\n" +
+                "    gl_Position = aPosition;\n" +
+                "    vTexCoord = (uTexMatrix * aTexCoord).xy;\n" +
+                "}"
 
         internal const val FRAGMENT_SHADER_SRC =
             "#extension GL_OES_EGL_image_external:require\n" +
-            "precision mediump float;\n" +
-            "varying vec2 vTexCoord;\n" +
-            "uniform samplerExternalOES sTexture;\n" +
-            "void main() {\n" +
-            "    gl_FragColor = texture2D(sTexture, vTexCoord);\n" +
-            "}"
+                "precision mediump float;\n" +
+                "varying vec2 vTexCoord;\n" +
+                "uniform samplerExternalOES sTexture;\n" +
+                "void main() {\n" +
+                "    gl_FragColor = texture2D(sTexture, vTexCoord);\n" +
+                "}"
 
         internal fun computeFramePtsNanos(hasNewFrame: Boolean, surfaceTextureTimestamp: Long, nowNanos: Long): Long =
             if (hasNewFrame && surfaceTextureTimestamp > 0L) surfaceTextureTimestamp else nowNanos
@@ -551,4 +609,3 @@ internal class GlPipeline(
         internal const val FPS_MISS_WARN_WINDOWS = 3L
     }
 }
-

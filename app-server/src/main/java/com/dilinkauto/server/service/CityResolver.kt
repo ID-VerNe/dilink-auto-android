@@ -12,8 +12,8 @@ import androidx.core.content.ContextCompat
 import com.dilinkauto.protocol.CityFormat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
@@ -39,7 +39,7 @@ import kotlin.coroutines.resume
 internal class CityResolver(
     private val context: Context,
     private val carPrefs: CarPrefs,
-    private val log: (String) -> Unit = { Log.i(TAG, it) }
+    private val log: (String) -> Unit = { Log.i(TAG, it) },
 ) {
 
     /** 解析当前城市；失败返回 null（调用方不应阻断天气刷新）。 */
@@ -127,7 +127,7 @@ internal class CityResolver(
                     0L,
                     0f,
                     listener,
-                    android.os.Looper.getMainLooper()
+                    android.os.Looper.getMainLooper(),
                 )
             } catch (e: Exception) {
                 Log.w(TAG, "requestLocationUpdates failed: ${e.javaClass.simpleName}", e)
@@ -181,6 +181,7 @@ internal class CityResolver(
 
     /** 极简 HTTPS GET，5s 连接 / 默认 8s 读；失败返回 null，不抛。 */
     private fun httpGet(url: String, readTimeoutMs: Int = 8_000): String? {
+        val safeUrl = CityFormat.redactUrlForLog(url)
         return try {
             val conn = (URL(url).openConnection() as HttpURLConnection).apply {
                 connectTimeout = 5_000
@@ -192,7 +193,7 @@ internal class CityResolver(
             }
             try {
                 if (conn.responseCode != 200) {
-                    Log.w(TAG, "http ${conn.responseCode} url=$url")
+                    Log.w(TAG, "http ${conn.responseCode} url=$safeUrl")
                     return null
                 }
                 conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
@@ -200,7 +201,8 @@ internal class CityResolver(
                 conn.disconnect()
             }
         } catch (e: Exception) {
-            Log.w(TAG, "http failed: ${e.javaClass.simpleName} url=$url", e)
+            // 不传 e 本身，避免 FileNotFoundException / MalformedURLException 等异常消息回显含 key/坐标的原始 URL。
+            Log.w(TAG, "http failed: ${e.javaClass.simpleName} url=$safeUrl")
             null
         }
     }

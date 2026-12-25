@@ -39,6 +39,7 @@ class CarSessionUserDisconnectTest {
 
         override fun getAll(): MutableMap<String, *> = store
         override fun getString(key: String?, defValue: String?): String? = (store[key] as? String) ?: defValue
+
         @Suppress("UNCHECKED_CAST")
         override fun getStringSet(key: String?, defValues: MutableSet<String>?): MutableSet<String>? =
             (store[key] as? MutableSet<String>) ?: defValues
@@ -63,7 +64,10 @@ class CarSessionUserDisconnectTest {
             override fun putBoolean(key: String?, value: Boolean): SharedPreferences.Editor = also { pending[key!!] = value }
             override fun remove(key: String?): SharedPreferences.Editor = also { removals.add(key!!) }
             override fun clear(): SharedPreferences.Editor = also { removals.addAll(store.keys) }
-            override fun commit(): Boolean { flush(); return true }
+            override fun commit(): Boolean {
+                flush()
+                return true
+            }
             override fun apply() = flush()
 
             private fun flush() {
@@ -120,6 +124,8 @@ class CarSessionUserDisconnectTest {
         setField(coordinator, "_textInputState", MutableStateFlow(0))
         setField(coordinator, "_videoReady", MutableStateFlow(true))
         setField(coordinator, "_statusMessage", MutableStateFlow(""))
+        setField(coordinator, "_mediaMetadata", MutableStateFlow(null))
+        setField(coordinator, "_playbackState", MutableStateFlow(null))
         setField(coordinator, "logWriter", CarLogWriter("test-183") { null })
         setField(coordinator, "videoDecoder", VideoDecoder())
         setField(coordinator, "audioPlayer", AudioPlayer())

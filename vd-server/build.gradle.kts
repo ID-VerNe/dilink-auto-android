@@ -71,6 +71,13 @@ android {
         // on the mockable android.jar. app-client/app-server already set this.
         unitTests.isReturnDefaultValues = true
     }
+
+    // L2 门禁：存量 19 条 lint error 用 baseline 锁定，新增 error 仍会让 :vd-server:lintDebug 失败；
+    // 烧基线另开 issue，不在接入 PR 里夹带存量修复。
+    lint {
+        abortOnError = true
+        baseline = file("lint-baseline.xml")
+    }
 }
 
 dependencies {

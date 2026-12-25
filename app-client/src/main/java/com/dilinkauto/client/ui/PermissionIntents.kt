@@ -29,44 +29,60 @@ object PermissionIntents {
     }
 
     /** Open the battery-optimization exemption request for this package. */
-    fun openBatteryExemption(context: Context): Boolean {
-        return try {
-            context.startActivity(
-                Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
-                    data = android.net.Uri.parse("package:${context.packageName}")
-                }
-            )
-            true
-        } catch (e: Exception) {
-            FileLog.w("PermissionIntents", "Battery exemption request failed: ${e.message}")
-            false
-        }
+    fun openBatteryExemption(context: Context): Boolean = try {
+        context.startActivity(
+            Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+                data = android.net.Uri.parse("package:${context.packageName}")
+            },
+        )
+        true
+    } catch (e: Exception) {
+        FileLog.w("PermissionIntents", "Battery exemption request failed: ${e.message}")
+        false
     }
 
     /** Open the accessibility settings list. */
-    fun openAccessibilitySettings(context: Context): Boolean {
-        return try {
-            context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+    fun openAccessibilitySettings(context: Context): Boolean = try {
+        context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+        true
+    } catch (e: Exception) {
+        FileLog.w("PermissionIntents", "Accessibility settings request failed: ${e.message}")
+        false
+    }
+
+    /** 打开应用通知设置页（POST_NOTIFICATIONS 被永久拒绝时的兜底跳转）。 */
+    fun openNotificationSettings(context: Context): Boolean = try {
+        context.startActivity(
+            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+            },
+        )
+        true
+    } catch (_: Exception) {
+        try {
+            context.startActivity(
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                    data = android.net.Uri.parse("package:${context.packageName}")
+                },
+            )
             true
         } catch (e: Exception) {
-            FileLog.w("PermissionIntents", "Accessibility settings request failed: ${e.message}")
+            FileLog.w("PermissionIntents", "Notification settings request failed: ${e.message}")
             false
         }
     }
 
     /** Open developer options, falling back to the raw settings action. */
-    fun openDeveloperOptions(context: Context): Boolean {
-        return try {
-            context.startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS))
+    fun openDeveloperOptions(context: Context): Boolean = try {
+        context.startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS))
+        true
+    } catch (_: Exception) {
+        try {
+            context.startActivity(Intent("com.android.settings.APPLICATION_DEVELOPMENT_SETTINGS"))
             true
-        } catch (_: Exception) {
-            try {
-                context.startActivity(Intent("com.android.settings.APPLICATION_DEVELOPMENT_SETTINGS"))
-                true
-            } catch (e: Exception) {
-                FileLog.w("PermissionIntents", "Developer options request failed: ${e.message}")
-                false
-            }
+        } catch (e: Exception) {
+            FileLog.w("PermissionIntents", "Developer options request failed: ${e.message}")
+            false
         }
     }
 }

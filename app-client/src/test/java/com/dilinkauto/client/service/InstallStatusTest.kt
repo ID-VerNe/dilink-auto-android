@@ -76,8 +76,12 @@ class InstallStatusTest {
     @Test
     fun `is in progress covers exactly the stage states`() {
         val expected = listOf(
-            InstallStatus.SEARCHING, InstallStatus.CONNECTING, InstallStatus.CHECKING,
-            InstallStatus.PUSHING, InstallStatus.INSTALLING, InstallStatus.LAUNCHING
+            InstallStatus.SEARCHING,
+            InstallStatus.CONNECTING,
+            InstallStatus.CHECKING,
+            InstallStatus.PUSHING,
+            InstallStatus.INSTALLING,
+            InstallStatus.LAUNCHING,
         )
         assertEquals(expected, InstallStatus.values().filter { it.isInProgress })
     }
@@ -86,7 +90,7 @@ class InstallStatusTest {
     fun `is terminal covers done error and auth needed`() {
         assertEquals(
             listOf(InstallStatus.AUTH_NEEDED, InstallStatus.DONE, InstallStatus.ERROR),
-            InstallStatus.values().filter { it.isTerminal }
+            InstallStatus.values().filter { it.isTerminal },
         )
     }
 
@@ -106,7 +110,7 @@ class InstallStatusTest {
     fun `stage keywords are in execution order`() {
         assertEquals(
             listOf("Searching", "Connecting", "Checking", "Push", "Install", "Launching"),
-            InstallStatus.stageKeywords.map { it.first }
+            InstallStatus.stageKeywords.map { it.first },
         )
     }
 
@@ -116,5 +120,24 @@ class InstallStatusTest {
         assertEquals(InstallStatus.AUTH_NEEDED, s)
         assertTrue(s.isTerminal)
         assertFalse(s.isInProgress)
+    }
+
+    @Test
+    fun `enum stageIndex maps all six in-progress stages directly and others to -1`() {
+        assertEquals(-1, InstallStatus.IDLE.stageIndex())
+        assertEquals(0, InstallStatus.SEARCHING.stageIndex())
+        assertEquals(1, InstallStatus.CONNECTING.stageIndex())
+        assertEquals(2, InstallStatus.CHECKING.stageIndex())
+        assertEquals(3, InstallStatus.PUSHING.stageIndex())
+        assertEquals(4, InstallStatus.INSTALLING.stageIndex())
+        assertEquals(5, InstallStatus.LAUNCHING.stageIndex())
+        assertEquals(-1, InstallStatus.AUTH_NEEDED.stageIndex())
+        assertEquals(-1, InstallStatus.DONE.stageIndex())
+        assertEquals(-1, InstallStatus.ERROR.stageIndex())
+
+        // 确保每个枚举值都被覆盖，且进行中枚举数量与六阶段清单一致
+        val mapped = InstallStatus.values().filter { it.stageIndex() >= 0 }
+        assertEquals(InstallStatus.stageKeywords.size, mapped.size)
+        assertEquals(InstallStatus.values().filter { it.isInProgress }, mapped)
     }
 }

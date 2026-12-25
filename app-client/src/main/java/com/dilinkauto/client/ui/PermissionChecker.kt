@@ -1,11 +1,14 @@
 package com.dilinkauto.client.ui
 
+import android.Manifest
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.content.Context
+import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Environment
 import android.os.PowerManager
 import android.view.accessibility.AccessibilityManager
+import androidx.core.content.ContextCompat
 
 /**
  * Runtime permission checks for the phone UI's onboarding and settings screens.
@@ -39,4 +42,15 @@ object PermissionChecker {
         return am.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
             .any { it.resolveInfo.serviceInfo.packageName == pkg }
     }
+
+    /** Android 13+（API 33+）通知权限检查；低版本无该运行时权限，直接返回 true。 */
+    fun hasNotificationPermission(context: Context): Boolean =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS,
+            ) == PackageManager.PERMISSION_GRANTED
+        } else {
+            true
+        }
 }

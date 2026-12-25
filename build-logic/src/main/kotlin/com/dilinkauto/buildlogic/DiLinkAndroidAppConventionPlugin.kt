@@ -125,6 +125,14 @@ class DiLinkAndroidAppConventionPlugin : Plugin<Project> {
 
                 testOptions {
                     unitTests.isReturnDefaultValues = true
+                    unitTests.isIncludeAndroidResources = true
+                }
+
+                // L2 门禁：统一开启 abortOnError 与 UnusedResources 强门禁；
+                // 存在历史基线的模块在各自 build.gradle.kts 中声明 baseline。
+                lint {
+                    abortOnError = true
+                    error += "UnusedResources"
                 }
             }
 
@@ -148,10 +156,14 @@ class DiLinkAndroidAppConventionPlugin : Plugin<Project> {
             }
 
             dependencies {
+                val composeBom = libs.findLibrary("androidx-compose-bom").get()
                 add("implementation", project(":protocol"))
-                add("implementation", platform(libs.findLibrary("androidx-compose-bom").get()))
+                add("implementation", platform(composeBom))
                 add("implementation", libs.findBundle("android-app-common").get())
+                add("testImplementation", platform(composeBom))
                 add("testImplementation", libs.findBundle("android-app-unit-test").get())
+                add("debugImplementation", platform(composeBom))
+                add("debugImplementation", libs.findLibrary("androidx-compose-ui-test-manifest").get())
             }
         }
     }

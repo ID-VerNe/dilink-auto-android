@@ -3,7 +3,34 @@ package com.dilinkauto.server.service
 import android.content.Context
 import android.os.SystemClock
 import android.view.Surface
-import com.dilinkauto.protocol.*
+import com.dilinkauto.protocol.AudioMsg
+import com.dilinkauto.protocol.AudioPayload
+import com.dilinkauto.protocol.CONNECTION_METHOD_SHIZUKU
+import com.dilinkauto.protocol.Channel
+import com.dilinkauto.protocol.Connection
+import com.dilinkauto.protocol.ControlMsg
+import com.dilinkauto.protocol.DataMsg
+import com.dilinkauto.protocol.Discovery
+import com.dilinkauto.protocol.FrameCodec
+import com.dilinkauto.protocol.HandshakeResponse
+import com.dilinkauto.protocol.LaunchAppMessage
+import com.dilinkauto.protocol.MediaAction
+import com.dilinkauto.protocol.MediaActionMessage
+import com.dilinkauto.protocol.MediaMetadata
+import com.dilinkauto.protocol.PhoneScreenState
+import com.dilinkauto.protocol.PhoneStatus
+import com.dilinkauto.protocol.PlaybackState
+import com.dilinkauto.protocol.Ports
+import com.dilinkauto.protocol.ProtocolDecodeException
+import com.dilinkauto.protocol.SettingsFormat
+import com.dilinkauto.protocol.SyncRequestGate
+import com.dilinkauto.protocol.TextInput
+import com.dilinkauto.protocol.VdDeploy
+import com.dilinkauto.protocol.VdDeployArgs
+import com.dilinkauto.protocol.VdSessionAuth
+import com.dilinkauto.protocol.VideoConfig
+import com.dilinkauto.protocol.VideoMsg
+import com.dilinkauto.server.CarCrashHandler
 import com.dilinkauto.server.R
 import com.dilinkauto.server.adb.WifiGatewayProbe
 import com.dilinkauto.server.decoder.AudioPlayer
@@ -11,8 +38,27 @@ import com.dilinkauto.server.decoder.RenderPipelinePolicy
 import com.dilinkauto.server.decoder.SurfaceWaitLogger
 import com.dilinkauto.server.decoder.VideoDecoder
 import com.dilinkauto.server.probe.BydVehicleProbe
-import kotlinx.coroutines.*
-import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.IOException
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
@@ -49,12 +95,43 @@ internal class CarSessionCoordinator(
 ) {
     private val adbTracker: CarAdbTracker get() = adbTrackerProvider()
 
+    init {
+        clearPersistedDisconnectOnColdStart()
+    }
+
+    /**
+     * 服务冷启动时清除上次进程残留的 `userDisconnected` 标志，避免重新上车后永久锁定自动重连；
+     * 本次行程内的主动断开仍由 [disconnectFromPhone] 置位并经 [AutoReconnectPolicy] 拦截自动入口。
+     */
+    internal fun clearPersistedDisconnectOnColdStart() {
+        if (carPrefs.userDisconnected) {
+            carPrefs.userDisconnected = false
+            logWriter.sendUnconditional(
+                "${AutoReconnectPolicy.LOG_MARKER} cleared persisted userDisconnected on cold start",
+            )
+        }
+    }
+
     @Volatile internal var controlConnection: Connection? = null
+
     @Volatile internal var videoConnection: Connection? = null
+
     @Volatile internal var inputConnection: Connection? = null
+
     @Volatile internal var audioConnection: Connection? = null
 
     @Volatile var phoneHost: String? = null
+        internal set
+
+    /** 本机控制连接的本地 IP，供 [VdServerDeployer] 钉死 `CAR_HOST`。 */
+    internal val localHost: String?
+        get() = controlConnection?.localAddress
+
+    /**
+     * 安全加固：本次会话的 vd-server 认证密钥（来自手机端 `HandshakeResponse.sessionAuthToken`）。
+     * 绝不落盘、绝不打日志；会话重置/断开时立即清空。
+     */
+    @Volatile var sessionAuthToken: String = ""
         internal set
 
     private var consecutiveFailures = 0
@@ -62,6 +139,7 @@ internal class CarSessionCoordinator(
     // ─── Handshake & Viewport parameters ───
     var handshakeVdDpi: Int = VideoConfig.VIRTUAL_DISPLAY_DPI
         internal set
+
     /**
      * issue #21：握手响应带来的「允许上车」包名集合（车机 App 列表白名单）。
      *
@@ -71,7 +149,13 @@ internal class CarSessionCoordinator(
      */
     @Volatile var handshakeAllowedPackages: Set<String> = emptySet()
         internal set
+
+    /** 每次会话 256-bit 生命周期通道鉴权令牌（64 字符十六进制），仅透传给 ADB 部署环境变量，严禁写入日志。 */
+    @Volatile var handshakeLifecycleToken: String = ""
+        internal set
     var vdServerJarPath: String = VdDeploy.JAR_PATH
+        internal set
+    var vdServerJarSha256: String = ""
         internal set
     var vdWidth: Int = 1408
         internal set
@@ -88,21 +172,64 @@ internal class CarSessionCoordinator(
     // ─── Prerequisites ───
     @Volatile var wifiReady: Boolean = false
         internal set
+
     @Volatile var vdServerStarted: Boolean = false
         internal set
+
     @Volatile var shizukuMode: Boolean = false
         internal set
+
     @Volatile var handshakeDone: Boolean = false
         internal set
+
     @Volatile var reHandshakeInFlight: Boolean = false
         internal set
 
-    private var connectionScope: Job? = null
-    private var discoveryJob: Job? = null
-    private var connectJob: Job? = null
+    internal data class ConnectTarget(val host: String, val port: Int)
+
+    @Volatile private var connectionScope: Job? = null
+
+    @Volatile private var gatewayPollJob: Job? = null
+
+    @Volatile private var discoveryJob: Job? = null
+
+    @Volatile private var connectJob: Job? = null
+
+    @Volatile private var activeConnectTarget: ConnectTarget? = null
+
+    /**
+     * 串行化 WiFi 探测与建连 Job 状态转换的专用锁；单测通过 Unsafe.allocateInstance 构造时
+     * 字段初始化器不会执行，此时回落到 `this` 以避免 NPE。
+     */
+    private val wifiTrackLock: Any? = Any()
+
+    private inline fun <T> withWifiTrackLock(block: () -> T): T =
+        synchronized(wifiTrackLock ?: this) { block() }
+
+    /** 单测注入钩子：生产环境均为 null，直接走默认实现，且兼容 Unsafe.allocateInstance。 */
+    internal var gatewayIpProvider: (() -> String?)? = null
+    internal var discoveryFlowProvider: (() -> Flow<Discovery.DiscoveredService>)? = null
+    internal var connectionOpener: (suspend (host: String, port: Int, scope: CoroutineScope) -> Connection)? = null
+    internal var gatewayPollInitialDelayMsOverride: Long? = null
+    internal var gatewayPollIntervalMsOverride: Long? = null
+
+    private fun cancelTrackedJobsLocked(cancelConnectionScope: Boolean = true) {
+        if (cancelConnectionScope) {
+            connectionScope?.cancel()
+            connectionScope = null
+        }
+        gatewayPollJob?.cancel()
+        gatewayPollJob = null
+        discoveryJob?.cancel()
+        discoveryJob = null
+        connectJob?.cancel()
+        connectJob = null
+        activeConnectTarget = null
+    }
 
     private val teardownGuard = AtomicBoolean(false)
     private var blackScreenRebuilds = 0
+
     @Volatile private var blackScreenRecoveryInFlight = false
     private var videoFrameCount = 0L
 
@@ -202,6 +329,40 @@ internal class CarSessionCoordinator(
     private val _playbackState = MutableStateFlow<PlaybackState?>(null)
     val playbackState: StateFlow<PlaybackState?> = _playbackState.asStateFlow()
 
+    /**
+     * 媒体会话代际计数：每次建立新控制连接与每次断连收尾时递增。
+     * 与 `@Synchronized` 配合，把「校验代际 + 写媒体状态」与「递增代际 + 清空媒体状态」串行化，
+     * 避免关闭中的旧连接迟到帧回写陈旧曲目。
+     */
+    @Volatile private var mediaSessionGeneration: Long = 0L
+
+    @Synchronized
+    internal fun advanceMediaSessionGeneration(): Long {
+        mediaSessionGeneration += 1L
+        return mediaSessionGeneration
+    }
+
+    @Synchronized
+    internal fun clearMediaStateOnDisconnect() {
+        mediaSessionGeneration += 1L
+        _mediaMetadata.value = null
+        _playbackState.value = null
+    }
+
+    @Synchronized
+    internal fun applyMediaMetadataIfCurrent(generation: Long, metadata: MediaMetadata): Boolean {
+        if (generation != mediaSessionGeneration) return false
+        _mediaMetadata.value = metadata
+        return true
+    }
+
+    @Synchronized
+    internal fun applyPlaybackStateIfCurrent(generation: Long, state: PlaybackState): Boolean {
+        if (generation != mediaSessionGeneration) return false
+        _playbackState.value = state
+        return true
+    }
+
     private val viewportGate = ViewportRehandshakeGate(
         debounceMs = VIEWPORT_REHANDSHAKE_DEBOUNCE_MS,
         schedule = { delayMs, action ->
@@ -216,7 +377,7 @@ internal class CarSessionCoordinator(
             if (ctrl == null || !ctrl.isConnected) {
                 carLogSend("Viewport re-handshake skipped: control link gone", "W")
             } else {
-                carLogSend("Car viewport changed -> re-handshake ${target.width}x${target.height} (was ${vdWidth}x${vdHeight})")
+                carLogSend("Car viewport changed -> re-handshake ${target.width}x${target.height} (was ${vdWidth}x$vdHeight)")
                 scope.launch(Dispatchers.IO) { rehandshakeOnExistingControl(ctrl, target.width, target.height, target.dpi) }
             }
         },
@@ -224,7 +385,11 @@ internal class CarSessionCoordinator(
     )
 
     fun setStatusMessage(resId: Int, vararg formatArgs: Any) {
-        _statusMessage.value = if (formatArgs.isEmpty()) context.getString(resId) else context.getString(resId, *formatArgs)
+        _statusMessage.value = if (formatArgs.isEmpty()) {
+            context.resources.getString(resId)
+        } else {
+            context.resources.getString(resId, *formatArgs)
+        }
     }
 
     private fun carLogSend(msg: String, level: String = "I") = logWriter.send(msg, level)
@@ -235,7 +400,7 @@ internal class CarSessionCoordinator(
      * 用户最近一次主动断开的时刻（`elapsedRealtime`，0 = 本进程内没有断开记录）。
      *
      * 只用于冷却期兜底（见 [AutoReconnectPolicy.USER_DISCONNECT_COOLDOWN_MS]）：真正的
-     * 抑制依据是持久化的 [CarPrefs.userDisconnected]，进程重启后仍有效。
+     * 抑制依据是 [CarPrefs.userDisconnected]，在当前行程内有效，服务冷启动时自动清除。
      */
     @Volatile private var lastUserDisconnectAtMs = 0L
 
@@ -262,7 +427,7 @@ internal class CarSessionCoordinator(
         if (!decision.allowed && suppressed != null) {
             logWriter.sendUnconditional(
                 "${AutoReconnectPolicy.LOG_MARKER} auto-reconnect suppressed " +
-                    "(${suppressed.logText}, trigger=${trigger.label})"
+                    "(${suppressed.logText}, trigger=${trigger.label})",
             )
             return false
         }
@@ -278,12 +443,10 @@ internal class CarSessionCoordinator(
         // issue #201：用户断开后，任何自动入口都必须在这里早退（标志不清除、状态不动）。
         if (!allowReconnect(trigger)) return
 
-        connectionScope?.cancel()
-        connectJob?.cancel()
-        connectJob = null
-        discoveryJob?.cancel()
-        discoveryJob = null
-        disconnectAllConnections()
+        withWifiTrackLock {
+            cancelTrackedJobsLocked()
+            disconnectAllConnections()
+        }
 
         teardownGuard.set(false)
         blackScreenRebuilds = 0
@@ -295,6 +458,8 @@ internal class CarSessionCoordinator(
         handshakeDone = false
         // issue #21：上一台手机的白名单不得跨会话残留。
         handshakeAllowedPackages = emptySet()
+        sessionAuthToken = ""
+        handshakeLifecycleToken = ""
         _videoReady.value = false
         surfaceWait.reset()
         adbTracker.resetAdbReadiness()
@@ -308,6 +473,7 @@ internal class CarSessionCoordinator(
             BydVehicleProbe.TAG,
             AutoReconnectPolicy.LOG_MARKER,
             VideoDecoder.LIFECYCLE_LOG_MARKER,
+            CarCrashHandler.LOG_MARKER,
         )
         // 放在 beginSession 之后：这行要随新会话一起送到手机，用来回答「谁发起的重连」。
         logWriter.sendUnconditional("${AutoReconnectPolicy.LOG_MARKER} start (trigger=${trigger.label})")
@@ -316,7 +482,9 @@ internal class CarSessionCoordinator(
         updateNotification(R.string.notification_searching)
 
         val parent = Job()
-        connectionScope = parent
+        withWifiTrackLock {
+            connectionScope = parent
+        }
         scope.launch(parent) {
             startWifiTrack()
             adbTracker.startUsbTrack(trackScope())
@@ -368,17 +536,46 @@ internal class CarSessionCoordinator(
     /** 探针专用上报：不受 `LOG_TOGGLE` 影响，否则手机上关着诊断日志时探针等于没跑。 */
     private fun probeLog(msg: String, level: String = "I") = logWriter.sendUnconditional(msg, level)
 
-    fun beginConnect(host: String, port: Int, trigger: ConnectTrigger) {
+    /**
+     * 握手完成后再在 IO 线程消费并无条件回传待发崩溃报告：
+     * - 延迟到握手成功可避免无手机连接时在 onCreate 提前归档导致报告丢失；
+     * - 走 [CarLogWriter.sendUnconditional] 绕过 release 构建默认关闭的日志开关；
+     * - 每行附带 [CarCrashHandler.LOG_MARKER]，若回传途中控制链路断开重连，可跨
+     *   [CarLogWriter.beginSession] 保留在离线缓冲中。
+     */
+    private fun flushPendingCrashReport() {
+        scope.launch(Dispatchers.IO) {
+            val crash = CarCrashHandler.consumePendingCrash() ?: return@launch
+            val marker = CarCrashHandler.LOG_MARKER
+            logWriter.sendUnconditional("$marker ──── PREVIOUS CRASH REPORT ────", "E")
+            crash.lines().forEach { logWriter.sendUnconditional("$marker $it", "E") }
+            logWriter.sendUnconditional("$marker ──── END CRASH REPORT ────", "E")
+        }
+    }
+
+    fun beginConnect(
+        host: String,
+        port: Int,
+        trigger: ConnectTrigger,
+        manualAttempt: Boolean = trigger == ConnectTrigger.USER_MANUAL_IP ||
+            trigger == ConnectTrigger.USER_EXPLICIT_CONNECT,
+    ) {
         if (!allowReconnect(trigger)) return
-        connectionScope?.cancel()
         val parent = Job()
-        connectionScope = parent
+        withWifiTrackLock {
+            connectionScope?.cancel()
+            gatewayPollJob?.cancel()
+            gatewayPollJob = null
+            discoveryJob?.cancel()
+            discoveryJob = null
+            connectionScope = parent
+        }
         scope.launch(parent) {
             adbTracker.startUsbTrack(trackScope())
         }
         armBydVehicleProbe(parent)
         logWriter.sendUnconditional("${AutoReconnectPolicy.LOG_MARKER} start (trigger=${trigger.label}, host=$host)")
-        connectToPhone(host, port)
+        connectToPhone(host, port, force = !trigger.auto, manualAttempt = manualAttempt)
     }
 
     fun connectManual(host: String, port: Int = Ports.DEFAULT_PORT) {
@@ -386,7 +583,36 @@ internal class CarSessionCoordinator(
         // 却没有连接 Job」的中间态（用户触发一定放行，这里只是不让时序倒置）。
         if (!allowReconnect(ConnectTrigger.USER_MANUAL_IP)) return
         _state.value = CarConnectionService.State.CONNECTING
-        beginConnect(host, port, ConnectTrigger.USER_MANUAL_IP)
+        beginConnect(host, port, ConnectTrigger.USER_MANUAL_IP, manualAttempt = true)
+    }
+
+    /**
+     * 用户在 CONNECTING 阶段主动取消本次连接：停止所有探测与建连任务并回到 IDLE，
+     * 但不写入 `userDisconnected`，不影响后续自动发现或重新连接。
+     */
+    fun cancelConnect() {
+        if (_state.value != CarConnectionService.State.CONNECTING) return
+        carLogSend("User cancelled connect")
+        withWifiTrackLock {
+            cancelTrackedJobsLocked()
+        }
+        reHandshakeInFlight = false
+        viewportGate.reset()
+        disconnectAllConnections(clearListeners = true)
+
+        wifiReady = false
+        vdServerStarted = false
+        shizukuMode = false
+        handshakeDone = false
+        handshakeAllowedPackages = emptySet()
+        sessionAuthToken = ""
+        handshakeLifecycleToken = ""
+        _phoneName.value = ""
+        _videoReady.value = false
+        surfaceWait.reset()
+        setStatusMessage(R.string.status_connect_cancelled)
+        _state.value = CarConnectionService.State.IDLE
+        scope.launch { updateNotification(R.string.notification_searching) }
     }
 
     fun trackScope(): CoroutineScope =
@@ -431,28 +657,59 @@ internal class CarSessionCoordinator(
         // issue #201：网络恢复回调也走自动闸门，用户断开后不再重开探测循环。
         // TODO(#204)：available 不恢复是另一条独立缺陷，这里只加抑制，不改恢复语义。
         if (!allowReconnect(ConnectTrigger.AUTO_DISCOVERY)) return
-        trackScope().launch(Dispatchers.IO) {
-            delay(500)
-            while (isActive && !wifiReady && !handshakeDone && _state.value == CarConnectionService.State.CONNECTING) {
-                val gatewayIp = getWifiGatewayIp()
-                if (gatewayIp != null) {
-                    carLogSend("WiFi track: trying gateway $gatewayIp")
-                    connectToPhone(gatewayIp, Ports.DEFAULT_PORT)
+        withWifiTrackLock {
+            val trackCoroutineScope = trackScope()
+            gatewayPollJob?.cancel()
+            val newPollJob = trackCoroutineScope.launch(Dispatchers.IO, start = CoroutineStart.LAZY) {
+                delay(gatewayPollInitialDelayMsOverride ?: GATEWAY_POLL_INITIAL_DELAY_MS)
+                while (isActive && !wifiReady && !handshakeDone && _state.value == CarConnectionService.State.CONNECTING) {
+                    val gatewayIp = resolveWifiGatewayIp()
+                    if (gatewayIp != null) {
+                        carLogSend("WiFi track: trying gateway $gatewayIp")
+                        connectToPhone(gatewayIp, Ports.DEFAULT_PORT, force = false)
+                    }
+                    delay(gatewayPollIntervalMsOverride ?: GATEWAY_POLL_INTERVAL_MS)
                 }
-                delay(3000)
             }
-        }
+            newPollJob.invokeOnCompletion {
+                withWifiTrackLock {
+                    if (gatewayPollJob === newPollJob) {
+                        gatewayPollJob = null
+                    }
+                }
+            }
+            gatewayPollJob = newPollJob
+            newPollJob.start()
 
-        discoveryJob?.cancel()
-        discoveryJob = trackScope().launch {
-            Discovery.discoverServices(context).collect { service ->
-                if (!wifiReady && !handshakeDone && _state.value == CarConnectionService.State.CONNECTING) {
-                    carLogSend("WiFi track: mDNS found ${service.host}")
-                    connectToPhone(service.host, service.port)
+            discoveryJob?.cancel()
+            val newDiscoveryJob = trackCoroutineScope.launch(start = CoroutineStart.LAZY) {
+                discoverServicesFlow().collect { service ->
+                    if (!wifiReady && !handshakeDone && _state.value == CarConnectionService.State.CONNECTING) {
+                        carLogSend("WiFi track: mDNS found ${service.host}")
+                        connectToPhone(service.host, service.port, force = false)
+                    }
                 }
             }
+            newDiscoveryJob.invokeOnCompletion {
+                withWifiTrackLock {
+                    if (discoveryJob === newDiscoveryJob) {
+                        discoveryJob = null
+                    }
+                }
+            }
+            discoveryJob = newDiscoveryJob
+            newDiscoveryJob.start()
         }
     }
+
+    private fun resolveWifiGatewayIp(): String? =
+        gatewayIpProvider?.invoke() ?: getWifiGatewayIp()
+
+    private fun discoverServicesFlow(): Flow<Discovery.DiscoveredService> =
+        discoveryFlowProvider?.invoke() ?: Discovery.discoverServices(context)
+
+    private suspend fun openConnection(host: String, port: Int, connectionScope: CoroutineScope): Connection =
+        connectionOpener?.invoke(host, port, connectionScope) ?: Connection.connect(host, port, connectionScope)
 
     private fun getWifiGatewayIp(): String? {
         if (carPrefs.devMode) {
@@ -462,56 +719,140 @@ internal class CarSessionCoordinator(
         return WifiGatewayProbe.gatewayIp(context)
     }
 
-    fun connectToPhone(host: String, port: Int) {
-        if (handshakeDone && controlConnection?.isConnected == true) {
-            carLogSend("connectToPhone: session active, skipping ($host:$port)")
-            return
-        }
-        if (reHandshakeInFlight) {
-            carLogSend("connectToPhone: re-handshake in flight, skipping ($host:$port)")
-            return
-        }
+    fun connectToPhone(host: String, port: Int, force: Boolean = false, manualAttempt: Boolean = false) {
+        val target = ConnectTarget(host, port)
+        withWifiTrackLock {
+            if (handshakeDone && controlConnection?.isConnected == true) {
+                carLogSend("connectToPhone: session active, skipping ($host:$port)")
+                return
+            }
+            if (reHandshakeInFlight) {
+                carLogSend("connectToPhone: re-handshake in flight, skipping ($host:$port)")
+                return
+            }
 
-        connectJob?.cancel()
-        disconnectAllConnections()
+            // 自动探测（网关轮询 / mDNS）命中当前正在建连的同一目标时直接跳过，避免 3s 轮询
+            // 提前打断 10s TCP 握手；显式用户触发（force=true）或切换到新目标则立即抢占。
+            val currentJob = connectJob
+            if (!force && currentJob?.isActive == true && activeConnectTarget == target) {
+                carLogSend("connectToPhone: already connecting to $host:$port, skipping duplicate attempt")
+                return
+            }
 
-        connectJob = scope.launch(Dispatchers.IO) {
-            try {
-                val ctrl = Connection.connect(host, port, scope)
-                controlConnection = ctrl
-                phoneHost = host
+            currentJob?.cancel()
+            connectJob = null
+            activeConnectTarget = null
+            disconnectAllConnections()
 
-                ctrl.onLog { msg -> carLogSend("ControlConn: $msg") }
-                ctrl.onDisconnect { scope.launch { handleDisconnect() } }
-                ctrl.onFrames(Channel.CONTROL) { handleControlFrame(it) }
-                ctrl.onFrames(Channel.DATA) { handleDataFrame(it) }
-
-                ctrl.start()
-                carLogSend("Control connected to $host:$port — sending handshake")
-
-                val displayMetrics = context.resources.displayMetrics
-                val vp = CarViewport.size(displayMetrics.widthPixels, displayMetrics.heightPixels, displayMetrics.density)
-                val viewportWidth = vp.first
-                val viewportHeight = vp.second
-                sendHandshake(ctrl, viewportWidth, viewportHeight, displayMetrics.densityDpi)
-                handshakeDone = true
-
-                withContext(Dispatchers.Main) { updateNotification(R.string.notification_connected) }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                carLogSend("WiFi connect failed ($host:$port): ${e.message}")
-                if (handshakeDone) {
-                    handleDisconnect()
-                } else {
-                    disconnectAllConnections(clearListeners = true)
-                    connectJob = null
+            lateinit var newJob: Job
+            newJob = scope.launch(Dispatchers.IO, start = CoroutineStart.LAZY) {
+                try {
+                    val ctrl = openConnection(host, port, scope)
+                    if (!isActive) {
+                        ctrl.disconnect()
+                        throw CancellationException("connectJob cancelled after TCP connect")
+                    }
+                    completeControlConnect(ctrl, host, port, manualAttempt)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    handleControlConnectFailure(host, port, e, manualAttempt)
                 }
+            }
+            newJob.invokeOnCompletion {
+                withWifiTrackLock {
+                    if (connectJob === newJob) {
+                        connectJob = null
+                        activeConnectTarget = null
+                    }
+                }
+            }
+            connectJob = newJob
+            activeConnectTarget = target
+            newJob.start()
+        }
+    }
+
+    /**
+     * 完成已建立的控制通道握手与激活：先同步入队 HANDSHAKE_REQUEST，再对外暴露
+     * [controlConnection]、启动读写并输出连接日志；若握手入队返回 false，则走建连失败路径。
+     */
+    internal suspend fun completeControlConnect(
+        ctrl: Connection,
+        host: String,
+        port: Int,
+        manualAttempt: Boolean = false,
+    ) {
+        var pendingCtrl: Connection? = ctrl
+        try {
+            phoneHost = host
+
+            ctrl.onDisconnect { scope.launch { handleDisconnect() } }
+            ctrl.onFrames(Channel.CONTROL) { handleControlFrame(it) }
+            val sessionGen = advanceMediaSessionGeneration()
+            ctrl.onFrames(Channel.DATA) { handleDataFrame(it, sessionGen) }
+
+            val displayMetrics = context.resources.displayMetrics
+            val vp = CarViewport.size(displayMetrics.widthPixels, displayMetrics.heightPixels, displayMetrics.density)
+            val viewportWidth = vp.first
+            val viewportHeight = vp.second
+            // 先将 HANDSHAKE_REQUEST 同步入队，再暴露 controlConnection、启动读写并打连接日志，
+            // 避免离线 CarLog 回放抢占写队列槽位；入队失败走建连失败路径，绝不置 handshakeDone=true。
+            if (!sendHandshake(ctrl, viewportWidth, viewportHeight, displayMetrics.densityDpi)) {
+                throw IOException("HANDSHAKE_REQUEST enqueue failed")
+            }
+
+            controlConnection = ctrl
+            pendingCtrl = null
+            handshakeDone = true
+
+            ctrl.onLog { msg -> carLogSend("ControlConn: $msg") }
+            ctrl.start()
+            carLogSend("Control connected to $host:$port — handshake sent")
+
+            withContext(Dispatchers.Main) { updateNotification(R.string.notification_connected) }
+        } catch (e: CancellationException) {
+            pendingCtrl?.clearDisconnectListener()
+            pendingCtrl?.disconnect()
+            throw e
+        } catch (e: Exception) {
+            pendingCtrl?.clearDisconnectListener()
+            pendingCtrl?.disconnect()
+            handleControlConnectFailure(host, port, e, manualAttempt)
+        }
+    }
+
+    private fun handleControlConnectFailure(
+        host: String,
+        port: Int,
+        e: Exception,
+        manualAttempt: Boolean = false,
+    ) {
+        carLogSend("WiFi connect failed ($host:$port): ${e.message}")
+        if (handshakeDone) {
+            handleDisconnect()
+        } else {
+            withWifiTrackLock {
+                disconnectAllConnections(clearListeners = true)
+                connectJob = null
+                activeConnectTarget = null
+                if (manualAttempt) {
+                    // 手动 IP 连接不启 Wi-Fi 轮询，握手前失败必须取消父作用域并回到 IDLE
+                    // 给出失败提示；自动发现（manualAttempt=false）保持 CONNECTING，让
+                    // 3s 探测循环继续重试。
+                    connectionScope?.cancel()
+                    connectionScope = null
+                }
+            }
+            if (manualAttempt) {
+                setStatusMessage(R.string.status_manual_connect_failed, host)
+                _state.value = CarConnectionService.State.IDLE
+                scope.launch { updateNotification(R.string.notification_searching) }
             }
         }
     }
 
-    private fun sendHandshake(ctrl: Connection, widthPx: Int, heightPx: Int, dpi: Int) {
+    private fun sendHandshake(ctrl: Connection, widthPx: Int, heightPx: Int, dpi: Int): Boolean {
         // issue #202 A：行车端只负责把「用户设置」原样下发；越界/非法值在这里就拒绝，
         // 不要交给 coerceDpiOverride 夹到边界 —— 那正是 issue #202 现场 `@480dpi` 的来源
         // （手滑输入 560 → UI 夹成 480 → 每次重连都按 480 建屏）。
@@ -523,7 +864,7 @@ internal class CarSessionCoordinator(
         if (dpiOverride != storedDpi) {
             carLogSend(
                 "W: startupDpi=$storedDpi 非法（只接受 0 或 " +
-                    "${VdDeployArgs.DPI_OVERRIDE_MIN}..${VdDeployArgs.DPI_OVERRIDE_MAX}），本次按 Auto 下发"
+                    "${VdDeployArgs.DPI_OVERRIDE_MIN}..${VdDeployArgs.DPI_OVERRIDE_MAX}），本次按 Auto 下发",
             )
         }
         val handshake = buildHandshakeRequest(
@@ -539,18 +880,24 @@ internal class CarSessionCoordinator(
             textInputEnabled = carPrefs.textInputEnabled,
             // issue #153 PB：与 startupDpi 同范式，握手构造时读取，切档在下一次
             // 连接 / 旋转重握手生效，绝不触发会话内 VD resize。
-            vdAreaTier = carPrefs.vdAreaTier
+            vdAreaTier = carPrefs.vdAreaTier,
         )
-        ctrl.sendControl(ControlMsg.HANDSHAKE_REQUEST, handshake.encode())
+        return ctrl.sendControl(ControlMsg.HANDSHAKE_REQUEST, handshake.encode())
     }
 
     private fun connectVideoAndInput(host: String) {
+        val authToken = sessionAuthToken
+        if (!VdSessionAuth.isValidAuthToken(authToken)) {
+            carLogSend("Session auth token missing or invalid — refusing to connect video/input (fail-closed)", "E")
+            handleDisconnect()
+            return
+        }
         scope.launch(Dispatchers.IO) {
             try {
-                carLogSend("Connecting video (${Ports.VIDEO_PORT}) and input (${Ports.INPUT_PORT})...")
+                carLogSend("Connecting video (${Ports.VIDEO_PORT}) and input (${Ports.INPUT_PORT}) with session auth...")
 
-                val videoDef = async { Connection.connect(host, Ports.VIDEO_PORT, scope) }
-                val inputDef = async { Connection.connect(host, Ports.INPUT_PORT, scope) }
+                val videoDef = async { Connection.connectAuthenticated(host, Ports.VIDEO_PORT, authToken, scope) }
+                val inputDef = async { Connection.connectAuthenticated(host, Ports.INPUT_PORT, authToken, scope) }
 
                 val video = videoDef.await()
                 videoConnection = video
@@ -582,14 +929,19 @@ internal class CarSessionCoordinator(
         if (!carShouldConnectAudio(carPrefs.audioEnabled, _phoneAudioSupported.value)) {
             carLogSend(
                 "Audio: not connecting — enabled=${carPrefs.audioEnabled} " +
-                    "phoneSupported=${_phoneAudioSupported.value}"
+                    "phoneSupported=${_phoneAudioSupported.value}",
             )
+            return
+        }
+        val authToken = sessionAuthToken
+        if (!VdSessionAuth.isValidAuthToken(authToken)) {
+            carLogSend("Audio: session auth token missing or invalid — not connecting (fail-closed)", "W")
             return
         }
         scope.launch(Dispatchers.IO) {
             try {
-                carLogSend("Audio: connecting to ${Ports.AUDIO_PORT}...")
-                val audio = Connection.connect(host, Ports.AUDIO_PORT, scope)
+                carLogSend("Audio: connecting to ${Ports.AUDIO_PORT} with session auth...")
+                val audio = Connection.connectAuthenticated(host, Ports.AUDIO_PORT, authToken, scope)
                 audioConnection = audio
                 audio.onLog { msg -> carLogSend("AudioConn: $msg") }
                 audio.onDisconnect {
@@ -652,7 +1004,7 @@ internal class CarSessionCoordinator(
                             "surfaceValid=${videoDecoder.outputSurfaceValid} " +
                             "renderedOnSurface=${videoDecoder.framesRenderedOnSurface} " +
                             "mirrorVisible=$mirrorScreenVisible)",
-                        "W"
+                        "W",
                     )
                 }
             }
@@ -713,7 +1065,7 @@ internal class CarSessionCoordinator(
                 carLogSend(
                     "Peer features=0x${response.supportedFeatures.toString(16)} " +
                         "audioSupported=${_phoneAudioSupported.value} " +
-                        "textInputSupported=${_phoneTextInputSupported.value}"
+                        "textInputSupported=${_phoneTextInputSupported.value}",
                 )
 
                 vdWidth = sanitizePeerDimension(response.displayWidth, vdWidth)
@@ -721,22 +1073,31 @@ internal class CarSessionCoordinator(
                 handshakeVdDpi = response.vdDpi
                 // issue #21：建屏恢复的白名单随握手响应到达，供随后的 ADB 部署拼进 argv。
                 handshakeAllowedPackages = response.allowedPackages
+                sessionAuthToken = response.sessionAuthToken
+                handshakeLifecycleToken = response.lifecycleToken
                 carLogSend(
                     "Handshake allowlist: " + if (response.allowedPackages.isEmpty()) {
                         "not handed down (recents restore unfiltered)"
                     } else {
                         "${response.allowedPackages.size} apps (recents restore bounded)"
-                    }
+                    } + ", sessionAuth=${if (VdSessionAuth.isValidAuthToken(sessionAuthToken)) "configured" else "MISSING"}",
                 )
                 // issue #202 评审第 2 条：设置页要显示"实际生效值 / 视口上限"，
                 // 两者都从这次握手响应里取（不新增协议）。
                 _effectiveVdDpi.value = response.vdDpi
                 _effectiveVdSafeMaxDpi.value = VideoConfig.maxSafeDpi(vdWidth, vdHeight)
+                vdServerJarSha256 = response.vdServerJarSha256
                 if (response.vdServerJarPath.isNotEmpty()) {
-                    vdServerJarPath = response.vdServerJarPath
+                    try {
+                        vdServerJarPath = VdDeploy.sanitizeJarPath(response.vdServerJarPath)
+                    } catch (e: IllegalArgumentException) {
+                        carLogSend("ERROR: Rejected untrusted vdServerJarPath from peer: ${e.message}", "E")
+                        vdServerJarPath = response.vdServerJarPath // 保留非法值让 VdServerDeployer fail-closed 拒绝启动
+                    }
                 }
 
                 handshakeDone = true
+                flushPendingCrashReport()
                 if (response.connectionMethod == CONNECTION_METHOD_SHIZUKU) {
                     shizukuMode = true
                     carLogSend("Shizuku mode — phone will deploy VD server, waiting for VD_PORTS_BOUND")
@@ -788,11 +1149,29 @@ internal class CarSessionCoordinator(
         }
     }
 
-    private fun handleDataFrame(frame: FrameCodec.Frame) {
+    internal fun handleDataFrame(frame: FrameCodec.Frame, sessionGen: Long = mediaSessionGeneration) {
         when (frame.messageType) {
             DataMsg.APP_LIST -> appListReceiver.onAppList(frame.payload, scope)
-            DataMsg.MEDIA_METADATA -> { _mediaMetadata.value = MediaMetadata.decode(frame.payload) }
-            DataMsg.MEDIA_PLAYBACK_STATE -> { _playbackState.value = PlaybackState.decode(frame.payload) }
+            DataMsg.MEDIA_METADATA -> {
+                try {
+                    val metadata = MediaMetadata.decode(frame.payload)
+                    if (!applyMediaMetadataIfCurrent(sessionGen, metadata)) {
+                        carLogSend("Stale MEDIA_METADATA ignored (gen=$sessionGen)", "W")
+                    }
+                } catch (e: ProtocolDecodeException) {
+                    carLogSend("Malformed MEDIA_METADATA ignored: ${e.message}", "W")
+                }
+            }
+            DataMsg.MEDIA_PLAYBACK_STATE -> {
+                try {
+                    val state = PlaybackState.decode(frame.payload)
+                    if (!applyPlaybackStateIfCurrent(sessionGen, state)) {
+                        carLogSend("Stale MEDIA_PLAYBACK_STATE ignored (gen=$sessionGen)", "W")
+                    }
+                } catch (e: ProtocolDecodeException) {
+                    carLogSend("Malformed MEDIA_PLAYBACK_STATE ignored: ${e.message}", "W")
+                }
+            }
             DataMsg.APP_UNINSTALLED -> appListReceiver.onAppUninstalled(frame.payload)
             DataMsg.APP_INFO_DATA -> appListReceiver.onAppInfoData(frame.payload)
             DataMsg.PHONE_STATUS -> {
@@ -819,7 +1198,8 @@ internal class CarSessionCoordinator(
         val dm = context.resources.displayMetrics
         val vp = CarViewport.size(widthPx, heightPx, dm.density)
         val st = _state.value
-        val sessionReady = st == CarConnectionService.State.STREAMING || st == CarConnectionService.State.CONNECTED ||
+        val sessionReady = st == CarConnectionService.State.STREAMING ||
+            st == CarConnectionService.State.CONNECTED ||
             (st == CarConnectionService.State.CONNECTING && reHandshakeInFlight)
         viewportGate.onViewportChanged(
             candidate = ViewportRehandshakeGate.Target(vp.first, vp.second, dpi),
@@ -843,16 +1223,22 @@ internal class CarSessionCoordinator(
     fun handleSustainedBlackScreen() {
         val sessionAlive = (_state.value == CarConnectionService.State.STREAMING || _state.value == CarConnectionService.State.CONNECTED) &&
             handshakeDone
-        if (sessionAlive && !reHandshakeInFlight &&
-            blackScreenRebuilds < CarConnectionService.MAX_BLACK_SCREEN_REBUILDS && !blackScreenRecoveryInFlight
+        if (sessionAlive &&
+            !reHandshakeInFlight &&
+            blackScreenRebuilds < CarConnectionService.MAX_BLACK_SCREEN_REBUILDS &&
+            !blackScreenRecoveryInFlight
         ) {
             blackScreenRebuilds++
             blackScreenRecoveryInFlight = true
             carLogSend("[BLACK] requesting VD rebuild via re-handshake (rebuild $blackScreenRebuilds/${CarConnectionService.MAX_BLACK_SCREEN_REBUILDS} this session)", "W")
             scope.launch(Dispatchers.IO) {
-                try { rehandshakeForBlackScreen() } catch (e: Exception) {
+                try {
+                    rehandshakeForBlackScreen()
+                } catch (e: Exception) {
                     carLogSend("[BLACK] rebuild failed: ${e.message}", "E")
-                } finally { blackScreenRecoveryInFlight = false }
+                } finally {
+                    blackScreenRecoveryInFlight = false
+                }
             }
         }
     }
@@ -861,7 +1247,7 @@ internal class CarSessionCoordinator(
         ctrl: Connection,
         newVpW: Int,
         newVpH: Int,
-        dpi: Int
+        dpi: Int,
     ) {
         reHandshakeInFlight = true
         try {
@@ -876,19 +1262,19 @@ internal class CarSessionCoordinator(
         ctrl: Connection,
         newVpW: Int,
         newVpH: Int,
-        dpi: Int
+        dpi: Int,
     ) {
-        connectionScope?.cancel()
-        connectJob?.cancel()
-        connectJob = null
-        discoveryJob?.cancel()
-        discoveryJob = null
+        withWifiTrackLock {
+            cancelTrackedJobsLocked()
+        }
 
         videoConnection?.clearDisconnectListener()
         inputConnection?.clearDisconnectListener()
         audioConnection?.clearDisconnectListener()
-        videoConnection?.disconnect(); videoConnection = null
-        inputConnection?.disconnect(); inputConnection = null
+        videoConnection?.disconnect()
+        videoConnection = null
+        inputConnection?.disconnect()
+        inputConnection = null
 
         val audio = audioConnection
         audioConnection = null
@@ -903,6 +1289,8 @@ internal class CarSessionCoordinator(
         handshakeDone = false
         // issue #21：新一次建 VD 前先清空，等本次握手响应重新给集合（重握手同样适用）。
         handshakeAllowedPackages = emptySet()
+        sessionAuthToken = ""
+        handshakeLifecycleToken = ""
         vdWidth = newVpW
         vdHeight = newVpH
         _state.value = CarConnectionService.State.CONNECTING
@@ -919,7 +1307,10 @@ internal class CarSessionCoordinator(
         }
 
         try {
-            sendHandshake(ctrl, newVpW, newVpH, dpi)
+            if (!sendHandshake(ctrl, newVpW, newVpH, dpi)) {
+                carLogSend("Re-handshake send failed: HANDSHAKE_REQUEST enqueue rejected", "W")
+                handleDisconnect()
+            }
         } catch (e: Exception) {
             carLogSend("Re-handshake send failed: ${e.message}")
             handleDisconnect()
@@ -958,13 +1349,10 @@ internal class CarSessionCoordinator(
             carLogSend("handleDisconnect: already tearing down this generation — ignoring re-entry", "W")
             return
         }
-        carLogSend("handleDisconnect — state=${_state.value} usb=${adbTracker.usbReady} wifi=${wifiReady}")
-        connectionScope?.cancel()
-        connectionScope = null
-        connectJob?.cancel()
-        connectJob = null
-        discoveryJob?.cancel()
-        discoveryJob = null
+        carLogSend("handleDisconnect — state=${_state.value} usb=${adbTracker.usbReady} wifi=$wifiReady")
+        withWifiTrackLock {
+            cancelTrackedJobsLocked()
+        }
         reHandshakeInFlight = false
         viewportGate.reset()
 
@@ -989,6 +1377,8 @@ internal class CarSessionCoordinator(
         handshakeDone = false
         // issue #21：白名单属于会话态，断开后清掉，避免下一台手机沿用旧集合。
         handshakeAllowedPackages = emptySet()
+        sessionAuthToken = ""
+        handshakeLifecycleToken = ""
         // issue #151：电量属于会话态，断开后必须回到 `—`，否则会显示上一台手机的旧值。
         // issue #245-B：DATA 帧由 reader 线程直接回调 handleDataFrame（:470），与这里的
         // Main 收尾存在理论先后竞争 —— 旧会话最后一帧 PHONE_STATUS 可能在本次 null 之后
@@ -997,6 +1387,8 @@ internal class CarSessionCoordinator(
         // （session generation），与 media 状态「断开未清」同源，留到统一的「断开态清理」
         // 重构一起做；本单不引入局部守卫（无单测可钉住时序）。
         onPhoneStatus(null)
+        // 断连立即清空媒体元数据与播放状态，并递增会话代际，防止旧连接迟到帧回写陈旧曲目。
+        clearMediaStateOnDisconnect()
         adbTracker.resetAdbReadiness()
         if (adbTracker.adbController?.isConnected == true) adbTracker.usbReady = true
 
@@ -1037,7 +1429,9 @@ internal class CarSessionCoordinator(
         // issue #201：记下断开时刻，作为自动重连的冷却起点（用户点重连时清零）。
         lastUserDisconnectAtMs = SystemClock.elapsedRealtime()
         scope.launch(Dispatchers.IO) {
-            try { controlConnection?.sendControl(ControlMsg.DISCONNECT) } catch (_: Exception) {}
+            try {
+                controlConnection?.sendControl(ControlMsg.DISCONNECT)
+            } catch (_: Exception) {}
             // issue #183：显式走统一拆除路径，不再依赖 Connection.performTeardown 的
             // disconnectListener 副作用 —— 该连接此前若已 disconnect 过（connected 的
             // CAS 失败），listener 就不会再回调，`_state` 会停在 STREAMING、三处 Job
@@ -1096,7 +1490,7 @@ internal class CarSessionCoordinator(
             carLogSend(
                 "IDR request throttled ($reason; window ${VideoConfig.SYNC_FRAME_REQUEST_WINDOW_MS}ms, " +
                     "max ${VideoConfig.SYNC_FRAME_REQUEST_MAX_PER_WINDOW} grants, " +
-                    "last grant ${lastGrant?.let { now - it } ?: -1L}ms ago)"
+                    "last grant ${lastGrant?.let { now - it } ?: -1L}ms ago)",
             )
         }
     }
@@ -1165,9 +1559,29 @@ internal class CarSessionCoordinator(
     }
 
     fun sendMediaAction(action: MediaAction) {
+        if (action == MediaAction.SEEK) {
+            carLogSend("sendMediaAction(SEEK) ignored: use seekMedia(positionMs)", "W")
+            return
+        }
+        val payload = MediaActionMessage(action).encode()
         scope.launch(Dispatchers.IO) {
-            try { controlConnection?.sendData(DataMsg.MEDIA_ACTION, byteArrayOf(action.id)) }
-            catch (e: Exception) { carLogSend("mediaAction failed: ${e.message}", "E") }
+            try {
+                controlConnection?.sendData(DataMsg.MEDIA_ACTION, payload)
+            } catch (e: Exception) {
+                carLogSend("mediaAction failed: ${e.message}", "E")
+            }
+        }
+    }
+
+    fun seekMedia(positionMs: Long) {
+        val clamped = positionMs.coerceAtLeast(0L)
+        val payload = MediaActionMessage(MediaAction.SEEK, clamped).encode()
+        scope.launch(Dispatchers.IO) {
+            try {
+                controlConnection?.sendData(DataMsg.MEDIA_ACTION, payload)
+            } catch (e: Exception) {
+                carLogSend("seekMedia failed: ${e.message}", "E")
+            }
         }
     }
 
@@ -1180,10 +1594,12 @@ internal class CarSessionCoordinator(
         decoderExecutor.execute {
             carLogSend("[MirrorScreen] SurfaceView surface created, decoder.isRunning=${videoDecoder.isRunning} mirrorVisible=$mirrorScreenVisible")
             // issue #198：分派判据抽到 RenderPipelinePolicy，Surface 已失效时不做无用重绑。
-            when (RenderPipelinePolicy.onSurfaceCreated(
-                decoderRunning = videoDecoder.isRunning,
-                surfaceValid = surface.isValid,
-            )) {
+            when (
+                RenderPipelinePolicy.onSurfaceCreated(
+                    decoderRunning = videoDecoder.isRunning,
+                    surfaceValid = surface.isValid,
+                )
+            ) {
                 RenderPipelinePolicy.SurfaceAction.IGNORE ->
                     carLogSend("[MirrorScreen] surface already invalid — waiting for the next callback", "W")
 
@@ -1228,6 +1644,9 @@ internal class CarSessionCoordinator(
     }
 
     fun shutdown() {
+        withWifiTrackLock {
+            cancelTrackedJobsLocked()
+        }
         stopDecoderAsync()
         disconnectAllConnections(clearListeners = true)
         phoneHost = null
@@ -1248,6 +1667,8 @@ internal class CarSessionCoordinator(
 
     companion object {
         const val VIEWPORT_REHANDSHAKE_DEBOUNCE_MS = 700L
+        internal const val GATEWAY_POLL_INITIAL_DELAY_MS = 500L
+        internal const val GATEWAY_POLL_INTERVAL_MS = 3000L
 
         fun sanitizePeerDimension(value: Int, fallback: Int): Int =
             value.takeIf { it in CarConnectionService.MIN_PEER_DIMENSION..CarConnectionService.MAX_PEER_DIMENSION } ?: fallback

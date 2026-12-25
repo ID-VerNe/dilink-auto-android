@@ -32,8 +32,24 @@ class CarAdbTrackerReconnectGuardTest {
         val end = src.indexOf("suspend fun connectTcpAdb(", start)
         assertTrue("找不到 connectTcpAdb 边界", end > start)
         val block = src.substring(start, end)
-        assertTrue("必须使用 TcpAdbReconnectPolicy", block.contains("TcpAdbReconnectPolicy.maxAttempts()"))
-        assertTrue("失败后必须能继续循环", block.contains("delayMsBeforeAttempt"))
+        assertTrue("必须委托给共享退避重试辅助方法", block.contains("runTcpAdbBackoffAttempts("))
+    }
+
+    @Test
+    fun `共享 TCP ADB 退避重试辅助方法必须使用策略并在延迟前检查取消`() {
+        val helperStart = src.indexOf("private suspend fun CoroutineScope.runTcpAdbBackoffAttempts(")
+        assertTrue("找不到 runTcpAdbBackoffAttempts", helperStart >= 0)
+        val helperEnd = src.indexOf("fun resetAdbReadiness()", helperStart)
+        assertTrue("找不到 resetAdbReadiness 边界", helperEnd > helperStart)
+        val helperBlock = src.substring(helperStart, helperEnd)
+        assertTrue("必须使用 TcpAdbReconnectPolicy", helperBlock.contains("TcpAdbReconnectPolicy.maxAttempts()"))
+        assertTrue("失败后必须能继续循环", helperBlock.contains("delayMsBeforeAttempt"))
+        assertTrue("延迟前必须检查 isActive 与中止条件", helperBlock.contains("if (!isActive || shouldAbort()) return"))
+
+        val reconnectStart = src.indexOf("private fun scheduleTcpAdbReconnect()")
+        assertTrue("找不到 scheduleTcpAdbReconnect", reconnectStart >= 0)
+        val reconnectBlock = src.substring(reconnectStart, helperStart)
+        assertTrue("scheduleTcpAdbReconnect 必须委托给共享退避重试辅助方法", reconnectBlock.contains("runTcpAdbBackoffAttempts("))
     }
 
     @Test
@@ -45,7 +61,7 @@ class CarAdbTrackerReconnectGuardTest {
         val block = src.substring(start, end)
         assertTrue(
             "必须过 autoReconnectAllowed(AUTO_ADB_READY) 闸门",
-            block.contains("autoReconnectAllowed(ConnectTrigger.AUTO_ADB_READY)")
+            block.contains("autoReconnectAllowed(ConnectTrigger.AUTO_ADB_READY)"),
         )
     }
 }

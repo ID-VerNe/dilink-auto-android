@@ -33,6 +33,7 @@ class CarSessionAutoReconnectGuardTest {
 
         override fun getAll(): MutableMap<String, *> = store
         override fun getString(key: String?, defValue: String?): String? = (store[key] as? String) ?: defValue
+
         @Suppress("UNCHECKED_CAST")
         override fun getStringSet(key: String?, defValues: MutableSet<String>?): MutableSet<String>? =
             (store[key] as? MutableSet<String>) ?: defValues
@@ -57,7 +58,10 @@ class CarSessionAutoReconnectGuardTest {
             override fun putBoolean(key: String?, value: Boolean): SharedPreferences.Editor = also { pending[key!!] = value }
             override fun remove(key: String?): SharedPreferences.Editor = also { removals.add(key!!) }
             override fun clear(): SharedPreferences.Editor = also { removals.addAll(store.keys) }
-            override fun commit(): Boolean { flush(); return true }
+            override fun commit(): Boolean {
+                flush()
+                return true
+            }
             override fun apply() = flush()
 
             private fun flush() {
@@ -183,6 +187,23 @@ class CarSessionAutoReconnectGuardTest {
         )
     }
 
+    @Test
+    fun `cold start resets persisted userDisconnected so auto-reconnect resumes`() {
+        val carPrefs = newCarPrefs(userDisconnected = true)
+        val coordinator = newCoordinator(carPrefs)
+
+        coordinator.clearPersistedDisconnectOnColdStart()
+
+        assertFalse(
+            "冷启动初始化必须清除上次残留的 userDisconnected，避免重新上车后永久无法自动重连",
+            carPrefs.userDisconnected,
+        )
+        assertTrue(
+            "冷启动清零后服务启动自动重连必须放行",
+            coordinator.allowReconnect(ConnectTrigger.AUTO_SERVICE_START),
+        )
+    }
+
     // ─── 源码级钉子 ───
 
     private val coordinatorSrc = sourceOf("app-server/src/main/java/com/dilinkauto/server/service/CarSessionCoordinator.kt")
@@ -245,16 +266,27 @@ class CarSessionAutoReconnectGuardTest {
         )
         val occurrences = Regex("""userDisconnected = false""").findAll(coordinatorSrc).count()
         assertEquals(
-            "协调器里只允许闸门一处清除标志，其余入口一律不得裸写",
-            1,
+            "协调器里只允许闸门与冷启动复位两处清除标志，其余入口一律不得裸写",
+            2,
             occurrences,
         )
         val gateBody = coordinatorSrc
             .substringAfter("fun allowReconnect(trigger: ConnectTrigger): Boolean")
             .substringBefore("fun startConnection(trigger: ConnectTrigger)")
         assertTrue(
-            "唯一的清除点必须在 allowReconnect 的闸门内（且只对用户触发生效）",
+            "用户触发的清除点必须在 allowReconnect 的闸门内",
             gateBody.contains("carPrefs.userDisconnected = false"),
+        )
+        val coldStartBody = coordinatorSrc
+            .substringAfter("internal fun clearPersistedDisconnectOnColdStart()")
+            .substringBefore("@Volatile internal var controlConnection")
+        assertTrue(
+            "冷启动清除点必须在 clearPersistedDisconnectOnColdStart() 内",
+            coldStartBody.contains("carPrefs.userDisconnected = false"),
+        )
+        assertTrue(
+            "CarSessionCoordinator.init 必须调用 clearPersistedDisconnectOnColdStart()",
+            Regex("""init\s*\{\s*clearPersistedDisconnectOnColdStart\(\)\s*\}""").containsMatchIn(coordinatorSrc),
         )
     }
 

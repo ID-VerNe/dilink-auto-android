@@ -11,7 +11,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.dilinkauto.protocol.AppInfoDataMessage
@@ -32,7 +31,7 @@ internal fun AppInfoDialog(info: AppInfoDataMessage, onDismiss: () -> Unit) {
     }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(info.appName, color = Color.White, style = MaterialTheme.typography.titleLarge) },
+        title = { Text(info.appName, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleLarge) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 InfoRow(stringResource(R.string.app_info_package), info.packageName)
@@ -48,8 +47,8 @@ internal fun AppInfoDialog(info: AppInfoDataMessage, onDismiss: () -> Unit) {
             }
         },
         containerColor = MaterialTheme.colorScheme.surface,
-        titleContentColor = Color.White,
-        textContentColor = MaterialTheme.colorScheme.onSurfaceVariant
+        titleContentColor = MaterialTheme.colorScheme.onSurface,
+        textContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
     )
 }
 
@@ -57,17 +56,17 @@ internal fun AppInfoDialog(info: AppInfoDataMessage, onDismiss: () -> Unit) {
 private fun InfoRow(label: String, value: String) {
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween
+        horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         Text(
             "$label:",
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.bodyMedium
+            style = MaterialTheme.typography.bodyMedium,
         )
         Text(
             value,
-            color = Color.White,
-            style = MaterialTheme.typography.bodyMedium
+            color = MaterialTheme.colorScheme.onSurface,
+            style = MaterialTheme.typography.bodyMedium,
         )
     }
 }

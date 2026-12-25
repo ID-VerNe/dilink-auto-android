@@ -4,8 +4,13 @@ import com.dilinkauto.protocol.Channel
 import com.dilinkauto.protocol.ControlMsg
 import com.dilinkauto.protocol.FrameCodec
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executor
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * CarCommandRouter.dispatch —— 车机可控命令的路由与 shell 引用（S-02）。
@@ -22,22 +27,29 @@ class CarCommandRouterDispatchTest {
         allowedPackages: Set<String> = emptySet(),
         /** issue #48：JVM 单测里 Build.VERSION.SDK_INT 是 0，需显式注入 29 才能走到 moveTopApp。 */
         sdkInt: () -> Int = { 29 },
+        /** 阻塞控制命令执行器；默认使用生产的有界单线程守护执行器。 */
+        commandExecutor: Executor = CarCommandRouter.createBlockingCommandExecutor(),
     ) {
-        // 线程安全列表：quickSwitch / fillLaunchedApp 在后台线程里追加，
+        // 线程安全列表：quickSwitch / fillLaunchedApp / CarCmdWorker 在后台线程里追加，
         // 测试线程同时读取（轮询断言），普通 ArrayList 会偶发 CME。
         val execs = java.util.concurrent.CopyOnWriteArrayList<String>()
         val execOuts = java.util.concurrent.CopyOnWriteArrayList<String>()
         val powers = java.util.concurrent.CopyOnWriteArrayList<Boolean>()
+        val uninstallRequests = java.util.concurrent.CopyOnWriteArrayList<String>()
         val syncRequests = java.util.concurrent.atomic.AtomicInteger(0)
         val layerRepairs = java.util.concurrent.atomic.AtomicInteger(0)
         var displayId = 7
         var launchResolve: String? = null
+        var launchResolveByPkg: ((String) -> String?)? = null
         var appInfoResolve: String? = null
+        var execOutHook: ((String) -> Unit)? = null
         var recentsDump: String? = null
         var activitiesDump: String? = null
         var windowDisplaysDump: String? = null
+
         /** 需要区分「移动前 / 移动后」两次 dump 时按序取用（issue #48）。 */
         var activitiesDumpSequence: java.util.concurrent.ConcurrentLinkedQueue<String>? = null
+
         /** issue #199：给 dumpsys 加人为延迟，用来驱动「单步预算到点」分支。 */
         var activitiesDumpDelayMs: Long = 0
 
@@ -45,6 +57,7 @@ class CarCommandRouterDispatchTest {
             exec = { execs += it },
             execOut = { cmd ->
                 execOuts += cmd
+                execOutHook?.invoke(cmd)
                 when {
                     cmd.startsWith("dumpsys activity recents") -> recentsDump
                     cmd.startsWith("dumpsys activity activities") -> {
@@ -53,7 +66,8 @@ class CarCommandRouterDispatchTest {
                     }
                     cmd.startsWith("dumpsys window displays") -> windowDisplaysDump
                     cmd.startsWith("wm size") -> "Physical size: 2340x1316"
-                    cmd.contains("resolve-activity") && cmd.contains("android.intent.action.MAIN") -> launchResolve
+                    cmd.contains("resolve-activity") && cmd.contains("android.intent.action.MAIN") ->
+                        launchResolveByPkg?.invoke(cmd) ?: launchResolve
                     cmd.contains("resolve-activity") && cmd.contains("APPLICATION_DETAILS_SETTINGS") -> appInfoResolve
                     cmd.startsWith("am start") -> "Starting: Intent { ... }"
                     else -> null // 其余 dumpsys 等
@@ -66,6 +80,8 @@ class CarCommandRouterDispatchTest {
             repairLayerTree = { layerRepairs.incrementAndGet() },
             allowedPackages = allowedPackages,
             sdkInt = sdkInt,
+            commandExecutor = commandExecutor,
+            onRequestUninstall = { uninstallRequests += it },
         )
     }
 
@@ -114,12 +130,14 @@ Display #7 (activities from top to bottom):
         val deadline = System.currentTimeMillis() + 2_000
         while (System.currentTimeMillis() < deadline &&
             r.execOuts.none { it.startsWith("am start --display 7 --task") }
-        ) Thread.sleep(10)
+        ) {
+            Thread.sleep(10)
+        }
 
         assertTrue(
             r.execOuts.contains(
-                "am start --display 7 --task 2047 -n 'com.xingin.xhs/.index.v2.IndexActivityV2'"
-            )
+                "am start --display 7 --task 2047 -n 'com.xingin.xhs/.index.v2.IndexActivityV2'",
+            ),
         )
         // 旧行为的回归钉子：不得再往（物理屏硬编码的）APP_SWITCH 注入任何 keyevent。
         assertTrue("GO_RECENT 不得再注入 keyevent 187", r.execs.isEmpty())
@@ -144,7 +162,9 @@ Display #7 (activities from top to bottom):
         val deadline = System.currentTimeMillis() + 2_000
         while (System.currentTimeMillis() < deadline &&
             r.execOuts.count { it.startsWith("dumpsys activity") } < 2
-        ) Thread.sleep(10)
+        ) {
+            Thread.sleep(10)
+        }
         Thread.sleep(100)
 
         assertTrue("无可切换目标时不得发 am start", r.execOuts.none { it.startsWith("am start") })
@@ -152,30 +172,90 @@ Display #7 (activities from top to bottom):
 
     @Test
     fun `display id is read at dispatch time not cached`() {
-        val r = Rig(); r.displayId = -1
+        val r = Rig()
+        r.displayId = -1
         r.router.dispatch(control(ControlMsg.GO_HOME, ByteArray(0)))
         assertTrue(r.execs.contains("input -d -1 keyevent 3"))
     }
 
     @Test
-    fun `app uninstall shell quotes the package`() {
-        val r = Rig()
+    fun `app uninstall forwards request to phone app instead of running pm uninstall`() {
+        val r = Rig(allowedPackages = setOf("com.foo.bar"))
         r.router.dispatch(control(ControlMsg.APP_UNINSTALL, "com.foo.bar".toByteArray()))
-        assertTrue(r.execs.contains("pm uninstall 'com.foo.bar'"))
+        assertTrue("vd-server 不得再以 shell UID 直接执行 pm uninstall", r.execs.none { it.contains("pm uninstall") })
+        assertEquals(listOf("com.foo.bar"), r.uninstallRequests.toList())
+    }
+
+    @Test
+    fun `app uninstall rejects non allowlisted package and never runs pm uninstall`() {
+        val r = Rig(allowedPackages = setOf("com.autonavi.minimap"))
+        r.router.dispatch(control(ControlMsg.APP_UNINSTALL, "com.banking.secret".toByteArray()))
+        assertTrue(r.execs.isEmpty())
+        assertTrue(r.uninstallRequests.isEmpty())
+    }
+
+    @Test
+    fun `launch app rejects non allowlisted package when allowlist is configured`() {
+        val r = Rig(allowedPackages = setOf("com.autonavi.minimap"))
+        r.launchResolve = "com.banking.secret/.MainActivity"
+        r.router.dispatch(control(ControlMsg.LAUNCH_APP, "com.banking.secret".toByteArray()))
+        assertTrue("非白名单包不得触发 resolve-activity 或 am start", r.execOuts.isEmpty())
+        assertTrue(r.execs.isEmpty())
+    }
+
+    @Test
+    fun `app info rejects non allowlisted package when allowlist is configured`() {
+        val r = Rig(allowedPackages = setOf("com.autonavi.minimap"))
+        r.appInfoResolve = "com.android.settings/.Settings"
+        r.router.dispatch(control(ControlMsg.APP_INFO, "com.banking.secret".toByteArray()))
+        assertTrue("非白名单包不得打开系统应用信息页", r.execs.isEmpty())
+        assertTrue(r.execOuts.isEmpty())
+    }
+
+    @Test
+    fun `go recent filters quick switch candidates by allowedPackages`() {
+        val r = Rig(allowedPackages = setOf("com.autonavi.minimap"))
+        r.recentsDump = """
+  * RecentTaskInfo #0: 
+    id=2048 userId=0 hasTask=true lastActiveTime=849748141
+    baseIntent=Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] flg=0x10200000 cmp=com.banking.secret/.MainActivity }
+  * RecentTaskInfo #1: 
+    id=2049 userId=0 hasTask=true lastActiveTime=848968398
+    baseIntent=Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] flg=0x10200000 cmp=com.autonavi.minimap/com.autonavi.map.activity.SplashActivity }
+"""
+        r.activitiesDump = "Display #7 (activities from top to bottom):\n"
+        r.router.dispatch(control(ControlMsg.GO_RECENT, ByteArray(0)))
+
+        val deadline = System.currentTimeMillis() + 2_000
+        while (System.currentTimeMillis() < deadline &&
+            r.execOuts.none { it.startsWith("am start --display 7 --task") }
+        ) {
+            Thread.sleep(10)
+        }
+
+        assertTrue(
+            "quickSwitch 必须跳过非白名单的银行 App，只切到白名单内的高德",
+            r.execOuts.contains("am start --display 7 --task 2049 -n 'com.autonavi.minimap/com.autonavi.map.activity.SplashActivity'"),
+        )
+        assertTrue(r.execOuts.none { it.contains("com.banking.secret") })
     }
 
     @Test
     fun `set display power payload semantics`() {
-        val one = Rig(); one.router.dispatch(control(ControlMsg.SET_DISPLAY_POWER, byteArrayOf(1)))
+        val one = Rig()
+        one.router.dispatch(control(ControlMsg.SET_DISPLAY_POWER, byteArrayOf(1)))
         assertEquals(listOf(true), one.powers)
 
-        val zero = Rig(); zero.router.dispatch(control(ControlMsg.SET_DISPLAY_POWER, byteArrayOf(0)))
+        val zero = Rig()
+        zero.router.dispatch(control(ControlMsg.SET_DISPLAY_POWER, byteArrayOf(0)))
         assertEquals(listOf(false), zero.powers)
 
-        val empty = Rig(); empty.router.dispatch(control(ControlMsg.SET_DISPLAY_POWER, ByteArray(0)))
+        val empty = Rig()
+        empty.router.dispatch(control(ControlMsg.SET_DISPLAY_POWER, ByteArray(0)))
         assertEquals(listOf(false), empty.powers)
 
-        val two = Rig(); two.router.dispatch(control(ControlMsg.SET_DISPLAY_POWER, byteArrayOf(2)))
+        val two = Rig()
+        two.router.dispatch(control(ControlMsg.SET_DISPLAY_POWER, byteArrayOf(2)))
         assertEquals(listOf(true), two.powers)
     }
 
@@ -195,10 +275,12 @@ Display #7 (activities from top to bottom):
         val r = Rig()
         r.launchResolve = "com.foo.bar/.MainActivity"
         r.router.dispatch(control(ControlMsg.LAUNCH_APP, "com.foo.bar".toByteArray()))
+        waitFor { r.execOuts.any { it.startsWith("am start") } }
         // resolve 调用把 pkg 引起来
         assertTrue(r.execOuts.any { it.contains("android.intent.category.LAUNCHER 'com.foo.bar'") })
         // am start -n 用组件名并整体引用
         assertTrue(r.execOuts.any { it == "am start --display 7 -n 'com.foo.bar/.MainActivity'" })
+        r.router.shutdown()
     }
 
     @Test
@@ -206,10 +288,14 @@ Display #7 (activities from top to bottom):
         val r = Rig()
         r.launchResolve = "No activity found"
         r.router.dispatch(control(ControlMsg.LAUNCH_APP, "com.foo.bar".toByteArray()))
-        assertTrue(r.execOuts.any {
-            it.startsWith("am start --display 7 -a android.intent.action.MAIN") &&
-                it.contains("android.intent.category.LAUNCHER 'com.foo.bar'") && !it.contains(" -n ")
-        })
+        waitFor { r.execOuts.any { it.startsWith("am start") } }
+        assertTrue(
+            r.execOuts.any {
+                it.startsWith("am start --display 7 -a android.intent.action.MAIN") &&
+                    it.contains("android.intent.category.LAUNCHER 'com.foo.bar'") && !it.contains(" -n ")
+            },
+        )
+        r.router.shutdown()
     }
 
     @Test
@@ -230,7 +316,9 @@ Display #7 (activities from top to bottom):
         val deadline = System.currentTimeMillis() + 2_000
         while (System.currentTimeMillis() < deadline &&
             r.execOuts.none { it.startsWith("am task resize") }
-        ) Thread.sleep(10)
+        ) {
+            Thread.sleep(10)
+        }
 
         assertTrue(r.execOuts.contains("am task resize 77 0 0 2340 1316"))
     }
@@ -276,7 +364,10 @@ Display #7 (activities from top to bottom):
         val r = Rig()
         r.launchResolve = "com.foo.bar/-weird" // 有 '/' 无空格 → 被当成组件候选，但 requireComponentName 拒绝
         r.router.dispatch(control(ControlMsg.LAUNCH_APP, "com.foo.bar".toByteArray()))
+        waitFor { r.execOuts.any { it.contains("resolve-activity") } }
+        Thread.sleep(50)
         assertTrue("非法组件名不得触发 am start", r.execOuts.none { it.startsWith("am start") })
+        r.router.shutdown()
     }
 
     @Test
@@ -284,8 +375,10 @@ Display #7 (activities from top to bottom):
         val r = Rig()
         r.appInfoResolve = "com.android.settings/.Settings"
         r.router.dispatch(control(ControlMsg.APP_INFO, "com.foo.bar".toByteArray()))
+        waitFor { r.execs.any { it.startsWith("am start") } }
         // -n 不引用（$s 来自系统 resolve），-d 引用
         assertTrue(r.execs.contains("am start --display 7 -n com.android.settings/.Settings -d 'package:com.foo.bar'"))
+        r.router.shutdown()
     }
 
     @Test
@@ -293,7 +386,199 @@ Display #7 (activities from top to bottom):
         val r = Rig()
         r.appInfoResolve = ""
         r.router.dispatch(control(ControlMsg.APP_INFO, "com.foo.bar".toByteArray()))
+        waitFor { r.execs.any { it.startsWith("am start") } }
         assertTrue(r.execs.contains("am start --display 7 -a android.settings.APPLICATION_DETAILS_SETTINGS -d 'package:com.foo.bar'"))
+        r.router.shutdown()
+    }
+
+    // ─── 阻塞控制命令异步串行执行（不阻塞 TouchReader） ───
+
+    @Test
+    fun `launch app and app info do not block dispatch or request sync frame while execOut is blocked`() {
+        val launchEntered = CountDownLatch(1)
+        val releaseLaunch = CountDownLatch(1)
+        val appInfoEntered = CountDownLatch(1)
+        val releaseAppInfo = CountDownLatch(1)
+
+        val r = Rig()
+        r.launchResolve = "com.foo.bar/.MainActivity"
+        r.appInfoResolve = "com.android.settings/.Settings"
+        r.execOutHook = { cmd ->
+            when {
+                cmd.contains("resolve-activity") && cmd.contains("android.intent.action.MAIN") -> {
+                    launchEntered.countDown()
+                    releaseLaunch.await(5, TimeUnit.SECONDS)
+                }
+                cmd.contains("resolve-activity") && cmd.contains("APPLICATION_DETAILS_SETTINGS") -> {
+                    appInfoEntered.countDown()
+                    releaseAppInfo.await(5, TimeUnit.SECONDS)
+                }
+            }
+        }
+
+        // 1. LAUNCH_APP 阻塞在 execOut 时，dispatch 必须立即返回并继续处理 REQUEST_SYNC_FRAME
+        val launchStartNs = System.nanoTime()
+        r.router.dispatch(control(ControlMsg.LAUNCH_APP, "com.foo.bar".toByteArray()))
+        val launchDispatchMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - launchStartNs)
+        assertTrue("LAUNCH_APP dispatch 必须非阻塞（实际 ${launchDispatchMs}ms）", launchDispatchMs < 500)
+        assertTrue("后台串行工作线程应已进入 LAUNCH_APP 的 execOut", launchEntered.await(2, TimeUnit.SECONDS))
+
+        r.router.dispatch(control(ControlMsg.REQUEST_SYNC_FRAME, ByteArray(0)))
+        assertEquals("execOut 阻塞期间 REQUEST_SYNC_FRAME 必须立即生效", 1, r.syncRequests.get())
+
+        releaseLaunch.countDown()
+        waitFor { r.execOuts.any { it == "am start --display 7 -n 'com.foo.bar/.MainActivity'" } }
+        assertTrue(r.execOuts.contains("am start --display 7 -n 'com.foo.bar/.MainActivity'"))
+
+        // 2. APP_INFO 阻塞在 execOut 时，dispatch 同样必须立即返回并继续处理 REQUEST_SYNC_FRAME
+        val infoStartNs = System.nanoTime()
+        r.router.dispatch(control(ControlMsg.APP_INFO, "com.foo.bar".toByteArray()))
+        val infoDispatchMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - infoStartNs)
+        assertTrue("APP_INFO dispatch 必须非阻塞（实际 ${infoDispatchMs}ms）", infoDispatchMs < 500)
+        assertTrue("后台串行工作线程应已进入 APP_INFO 的 execOut", appInfoEntered.await(2, TimeUnit.SECONDS))
+
+        r.router.dispatch(control(ControlMsg.REQUEST_SYNC_FRAME, ByteArray(0)))
+        assertEquals("APP_INFO 阻塞期间 REQUEST_SYNC_FRAME 必须立即生效", 2, r.syncRequests.get())
+
+        releaseAppInfo.countDown()
+        waitFor { r.execs.contains("am start --display 7 -n com.android.settings/.Settings -d 'package:com.foo.bar'") }
+        assertTrue(r.execs.contains("am start --display 7 -n com.android.settings/.Settings -d 'package:com.foo.bar'"))
+        r.router.shutdown()
+    }
+
+    @Test
+    fun `two rapid launch app frames execute in strict FIFO order on the background worker`() {
+        val firstEntered = CountDownLatch(1)
+        val releaseFirst = CountDownLatch(1)
+
+        val r = Rig()
+        r.launchResolveByPkg = { cmd ->
+            when {
+                cmd.contains("'com.app.first'") -> "com.app.first/.MainActivity"
+                cmd.contains("'com.app.second'") -> "com.app.second/.MainActivity"
+                else -> null
+            }
+        }
+        r.execOutHook = { cmd ->
+            if (cmd.contains("resolve-activity") && cmd.contains("'com.app.first'")) {
+                firstEntered.countDown()
+                releaseFirst.await(5, TimeUnit.SECONDS)
+            }
+        }
+
+        r.router.dispatch(control(ControlMsg.LAUNCH_APP, "com.app.first".toByteArray()))
+        assertTrue("首个 LAUNCH_APP 应已进入后台执行", firstEntered.await(2, TimeUnit.SECONDS))
+
+        // 首个启动尚未结束时连续派发第二个 LAUNCH_APP
+        r.router.dispatch(control(ControlMsg.LAUNCH_APP, "com.app.second".toByteArray()))
+        Thread.sleep(50)
+        assertFalse(
+            "第二个 LAUNCH_APP 不得在第一个完成前并发启动",
+            r.execOuts.any { it.contains("com.app.second") },
+        )
+
+        releaseFirst.countDown()
+        waitFor { r.execOuts.any { it == "am start --display 7 -n 'com.app.second/.MainActivity'" } }
+
+        val launchSeq = r.execOuts.filter {
+            it.contains("resolve-activity") || it.startsWith("am start")
+        }
+        assertEquals(4, launchSeq.size)
+        assertTrue("第 1 步必须是 first 的 resolve", launchSeq[0].contains("'com.app.first'"))
+        assertEquals("am start --display 7 -n 'com.app.first/.MainActivity'", launchSeq[1])
+        assertTrue("第 3 步必须是 second 的 resolve", launchSeq[2].contains("'com.app.second'"))
+        assertEquals("am start --display 7 -n 'com.app.second/.MainActivity'", launchSeq[3])
+        r.router.shutdown()
+    }
+
+    @Test
+    fun `malformed launch app and app info payloads fail inline without submitting any task`() {
+        val submitted = AtomicInteger(0)
+        val countingExecutor = Executor { runnable ->
+            submitted.incrementAndGet()
+            runnable.run()
+        }
+        val r = Rig(commandExecutor = countingExecutor)
+
+        r.router.dispatch(control(ControlMsg.LAUNCH_APP, "com.foo;x".toByteArray()))
+        r.router.dispatch(control(ControlMsg.APP_INFO, "com.foo;x".toByteArray()))
+        r.router.dispatch(control(ControlMsg.APP_INFO, ByteArray(0)))
+
+        assertEquals("非法载荷必须在内联校验阶段拦截，不得向执行器提交任何任务", 0, submitted.get())
+        assertTrue(r.execOuts.isEmpty())
+        assertTrue(r.execs.isEmpty())
+    }
+
+    @Test
+    fun `bounded command queue drops excess requests when full and worker survives exceptions`() {
+        val firstEntered = CountDownLatch(1)
+        val releaseFirst = CountDownLatch(1)
+
+        val r = Rig(commandExecutor = CarCommandRouter.createBlockingCommandExecutor(queueCapacity = 1))
+        r.launchResolveByPkg = { cmd ->
+            when {
+                cmd.contains("'com.app.one'") -> "com.app.one/.MainActivity"
+                cmd.contains("'com.app.two'") -> "com.app.two/.MainActivity"
+                cmd.contains("'com.app.three'") -> "com.app.three/.MainActivity"
+                cmd.contains("'com.app.after'") -> "com.app.after/.MainActivity"
+                else -> null
+            }
+        }
+        r.execOutHook = { cmd ->
+            when {
+                cmd.contains("resolve-activity") && cmd.contains("'com.app.one'") -> {
+                    firstEntered.countDown()
+                    releaseFirst.await(5, TimeUnit.SECONDS)
+                }
+                cmd.contains("resolve-activity") && cmd.contains("'com.app.two'") -> {
+                    throw RuntimeException("simulated execOut boom")
+                }
+            }
+        }
+
+        // 任务 1 占用工作线程，任务 2 占满容量为 1 的队列，任务 3 超出容量必须被丢弃且不抛异常
+        r.router.dispatch(control(ControlMsg.LAUNCH_APP, "com.app.one".toByteArray()))
+        assertTrue(firstEntered.await(2, TimeUnit.SECONDS))
+        r.router.dispatch(control(ControlMsg.LAUNCH_APP, "com.app.two".toByteArray()))
+        r.router.dispatch(control(ControlMsg.LAUNCH_APP, "com.app.three".toByteArray()))
+
+        releaseFirst.countDown()
+        waitFor { r.execOuts.any { it.contains("'com.app.two'") } }
+        Thread.sleep(50)
+        assertFalse("队列满时超出的请求必须被丢弃", r.execOuts.any { it.contains("com.app.three") })
+
+        // 任务 2 抛异常后工作线程必须存活并继续处理后续任务
+        r.router.dispatch(control(ControlMsg.LAUNCH_APP, "com.app.after".toByteArray()))
+        waitFor { r.execOuts.contains("am start --display 7 -n 'com.app.after/.MainActivity'") }
+        assertTrue(r.execOuts.contains("am start --display 7 -n 'com.app.after/.MainActivity'"))
+        r.router.shutdown()
+    }
+
+    @Test
+    fun `shutdown stops queued and subsequent blocking commands`() {
+        val firstEntered = CountDownLatch(1)
+        val releaseFirst = CountDownLatch(1)
+
+        val r = Rig()
+        r.launchResolve = "com.app.queued/.MainActivity"
+        r.execOutHook = { cmd ->
+            if (cmd.contains("resolve-activity") && cmd.contains("'com.app.running'")) {
+                firstEntered.countDown()
+                releaseFirst.await(5, TimeUnit.SECONDS)
+            }
+        }
+
+        r.router.dispatch(control(ControlMsg.LAUNCH_APP, "com.app.running".toByteArray()))
+        assertTrue(firstEntered.await(2, TimeUnit.SECONDS))
+        r.router.dispatch(control(ControlMsg.LAUNCH_APP, "com.app.queued".toByteArray()))
+
+        r.router.shutdown()
+        releaseFirst.countDown()
+        r.router.dispatch(control(ControlMsg.APP_INFO, "com.app.aftershutdown".toByteArray()))
+        Thread.sleep(100)
+
+        assertFalse("shutdown 后排队中的 LAUNCH_APP 不得执行", r.execOuts.any { it.contains("com.app.queued") })
+        assertFalse("shutdown 后新增的 APP_INFO 不得执行", r.execOuts.any { it.contains("APPLICATION_DETAILS_SETTINGS") })
     }
 
     @Test
@@ -310,7 +595,7 @@ Display #7 (activities from top to bottom):
         }
         assertTrue(
             "decode 异常不得外逃到读帧线程（base 逃逸类型: ${thrown.firstOrNull()?.let { it::class.simpleName }}）",
-            thrown.isEmpty()
+            thrown.isEmpty(),
         )
         assertTrue("恶意 payload 不得产生 am start", r.execOuts.none { it.startsWith("am start") })
         assertTrue("恶意 payload 不得产生 resolve-activity", r.execOuts.none { it.contains("resolve-activity") })
@@ -329,7 +614,7 @@ Display #7 (activities from top to bottom):
         }
         assertTrue(
             "decode 异常不得外逃到读帧线程（base 逃逸类型: ${thrown.firstOrNull()?.let { it::class.simpleName }}）",
-            thrown.isEmpty()
+            thrown.isEmpty(),
         )
         assertTrue("恶意 payload 不得产生 pm uninstall", r.execs.none { it.startsWith("pm uninstall") })
         assertTrue(r.execOuts.isEmpty())
@@ -362,13 +647,17 @@ Display #7 (activities from top to bottom):
         // WM 侧可见 ≠ SF 一定合成得出画面（issue #15 现场：会话结束 dump 已恢复
         // visibleRequested=true，车机仍是黑）→ 不能直接返回，要走一次层树检查；
         // 但不得再动任务（am start / move-stack 会白抖一次画面）。
-        val r = Rig(); r.activitiesDump = visibleDump
+        val r = Rig()
+        r.activitiesDump = visibleDump
         r.router.dispatch(control(ControlMsg.REQUEST_DISPLAY_HEAL, ByteArray(0)))
 
         waitFor { r.layerRepairs.get() > 0 }
-        assertTrue("已可见时不得再动任务", r.execOuts.none {
-            it.startsWith("am start") || it.startsWith("am display move-stack")
-        })
+        assertTrue(
+            "已可见时不得再动任务",
+            r.execOuts.none {
+                it.startsWith("am start") || it.startsWith("am display move-stack")
+            },
+        )
         assertEquals(1, r.layerRepairs.get())
         // 回归钉子：该 ROM 上 keyevent 3/4 对 VD 无效，不得被当作恢复手段。
         assertTrue(r.execs.isEmpty())
@@ -376,14 +665,15 @@ Display #7 (activities from top to bottom):
 
     @Test
     fun `display heal re-fronts an invisible top task`() {
-        val r = Rig(); r.activitiesDump = invisibleDump
+        val r = Rig()
+        r.activitiesDump = invisibleDump
         r.router.dispatch(control(ControlMsg.REQUEST_DISPLAY_HEAL, ByteArray(0)))
 
         waitFor { r.execOuts.any { it.startsWith("am start --display 7 --task") } }
         assertTrue(
             r.execOuts.contains(
-                "am start --display 7 --task 34033 -n 'com.autonavi.minimap/com.autonavi.map.activity.SplashActivity'"
-            )
+                "am start --display 7 --task 34033 -n 'com.autonavi.minimap/com.autonavi.map.activity.SplashActivity'",
+            ),
         )
         assertTrue("不得注入 keyevent 3", r.execs.isEmpty())
     }
@@ -392,7 +682,8 @@ Display #7 (activities from top to bottom):
     fun `display heal escalates to move stack round trip and layer tree repair`() {
         // 每步复查都读到同一份"仍不可见"的 dump → 阶梯必须走到底：
         // 1) am start --task  2) move-stack 0 → 7 往返  3) 层树修复。
-        val r = Rig(); r.activitiesDump = invisibleDump
+        val r = Rig()
+        r.activitiesDump = invisibleDump
         r.router.dispatch(control(ControlMsg.REQUEST_DISPLAY_HEAL, ByteArray(0)))
 
         waitFor(8_000) { r.layerRepairs.get() > 0 }
@@ -419,7 +710,8 @@ Display #7 (activities from top to bottom):
     fun `ensure content leaves a display that already shows a window alone`() {
         // 已有可见 task（例如 moveTopApp 刚把前台应用搬进来）→ 不得再动任务，
         // 也不该再去读 recents（白抖一次画面）。
-        val r = Rig(); r.activitiesDump = visibleDump
+        val r = Rig()
+        r.activitiesDump = visibleDump
         r.router.ensureDisplayHasContent(7)
 
         assertTrue("已有窗口时不得发 am 命令", r.execOuts.none { it.startsWith("am start") })
@@ -438,8 +730,8 @@ Display #7 (activities from top to bottom):
 
         assertTrue(
             r.execOuts.contains(
-                "am start --display 7 --task 2039 -n 'com.autonavi.minimap/com.autonavi.map.activity.SplashActivity'"
-            )
+                "am start --display 7 --task 2039 -n 'com.autonavi.minimap/com.autonavi.map.activity.SplashActivity'",
+            ),
         )
         assertTrue("恢复后必须复查 display 段", r.execOuts.count { it.startsWith("dumpsys activity activities") } >= 2)
     }
@@ -492,15 +784,15 @@ Display #7 (activities from top to bottom):
 
         assertTrue(
             "白名单内的历史条目应被 am start -n 降级拉起: ${r.execOuts.filter { it.startsWith("am start") }}",
-            r.execOuts.contains("am start --display 7 -n 'com.autonavi.minimap/com.autonavi.map.activity.SplashActivity'")
+            r.execOuts.contains("am start --display 7 -n 'com.autonavi.minimap/com.autonavi.map.activity.SplashActivity'"),
         )
         assertTrue(
             "降级不得用 --task 迁移已死任务",
-            r.execOuts.none { it.startsWith("am start --display 7 --task") }
+            r.execOuts.none { it.startsWith("am start --display 7 --task") },
         )
         assertTrue(
             "白名单外的淘宝不得被拉起: ${r.execOuts.filter { it.startsWith("am start") }}",
-            r.execOuts.none { it.contains("com.taobao.taobao") }
+            r.execOuts.none { it.contains("com.taobao.taobao") },
         )
     }
 
@@ -519,7 +811,7 @@ Display #7 (activities from top to bottom):
 
         assertTrue(
             "不得把自家控制端拉进 VD: ${r.execOuts.filter { it.startsWith("am start") }}",
-            r.execOuts.none { it.startsWith("am start") }
+            r.execOuts.none { it.startsWith("am start") },
         )
     }
 
@@ -533,7 +825,7 @@ Display #7 (activities from top to bottom):
 
         assertTrue(
             "白名单外不得被拉进 VD: ${r.execOuts.filter { it.startsWith("am start") }}",
-            r.execOuts.none { it.startsWith("am start") }
+            r.execOuts.none { it.startsWith("am start") },
         )
     }
 
@@ -561,7 +853,7 @@ Display #7 (activities from top to bottom):
 
         assertTrue(
             "白名单外的应用不得被拉进 VD: ${r.execOuts.filter { it.startsWith("am start") }}",
-            r.execOuts.none { it.startsWith("am start") }
+            r.execOuts.none { it.startsWith("am start") },
         )
     }
 
@@ -581,8 +873,8 @@ Display #7 (activities from top to bottom):
         assertTrue(
             "应按白名单选中高德（Task 34033）: ${r.execOuts.filter { it.startsWith("am start") }}",
             r.execOuts.contains(
-                "am start --display 7 --task 34033 -n 'com.autonavi.minimap/com.autonavi.map.activity.SplashActivity'"
-            )
+                "am start --display 7 --task 34033 -n 'com.autonavi.minimap/com.autonavi.map.activity.SplashActivity'",
+            ),
         )
     }
 
@@ -641,8 +933,8 @@ Display #0 (activities from top to bottom):
       CurrentConfiguration={1.0 460mcc2mnc [zh_CN] ldltr sw342dp w342dp h803dp 560dpi nrml long port -touch -keyb/v/h -nav/h winConfig={ mBounds=Rect(0, 0 - 1368, 3192) mAppBounds=Rect(0, 0 - 1368, 3192) mMaxBounds=Rect(0, 0 - 1368, 3192) mDisplayRotation=ROTATION_0 mWindowingMode=fullscreen mActivityType=standard mAlwaysOnTop=undefined mRotation=ROTATION_0} as.5 s.60 fontWeightAdjustment=163}
       RequestedOverrideConfiguration={1.0 ?mcc0mnc ?localeList ?layoutDir ?swdp ?wdp ?hdp ?density ?lsize ?long ?ldr ?wideColorGamut ?orien ?uimode ?night ?touch ?keyb/?/? ?nav/? winConfig={ mBounds=Rect(0, 0 - 0, 0) mAppBounds=null mMaxBounds=Rect(0, 0 - 0, 0) mDisplayRotation=undefined mWindowingMode=undefined mActivityType=undefined mAlwaysOnTop=undefined mRotation=undefined} ?fontWeightAdjustment}
       ResolvedOverrideConfiguration={1.0 ?mcc0mnc ?localeList ?layoutDir sw342dp w342dp h803dp ?density ?lsize ?long ?ldr ?wideColorGamut port ?uimode ?night ?touch ?keyb/?/? ?nav/? winConfig={ mBounds=Rect(0, 0 - 0, 0) mAppBounds=Rect(0, 0 - 1368, 3192) mMaxBounds=Rect(0, 0 - 0, 0) mDisplayRotation=undefined mWindowingMode=undefined mActivityType=undefined mAlwaysOnTop=undefined mRotation=undefined} s.60 ?fontWeightAdjustment}
-"""
-            )
+""",
+            ),
         )
 
         val log = captureStdout { r.router.moveTopApp(7, 0) }
@@ -714,7 +1006,7 @@ Display #7 (activities from top to bottom):
         assertEquals("必须交回全部还没搬回的 task", listOf(2048, 2047), pending.last())
         assertTrue(
             "批量路径只读一次源 dumpsys（原来每 task 一次回读）",
-            r.execOuts.count { it.startsWith("dumpsys activity activities") } == 1
+            r.execOuts.count { it.startsWith("dumpsys activity activities") } == 1,
         )
     }
 

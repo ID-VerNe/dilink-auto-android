@@ -33,6 +33,12 @@ android {
             ?: ""
         buildConfigField("String", "AMAP_KEY", "\"$amapKey\"")
     }
+
+    // L2 门禁：存量 lint error 用 baseline 锁定，新增 error 仍会让 :app-server:lintDebug 失败；
+    // 烧基线另开 issue，不在接入 PR 里夹带存量修复。
+    lint {
+        baseline = file("lint-baseline.xml")
+    }
 }
 
 // 公共 AndroidX / Compose / 协程 / 单元测试依赖及 :protocol（含 TcpAdbConnection）由 dilink.android.app 统一注入。

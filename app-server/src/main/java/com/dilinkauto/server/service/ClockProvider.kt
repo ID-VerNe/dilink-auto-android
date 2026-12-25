@@ -4,17 +4,17 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.os.Build
 import android.text.format.DateFormat
+import androidx.core.content.ContextCompat
 import com.dilinkauto.protocol.ClockFormat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import java.time.ZoneId
 
 /**
@@ -46,7 +46,7 @@ data class TimeUiState(val text: String)
 internal class ClockProvider(
     private val scope: CoroutineScope,
     private val context: Context,
-    private val sink: MutableStateFlow<TimeUiState?>
+    private val sink: MutableStateFlow<TimeUiState?>,
 ) {
     private var tickJob: Job? = null
     private var receiver: BroadcastReceiver? = null
@@ -76,11 +76,12 @@ internal class ClockProvider(
                 emitNow()
             }
         }
-        if (Build.VERSION.SDK_INT >= 33) {
-            context.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
-        } else {
-            context.registerReceiver(receiver, filter)
-        }
+        ContextCompat.registerReceiver(
+            context,
+            receiver,
+            filter,
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
         this.receiver = receiver
     }
 
@@ -88,7 +89,9 @@ internal class ClockProvider(
         tickJob?.cancel()
         tickJob = null
         receiver?.let {
-            try { context.unregisterReceiver(it) } catch (_: Exception) { /* already unregistered */ }
+            try {
+                context.unregisterReceiver(it)
+            } catch (_: Exception) { /* already unregistered */ }
         }
         receiver = null
     }
@@ -99,8 +102,8 @@ internal class ClockProvider(
             ClockFormat.formatClockText(
                 epochMillis = System.currentTimeMillis(),
                 zoneId = ZoneId.systemDefault(),
-                is24Hour = is24Hour
-            )
+                is24Hour = is24Hour,
+            ),
         )
     }
 }

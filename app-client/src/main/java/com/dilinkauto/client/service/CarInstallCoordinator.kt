@@ -34,16 +34,17 @@ internal class CarInstallCoordinator<S>(
     /** Resolves the car IP to install against. Injected for tests; defaults to the real probe/scan. */
     private val resolveCarIp: suspend (String?) -> String? = { explicitIp ->
         if (!explicitIp.isNullOrBlank()) {
-            if (CarIpLocator.probePortSync(explicitIp, Ports.ADB_PORT)) explicitIp
-            else {
-                status(InstallStatus.ERROR, context.getString(R.string.car_install_status_not_reachable, explicitIp)
-                    ?: "res:${R.string.car_install_status_not_reachable}($explicitIp)")
+            if (CarIpLocator.probePortSync(explicitIp, Ports.ADB_PORT)) {
+                explicitIp
+            } else {
                 null
             }
-        } else CarIpLocator.findCarAdb(connectedCarIp())
+        } else {
+            CarIpLocator.findCarAdb(connectedCarIp())
+        }
     },
     /** The phone's embedded version label. Injected for tests; defaults to AppVersion.label(context). */
-    private val myVersionName: () -> String = { AppVersion.label(context) }
+    private val myVersionName: () -> String = { AppVersion.label(context) },
 ) {
 
     /**
@@ -52,9 +53,6 @@ internal class CarInstallCoordinator<S>(
      * @param explicitIp a manually entered IP to try first; null means search.
      */
     suspend fun install(explicitIp: String? = null) {
-        // Keep the final status on screen when the failure needs user action
-        // (e.g. waiting for ADB authorization), instead of clearing it.
-        var keepStatus = false
         try {
             if (!apkFile.exists()) {
                 emitStatus(InstallStatus.ERROR, statusString(R.string.car_install_status_car_apk_not_found))
@@ -63,14 +61,25 @@ internal class CarInstallCoordinator<S>(
             }
 
             emitStatus(
-                if (explicitIp != null) InstallStatus.CONNECTING
-                else InstallStatus.SEARCHING,
-                if (explicitIp != null) statusString(R.string.car_install_status_connecting_to, explicitIp)
-                else statusString(R.string.car_install_status_searching)
+                if (!explicitIp.isNullOrBlank()) {
+                    InstallStatus.CONNECTING
+                } else {
+                    InstallStatus.SEARCHING
+                },
+                if (!explicitIp.isNullOrBlank()) {
+                    statusString(R.string.car_install_status_connecting_to, explicitIp)
+                } else {
+                    statusString(R.string.car_install_status_searching)
+                },
             )
             val carIp = resolveCarIp(explicitIp) ?: run {
-                emitStatus(InstallStatus.ERROR, statusString(R.string.car_install_status_car_not_found))
-                FileLog.w(TAG, "Could not find car ADB on USB or network")
+                val msg = if (!explicitIp.isNullOrBlank()) {
+                    statusString(R.string.car_install_status_not_reachable, explicitIp)
+                } else {
+                    statusString(R.string.car_install_status_car_not_found)
+                }
+                emitStatus(InstallStatus.ERROR, msg)
+                FileLog.w(TAG, "Could not find car ADB on USB or network (explicitIp=$explicitIp)")
                 return
             }
 
@@ -79,10 +88,7 @@ internal class CarInstallCoordinator<S>(
 
             val session = installer.connect(carIp)
             if (session == null) {
-                // Needs the user to approve the ADB prompt on the car; hold the
-                // message instead of clearing it after the delay below.
                 emitStatus(InstallStatus.AUTH_NEEDED, statusString(R.string.car_install_status_auth_needed))
-                keepStatus = true
                 return
             }
             FileLog.d(TAG, "Dadb.create() succeeded")
@@ -117,11 +123,6 @@ internal class CarInstallCoordinator<S>(
         } catch (e: Exception) {
             emitStatus(InstallStatus.ERROR, statusString(R.string.car_install_status_error, e.message ?: "unknown"))
             FileLog.e(TAG, "Car app install failed", e)
-        } finally {
-            if (!keepStatus) {
-                kotlinx.coroutines.delay(5000)
-                emitStatus(InstallStatus.IDLE, "")
-            }
         }
     }
 

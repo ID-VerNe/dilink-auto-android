@@ -114,7 +114,9 @@ $sdk = "C:\Users\VerNe\AppData\Local\Android\Sdk\build-tools\36.0.0"
 ## 4. 发布流程（照抄即可，issue #390 起自动发版）
 
 1. **走 PR 合并到 `main`**（AGENTS.md §3 那五步），CI `Build (Main)` 全绿。不需要改 `gradle.properties` 的 `app.versionName`，也不需要打 tag。
-2. **等待 `Build (Release)` 自动跑完**：`push main` 触发（`paths-ignore` 跳过 `docs/**`、`*.md` 等纯文档提交）。流水线开头用 `scripts/compute_release_version.py --fetch` 按 UTC+8 现算 `YYYYMMDD-HHMM`（撞已有 tag 自动分钟 +1），构建时以 `-Papp.versionName=...` 注入；`gradle.properties` 只作本地默认值。
+2. **等待 `Build (Release)` 自动跑完**：`push main` 触发（`paths-ignore` 跳过 `docs/**`、`*.md` 等纯文档提交），手动 `workflow_dispatch` 也会走同一条门禁链路：
+   - **前置阻塞门禁（`verify` job）**：以只读权限（`contents: read`）、不挂载 `environment: release` 且不注入任何 `RELEASE_*` 签名 secret 的方式调用 `.github/workflows/verify-reusable.yml`，执行 `python3 -m unittest discover -s scripts/tests -v`、`:app-client:lintDebug` 与 `:app-client:assembleDebug :app-client:testDebugUnitTest :vd-server:testDebugUnitTest`。任一失败都会阻断 `release` job，不创建 GitHub Release，`/releases/latest/download/update.json` 维持上一个已知可用版本。
+   - **签名与发布（`release` job，`needs: [verify]`）**：仅在 `verify` 通过后才执行，单独授予 `contents: write` 权限并挂载 `environment: release`；开头用 `scripts/compute_release_version.py --fetch` 按 UTC+8 现算 `YYYYMMDD-HHMM`（撞已有 tag 自动分钟 +1），构建时以 `-Papp.versionName=...` 注入；`gradle.properties` 只作本地默认值。
 3. **盯流水线**：`gh run list -R ID-VerNe/dilink-auto-android --workflow build-release.yml --limit 3`，`gh run watch <id>` 到 success。
 4. **验收资产**：流水线内已强制跑两道签名门禁（`Verify embedded car APK signature`、`Verify release APK certificate fingerprint`，期望指纹 `84417b25…36a`），并生成 `update.json`。可再核对：
    ```powershell

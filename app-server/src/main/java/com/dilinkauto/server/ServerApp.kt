@@ -13,7 +13,9 @@ class ServerApp : Application() {
         super.onCreate()
         AndroidPlatformHooks.install()
         createNotificationChannels()
-        iconCache = AppIconCache(File(filesDir, "icons"))
+        iconCache = AppIconCache()
+        // 异步一次性清理旧版本遗留在 eMMC 中的 *_src.png 图标文件，不阻塞主线程启动
+        AppIconCache.cleanupLegacyDiskCacheAsync(File(filesDir, "icons"))
 
         CarCrashHandler.install(this)
         Log.i("ServerApp", CarCrashReport.deviceInfo(this))
@@ -25,7 +27,7 @@ class ServerApp : Application() {
         val channel = NotificationChannel(
             CHANNEL_SERVICE,
             getString(R.string.notification_channel_name),
-            NotificationManager.IMPORTANCE_LOW
+            NotificationManager.IMPORTANCE_LOW,
         ).apply {
             setShowBadge(false)
         }

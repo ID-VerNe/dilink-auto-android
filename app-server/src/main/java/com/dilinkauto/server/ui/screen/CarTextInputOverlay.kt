@@ -24,7 +24,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -42,7 +41,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.dilinkauto.protocol.TextInput
 import com.dilinkauto.server.R
 import com.dilinkauto.server.service.CarConnectionService
 
@@ -61,29 +59,39 @@ import com.dilinkauto.server.service.CarConnectionService
  */
 @OptIn(ExperimentalComposeUiApi::class, ExperimentalLayoutApi::class)
 @Composable
-fun CarTextInputOverlay(
+internal fun CarTextInputOverlay(
     service: CarConnectionService,
     visible: Boolean,
-    requested: Boolean,
-    onRequestedChange: (Boolean) -> Unit
+    textInputHolder: TextInputUiHolder,
 ) {
     val context = LocalContext.current
-    val phoneSupported by service.phoneTextInputSupported.collectAsState()
-    val textInputState by service.textInputState.collectAsState()
-
-    val entryVisible = textInputEntryVisible(visible, phoneSupported, textInputState)
+    val entryVisible = textInputHolder.entryVisible(visible)
+    val requested = textInputHolder.requested
     val barVisible = textInputBarVisible(visible, entryVisible, requested)
     var draft by remember { mutableStateOf("") }
     val focusRequester = remember { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
     val compactBar = LocalConfiguration.current.screenWidthDp < 500
 
-    // 手机端无 UI IME 激活失败 → 明确提示用户，不静默
-    LaunchedEffect(textInputState) {
-        if (textInputState == TextInput.STATE_FAILED) {
-            Toast.makeText(context, R.string.ime_input_not_ready, Toast.LENGTH_SHORT).show()
+    val onDelete: () -> Unit = remember(service) {
+        {
+            service.sendTextDelete(1)
+            Unit
         }
     }
+    val onSearch: () -> Unit = remember(service) {
+        {
+            service.sendTextEditorAction(EditorInfo.IME_ACTION_SEARCH)
+            Unit
+        }
+    }
+    val onDone = remember(service, textInputHolder) {
+        {
+            service.sendTextEditorAction(EditorInfo.IME_ACTION_DONE)
+            textInputHolder.requested = false
+        }
+    }
+    val onCollapse = remember(textInputHolder) { { textInputHolder.requested = false } }
 
     // issue #341：展开时显式 show()（不等隐式焦点副作用），收起/完成时显式 hide()。
     // wasBarVisible 避免初始组合（barVisible=false）误收起首页搜索框等其它输入法的键盘。
@@ -124,13 +132,10 @@ fun CarTextInputOverlay(
                 TextInputActionButtons(
                     draft = draft,
                     onSend = sendDraft,
-                    onDelete = { service.sendTextDelete(1) },
-                    onSearch = { service.sendTextEditorAction(EditorInfo.IME_ACTION_SEARCH) },
-                    onDone = {
-                        service.sendTextEditorAction(EditorInfo.IME_ACTION_DONE)
-                        onRequestedChange(false)
-                    },
-                    onCollapse = { onRequestedChange(false) }
+                    onDelete = onDelete,
+                    onSearch = onSearch,
+                    onDone = onDone,
+                    onCollapse = onCollapse,
                 )
             }
             Surface(
@@ -140,26 +145,26 @@ fun CarTextInputOverlay(
                     .imePadding()
                     .navigationBarsPadding(),
                 tonalElevation = 3.dp,
-                color = MaterialTheme.colorScheme.surface
+                color = MaterialTheme.colorScheme.surface,
             ) {
                 if (compactBar) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 8.dp, vertical = 6.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         TextInputField(
                             draft = draft,
                             onDraftChange = { draft = it },
                             focusRequester = focusRequester,
                             onSend = sendDraft,
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier.fillMaxWidth(),
                         )
                         FlowRow(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.End,
-                            verticalArrangement = Arrangement.Center
+                            verticalArrangement = Arrangement.Center,
                         ) {
                             actions()
                         }
@@ -169,14 +174,14 @@ fun CarTextInputOverlay(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 8.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
                         TextInputField(
                             draft = draft,
                             onDraftChange = { draft = it },
                             focusRequester = focusRequester,
                             onSend = sendDraft,
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier.weight(1f),
                         )
                         actions()
                     }
@@ -192,22 +197,29 @@ private fun TextInputField(
     onDraftChange: (String) -> Unit,
     focusRequester: FocusRequester,
     onSend: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
 ) {
     OutlinedTextField(
         value = draft,
         onValueChange = onDraftChange,
         modifier = modifier.focusRequester(focusRequester),
+        label = {
+            Text(
+                text = stringResource(R.string.ime_input_hint),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
         placeholder = {
             Text(
                 text = stringResource(R.string.ime_input_hint),
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                overflow = TextOverflow.Ellipsis,
             )
         },
         singleLine = true,
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-        keyboardActions = KeyboardActions(onSend = { onSend() })
+        keyboardActions = KeyboardActions(onSend = { onSend() }),
     )
 }
 
@@ -218,12 +230,12 @@ private fun TextInputActionButtons(
     onDelete: () -> Unit,
     onSearch: () -> Unit,
     onDone: () -> Unit,
-    onCollapse: () -> Unit
+    onCollapse: () -> Unit,
 ) {
     Button(
         onClick = onSend,
         enabled = canSendText(draft),
-        modifier = Modifier.padding(start = 4.dp)
+        modifier = Modifier.padding(start = 4.dp),
     ) {
         Text(stringResource(R.string.ime_send))
     }

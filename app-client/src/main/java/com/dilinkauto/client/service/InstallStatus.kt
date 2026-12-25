@@ -27,14 +27,33 @@ enum class InstallStatus {
     LAUNCHING,
     AUTH_NEEDED,
     DONE,
-    ERROR;
+    ERROR,
+    ;
 
     val isInProgress: Boolean
-        get() = this == SEARCHING || this == CONNECTING || this == CHECKING ||
-            this == PUSHING || this == INSTALLING || this == LAUNCHING
+        get() = this == SEARCHING ||
+            this == CONNECTING ||
+            this == CHECKING ||
+            this == PUSHING ||
+            this == INSTALLING ||
+            this == LAUNCHING
 
     val isTerminal: Boolean
         get() = this == DONE || this == ERROR || this == AUTH_NEEDED
+
+    /**
+     * 当前状态在 [stageKeywords] 里的 0-based 阶段索引；非进行中阶段返回 -1。
+     * 直接由结构化枚举映射，不依赖英文关键词子串，保证所有本地化语言都能渲染六阶段清单。
+     */
+    fun stageIndex(): Int = when (this) {
+        SEARCHING -> 0
+        CONNECTING -> 1
+        CHECKING -> 2
+        PUSHING -> 3
+        INSTALLING -> 4
+        LAUNCHING -> 5
+        IDLE, AUTH_NEEDED, DONE, ERROR -> -1
+    }
 
     companion object {
         /**
@@ -47,7 +66,7 @@ enum class InstallStatus {
             "Checking" to R.string.car_install_status_checking_version,
             "Push" to R.string.car_install_status_pushing,
             "Install" to R.string.car_install_status_installing_stage,
-            "Launching" to R.string.car_install_status_launching
+            "Launching" to R.string.car_install_status_launching,
         )
 
         fun parse(status: String): InstallStatus {

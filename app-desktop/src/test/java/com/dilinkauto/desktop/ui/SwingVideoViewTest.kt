@@ -1,9 +1,15 @@
 package com.dilinkauto.desktop.ui
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.awt.AlphaComposite
 import java.awt.Color
+import java.awt.event.InputEvent
+import java.awt.event.KeyEvent
 import java.awt.image.BufferedImage
 
 /**
@@ -20,6 +26,7 @@ class SwingVideoViewTest {
 
     private val red = Color.RED.rgb
     private val green = Color.GREEN.rgb
+    private val blue = Color.BLUE.rgb
 
     @Test
     fun `源图被解码线程改写后绘制内容不受影响`() {
@@ -71,8 +78,321 @@ class SwingVideoViewTest {
         assertEquals(0x00FF00, second.getRGB(0, 0) and 0xFFFFFF)
     }
 
-    private fun image(width: Int, height: Int, rgb: Int): BufferedImage =
-        BufferedImage(width, height, BufferedImage.TYPE_3BYTE_BGR).apply {
+    @Test
+    fun `绘制前连续多次 setFrame 返回最新帧且不改写当前 paintBuffer`() {
+        val view = SwingVideoView()
+        view.setFrame(image(8, 8, red))
+        val currentPaint = view.frameForPaintingForTest()!!
+        assertEquals(0xFF0000, currentPaint.getRGB(0, 0) and 0xFFFFFF)
+
+        // 模拟 EDT 正在绘制 currentPaint 期间，解码线程连续投递多帧
+        view.setFrame(image(8, 8, green))
+        view.setFrame(image(8, 8, blue))
+
+        // 正在被 EDT 绘制的 paintBuffer 必须保持原样（WIN-05 三缓冲隔离）
+        assertEquals(
+            "连续 setFrame 不得改写 EDT 当前持有的 paintBuffer",
+            0xFF0000,
+            currentPaint.getRGB(0, 0) and 0xFFFFFF,
+        )
+
+        // 下一次绘制取到的是最新一帧（跳过中间的 green）
+        val nextPaint = view.frameForPaintingForTest()!!
+        assertEquals(0x0000FF, nextPaint.getRGB(0, 0) and 0xFFFFFF)
+
+        // 无新帧到达时直接复用同一张 paintBuffer
+        assertSame(nextPaint, view.frameForPaintingForTest())
+    }
+
+    @Test
+    fun `子图走 Graphics2D 回退拷贝且保持源图隔离`() {
+        val parent = BufferedImage(16, 16, BufferedImage.TYPE_3BYTE_BGR).apply {
+            val g = createGraphics()
+            g.color = Color.RED
+            g.fillRect(0, 0, 16, 16)
+            g.color = Color.BLUE
+            g.fillRect(8, 8, 8, 8)
+            g.dispose()
+        }
+        val sub = parent.getSubimage(8, 8, 8, 8)
+
+        val view = SwingVideoView()
+        view.setFrame(sub)
+
+        // 改写父图像素，确认回退路径同样满足 WIN-05 隔离
+        val g = parent.createGraphics()
+        g.color = Color.GREEN
+        g.fillRect(0, 0, 16, 16)
+        g.dispose()
+
+        val painted = view.frameForPaintingForTest()!!
+        assertEquals(8, painted.width)
+        assertEquals(8, painted.height)
+        assertEquals(0x0000FF, painted.getRGB(0, 0) and 0xFFFFFF)
+        assertEquals(0x0000FF, painted.getRGB(7, 7) and 0xFFFFFF)
+    }
+
+    @Test
+    fun `TYPE_INT_ARGB 走直接数组拷贝且保持源图隔离`() {
+        val source = image(8, 8, blue, BufferedImage.TYPE_INT_ARGB)
+        val view = SwingVideoView()
+        view.setFrame(source)
+
+        val g = source.createGraphics()
+        g.color = Color.RED
+        g.fillRect(0, 0, 8, 8)
+        g.dispose()
+
+        val painted = view.frameForPaintingForTest()!!
+        assertEquals(BufferedImage.TYPE_INT_ARGB, painted.type)
+        assertEquals(0x0000FF, painted.getRGB(0, 0) and 0xFFFFFF)
+    }
+
+    @Test
+    fun `1080p TYPE_3BYTE_BGR 三缓冲直接拷贝吞吐优于基线双 Graphics2D blit`() {
+        val width = 1920
+        val height = 1080
+        val source = image(width, height, red, BufferedImage.TYPE_3BYTE_BGR)
+        val warmupFrames = 5
+        val measuredFrames = 30
+
+        // 基线：模拟旧实现每帧在锁内执行两次 Graphics2D blit（setFrame + frameForPainting）
+        var baselineLatest: BufferedImage? = null
+        var baselinePaint: BufferedImage? = null
+        fun baselineBlit(src: BufferedImage, dst: BufferedImage?): BufferedImage {
+            val out = if (dst == null || dst.width != src.width || dst.height != src.height || dst.type != src.type) {
+                BufferedImage(src.width, src.height, src.type)
+            } else {
+                dst
+            }
+            val g = out.createGraphics()
+            try {
+                g.composite = AlphaComposite.Src
+                g.drawImage(src, 0, 0, null)
+            } finally {
+                g.dispose()
+            }
+            return out
+        }
+
+        val view = SwingVideoView()
+
+        // 预热 JIT 与缓冲分配
+        repeat(warmupFrames) {
+            baselineLatest = baselineBlit(source, baselineLatest)
+            baselinePaint = baselineBlit(baselineLatest!!, baselinePaint)
+            view.setFrame(source)
+            view.frameForPaintingForTest()
+        }
+
+        val baselineStart = System.nanoTime()
+        repeat(measuredFrames) {
+            baselineLatest = baselineBlit(source, baselineLatest)
+            baselinePaint = baselineBlit(baselineLatest!!, baselinePaint)
+        }
+        val baselineNanos = System.nanoTime() - baselineStart
+
+        val tripleStart = System.nanoTime()
+        var lastPainted: BufferedImage? = null
+        repeat(measuredFrames) {
+            view.setFrame(source)
+            lastPainted = view.frameForPaintingForTest()
+        }
+        val tripleNanos = System.nanoTime() - tripleStart
+
+        val baselineMsPerFrame = baselineNanos / 1_000_000.0 / measuredFrames
+        val tripleMsPerFrame = tripleNanos / 1_000_000.0 / measuredFrames
+        println(
+            String.format(
+                "1080p TYPE_3BYTE_BGR (%d frames): baseline=%.3f ms/frame, tripleBuffer=%.3f ms/frame, speedup=%.2fx",
+                measuredFrames,
+                baselineMsPerFrame,
+                tripleMsPerFrame,
+                baselineMsPerFrame / tripleMsPerFrame.coerceAtLeast(1e-6),
+            ),
+        )
+
+        assertEquals(0xFF0000, lastPainted!!.getRGB(0, 0) and 0xFFFFFF)
+        assertTrue(
+            "三缓冲直接拷贝 (${"%.3f".format(tripleMsPerFrame)} ms/frame) 应快于基线双 Graphics2D blit (${"%.3f".format(baselineMsPerFrame)} ms/frame)",
+            tripleNanos < baselineNanos,
+        )
+    }
+
+    fun `SwingVideoView 暴露非空无障碍名称与描述`() {
+        val view = SwingVideoView()
+        assertEquals(SwingVideoView.ACCESSIBLE_NAME, view.accessibleContext.accessibleName)
+        assertEquals(SwingVideoView.ACCESSIBLE_DESCRIPTION, view.accessibleContext.accessibleDescription)
+    }
+
+    @Test
+    fun `默认可聚焦且启用焦点穿越键以允许 Tab 离开`() {
+        val view = SwingVideoView()
+        assertTrue("SwingVideoView 必须可聚焦以支持键盘操作", view.isFocusable)
+        assertTrue("必须启用 focusTraversalKeysEnabled 避免 Tab 陷入 AWT 组件", view.focusTraversalKeysEnabled)
+        assertTrue("必须注册 FocusListener 以在聚焦变化时重绘边框", view.focusListeners.isNotEmpty())
+        assertTrue("必须注册 KeyListener 以桥接键盘输入", view.keyListeners.isNotEmpty())
+    }
+
+    @Test
+    fun `方向键与 Shift 加方向键移动准星并在边界夹紧`() {
+        val view = SwingVideoView()
+        assertEquals(0.5f, view.reticleX, 1e-4f)
+        assertEquals(0.5f, view.reticleY, 1e-4f)
+
+        val right = keyEvent(view, KeyEvent.VK_RIGHT)
+        view.handleKeyPressed(right)
+        assertTrue(right.isConsumed)
+        assertEquals(0.55f, view.reticleX, 1e-4f)
+
+        val shiftUp = keyEvent(view, KeyEvent.VK_UP, InputEvent.SHIFT_DOWN_MASK)
+        view.handleKeyPressed(shiftUp)
+        assertTrue(shiftUp.isConsumed)
+        assertEquals(0.49f, view.reticleY, 1e-4f)
+
+        // 连续向左移动超过边界，应夹紧在 0f
+        repeat(20) { view.handleKeyPressed(keyEvent(view, KeyEvent.VK_LEFT)) }
+        assertEquals(0f, view.reticleX, 1e-4f)
+
+        // 连续向下移动超过边界，应夹紧在 1f
+        repeat(20) { view.handleKeyPressed(keyEvent(view, KeyEvent.VK_DOWN)) }
+        assertEquals(1f, view.reticleY, 1e-4f)
+    }
+
+    @Test
+    fun `Enter 与 Space 在当前准星坐标派发归一化点击`() {
+        val events = mutableListOf<Triple<String, Float, Float>>()
+        val view = SwingVideoView(
+            onTouchDown = { x, y -> events += Triple("down", x, y) },
+            onTouchUp = { x, y -> events += Triple("up", x, y) },
+        )
+
+        view.handleKeyPressed(keyEvent(view, KeyEvent.VK_RIGHT))
+        view.handleKeyPressed(keyEvent(view, KeyEvent.VK_DOWN))
+        // 准星应位于 (0.55, 0.55)
+        val enter = keyEvent(view, KeyEvent.VK_ENTER)
+        view.handleKeyPressed(enter)
+        assertTrue(enter.isConsumed)
+
+        assertEquals(2, events.size)
+        assertEquals("down", events[0].first)
+        assertEquals(0.55f, events[0].second, 1e-4f)
+        assertEquals(0.55f, events[0].third, 1e-4f)
+        assertEquals("up", events[1].first)
+        assertEquals(0.55f, events[1].second, 1e-4f)
+        assertEquals(0.55f, events[1].third, 1e-4f)
+
+        events.clear()
+        val space = keyEvent(view, KeyEvent.VK_SPACE)
+        view.handleKeyPressed(space)
+        assertTrue(space.isConsumed)
+        assertEquals(listOf("down", "up"), events.map { it.first })
+        assertEquals(0.55f, events[0].second, 1e-4f)
+        assertEquals(0.55f, events[0].third, 1e-4f)
+    }
+
+    @Test
+    fun `PageDown 与 PageUp 派发对应方向的纵向触摸拖动`() {
+        val downEvents = mutableListOf<Pair<Float, Float>>()
+        val moveEvents = mutableListOf<Pair<Float, Float>>()
+        val upEvents = mutableListOf<Pair<Float, Float>>()
+        val view = SwingVideoView(
+            onTouchDown = { x, y -> downEvents += x to y },
+            onTouchMove = { x, y -> moveEvents += x to y },
+            onTouchUp = { x, y -> upEvents += x to y },
+        )
+
+        // PageDown：向下翻页 → 手指从下往上滑（endY < startY）
+        val pageDown = keyEvent(view, KeyEvent.VK_PAGE_DOWN)
+        view.handleKeyPressed(pageDown)
+        assertTrue(pageDown.isConsumed)
+        assertEquals(1, downEvents.size)
+        assertTrue("纵向滑动必须包含中间 MOVE 事件", moveEvents.isNotEmpty())
+        assertEquals(1, upEvents.size)
+        assertTrue("PageDown 应向上滑动（endY < startY）", upEvents[0].second < downEvents[0].second)
+
+        downEvents.clear()
+        moveEvents.clear()
+        upEvents.clear()
+
+        // PageUp：向上翻页 → 手指从上往下滑（endY > startY）
+        val pageUp = keyEvent(view, KeyEvent.VK_PAGE_UP)
+        view.handleKeyPressed(pageUp)
+        assertTrue(pageUp.isConsumed)
+        assertEquals(1, downEvents.size)
+        assertTrue(moveEvents.isNotEmpty())
+        assertEquals(1, upEvents.size)
+        assertTrue("PageUp 应向下滑动（endY > startY）", upEvents[0].second > downEvents[0].second)
+    }
+
+    @Test
+    fun `Escape 与 Alt+Home 与 F11 正确转发到上层回调`() {
+        var backCount = 0
+        var homeCount = 0
+        var fullscreenCount = 0
+        val view = SwingVideoView(
+            onGoBack = { backCount++ },
+            onGoHome = { homeCount++ },
+            onToggleFullscreen = { fullscreenCount++ },
+        )
+
+        val esc = keyEvent(view, KeyEvent.VK_ESCAPE)
+        view.handleKeyPressed(esc)
+        assertTrue(esc.isConsumed)
+        assertEquals(1, backCount)
+
+        // 单独按 Home 不应误触发主页
+        val plainHome = keyEvent(view, KeyEvent.VK_HOME)
+        view.handleKeyPressed(plainHome)
+        assertFalse(plainHome.isConsumed)
+        assertEquals(0, homeCount)
+
+        val altHome = keyEvent(view, KeyEvent.VK_HOME, InputEvent.ALT_DOWN_MASK)
+        view.handleKeyPressed(altHome)
+        assertTrue(altHome.isConsumed)
+        assertEquals(1, homeCount)
+
+        val f11 = keyEvent(view, KeyEvent.VK_F11)
+        view.handleKeyPressed(f11)
+        assertTrue(f11.isConsumed)
+        assertEquals(1, fullscreenCount)
+    }
+
+    @Test
+    fun `聚焦时绘制 2px 纯白焦点边框与准星，未聚焦时不绘制`() {
+        val view = SwingVideoView()
+        view.setSize(100, 80)
+
+        // 未聚焦：角落与中心均为纯黑背景
+        val unfocused = BufferedImage(100, 80, BufferedImage.TYPE_INT_RGB)
+        val g1 = unfocused.createGraphics()
+        view.paint(g1)
+        g1.dispose()
+        assertEquals(0x000000, unfocused.getRGB(0, 0) and 0xFFFFFF)
+        assertEquals(0x000000, unfocused.getRGB(50, 40) and 0xFFFFFF)
+
+        // 聚焦：外缘 2px 为 #FFFFFF，中心处绘有准星
+        view.forceFocusOverlayForTest = true
+        val focused = BufferedImage(100, 80, BufferedImage.TYPE_INT_RGB)
+        val g2 = focused.createGraphics()
+        view.paint(g2)
+        g2.dispose()
+        assertEquals("左上角外缘应为纯白焦点边框", 0xFFFFFF, focused.getRGB(0, 0) and 0xFFFFFF)
+        assertEquals("第 2 像素仍应属于 2px 焦点边框", 0xFFFFFF, focused.getRGB(1, 1) and 0xFFFFFF)
+        assertEquals("右下角外缘应为纯白焦点边框", 0xFFFFFF, focused.getRGB(99, 79) and 0xFFFFFF)
+        assertEquals("中心十字线应绘制白色准星", 0xFFFFFF, focused.getRGB(50, 40) and 0xFFFFFF)
+    }
+
+    private fun keyEvent(view: SwingVideoView, keyCode: Int, modifiers: Int = 0): KeyEvent =
+        KeyEvent(view, KeyEvent.KEY_PRESSED, 0L, modifiers, keyCode, KeyEvent.CHAR_UNDEFINED)
+
+    private fun image(
+        width: Int,
+        height: Int,
+        rgb: Int,
+        type: Int = BufferedImage.TYPE_3BYTE_BGR,
+    ): BufferedImage =
+        BufferedImage(width, height, type).apply {
             val g = createGraphics()
             g.color = Color(rgb)
             g.fillRect(0, 0, width, height)

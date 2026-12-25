@@ -5,6 +5,8 @@ import android.graphics.BitmapFactory
 import com.dilinkauto.protocol.AppInfo
 import com.dilinkauto.protocol.AppInfoDataMessage
 import com.dilinkauto.protocol.AppListMessage
+import com.dilinkauto.protocol.AppUninstalledMessage
+import com.dilinkauto.protocol.ProtocolDecodeException
 import com.dilinkauto.server.ServerApp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -15,7 +17,7 @@ import kotlinx.coroutines.launch
 
 /**
  * 负责接收和解析手机下发的应用元数据、执行单图标/聚合图标内存预算安全门控，
- * 以及异步将图标写入持久化与解码缓存（从 [CarConnectionService] 剥离以遵循 SRP）。
+ * 以及异步将图标写入内存解码缓存（从 [CarConnectionService] 剥离以遵循 SRP）。
  */
 class CarAppListReceiver(
     private val context: Context,
@@ -28,19 +30,24 @@ class CarAppListReceiver(
     val appInfoData: StateFlow<AppInfoDataMessage?> = _appInfoData.asStateFlow()
 
     fun onAppList(payload: ByteArray, scope: CoroutineScope) {
-        val apps = AppListMessage.decode(payload).apps
+        val apps = try {
+            AppListMessage.decode(payload).apps
+        } catch (e: ProtocolDecodeException) {
+            log("Malformed APP_LIST ignored: ${e.message}", "W")
+            return
+        }
         // Set the app list immediately so the grid can render placeholder
         // (category-icon) tiles while icons are still decoding. The phone's
         // icon PNGs are persisted on Dispatchers.IO below — never on Main.
+        // 源 PNG 仅在 Dispatchers.IO 上暂存内存并批量解码，不阻塞主线程且不写 eMMC。
         _appList.value = apps
         scope.launch(Dispatchers.IO) {
             var newIcons = 0
             var totalIconBytes = 0L
             apps.forEach { app ->
                 if (app.iconPng.isEmpty()) return@forEach
-                // Aggregate cap (audit S-M5): the frame limit is 128MB and
-                // a 4GB car head unit OOMs decoding the whole batch — this
-                // also bounds the eMMC source cache written below.
+                // 聚合字节上限门控（audit S-M5）：协议帧上限 128MB，限制单批图标总量
+                // 防止 4GB 车机内存 OOM。
                 if (!iconBudgetAccepts(totalIconBytes, app.iconPng.size)) {
                     log("App list: icon budget exhausted after $newIcons icons — skipping the rest", "W")
                     return@launch
@@ -57,12 +64,17 @@ class CarAppListReceiver(
             val density = context.resources.displayMetrics.density
             val gridIconPx = (64 * density).toInt()
             val prepared = ServerApp.iconCache.prepareAll(apps, gridIconPx)
-            log("App list: ${apps.size} apps, ${prepared} icons prepared @ ${gridIconPx}px", "I")
+            log("App list: ${apps.size} apps, $prepared icons prepared @ ${gridIconPx}px", "I")
         }
     }
 
     fun onAppUninstalled(payload: ByteArray) {
-        val pkg = String(payload, Charsets.UTF_8)
+        val pkg = try {
+            AppUninstalledMessage.decode(payload).packageName
+        } catch (e: ProtocolDecodeException) {
+            log("Malformed APP_UNINSTALLED ignored: ${e.message}", "W")
+            return
+        }
         _appList.value = _appList.value.filter { it.packageName != pkg }
         ServerApp.iconCache.evict(pkg)
         log("App uninstalled: $pkg — removed from grid, evicted icon cache", "I")
@@ -98,17 +110,17 @@ class CarAppListReceiver(
             val w = bounds.outWidth
             val h = bounds.outHeight
             if (w <= 0 || h <= 0) {
-                // Header unreadable — let normal decode path fail later on its own
-                true
+                log("App icon header unreadable, skipped: $packageName (${w}x$h)", "W")
+                false
             } else if (w > MAX_ICON_DIM || h > MAX_ICON_DIM) {
-                log("App icon too big, skipped: $packageName (${w}x${h} > $MAX_ICON_DIM)", "W")
+                log("App icon too big, skipped: $packageName (${w}x$h > $MAX_ICON_DIM)", "W")
                 false
             } else {
                 true
             }
         } catch (e: Exception) {
-            log("App icon header decode failed, keeping: $packageName (${e.message})", "W")
-            true
+            log("App icon header decode failed, skipped: $packageName (${e.message})", "W")
+            false
         }
     }
 
