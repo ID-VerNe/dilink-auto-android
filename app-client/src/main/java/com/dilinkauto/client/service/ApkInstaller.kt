@@ -2,6 +2,8 @@ package com.dilinkauto.client.service
 
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
 import androidx.core.content.FileProvider
 import com.dilinkauto.client.FileLog
 import com.dilinkauto.client.ShizukuManager
@@ -81,14 +83,55 @@ internal suspend fun tryDadbInstall(appContext: Context, apkFile: File, version:
     }
 }
 
+/** 系统安装器兜底路径的拉起结果（issue #396 OBS-3）。 */
+internal sealed class SystemInstallResult {
+    /** 系统包安装器已拉起（用户取消后会回到 ReadyToInstall）。 */
+    data object InstallerLaunched : SystemInstallResult()
+
+    /** 未授予「安装未知应用」，已跳到本应用的授权页，等待用户授权后重试。 */
+    data object UnknownSourcesSettingsOpened : SystemInstallResult()
+
+    /** 拉起失败，[reason] 由调用方包装成 `update_installer_error`。 */
+    data class Failed(val reason: String) : SystemInstallResult()
+}
+
+/**
+ * 打开本应用的「安装未知应用」授权页（`ACTION_MANAGE_UNKNOWN_APP_SOURCES`，issue #396 OBS-3）。
+ *
+ * 返回 true 表示授权页已拉起；否则返回 false（调用方按失败处理）。
+ */
+internal fun openUnknownSourcesSettings(context: Context): Boolean {
+    return try {
+        val intent = Intent(
+            Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+            Uri.parse("package:${context.packageName}")
+        ).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK
+        }
+        context.startActivity(intent)
+        true
+    } catch (e: Exception) {
+        FileLog.e("UpdateManager", "Open unknown-sources settings failed", e)
+        false
+    }
+}
+
 /**
  * 用系统包安装器打开 [apkFile]（FileProvider `content://` URI + 读权限授权）。
  *
- * 返回 null 表示已成功拉起安装器；否则返回错误原因字符串，由调用方包装成
- * 用户可见的 `update_installer_error`。
+ * 拉起前先查 `canRequestPackageInstalls()`：未授权时不直接拉安装器（会被系统
+ * 「禁止安装未知应用」拦住且 App 侧无指引），改为跳到授权页并返回
+ * [SystemInstallResult.UnknownSourcesSettingsOpened]（issue #396 OBS-3）。
  */
-internal fun launchSystemInstaller(context: Context, apkFile: File): String? {
+internal fun launchSystemInstaller(context: Context, apkFile: File): SystemInstallResult {
     return try {
+        if (!context.packageManager.canRequestPackageInstalls()) {
+            return if (openUnknownSourcesSettings(context)) {
+                SystemInstallResult.UnknownSourcesSettingsOpened
+            } else {
+                SystemInstallResult.Failed("unknown sources permission required")
+            }
+        }
         val uri = FileProvider.getUriForFile(
             context,
             "${context.packageName}.fileprovider",
@@ -99,9 +142,9 @@ internal fun launchSystemInstaller(context: Context, apkFile: File): String? {
             flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK
         }
         context.startActivity(intent)
-        null
+        SystemInstallResult.InstallerLaunched
     } catch (e: Exception) {
         FileLog.e("UpdateManager", "System installer failed", e)
-        e.message ?: "unknown"
+        SystemInstallResult.Failed(e.message ?: "unknown")
     }
 }

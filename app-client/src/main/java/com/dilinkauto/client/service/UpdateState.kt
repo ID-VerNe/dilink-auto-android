@@ -14,8 +14,23 @@ sealed class UpdateState {
     data class ReadyToInstall(val version: String) : UpdateState()
     data class Installing(val version: String) : UpdateState()
     data class UpToDate(val version: String) : UpdateState()
-    data class Error(val message: String) : UpdateState()
+
+    /**
+     * 失败态（issue #396 OBS-2）。
+     *
+     * @param retry 用户点「重试」时该走哪条路径：[UpdateRetry.REINSTALL] 直接重试安装本地
+     *              已校验包（不重新下载），[UpdateRetry.RECHECK] 重新检查更新。
+     * @param version 安装阶段失败时保留的版本号；[UpdateRetry.REINSTALL] 靠它回到 Installing。
+     */
+    data class Error(
+        val message: String,
+        val retry: UpdateRetry = UpdateRetry.RECHECK,
+        val version: String? = null,
+    ) : UpdateState()
 }
+
+/** `Error` 状态「重试」的语义（issue #396 OBS-2）。 */
+enum class UpdateRetry { RECHECK, REINSTALL }
 
 /** 检查结果的判定：远端严格更新才算有更新，相等/更旧一律按已是最新处理。 */
 internal enum class CheckDisposition { NEWER, UP_TO_DATE }
@@ -30,7 +45,10 @@ internal enum class CheckDisposition { NEWER, UP_TO_DATE }
 internal object UpdateStateMachine {
 
     fun startCheck(state: UpdateState): UpdateState? = when (state) {
-        is UpdateState.Idle, is UpdateState.UpToDate, is UpdateState.Error, is UpdateState.Available -> UpdateState.Checking
+        is UpdateState.Idle, is UpdateState.UpToDate, is UpdateState.Available -> UpdateState.Checking
+        // 只有「检查/下载失败」的 Error 允许重新检查；「安装失败」的 Error 本地已校验包还在，
+        // 自动重查会把它删掉重下（issue #396 OBS-2），必须由用户点「重试」走 REINSTALL。
+        is UpdateState.Error -> if (state.retry == UpdateRetry.RECHECK) UpdateState.Checking else null
         else -> null
     }
 
@@ -41,7 +59,7 @@ internal object UpdateStateMachine {
         if (state is UpdateState.Checking) UpdateState.UpToDate(version) else null
 
     fun checkFailed(state: UpdateState, message: String): UpdateState? =
-        if (state is UpdateState.Checking) UpdateState.Error(message) else null
+        if (state is UpdateState.Checking) UpdateState.Error(message, UpdateRetry.RECHECK) else null
 
     fun startDownload(state: UpdateState): UpdateState? =
         (state as? UpdateState.Available)?.let { UpdateState.Downloading(0, it.version) }
@@ -55,7 +73,7 @@ internal object UpdateStateMachine {
         (state as? UpdateState.Downloading)?.let { UpdateState.ReadyToInstall(it.version) }
 
     fun downloadFailed(state: UpdateState, message: String): UpdateState? =
-        if (state is UpdateState.Downloading) UpdateState.Error(message) else null
+        if (state is UpdateState.Downloading) UpdateState.Error(message, UpdateRetry.RECHECK) else null
 
     fun startInstall(state: UpdateState): UpdateState? =
         (state as? UpdateState.ReadyToInstall)?.let { UpdateState.Installing(it.version) }
@@ -66,8 +84,25 @@ internal object UpdateStateMachine {
     fun installReturnedToReady(state: UpdateState): UpdateState? =
         (state as? UpdateState.Installing)?.let { UpdateState.ReadyToInstall(it.version) }
 
-    fun installFailed(state: UpdateState, message: String): UpdateState? =
-        if (state is UpdateState.Installing) UpdateState.Error(message) else null
+    fun installFailed(
+        state: UpdateState,
+        message: String,
+        retry: UpdateRetry = UpdateRetry.REINSTALL,
+    ): UpdateState? =
+        (state as? UpdateState.Installing)?.let { UpdateState.Error(message, retry, it.version) }
+
+    /**
+     * 从「安装失败但本地已校验包还在」的 Error 直接重试安装（issue #396 OBS-2）：
+     * 不重新检查、不重新下载，只把状态推回 [UpdateState.Installing]。
+     */
+    fun startRetryInstall(state: UpdateState): UpdateState? =
+        (state as? UpdateState.Error)?.let { error ->
+            if (error.retry == UpdateRetry.REINSTALL && !error.version.isNullOrBlank()) {
+                UpdateState.Installing(error.version)
+            } else {
+                null
+            }
+        }
 }
 
 /** 与 Android API 无关的更新判定：版本新旧、6h 冷却、下载进度。 */
@@ -102,5 +137,40 @@ internal object UpdatePolicy {
     fun progressPercent(downloaded: Long, total: Long): Int {
         if (total <= 0L) return 0
         return ((downloaded.coerceIn(0L, total) * 100L) / total).toInt()
+    }
+}
+
+/** 落盘的待安装包元数据（issue #396 OBS-1）：进程重启后据此判定能否恢复 ReadyToInstall。 */
+data class PendingUpdateMeta(val version: String, val sizeBytes: Long, val sha256: String)
+
+/**
+ * 进程重启后对上次遗留更新包的处置（issue #396 OBS-1；系统安装器成功后按已装版本收口）。
+ *
+ * 只有元数据齐全、包仍在且大小与 SHA-256 都与元数据一致，**且当前已安装版本仍低于待安装版本**
+ * 时，才恢复 [UpdateState.ReadyToInstall]；任一条件不满足都返回 null，由调用方删除残留包、
+ * 清理元数据并回到 [UpdateState.Idle]。
+ *
+ * `installedVersion` 条件覆盖「系统安装器拉起成功 → 系统覆盖安装 → 进程被替换重启」：
+ * 此时 `filesDir/update.apk` 与 `update_pending_*` 仍保留，仅凭哈希校验会把**已安装的同一版本**
+ * 误恢复成 `ReadyToInstall`（无忽略入口且 `startCheck` 拒绝 `ReadyToInstall`，会卡住后续检查），
+ * 所以已装版本 >= 待安装版本一律按无效残留清理。
+ */
+internal object UpdatePendingPolicy {
+    private val SHA256_HEX = Regex("""^[0-9a-fA-F]{64}$""")
+
+    fun restore(
+        meta: PendingUpdateMeta?,
+        apkExists: Boolean,
+        apkSize: Long,
+        apkSha256: String?,
+        installedVersion: String,
+    ): UpdateState? {
+        if (meta == null || !apkExists) return null
+        if (meta.version.isBlank() || meta.sizeBytes <= 0L || !SHA256_HEX.matches(meta.sha256)) return null
+        // 已安装版本不低于待安装版本（相等 = 系统安装器已装成功；更新 = 外部已装更新版本）→ 不恢复。
+        if (installedVersion.isNotBlank() && compareVersions(installedVersion, meta.version) >= 0) return null
+        if (apkSize != meta.sizeBytes) return null
+        if (apkSha256 == null || !apkSha256.equals(meta.sha256, ignoreCase = true)) return null
+        return UpdateState.ReadyToInstall(meta.version)
     }
 }

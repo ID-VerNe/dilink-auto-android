@@ -65,7 +65,10 @@ class UpdateStateMachineTest {
             UpdateState.ReadyToInstall("20261225-1924"),
             UpdateStateMachine.downloadReady(current)
         )
-        assertEquals(UpdateState.Error("sha mismatch"), UpdateStateMachine.downloadFailed(current, "sha mismatch"))
+        assertEquals(
+            UpdateState.Error("sha mismatch", UpdateRetry.RECHECK),
+            UpdateStateMachine.downloadFailed(current, "sha mismatch")
+        )
         assertNull(UpdateStateMachine.downloadReady(UpdateState.Checking))
         assertNull(UpdateStateMachine.downloadFailed(UpdateState.Idle, "x"))
     }
@@ -81,9 +84,45 @@ class UpdateStateMachineTest {
         val current = UpdateState.Installing("20261225-1924")
         assertEquals(UpdateState.UpToDate("20261225-1924"), UpdateStateMachine.installFinished(current))
         assertEquals(UpdateState.ReadyToInstall("20261225-1924"), UpdateStateMachine.installReturnedToReady(current))
-        assertEquals(UpdateState.Error("err"), UpdateStateMachine.installFailed(current, "err"))
+        // issue #396 OBS-2：安装失败保留版本号并默认走 REINSTALL（重试安装，不重下）。
+        assertEquals(
+            UpdateState.Error("err", UpdateRetry.REINSTALL, "20261225-1924"),
+            UpdateStateMachine.installFailed(current, "err")
+        )
+        assertEquals(
+            UpdateState.Error("missing", UpdateRetry.RECHECK, "20261225-1924"),
+            UpdateStateMachine.installFailed(current, "missing", UpdateRetry.RECHECK)
+        )
         assertNull(UpdateStateMachine.installFinished(UpdateState.ReadyToInstall("v")))
         assertNull(UpdateStateMachine.installFailed(UpdateState.Downloading(0, "v"), "x"))
+    }
+
+    // ─── 安装失败重试（issue #396 OBS-2） ───
+
+    @Test
+    fun `install retry transitions only from reinstall error and keeps the version`() {
+        val reinstall = UpdateState.Error("install failed", UpdateRetry.REINSTALL, "20261225-1924")
+        assertEquals(UpdateState.Installing("20261225-1924"), UpdateStateMachine.startRetryInstall(reinstall))
+        // 查/下载失败的 Error 没有可安装的本地包，不能直接进 Installing
+        assertNull(UpdateStateMachine.startRetryInstall(UpdateState.Error("check failed")))
+        // REINSTALL 但丢了版本号也不行
+        assertNull(UpdateStateMachine.startRetryInstall(UpdateState.Error("install failed", UpdateRetry.REINSTALL)))
+        assertNull(UpdateStateMachine.startRetryInstall(UpdateState.Error("x", UpdateRetry.REINSTALL, " ")))
+        assertNull(UpdateStateMachine.startRetryInstall(UpdateState.ReadyToInstall("v")))
+        assertNull(UpdateStateMachine.startRetryInstall(UpdateState.Idle))
+    }
+
+    @Test
+    fun `startCheck is blocked by an install failure awaiting retry`() {
+        // 待安装包还在时，回到前台触发的自动检查不能把状态冲掉（否则会删包重下）
+        assertNull(
+            UpdateStateMachine.startCheck(UpdateState.Error("install failed", UpdateRetry.REINSTALL, "v"))
+        )
+        // 检查/下载失败的 Error 仍允许自动重查
+        assertEquals(
+            UpdateState.Checking,
+            UpdateStateMachine.startCheck(UpdateState.Error("check failed", UpdateRetry.RECHECK))
+        )
     }
 
     // ─── 版本判定 ───

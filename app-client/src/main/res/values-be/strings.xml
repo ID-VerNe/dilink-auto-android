@@ -226,4 +226,5 @@
     <string name="update_signature_mismatch">Подпіс APK абнаўлення не супадае з праграмай</string>
     <string name="update_check_failed">Памылка праверкі абнаўленняў: %1$s</string>
     <string name="update_install_failed">Памылка ўсталявання: %1$s</string>
+    <string name="update_unknown_sources_required">Спачатку дазвольце ўсталяванне невядомых праграм — старонка дазволу ўжо адкрыта; пасля націсніце «Паўтарыць»</string>
 </resources>

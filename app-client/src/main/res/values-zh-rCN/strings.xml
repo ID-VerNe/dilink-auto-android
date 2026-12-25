@@ -227,4 +227,5 @@
     <string name="update_signature_mismatch">更新包签名与当前应用不一致</string>
     <string name="update_check_failed">检查更新失败：%1$s</string>
     <string name="update_install_failed">安装失败：%1$s</string>
+    <string name="update_unknown_sources_required">请先允许「安装未知应用」——授权页已打开，完成后点「重试」</string>
 </resources>
