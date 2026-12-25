@@ -89,13 +89,16 @@ internal class ProbeRunner(
             throw IOException("未设 DILINK_DEV_MODE=1，无法部署 VD server")
         }
         // 对端可控字段的白名单校验（audit D-01，与 DesktopApp 同一套）：
-        // adbPort 只允许标准端口，vdServerJarPath 必须落在 /sdcard/DiLinkAuto/ 下。
+        // adbPort 只允许标准端口，vdServerJarPath 必须落在 shell 私有目录 /data/local/tmp/dilink-auto/ 下，
+        // 且必须携带合法的 SHA-256 摘要。
         AdbDeploy.checkAdbPort(response.adbPort)
         val jarPath = AdbDeploy.sanitizeJarPath(response.vdServerJarPath)
+        val jarSha256 = AdbDeploy.checkJarSha256(response.vdServerJarSha256)
         val deployed = deployer.deploy(
             config = config,
             adbPort = response.adbPort,
             jarPath = jarPath,
+            expectedSha256 = jarSha256,
             log = { log.info("adb", it) },
             phoneVdWidth = response.vdWidth,
             phoneVdHeight = response.vdHeight,

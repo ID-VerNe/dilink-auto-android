@@ -78,13 +78,179 @@ object VdDeploy {
      */
     const val PROCESS_PATTERN = "[P]ipelineServer"
 
-    /** Directory on shared storage where the JAR and log live. */
+    /**
+     * 共享存储目录：仅存放日志（[LOG_PATH]）与会话哨兵/状态文件，与可执行字节码隔离，
+     * 避免日志导出或外部存储写入权限重新引入代码执行风险。
+     */
     const val DIR_PATH = "/sdcard/DiLinkAuto"
+
+    /**
+     * Shell 私有暂存目录（0700，属主 UID 2000）：仅用于存放可执行字节码 `vd-server.jar`，
+     * 阻断同机其它无特权 Android 应用的读写与篡改（CWE-732 / CWE-367）。
+     */
+    const val JAR_DIR_PATH = "/data/local/tmp/dilink-auto"
     const val JAR_NAME = "vd-server.jar"
     const val LOG_NAME = "vd-server.log"
 
-    val JAR_PATH get() = "$DIR_PATH/$JAR_NAME"
+    /** Shell 私有暂存成功标记（供无法读退出码的 Shizuku/USB-ADB 通道校验 stdout）。 */
+    const val STAGE_OK_MARKER = "VD_STAGE_OK"
+
+    /** Shell 内 SHA-256 校验通过标记。 */
+    const val VERIFY_OK_MARKER = "VD_VERIFY_OK"
+
+    val JAR_PATH get() = "$JAR_DIR_PATH/$JAR_NAME"
     val LOG_PATH get() = "$DIR_PATH/$LOG_NAME"
+
+    private val SHA256_HEX_REGEX = Regex("^[0-9a-fA-F]{64}$")
+
+    /**
+     * 校验 `vd-server.jar` 路径是否落在 shell 私有目录 [JAR_DIR_PATH] 下。
+     *
+     * 明确拒绝 `/sdcard/` 及任何外部共享存储路径、目录穿越（`..`）、子目录及控制字符，
+     * 只允许 [JAR_PATH] 或 [JAR_DIR_PATH] 下的直接 `.jar` 文件。
+     */
+    fun isValidJarPath(path: String): Boolean {
+        val trimmed = path.trim()
+        if (trimmed.isEmpty()) return false
+        if (trimmed == JAR_PATH) return true
+        if (!trimmed.startsWith("$JAR_DIR_PATH/")) return false
+        if (trimmed.contains("..") || trimmed.contains('\u0000') || trimmed.contains('\n') || trimmed.contains('\r')) {
+            return false
+        }
+        val relative = trimmed.removePrefix("$JAR_DIR_PATH/")
+        return relative.isNotEmpty() && !relative.contains('/') && relative.endsWith(".jar")
+    }
+
+    /**
+     * 归一化并校验 JAR 路径：空/空白回退到 [JAR_PATH]；非法路径（含 `/sdcard/`）直接抛异常。
+     */
+    fun sanitizeJarPath(raw: String): String {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return JAR_PATH
+        require(isValidJarPath(trimmed)) {
+            "VD server JAR 路径不在 shell 私有白名单内：\"$trimmed\"（仅允许 $JAR_DIR_PATH/ 下的 .jar 文件）"
+        }
+        return trimmed
+    }
+
+    /**
+     * 强制要求非空且合法的 shell 私有 JAR 路径；非法路径一律抛 [IllegalArgumentException]。
+     */
+    fun requireValidJarPath(path: String): String {
+        val trimmed = path.trim()
+        require(isValidJarPath(trimmed)) {
+            "VD server JAR 路径不在 shell 私有白名单内：\"$trimmed\"（仅允许 $JAR_DIR_PATH/ 下的 .jar 文件）"
+        }
+        return trimmed
+    }
+
+    /** 校验字符串是否为合法的 64 位十六进制 SHA-256 摘要。 */
+    fun isValidSha256(digest: String?): Boolean =
+        digest != null && SHA256_HEX_REGEX.matches(digest.trim())
+
+    /** 归一化为小写 64 位十六进制 SHA-256；非法摘要直接抛异常（fail-closed）。 */
+    fun normalizeSha256(digest: String): String {
+        val normalized = digest.trim().lowercase(java.util.Locale.US)
+        require(SHA256_HEX_REGEX.matches(normalized)) {
+            "无效的 SHA-256 摘要：\"$digest\""
+        }
+        return normalized
+    }
+
+    /** 计算字节数组的 SHA-256 小写十六进制摘要。 */
+    fun sha256Hex(bytes: ByteArray): String {
+        val digest = java.security.MessageDigest.getInstance("SHA-256").digest(bytes)
+        val sb = StringBuilder(digest.size * 2)
+        for (b in digest) {
+            val v = b.toInt() and 0xFF
+            sb.append(HEX_CHARS[v ushr 4])
+            sb.append(HEX_CHARS[v and 0x0F])
+        }
+        return sb.toString()
+    }
+
+    private const val HEX_CHARS = "0123456789abcdef"
+
+    /**
+     * 准备 shell 私有暂存目录（0700，拒绝符号链接）。
+     */
+    fun prepareJarDirCommand(): String {
+        val dirQ = shellQuote(JAR_DIR_PATH)
+        return "umask 077 && mkdir -p $dirQ && [ ! -L $dirQ ] && [ -d $dirQ ] && chmod 0700 $dirQ"
+    }
+
+    /**
+     * 通过 stdin 将 JAR 字节流原子暂存到 shell 私有目录：
+     * 1. `umask 077` + `mkdir -p` + `chmod 0700` 创建/加固目录；
+     * 2. 写入同目录临时文件（`0600`）；
+     * 3. 在特权 shell 内计算 `sha256sum` 并与 [expectedSha256] 精确比对；
+     * 4. 比对通过后原子 `mv -f` 替换目标并确认 `0600`，输出 [STAGE_OK_MARKER]；
+     * 5. 任意一步失败立即删除临时文件并以非 0 退出（fail-closed）。
+     */
+    fun stageJarFromStdinCommand(
+        expectedSha256: String,
+        jarPath: String = JAR_PATH,
+    ): String {
+        val safeJar = requireValidJarPath(jarPath)
+        val sha = normalizeSha256(expectedSha256)
+        val jarQ = shellQuote(safeJar)
+        val shaQ = shellQuote(sha)
+        val tmpPrefixQ = shellQuote("$safeJar.tmp.")
+        return "${prepareJarDirCommand()} && tmp=${tmpPrefixQ}\$\$ && rm -f \"\$tmp\" && " +
+            "(cat > \"\$tmp\" && chmod 0600 \"\$tmp\" && " +
+            "actual=\$(sha256sum \"\$tmp\" 2>/dev/null) && actual=\${actual%% *} && " +
+            "[ \"\$actual\" = $shaQ ] && mv -f \"\$tmp\" $jarQ && chmod 0600 $jarQ && " +
+            "echo $STAGE_OK_MARKER) || { rm -f \"\$tmp\" 2>/dev/null; exit 1; }"
+    }
+
+    /**
+     * 将已通过 `adb push` 写入同目录临时文件的 JAR 加固为 `0600`、校验 SHA-256 并原子 `mv` 到位。
+     * 任意失败均删除临时文件并以非 0 退出（fail-closed）。
+     */
+    fun finalizeStagedJarCommand(
+        tmpPath: String,
+        expectedSha256: String,
+        jarPath: String = JAR_PATH,
+    ): String {
+        val safeJar = requireValidJarPath(jarPath)
+        val trimmedTmp = tmpPath.trim()
+        require(
+            trimmedTmp.startsWith("$JAR_DIR_PATH/") &&
+                !trimmedTmp.contains("..") &&
+                !trimmedTmp.contains('\u0000') &&
+                !trimmedTmp.contains('\n') &&
+                !trimmedTmp.contains('\r') &&
+                !trimmedTmp.removePrefix("$JAR_DIR_PATH/").contains('/')
+        ) {
+            "临时暂存路径不在 $JAR_DIR_PATH/ 下：\"$tmpPath\""
+        }
+        val sha = normalizeSha256(expectedSha256)
+        val tmpQ = shellQuote(trimmedTmp)
+        val jarQ = shellQuote(safeJar)
+        val shaQ = shellQuote(sha)
+        return "${prepareJarDirCommand()} && " +
+            "([ -f $tmpQ ] && [ ! -L $tmpQ ] && chmod 0600 $tmpQ && " +
+            "actual=\$(sha256sum $tmpQ 2>/dev/null) && actual=\${actual%% *} && " +
+            "[ \"\$actual\" = $shaQ ] && mv -f $tmpQ $jarQ && chmod 0600 $jarQ && " +
+            "echo $STAGE_OK_MARKER) || { rm -f $tmpQ 2>/dev/null; exit 1; }"
+    }
+
+    /**
+     * 在特权 shell 内校验目标 JAR 为普通文件（非符号链接）且 SHA-256 与 [expectedSha256] 一致。
+     * 校验通过输出 [VERIFY_OK_MARKER] 并 exit 0；不匹配或缺失时 fail-closed exit 1。
+     */
+    fun verifyJarSha256Command(
+        expectedSha256: String,
+        jarPath: String = JAR_PATH,
+    ): String {
+        val safeJar = requireValidJarPath(jarPath)
+        val sha = normalizeSha256(expectedSha256)
+        val jarQ = shellQuote(safeJar)
+        val shaQ = shellQuote(sha)
+        return "[ -f $jarQ ] && [ ! -L $jarQ ] && " +
+            "actual=\$(sha256sum $jarQ 2>/dev/null) && actual=\${actual%% *} && " +
+            "[ \"\$actual\" = $shaQ ] && echo $VERIFY_OK_MARKER || exit 1"
+    }
 
     /**
      * 杀引擎命令的模板：**先 `pgrep -f` 定位、再按 pid `kill`** —— 不用 `pkill -f`。
@@ -286,7 +452,13 @@ object VdDeploy {
      *   process group and could be reaped when the parent sh exited, leaving
      *   vd-server.log at 0 bytes.
      */
-    fun commandLine(jarPath: String, logPath: String, args: String, background: Boolean): String {
+    fun commandLine(
+        jarPath: String,
+        logPath: String,
+        args: String,
+        background: Boolean,
+        expectedSha256: String? = null,
+    ): String {
         val prefix = if (background) "setsid " else "exec "
         val amp = if (background) " &" else ""
         // Append (>>), not truncate (>): a reconnect storm runs pkill + restart
@@ -299,8 +471,17 @@ object VdDeploy {
         // `vdServerJarPath`），原样拼进设备侧 shell 就是把"对端可控字符串"喂给
         // `sh -c`（执行身份 shell）。三条部署路径最后都是 shell，所以单引号在这里
         // 是通用且必要的。`logPath` 目前只来自本端常量，同样加上以免日后被人接到参数上。
-        return "CLASSPATH=${shellQuote(jarPath)} ${prefix}app_process / $MAIN_CLASS $args " +
+        val jarQ = shellQuote(jarPath)
+        val launch = "CLASSPATH=$jarQ ${prefix}app_process / $MAIN_CLASS $args " +
             ">>${shellQuote(logPath)} 2>&1$amp"
+        if (expectedSha256 == null) return launch
+        val sha = normalizeSha256(expectedSha256)
+        val shaQ = shellQuote(sha)
+        // 启动前在特权 shell 内再次核验普通文件与 SHA-256，不匹配直接 exit 1（fail-closed）
+        val guard = "[ -f $jarQ ] && [ ! -L $jarQ ] && " +
+            "actual=\$(sha256sum $jarQ 2>/dev/null) && actual=\${actual%% *} && " +
+            "[ \"\$actual\" = $shaQ ] || exit 1; "
+        return guard + launch
     }
 
     /**
@@ -370,8 +551,11 @@ object VdDeploy {
         allowedPackages: Collection<String> = emptyList(),
         sessionToken: String? = null,
         /** issue #202 A：DPI 来源令牌，只用于引擎启动行取证（`-` = 不上报）。 */
-        dpiSource: String = VdDpiResolver.SOURCE_UNKNOWN
+        dpiSource: String = VdDpiResolver.SOURCE_UNKNOWN,
+        /** 期望的 vd-server.jar SHA-256 摘要；非空时在特权 shell 内启动 app_process 前强制核验。 */
+        expectedSha256: String? = null,
     ): DeployPlan {
+        val safeJarPath = requireValidJarPath(jarPath)
         val token = sessionToken?.trim()?.takeIf { isValidSessionToken(it) } ?: newSessionToken()
         val args = VdDeployArgs.format(
             vdWidth, vdHeight, dpi, phoneHost, encodeWidth, encodeHeight, fps, bitrate, carHost,
@@ -379,7 +563,7 @@ object VdDeploy {
         )
         return DeployPlan(
             args = args,
-            launchCommand = commandLine(jarPath, logPath, args, background),
+            launchCommand = commandLine(safeJarPath, logPath, args, background, expectedSha256),
             sessionToken = token,
             stopCommand = gracefulStopCommand(token)
         )

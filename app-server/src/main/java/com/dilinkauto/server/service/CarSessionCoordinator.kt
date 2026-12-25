@@ -73,6 +73,8 @@ internal class CarSessionCoordinator(
         internal set
     var vdServerJarPath: String = VdDeploy.JAR_PATH
         internal set
+    var vdServerJarSha256: String = ""
+        internal set
     var vdWidth: Int = 1408
         internal set
     var vdHeight: Int = 792
@@ -732,8 +734,14 @@ internal class CarSessionCoordinator(
                 // 两者都从这次握手响应里取（不新增协议）。
                 _effectiveVdDpi.value = response.vdDpi
                 _effectiveVdSafeMaxDpi.value = VideoConfig.maxSafeDpi(vdWidth, vdHeight)
+                vdServerJarSha256 = response.vdServerJarSha256
                 if (response.vdServerJarPath.isNotEmpty()) {
-                    vdServerJarPath = response.vdServerJarPath
+                    try {
+                        vdServerJarPath = VdDeploy.sanitizeJarPath(response.vdServerJarPath)
+                    } catch (e: IllegalArgumentException) {
+                        carLogSend("ERROR: Rejected untrusted vdServerJarPath from peer: ${e.message}")
+                        vdServerJarPath = response.vdServerJarPath // 保留非法值让 VdServerDeployer fail-closed 拒绝启动
+                    }
                 }
 
                 handshakeDone = true

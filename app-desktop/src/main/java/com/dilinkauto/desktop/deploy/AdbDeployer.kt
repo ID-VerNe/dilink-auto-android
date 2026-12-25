@@ -24,7 +24,9 @@ import kotlinx.coroutines.sync.Mutex
  * 现在由 protocol-core 的 `vdRunDeploySequence` 单点定义，与车机 USB/TCP 两条
  * 路径、手机 Shizuku 路径共用同一实现。
  *
- * 不需要往手机推 jar：`/sdcard/DiLinkAuto/vd-server.jar` 由手机侧自己落盘。
+ * JAR 路径强制限制在 shell 私有目录（默认 `/data/local/tmp/dilink-auto/vd-server.jar`，
+ * 目录 `0700`、文件 `0600`）；若提供了本地 `localJarFile` 则通过 `adb push` 原子暂存并校验
+ * SHA-256，否则在启动前同步校验目标路径的 SHA-256（任何不匹配或缺失均 fail-closed）。
  *
  * 许可/分发提示：依赖用户机器上的 `adb.exe`（Android SDK Platform-Tools），
  * 不打进 app-image。找不到时就报"未安装 adb"，镜像主流程不受影响。
@@ -87,6 +89,8 @@ class AdbDeployer(
         config: DesktopConfig,
         adbPort: Int,
         jarPath: String,
+        expectedSha256: String,
+        localJarFile: java.io.File? = null,
         phoneVdWidth: Int = 0,
         phoneVdHeight: Int = 0,
         log: (String) -> Unit,
@@ -99,6 +103,19 @@ class AdbDeployer(
         // 编译器 bug。
         deployMutex.lock()
         try {
+            val safeJarPath = try {
+                AdbDeploy.sanitizeJarPath(jarPath)
+            } catch (e: java.io.IOException) {
+                log("ADB 部署中止（fail-closed）：${e.message}")
+                return false
+            }
+            val normalizedSha256 = try {
+                AdbDeploy.checkJarSha256(expectedSha256)
+            } catch (e: java.io.IOException) {
+                log("ADB 部署中止（fail-closed）：${e.message}")
+                return false
+            }
+
             val serial = AdbDeploy.serial(config.phoneHost, adbPort)
             log("ADB 部署：connect $serial")
             val connected = runner.run(
@@ -112,7 +129,73 @@ class AdbDeployer(
                 return false
             }
 
-            val plan = AdbDeploy.plan(config, jarPath = jarPath, phoneVdWidth = phoneVdWidth, phoneVdHeight = phoneVdHeight)
+            if (localJarFile != null) {
+                val localBytes = try {
+                    localJarFile.readBytes()
+                } catch (e: Exception) {
+                    log("ADB 部署中止：无法读取本地 JAR ${localJarFile.absolutePath}: ${e.message}")
+                    return false
+                }
+                val actualLocalSha = VdDeploy.sha256Hex(localBytes)
+                if (actualLocalSha != normalizedSha256) {
+                    log("ADB 部署中止：本地 JAR SHA-256 不匹配（expected=$normalizedSha256 actual=$actualLocalSha）")
+                    return false
+                }
+                val dirReady = runner.run(
+                    AdbDeploy.shellArgs(serial, VdDeploy.prepareJarDirCommand()),
+                    waitForExit = true,
+                    timeoutMs = SHELL_TIMEOUT_MS,
+                    onOutput = log,
+                )
+                if (!dirReady) {
+                    log("ADB 部署中止：无法创建 shell 私有目录 ${VdDeploy.JAR_DIR_PATH}")
+                    return false
+                }
+                val tmpRemotePath = "$safeJarPath.tmp.${System.nanoTime()}"
+                val pushed = runner.run(
+                    AdbDeploy.pushArgs(serial, localJarFile.absolutePath, tmpRemotePath),
+                    waitForExit = true,
+                    timeoutMs = CONNECT_TIMEOUT_MS,
+                    onOutput = log,
+                )
+                if (!pushed) {
+                    log("ADB 部署中止：推送 JAR 到 $tmpRemotePath 失败")
+                    return false
+                }
+                val finalized = runner.run(
+                    AdbDeploy.shellArgs(
+                        serial,
+                        VdDeploy.finalizeStagedJarCommand(tmpRemotePath, normalizedSha256, safeJarPath),
+                    ),
+                    waitForExit = true,
+                    timeoutMs = SHELL_TIMEOUT_MS,
+                    onOutput = log,
+                )
+                if (!finalized) {
+                    log("ADB 部署中止：设备侧 JAR 权限加固/SHA-256 校验/原子替换失败（fail-closed）")
+                    return false
+                }
+            }
+
+            // 启动前在特权 ADB shell 内同步核验 JAR 的 SHA-256 摘要（fail-closed）
+            val verified = runner.run(
+                AdbDeploy.shellArgs(serial, VdDeploy.verifyJarSha256Command(normalizedSha256, safeJarPath)),
+                waitForExit = true,
+                timeoutMs = SHELL_TIMEOUT_MS,
+                onOutput = log,
+            )
+            if (!verified) {
+                log("ADB 部署中止：设备侧 $safeJarPath SHA-256 校验失败（fail-closed）")
+                return false
+            }
+
+            val plan = AdbDeploy.plan(
+                config,
+                jarPath = safeJarPath,
+                phoneVdWidth = phoneVdWidth,
+                phoneVdHeight = phoneVdHeight,
+                expectedSha256 = normalizedSha256,
+            )
             log("ADB 部署：优雅停止旧引擎")
 
             // 记录 serial + 会话 token：收尾（closeSession）时的 gracefulStop 需要它们

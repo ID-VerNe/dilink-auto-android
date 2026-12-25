@@ -120,7 +120,7 @@ class AdbDeployTest {
 
     @Test
     fun `plan 用握手响应里的 jar 路径`() {
-        val jar = "/sdcard/DiLinkAuto/vd-server.jar"
+        val jar = "${VdDeploy.JAR_DIR_PATH}/vd-server.jar"
         val plan = AdbDeploy.plan(config(), jarPath = jar)
         assertTrue(plan.launchCommand.contains("CLASSPATH=${VdDeploy.shellQuote(jar)}"))
     }
@@ -217,11 +217,11 @@ class AdbDeployTest {
     }
 
     @Test
-    fun `sanitizeJarPath 接受默认路径与同目录文件`() {
+    fun `sanitizeJarPath 接受默认路径与 shell 私有同目录文件`() {
         assertEquals(VdDeploy.JAR_PATH, AdbDeploy.sanitizeJarPath(VdDeploy.JAR_PATH))
         assertEquals(
-            "${VdDeploy.DIR_PATH}/vd-server-2.jar",
-            AdbDeploy.sanitizeJarPath("${VdDeploy.DIR_PATH}/vd-server-2.jar"),
+            "${VdDeploy.JAR_DIR_PATH}/vd-server-2.jar",
+            AdbDeploy.sanitizeJarPath("${VdDeploy.JAR_DIR_PATH}/vd-server-2.jar"),
         )
         // 前后空白无所谓（协议上同一条字符串，手机侧可能带换行符）
         assertEquals(
@@ -231,14 +231,15 @@ class AdbDeployTest {
     }
 
     @Test
-    fun `sanitizeJarPath 拒绝白名单外的路径`() {
+    fun `sanitizeJarPath 拒绝白名单外及 sdcard 共享存储路径`() {
         val bad = listOf(
-            "/data/local/tmp/evil.jar",              // 任意代码
-            "/sdcard/evil.jar",                      // 同盘不同目录
-            "${VdDeploy.DIR_PATH}../evil.jar",       // 目录穿越（前缀看似合法）
-            "${VdDeploy.DIR_PATH}/../../data/x.jar", // 深层穿越
-            "vd-server.jar",                         // 相对路径
-            "/sdcard/DiLinkAutoX/vd-server.jar",     // 前缀不匹配（少了结尾斜杠的边界）
+            "/sdcard/DiLinkAuto/vd-server.jar",          // 旧共享存储路径必须拒绝（CWE-732）
+            "/sdcard/evil.jar",                          // 共享存储
+            "/data/local/tmp/evil.jar",                  // 非本应用私有子目录
+            "${VdDeploy.JAR_DIR_PATH}../evil.jar",       // 目录穿越（前缀看似合法）
+            "${VdDeploy.JAR_DIR_PATH}/../../data/x.jar", // 深层穿越
+            "vd-server.jar",                             // 相对路径
+            "/data/local/tmp/dilink-autoX/vd-server.jar", // 前缀不匹配（少了结尾斜杠的边界）
         )
         for (path in bad) {
             try {
@@ -251,13 +252,31 @@ class AdbDeployTest {
     }
 
     @Test
-    fun `plan 收到的 jar 路径必须已过白名单`() {
-        // D-01 的分工：白名单在 AdbDeploy.sanitizeJarPath（调用点 = DesktopApp /
-        // ProbeRunner），plan 只负责把已校验的路径拼进 CLASSPATH。
-        val plan = AdbDeploy.plan(config(), jarPath = AdbDeploy.sanitizeJarPath("/sdcard/DiLinkAuto/x.jar"))
+    fun `checkJarSha256 接受合法 64 位十六进制并拒绝缺失或非法摘要`() {
+        val sha = "0123456789ABCDEF".repeat(4)
+        assertEquals(sha.lowercase(), AdbDeploy.checkJarSha256("  $sha\n"))
+        for (bad in listOf("", "   ", "1234", "z".repeat(64))) {
+            try {
+                AdbDeploy.checkJarSha256(bad)
+                fail("非法 SHA-256 应被拒绝: $bad")
+            } catch (e: IOException) {
+                assertTrue(e.message!!.contains("SHA-256"))
+            }
+        }
+    }
+
+    @Test
+    fun `plan 收到的 jar 路径必须已过白名单且携带 sha256 守卫`() {
+        val sha = "a".repeat(64)
+        val safe = AdbDeploy.sanitizeJarPath("${VdDeploy.JAR_DIR_PATH}/x.jar")
+        val plan = AdbDeploy.plan(config(), jarPath = safe, expectedSha256 = sha)
         assertTrue(
             "CLASSPATH 应是校验后的路径: ${plan.launchCommand}",
-            plan.launchCommand.contains("CLASSPATH=${VdDeploy.shellQuote("/sdcard/DiLinkAuto/x.jar")}"),
+            plan.launchCommand.contains("CLASSPATH=${VdDeploy.shellQuote("${VdDeploy.JAR_DIR_PATH}/x.jar")}"),
+        )
+        assertTrue(
+            "启动命令必须在 shell 内核验 SHA-256: ${plan.launchCommand}",
+            plan.launchCommand.contains("sha256sum '${VdDeploy.JAR_DIR_PATH}/x.jar'"),
         )
     }
 }

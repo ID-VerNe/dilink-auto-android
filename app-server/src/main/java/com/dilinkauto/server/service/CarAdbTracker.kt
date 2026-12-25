@@ -414,6 +414,8 @@ internal class CarAdbTracker(
                     // 若调用方传入 probeExitCodeCommand，映射为带回显标记的 probeCommand，
                     // 通过输出是 "Y" 还是 "N" 判定引擎存活性（避免恒为 true 导致卡死 15 秒强杀）。
                     val isProbe = command == VdDeploy.probeExitCodeCommand || command == VdDeploy.probeCommand
+                    val isVerify = command.contains(VdDeploy.VERIFY_OK_MARKER)
+                    val isStage = command.contains(VdDeploy.STAGE_OK_MARKER)
                     val actualCommand = if (command == VdDeploy.probeExitCodeCommand) {
                         VdDeploy.probeCommand
                     } else {
@@ -426,6 +428,8 @@ internal class CarAdbTracker(
                             val trimmed = output.trim()
                             trimmed == "Y" || trimmed.equals("ALIVE", ignoreCase = true) || trimmed == "0"
                         }
+                        isVerify -> output.trim().endsWith(VdDeploy.VERIFY_OK_MARKER)
+                        isStage -> output.trim().endsWith(VdDeploy.STAGE_OK_MARKER)
                         else -> true
                     }
                 }

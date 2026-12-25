@@ -364,6 +364,7 @@ class DesktopApp(
         // 抛出去终止会话，让用户在日志里看到真实原因。
         AdbDeploy.checkAdbPort(response.adbPort)
         val jarPath = AdbDeploy.sanitizeJarPath(response.vdServerJarPath)
+        val jarSha256 = AdbDeploy.checkJarSha256(response.vdServerJarSha256)
         // vdWidth/vdHeight 的钳制不在本方法里：AdbDeploy.plan 对 phoneVd*>0 的
         // 输入统一走 clampVdDimension（evenMin2 + coerceIn(2,4096)），与 D-M4
         // 共用一条实现；0/负值在那里退回视口尺寸。
@@ -371,6 +372,7 @@ class DesktopApp(
             config = config,
             adbPort = response.adbPort,
             jarPath = jarPath,
+            expectedSha256 = jarSha256,
             log = { log.info("adb", it) },
             phoneVdWidth = response.vdWidth,
             phoneVdHeight = response.vdHeight,

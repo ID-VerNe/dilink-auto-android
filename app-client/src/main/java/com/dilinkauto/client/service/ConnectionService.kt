@@ -368,12 +368,9 @@ class ConnectionService : Service() {
 
     private fun deployAssets() {
         serviceScope.launch(Dispatchers.IO) {
-            // DIR_PATH 已是绝对路径（/sdcard/DiLinkAuto），直接使用。
-            // 不要再与 getExternalStorageDirectory() 拼接，否则 child 的前导斜杠
-            // 不会重置路径，会拼出 /storage/emulated/0/sdcard/DiLinkAuto 影子目录。
-            val dir = java.io.File(VdDeploy.DIR_PATH)
-            dir.mkdirs()
-            assetDeployer.extract(VdDeploy.JAR_NAME, java.io.File(dir, VdDeploy.JAR_NAME))
+            // vd-server.jar 与 app-server.apk 均解包到应用私有 filesDir，不再写入
+            // 外部共享存储 /sdcard/DiLinkAuto，因此 JAR 提取不再依赖 MANAGE_EXTERNAL_STORAGE。
+            assetDeployer.extract(VdDeploy.JAR_NAME, java.io.File(filesDir, VdDeploy.JAR_NAME))
             assetDeployer.extract("app-server.apk", java.io.File(filesDir, "app-server.apk"))
             assetsReady = true
         }
@@ -389,25 +386,18 @@ class ConnectionService : Service() {
     }
 
     /**
-     * 确保磁盘上的 vd-server.jar 与当前 APK 内嵌的版本一致，返回该 jar 的 CRC。
+     * 确保应用私有目录（`filesDir`）中的 `vd-server.jar` 与当前 APK 内嵌资产的
+     * SHA-256 一致，并返回其小写十六进制 SHA-256 摘要。
      *
-     * 为什么必须在每次握手前调用：磁盘上的 jar 会跨进程存活，而
-     * [deployAssets] 只在 [onCreate] 跑一次。若这里不校验，Service 未被系统
-     * 回收、只是重连车机或强杀重启 vd-server 时，`CLASSPATH=... app_process`
-     * 会静默加载上一次的旧引擎 —— 应用能跑、日志正常，但跑的是旧代码。
-     *
-     * CRC 相同则直接返回，代价仅一次内存读，不写盘、不需要 Shizuku；
-     * 因此 Shizuku 与车机 ADB 两条部署路径都可以无条件调用。
+     * 读取或写入失败时 fail-closed 返回 `null`，绝不回退到外部共享存储或未校验的旧文件。
      */
-    private fun ensureVdServerJarCurrent(): Long {
-        val target = java.io.File(VdDeploy.JAR_PATH)
-        val crc = assetDeployer.ensureCurrent(VdDeploy.JAR_NAME, target)
-        if (crc < 0L) {
-            // CRC state unknown (asset unreadable / write failed). The old jar on
-            // disk may be stale, so report -1 rather than guessing.
-            FileLog.w(TAG, "VD jar CRC unknown; on-disk jar at ${target.absolutePath} may be stale")
+    private fun ensureVdServerJarCurrent(): String? {
+        val target = java.io.File(filesDir, VdDeploy.JAR_NAME)
+        val sha256 = assetDeployer.ensureCurrent(VdDeploy.JAR_NAME, target)
+        if (sha256 == null) {
+            FileLog.e(TAG, "VD jar SHA-256 unavailable for ${target.absolutePath} — failing closed")
         }
-        return crc
+        return sha256
     }
 
     private fun setupNetworkMonitor() {
@@ -840,13 +830,13 @@ class ConnectionService : Service() {
             }
         }
 
-        // 握手响应里告知车机端 jar 路径前，先确保磁盘上的 jar 就是当前 APK
-        // 内嵌的那一份。放在此处可覆盖 Shizuku 与车机 ADB 两条部署路径，
-        // 且早于响应发送 —— 车机端拿到路径后不会启动到旧 jar。
-        val vdJarCrc = ensureVdServerJarCurrent()
-        // 直接用 VdDeploy.JAR_PATH，不再与 getExternalStorageDirectory() 拼接：
-        // child 的前导斜杠不重置父路径，拼接会得到 /storage/emulated/0/sdcard/DiLinkAuto
-        // 这类影子目录，与实际写入位置不一致。
+        // 握手响应前校验应用私有目录中的 vd-server.jar SHA-256；失败时 fail-closed 中止部署，
+        // 不再向对端通告未校验的 JAR 或继续启动引擎。
+        val vdJarSha256 = ensureVdServerJarCurrent()
+        if (vdJarSha256 == null) {
+            FileLog.e(TAG, "VD jar verification failed — aborting handshake response & deployment (fail-closed)")
+            return
+        }
         val vdJarPath = VdDeploy.JAR_PATH
         // A-L18: snapshot the Shizuku decision ONCE and thread it through both
         // the response and the deploy path. Reading checkPermission() for the
@@ -880,7 +870,8 @@ class ConnectionService : Service() {
             // REMOTE_SUBMIX 结果（响应构造早于 vd-server 部署），不假装精确。
             // issue #337：同时上报文本输入桥位（FEATURE_TEXT_INPUT）。
             supportedFeatures = phoneFeatures(Build.VERSION.SDK_INT),
-            allowedPackages = allowedPackages
+            allowedPackages = allowedPackages,
+            vdServerJarSha256 = vdJarSha256
         )
         handshakeJob?.cancel()
         handshakeJob = serviceScope.launch(Dispatchers.IO) {
@@ -909,7 +900,7 @@ class ConnectionService : Service() {
 
             // If Shizuku is available, deploy VD server directly BEFORE waiting for lifecycle connection
             if (useShizuku) {
-                startVdServerViaShizuku(request.screenWidth, request.screenHeight, vdWidth, vdHeight, displayDpi, vdJarCrc, vd.token)
+                startVdServerViaShizuku(request.screenWidth, request.screenHeight, vdWidth, vdHeight, displayDpi, vdJarSha256, vd.token)
             }
 
             // Wait for VD to connect on the lifecycle channel already opened.
@@ -964,9 +955,18 @@ class ConnectionService : Service() {
      * without waiting for the car's USB ADB connection. The VD server will
      * reverse-connect to localhost:19647 as usual.
      */
-    private suspend fun startVdServerViaShizuku(carWidth: Int, carHeight: Int, vdWidth: Int, vdHeight: Int, dpi: Int = VideoConfig.DEFAULT_FALLBACK_DPI, jarCrc: Long = -1L, dpiSource: String = "-") {
+    private suspend fun startVdServerViaShizuku(
+        carWidth: Int,
+        carHeight: Int,
+        vdWidth: Int,
+        vdHeight: Int,
+        dpi: Int = VideoConfig.DEFAULT_FALLBACK_DPI,
+        jarSha256: String,
+        dpiSource: String = "-"
+    ) {
         try {
             val allowedPackages = appListBuilder.allowedPackages().orEmpty()
+            val localJarFile = java.io.File(filesDir, VdDeploy.JAR_NAME)
             val outcome = ShizukuVdDeployer.deploy(
                 carWidth = carWidth,
                 carHeight = carHeight,
@@ -977,8 +977,15 @@ class ConnectionService : Service() {
                 targetBitrate = targetBitrate,
                 carHost = controlConnection?.remoteAddress ?: VdDeployArgs.CAR_HOST_ANY,
                 allowedPackages = allowedPackages,
-                dpiSource = dpiSource
-            ) ?: return
+                dpiSource = dpiSource,
+                expectedSha256 = jarSha256,
+                localJarFile = localJarFile,
+            )
+            if (outcome == null) {
+                FileLog.e(TAG, "Shizuku VD server staging/verification failed — tearing down (fail-closed)")
+                cleanupSession()
+                return
+            }
 
             if (outcome.forcedKill) {
                 FileLog.w(TAG, "Previous VD server did not exit in time — forced kill used")
@@ -993,9 +1000,9 @@ class ConnectionService : Service() {
                 cleanupSession()
                 return
             }
-            // 打出 jar CRC：测试时可直接从日志确认这次跑的是哪一版引擎，
+            // 打出 jar SHA-256：测试时可直接从日志确认这次跑的是哪一版引擎，
             // 避免"装了新 APK 却跑旧代码"无从查证。
-            FileLog.i(TAG, "VD server started via Shizuku: ${vdWidth}x$vdHeight @${dpi}dpi jarCrc=$jarCrc")
+            FileLog.i(TAG, "VD server started via Shizuku: ${vdWidth}x$vdHeight @${dpi}dpi jarSha256=$jarSha256")
         } catch (e: Exception) {
             FileLog.e(TAG, "Shizuku VD server start failed", e)
         }

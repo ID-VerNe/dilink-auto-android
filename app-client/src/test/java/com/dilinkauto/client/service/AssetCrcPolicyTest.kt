@@ -1,6 +1,8 @@
 package com.dilinkauto.client.service
 
+import com.dilinkauto.protocol.VdDeploy
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
@@ -8,34 +10,26 @@ import java.io.File
 import java.util.zip.CRC32
 
 /**
- * Pins the CRC-comparison policy that `ConnectionService.extractAsset` and
- * `ensureVdServerJarCurrent` used to each implement separately (DRY-4).
- *
- * The policy exists because the deployed jar outlives the process while
- * extraction runs once per process. The CRC expression is mirrored here (it
- * needs no Android types), but the temp-file write is exercised through the
- * deployer's own [AssetDeployer.writeViaTempFile] companion entry point — the
- * `.tmp` cleanup discipline (A-L16) and the usable-jar fallback (A-L15) are
- * production behaviour, not a policy to re-state, so they run for real.
+ * 校验 [AssetDeployer] 的 SHA-256 完整性策略、原子写入临时文件清理以及 fail-closed 行为。
  */
 class AssetCrcPolicyTest {
 
-    private fun crcOf(bytes: ByteArray): Long = CRC32().apply { update(bytes) }.value
+    private fun sha256Of(bytes: ByteArray): String = VdDeploy.sha256Hex(bytes)
 
-    /** The deployer's "is the on-disk copy already current?" test. */
+    /** 判断磁盘副本是否与资产 SHA-256 一致。 */
     private fun matches(asset: ByteArray, onDisk: ByteArray): Boolean =
-        crcOf(asset) == crcOf(onDisk)
+        sha256Of(asset) == sha256Of(onDisk)
 
     @Test
-    fun identicalBytesHaveEqualCrc() {
+    fun identicalBytesHaveEqualSha256() {
         val asset = ByteArray(4096) { (it % 251).toByte() }
         val disk = asset.copyOf()
         assertTrue(matches(asset, disk))
-        assertEquals(crcOf(asset), crcOf(disk))
+        assertEquals(sha256Of(asset), sha256Of(disk))
     }
 
     @Test
-    fun aSingleFlippedByteChangesTheCrc() {
+    fun aSingleFlippedByteChangesTheSha256() {
         val asset = ByteArray(4096) { (it % 251).toByte() }
         val disk = asset.copyOf()
         disk[2048] = (disk[2048].toInt() xor 0x01).toByte()
@@ -43,7 +37,17 @@ class AssetCrcPolicyTest {
     }
 
     @Test
-    fun crcDistinguishesAppendedAndTruncatedContent() {
+    fun sha256RejectsCrc32CollidingPayloads() {
+        val trusted = "plumless".toByteArray()
+        val forged = "buckeroo".toByteArray()
+        val crcA = CRC32().apply { update(trusted) }.value
+        val crcB = CRC32().apply { update(forged) }.value
+        assertEquals("两者 CRC32 碰撞", crcA, crcB)
+        assertTrue("SHA-256 必须区分 CRC32 碰撞样本", !matches(trusted, forged))
+    }
+
+    @Test
+    fun sha256DistinguishesAppendedAndTruncatedContent() {
         val asset = ByteArray(1024) { (it % 97).toByte() }
         val grown = asset + ByteArray(1)
         val shrunk = asset.copyOf(1023)
@@ -52,22 +56,14 @@ class AssetCrcPolicyTest {
     }
 
     @Test
-    fun crcOfEmptyContentIsZero() {
-        assertEquals(0L, crcOf(ByteArray(0)))
-    }
-
-    @Test
-    fun crcIsOrderSensitive() {
+    fun sha256IsOrderSensitive() {
         val a = byteArrayOf(1, 2, 3, 4)
         val b = byteArrayOf(4, 3, 2, 1)
-        assertTrue("CRC32 is not order-independent", crcOf(a) != crcOf(b))
+        assertTrue("SHA-256 is not order-independent", sha256Of(a) != sha256Of(b))
     }
 
     @Test
     fun atomicWriteLeavesNoTruncatedFileWhenTheTargetIsReplaced() {
-        // writeAtomically writes a sibling .tmp then renames. Verify the shape of
-        // that guarantee on a plain filesystem: the target is only ever observed
-        // with the complete new content, and no .tmp is left behind.
         val dir = createTempDir(prefix = "assetdeploy")
         try {
             val target = File(dir, "vd-server.jar")
@@ -89,11 +85,6 @@ class AssetCrcPolicyTest {
 
     @Test
     fun tempFileIsCleanedUpWhenEveryWritePathFails() {
-        // A-L16: the direct-write fallback (for FUSE volumes where rename
-        // fails) can itself throw. A directory at the target path reproduces
-        // that on any OS — rename onto a directory fails, and writing bytes
-        // to a directory path throws — and the .tmp sibling must still be
-        // gone afterwards, or every failed refresh strands another copy.
         val dir = createTempDir(prefix = "assetdeploy")
         try {
             val target = File(dir, "vd-server.jar")
@@ -102,8 +93,7 @@ class AssetCrcPolicyTest {
                 AssetDeployer.writeViaTempFile(target, ByteArray(16))
                 fail("a total write failure must surface to the caller, not be swallowed")
             } catch (e: java.io.IOException) {
-                // expected: rename onto a directory fails and the direct
-                // fallback throws for the same reason
+                // expected
             }
             assertTrue(
                 "no temp file may survive a total write failure",
@@ -115,31 +105,20 @@ class AssetCrcPolicyTest {
     }
 
     @Test
-    fun aUsableOnDiskJarStillCountsWhenTheRefreshFails() {
-        // A-L15: ensureCurrent must return the CRC of the jar that will keep
-        // running when the refresh fails, not an unconditional -1. Mirrors the
-        // deployer's Failed branch (a readable, non-empty target wins).
+    fun ensureCurrentFailsClosedWhenRefreshFailsEvenIfOnDiskJarExists() {
         val dir = createTempDir(prefix = "assetdeploy")
         try {
             val target = File(dir, "vd-server.jar")
             AssetDeployer.writeViaTempFile(target, ByteArray(2048) { 7 })
-            val expected = crcOf(target.readBytes())
-            // The deployer's fallback expression, against the real helper.
-            val usable = try {
-                if (!target.exists() || target.length() == 0L) -1L else crcOf(target.readBytes())
-            } catch (_: Exception) {
-                -1L
-            }
-            assertEquals(expected, usable)
-            assertTrue("a usable jar must not read as unknown state", usable != -1L)
-
-            val empty = File(dir, "empty.jar").apply { writeBytes(ByteArray(0)) }
-            val unusable = try {
-                if (!empty.exists() || empty.length() == 0L) -1L else crcOf(empty.readBytes())
-            } catch (_: Exception) {
-                -1L
-            }
-            assertEquals("an empty jar is not usable", -1L, unusable)
+            val failingDeployer = AssetDeployer(object : AssetSource {
+                override fun read(assetName: String): ByteArray {
+                    throw java.io.IOException("simulated asset failure")
+                }
+            })
+            assertNull(
+                "刷新失败必须 fail-closed 返回 null，不得回退使用磁盘上的旧文件",
+                failingDeployer.ensureCurrent("vd-server.jar", target)
+            )
         } finally {
             dir.deleteRecursively()
         }
