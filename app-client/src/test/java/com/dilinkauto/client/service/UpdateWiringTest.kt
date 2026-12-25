@@ -1,0 +1,85 @@
+package com.dilinkauto.client.service
+
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+
+/**
+ * 源码级钉子（issue #396）：把自更新评审 OBS-1~4 的接线固定住。
+ *
+ * 纯逻辑（恢复判定 / 状态迁移）由 [UpdatePendingPolicyTest] / [UpdateStateMachineTest]
+ * 覆盖；这里只钉「副作用代码有没有真的调这些判定」，防止以后被改回旧行为。
+ */
+class UpdateWiringTest {
+
+    private val manager = sourceOf("app-client/src/main/java/com/dilinkauto/client/service/UpdateManager.kt")
+    private val installer = sourceOf("app-client/src/main/java/com/dilinkauto/client/service/ApkInstaller.kt")
+    private val ui = sourceOf("app-client/src/main/java/com/dilinkauto/client/ui/UpdateUi.kt")
+
+    @Test
+    fun `OBS-1 init restores verified pending apk instead of deleting it unconditionally`() {
+        val init = manager.substringAfter("fun init(context: Context)").substringBefore("private fun restorePendingPackage")
+        assertTrue("init() 必须走 restorePendingPackage 判定后再决定删不删包", init.contains("restorePendingPackage("))
+        assertFalse(
+            "init() 不得再无条件删除 update.apk（OBS-1 的原缺陷）",
+            init.contains("try { File(app.filesDir, APK_NAME).delete() } catch (_: Exception) {}")
+        )
+        assertTrue("下载校验通过后必须落盘待安装元数据", manager.contains("persistPendingMeta("))
+        assertTrue("安装成功清理更新包时必须同步清元数据", manager.contains("clearPendingMeta("))
+    }
+
+    @Test
+    fun `OBS-2 install failure keeps version and retry dispatches to install instead of re-download`() {
+        assertTrue(
+            "installUpdate() 必须接受 Error(REINSTALL) 直接重试安装",
+            manager.contains("UpdateStateMachine.startRetryInstall(it)")
+        )
+        assertTrue(
+            "Error 的「重试」必须按 retry 类型分流（REINSTALL 走 installUpdate）",
+            ui.contains("UpdateRetry.REINSTALL -> UpdateManager.installUpdate()")
+        )
+        assertTrue(
+            "检查/下载失败的 Error 仍走重新检查",
+            ui.contains("UpdateRetry.RECHECK -> UpdateManager.checkForUpdate(force = true)")
+        )
+    }
+
+    @Test
+    fun `OBS-3 system installer checks unknown-sources permission and guides to settings`() {
+        assertTrue("拉起系统安装器前必须查 canRequestPackageInstalls()", installer.contains("canRequestPackageInstalls()"))
+        assertTrue(
+            "未授权时必须跳转 ACTION_MANAGE_UNKNOWN_APP_SOURCES 授权页",
+            installer.contains("Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES")
+        )
+        assertTrue(
+            "未授权分支必须与成功拉起区分（UnknownSourcesSettingsOpened）",
+            installer.contains("SystemInstallResult.UnknownSourcesSettingsOpened")
+        )
+        assertTrue(
+            "未授权时状态给出可操作文案（update_unknown_sources_required）",
+            manager.contains("R.string.update_unknown_sources_required")
+        )
+    }
+
+    @Test
+    fun `OBS-4 check failure also records the cooldown timestamp`() {
+        val check = manager.substringAfter("fun checkForUpdate(").substringBefore("private fun failCheck")
+        val attempts = Regex("recordCheckAttempt\\(p\\)").findAll(check).count()
+        assertTrue(
+            "checkForUpdate 的成功/失败/版本为空分支都要记录检查时间戳，现有 $attempts 处（应为 4）",
+            attempts >= 4
+        )
+    }
+
+    /** Gradle 测试工作目录不保证是仓库根，向上找到含源文件的目录。 */
+    private fun sourceOf(relativePath: String): String {
+        var dir: File? = File(".").absoluteFile
+        while (dir != null) {
+            val candidate = File(dir, relativePath)
+            if (candidate.isFile) return candidate.readText()
+            dir = dir.parentFile
+        }
+        error("找不到 $relativePath —— 测试工作目录：${File(".").absolutePath}")
+    }
+}

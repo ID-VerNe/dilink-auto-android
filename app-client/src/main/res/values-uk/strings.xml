@@ -226,4 +226,5 @@
     <string name="update_signature_mismatch">Підпис APK не збігається з підписом застосунку</string>
     <string name="update_check_failed">Помилка перевірки оновлень: %1$s</string>
     <string name="update_install_failed">Помилка встановлення: %1$s</string>
+    <string name="update_unknown_sources_required">Спершу дозвольте встановлення невідомих програм — сторінка дозволу вже відкрита; потім натисніть «Повторити»</string>
 </resources>

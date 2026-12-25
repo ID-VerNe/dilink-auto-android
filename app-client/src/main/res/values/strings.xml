@@ -228,4 +228,5 @@
     <string name="update_signature_mismatch">Update APK signature does not match this app</string>
     <string name="update_check_failed">Update check failed: %1$s</string>
     <string name="update_install_failed">Install failed: %1$s</string>
+    <string name="update_unknown_sources_required">Allow installing unknown apps first — the permission page is open; tap Retry when done</string>
 </resources>

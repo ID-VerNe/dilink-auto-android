@@ -41,6 +41,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.dilinkauto.client.R
 import com.dilinkauto.client.service.UpdateManager
+import com.dilinkauto.client.service.UpdateRetry
 import com.dilinkauto.client.service.UpdateState
 
 private val UPDATE_GREEN = Color(0xFF4CAF50)
@@ -255,7 +256,17 @@ fun AboutUpdateSection() {
         is UpdateState.Error -> {
             Text(s.message, style = MaterialTheme.typography.bodySmall, color = UPDATE_RED)
             Spacer(Modifier.height(4.dp))
-            TextButton(onClick = { UpdateManager.checkForUpdate(force = true) }, contentPadding = PaddingValues(0.dp)) {
+            // issue #396 OBS-2：安装失败且本地已校验包还在时，重试直接重走安装（不整轮重下）；
+            // 检查/下载失败才重新检查。
+            TextButton(
+                onClick = {
+                    when (s.retry) {
+                        UpdateRetry.REINSTALL -> UpdateManager.installUpdate()
+                        UpdateRetry.RECHECK -> UpdateManager.checkForUpdate(force = true)
+                    }
+                },
+                contentPadding = PaddingValues(0.dp)
+            ) {
                 Text(stringResource(R.string.updates_retry), color = MaterialTheme.colorScheme.primary)
             }
         }

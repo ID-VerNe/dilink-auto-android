@@ -226,4 +226,5 @@
     <string name="update_signature_mismatch">La signature de l’APK ne correspond pas à cette application</string>
     <string name="update_check_failed">Échec de la recherche de mise à jour : %1$s</string>
     <string name="update_install_failed">Échec de l’installation : %1$s</string>
+    <string name="update_unknown_sources_required">Autorisez d’abord l’installation d’applications inconnues — la page d’autorisation est ouverte ; touchez « Réessayer » ensuite</string>
 </resources>
