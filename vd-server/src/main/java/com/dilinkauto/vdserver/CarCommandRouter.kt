@@ -376,8 +376,8 @@ internal class CarCommandRouter(
      * 认任务的两条路：先按 `type=home`（[ActivityDumpParser.homeTaskId]），认不出再用
      * `resolve-activity` 解析出的 launcher 包名按 `A=` 兜底（[ActivityDumpParser.taskIdByPackage]）。
      *
-     * 同步执行（创建期命令本来就串行）：1 次 dumpsys + 1 次 move-stack + 400ms 复查，
-     * 失败只记日志，绝不阻塞会话。
+     * 同步执行（创建期命令本来就串行）：
+     * 1 次 dumpsys + 1 次 move-stack + 400ms 复查，失败只记日志，绝不阻塞会话。
      */
     fun ensureHomeTaskInDisplay(id: Int) {
         if (id < 0) return

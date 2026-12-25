@@ -15,7 +15,12 @@ import com.dilinkauto.protocol.VdDeploy
 import com.dilinkauto.protocol.adb.UsbAdbConnection
 import com.dilinkauto.server.R
 import com.dilinkauto.server.adb.RemoteAdbController
-import kotlinx.coroutines.*
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 
 /**

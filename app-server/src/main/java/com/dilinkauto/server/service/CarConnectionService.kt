@@ -12,7 +12,16 @@ import android.net.NetworkRequest
 import android.os.Binder
 import android.os.IBinder
 import android.view.Surface
-import com.dilinkauto.protocol.*
+import com.dilinkauto.protocol.AppInfo
+import com.dilinkauto.protocol.AppInfoDataMessage
+import com.dilinkauto.protocol.BackoffPolicy
+import com.dilinkauto.protocol.ControlMsg
+import com.dilinkauto.protocol.ForegroundNotifier
+import com.dilinkauto.protocol.MediaAction
+import com.dilinkauto.protocol.MediaMetadata
+import com.dilinkauto.protocol.PlaybackState
+import com.dilinkauto.protocol.Ports
+import com.dilinkauto.protocol.TouchEvent
 import com.dilinkauto.server.CarCrashHandler
 import com.dilinkauto.server.CarCrashReport
 import com.dilinkauto.server.R
@@ -21,9 +30,17 @@ import com.dilinkauto.server.adb.RemoteAdbController
 import com.dilinkauto.server.decoder.AudioPlayer
 import com.dilinkauto.server.decoder.CarAudioFocusManager
 import com.dilinkauto.server.decoder.VideoDecoder
-import kotlinx.coroutines.*
-import kotlinx.coroutines.flow.*
-
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collect
 /**
  * 车机端核心前台 Service 与依赖注入根（SRP：纯粹作为宿主与协调中心）。
  *
