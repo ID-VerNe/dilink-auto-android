@@ -3,10 +3,17 @@ package com.dilinkauto.protocol
 import android.content.Context
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
+import android.os.Build
+import androidx.annotation.RequiresApi
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.suspendCancellableCoroutine
+import java.net.Inet4Address
+import java.net.InetAddress
+import java.util.Collections
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executor
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
@@ -76,6 +83,112 @@ object Discovery {
         }
     }
 
+    internal fun selectHostAddress(addresses: List<InetAddress>): String? {
+        val selected = addresses.firstOrNull { it is Inet4Address } ?: addresses.firstOrNull()
+        return selected?.hostAddress
+    }
+
+    internal fun buildDiscoveredService(
+        name: String?,
+        host: String?,
+        port: Int,
+        attributes: Map<String, ByteArray?>?
+    ): DiscoveredService? {
+        if (name.isNullOrEmpty() || host.isNullOrEmpty()) return null
+        // A resolved port outside the protocol's known range is
+        // another impostor tell — drop instead of offering it.
+        if (port !in 1..65535) {
+            android.util.Log.w("Discovery", "Ignoring service with invalid port: $port")
+            return null
+        }
+        return DiscoveredService(
+            name = name,
+            host = host,
+            port = port,
+            deviceName = attributes?.get("device")?.let { String(it) } ?: "Unknown"
+        )
+    }
+
+    @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+    private class Api34ServiceResolver(
+        private val nsdManager: NsdManager,
+        private val onResolved: (DiscoveredService) -> Unit
+    ) {
+        private val activeCallbacks: MutableSet<NsdManager.ServiceInfoCallback> =
+            Collections.newSetFromMap(ConcurrentHashMap())
+        private val directExecutor = Executor { it.run() }
+
+        fun resolve(serviceInfo: NsdServiceInfo) {
+            val callback = object : NsdManager.ServiceInfoCallback {
+                override fun onServiceInfoCallbackRegistrationFailed(errorCode: Int) {
+                    activeCallbacks.remove(this)
+                }
+
+                override fun onServiceUpdated(info: NsdServiceInfo) {
+                    val host = selectHostAddress(info.hostAddresses)
+                    val service = buildDiscoveredService(
+                        name = info.serviceName,
+                        host = host,
+                        port = info.port,
+                        attributes = info.attributes
+                    )
+                    unregister(this)
+                    if (service != null) {
+                        onResolved(service)
+                    }
+                }
+
+                override fun onServiceLost() {
+                    unregister(this)
+                }
+
+                override fun onServiceInfoCallbackUnregistered() {
+                    activeCallbacks.remove(this)
+                }
+            }
+
+            activeCallbacks.add(callback)
+            try {
+                nsdManager.registerServiceInfoCallback(serviceInfo, directExecutor, callback)
+            } catch (_: Exception) {
+                activeCallbacks.remove(callback)
+            }
+        }
+
+        private fun unregister(callback: NsdManager.ServiceInfoCallback) {
+            if (activeCallbacks.remove(callback)) {
+                try {
+                    nsdManager.unregisterServiceInfoCallback(callback)
+                } catch (_: Exception) {}
+            }
+        }
+
+        fun unregisterAll() {
+            activeCallbacks.toList().forEach { unregister(it) }
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun resolveServiceLegacy(
+        nsdManager: NsdManager,
+        serviceInfo: NsdServiceInfo,
+        onResolved: (DiscoveredService) -> Unit
+    ) {
+        nsdManager.resolveService(serviceInfo, object : NsdManager.ResolveListener {
+            override fun onResolveFailed(info: NsdServiceInfo, errorCode: Int) {}
+
+            override fun onServiceResolved(info: NsdServiceInfo) {
+                val service = buildDiscoveredService(
+                    name = info.serviceName,
+                    host = info.host?.hostAddress,
+                    port = info.port,
+                    attributes = info.attributes
+                ) ?: return
+                onResolved(service)
+            }
+        })
+    }
+
     /**
      * Discovers DiLink-Auto services on the local network.
      * Call this from the car (server) side.
@@ -84,6 +197,11 @@ object Discovery {
      */
     fun discoverServices(context: Context): Flow<DiscoveredService> = callbackFlow {
         val nsdManager = context.getSystemService(Context.NSD_SERVICE) as NsdManager
+        val api34Resolver = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            Api34ServiceResolver(nsdManager) { trySend(it) }
+        } else {
+            null
+        }
 
         val listener = object : NsdManager.DiscoveryListener {
             override fun onDiscoveryStarted(serviceType: String) {}
@@ -102,28 +220,11 @@ object Discovery {
                     return
                 }
                 // Resolve the service to get IP and port
-                nsdManager.resolveService(serviceInfo, object : NsdManager.ResolveListener {
-                    override fun onResolveFailed(info: NsdServiceInfo, errorCode: Int) {}
-
-                    override fun onServiceResolved(info: NsdServiceInfo) {
-                        val host = info.host?.hostAddress ?: return
-                        // A resolved port outside the protocol's known range is
-                        // another impostor tell — drop instead of offering it.
-                        val port = info.port
-                        if (port !in 1..65535) {
-                            android.util.Log.w("Discovery", "Ignoring service with invalid port: $port")
-                            return
-                        }
-                        val service = DiscoveredService(
-                            name = info.serviceName,
-                            host = host,
-                            port = port,
-                            deviceName = info.attributes["device"]
-                                ?.let { String(it) } ?: "Unknown"
-                        )
-                        trySend(service)
-                    }
-                })
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                    api34Resolver?.resolve(serviceInfo)
+                } else {
+                    resolveServiceLegacy(nsdManager, serviceInfo) { trySend(it) }
+                }
             }
 
             override fun onServiceLost(serviceInfo: NsdServiceInfo) {}
@@ -141,6 +242,9 @@ object Discovery {
         nsdManager.discoverServices(SERVICE_TYPE, NsdManager.PROTOCOL_DNS_SD, listener)
 
         awaitClose {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                api34Resolver?.unregisterAll()
+            }
             try {
                 nsdManager.stopServiceDiscovery(listener)
             } catch (_: Exception) {}

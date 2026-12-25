@@ -1,6 +1,7 @@
 package com.dilinkauto.client.service
 
-import android.net.wifi.WifiManager
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import com.dilinkauto.client.FileLog
 import com.dilinkauto.protocol.Ipv4Validator
 import com.dilinkauto.protocol.Ports
@@ -15,6 +16,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import java.io.IOException
+import java.net.Inet4Address
 import java.net.InetSocketAddress
 import java.net.Socket
 import kotlin.coroutines.resume
@@ -190,11 +192,7 @@ object CarIpLocator {
 
         // 6. Gateway
         try {
-            val ip = gatewayIpOverride?.invoke() ?: run {
-                @Suppress("DEPRECATION")
-                val wm = wifiManager ?: return@withLock null
-                com.dilinkauto.protocol.WifiGatewayIp.format(wm.dhcpInfo.gateway)
-            }
+            val ip = gatewayIpOverride?.invoke() ?: resolveWifiGatewayIp(connectivityManager)
             if (ip != null && visitedIps.add(ip) && probe(ip, CAR_ADB_PORT, DEFAULT_PROBE_TIMEOUT_MS)) {
                 FileLog.i(TAG, "Found car ADB at $ip (gateway)")
                 return@withLock ip
@@ -205,15 +203,30 @@ object CarIpLocator {
     }
 
     /**
-     * WiFi manager — set by [ConnectionService] at startup (avoids a static
-     * Service reference).
+     * Connectivity manager — set by [ConnectionService] at startup (avoids a
+     * static Service reference).
      *
      * `@Volatile` is enough for the assignment itself (audit A-M8): the race
      * the audit flagged was not this publication but two concurrent
      * [findCarAdb] sweeps — see [scanMutex].
      */
     @Volatile
-    var wifiManager: WifiManager? = null
+    var connectivityManager: ConnectivityManager? = null
+
+    private fun resolveWifiGatewayIp(cm: ConnectivityManager?): String? {
+        if (cm == null) return null
+        val network = cm.activeNetwork ?: return null
+        val caps = cm.getNetworkCapabilities(network) ?: return null
+        if (!caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) return null
+        val linkProps = cm.getLinkProperties(network) ?: return null
+        return linkProps.routes
+            .firstOrNull { route ->
+                val gw = route.gateway
+                route.isDefaultRoute && gw is Inet4Address && !gw.isAnyLocalAddress
+            }
+            ?.gateway
+            ?.hostAddress
+    }
 
     /**
      * Last-published snapshot of this device's local IPv4 addresses.

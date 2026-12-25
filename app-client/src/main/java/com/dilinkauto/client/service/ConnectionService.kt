@@ -235,10 +235,10 @@ class ConnectionService : Service() {
         deployAssets()
         logDeviceInfo()
         cacheDefaultIme()
-        // Wire the extracted locator's WiFi dependency (avoids passing the Service
+        // Wire the extracted locator's connectivity dependency (avoids passing the Service
         // into CarIpLocator; the locator is a plain object for unit-testability).
-        @Suppress("DEPRECATION")
-        CarIpLocator.wifiManager = applicationContext.getSystemService(WIFI_SERVICE) as? android.net.wifi.WifiManager
+        CarIpLocator.connectivityManager =
+            applicationContext.getSystemService(CONNECTIVITY_SERVICE) as? ConnectivityManager
         // A-M8: publish the subnet snapshot once here instead of enumerating
         // interfaces per scan; findCarAdb is additionally serialized (Mutex).
         refreshSubnetSnapshot()
