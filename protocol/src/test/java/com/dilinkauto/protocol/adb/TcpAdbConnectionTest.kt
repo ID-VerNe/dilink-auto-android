@@ -178,4 +178,89 @@ class TcpAdbConnectionTest {
             }
         }
     }
+
+    @Test
+    fun `shell returns 0 and drains output when A_OKAY A_WRTE A_CLSE arrive back-to-back`() {
+        java.net.ServerSocket(0).use { server ->
+            val tempDir = java.io.File(System.getProperty("java.io.tmpdir"), "adb_test_fast_${System.nanoTime()}")
+            tempDir.mkdirs()
+            val conn = TcpAdbConnection("127.0.0.1", server.localPort, tempDir)
+
+            val serverThread = Thread {
+                val client = server.accept()
+                val inp = client.getInputStream()
+                val out = client.getOutputStream()
+
+                TcpAdbConnection.readMessageFrom(inp)
+                out.write(AdbProtocol.encode(AdbProtocol.A_CNXN, 0x01000000, 4096, "device::\u0000".toByteArray()))
+                out.flush()
+
+                // 连续多次短命令：单次 flush 连续下发 A_OKAY + A_WRTE + A_CLSE，放大建流即关闭的时序窗口
+                repeat(20) { idx ->
+                    val open = TcpAdbConnection.readMessageFrom(inp)
+                    assertEquals(AdbProtocol.A_OPEN, open.command)
+                    val localId = open.arg0
+                    val remoteId = 200 + idx
+                    out.write(AdbProtocol.encode(AdbProtocol.A_OKAY, remoteId, localId, null))
+                    out.write(AdbProtocol.encode(AdbProtocol.A_WRTE, remoteId, localId, "fast-$idx\n".toByteArray()))
+                    out.write(AdbProtocol.encodeClose(remoteId, localId))
+                    out.flush()
+
+                    val ack = TcpAdbConnection.readMessageFrom(inp)
+                    assertEquals(AdbProtocol.A_OKAY, ack.command)
+                }
+            }
+            serverThread.start()
+
+            try {
+                assertTrue("connect must succeed", conn.connect())
+                repeat(20) { idx ->
+                    val out = StringBuilder()
+                    val rc = conn.shell("echo fast-$idx", out)
+                    assertEquals("第 $idx 次短命令必须返回 0", 0, rc)
+                    assertEquals("fast-$idx\n", out.toString())
+                }
+            } finally {
+                conn.close()
+                serverThread.join(5000)
+                tempDir.deleteRecursively()
+            }
+        }
+    }
+
+    @Test
+    fun `shell returns -1 when peer rejects A_OPEN with A_CLSE`() {
+        java.net.ServerSocket(0).use { server ->
+            val tempDir = java.io.File(System.getProperty("java.io.tmpdir"), "adb_test_reject_${System.nanoTime()}")
+            tempDir.mkdirs()
+            val conn = TcpAdbConnection("127.0.0.1", server.localPort, tempDir)
+
+            val serverThread = Thread {
+                val client = server.accept()
+                val inp = client.getInputStream()
+                val out = client.getOutputStream()
+
+                TcpAdbConnection.readMessageFrom(inp)
+                out.write(AdbProtocol.encode(AdbProtocol.A_CNXN, 0x01000000, 4096, "device::\u0000".toByteArray()))
+                out.flush()
+
+                val open = TcpAdbConnection.readMessageFrom(inp)
+                assertEquals(AdbProtocol.A_OPEN, open.command)
+                // 未回 A_OKAY 直接回 A_CLSE 表示拒绝建流
+                out.write(AdbProtocol.encodeClose(300, open.arg0))
+                out.flush()
+            }
+            serverThread.start()
+
+            try {
+                assertTrue("connect must succeed", conn.connect())
+                val rc = conn.shell("echo rejected")
+                assertEquals("对端直接 A_CLSE 拒绝建流时必须返回 -1", -1, rc)
+            } finally {
+                conn.close()
+                serverThread.join(5000)
+                tempDir.deleteRecursively()
+            }
+        }
+    }
 }
