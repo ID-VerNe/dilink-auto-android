@@ -40,6 +40,7 @@ open class TcpAdbConnection(
     private var authSignatureSent = false
     private val streamData = java.util.concurrent.ConcurrentHashMap<Int, java.util.concurrent.BlockingQueue<ByteArray>>()
     private val streamPeerIds = java.util.concurrent.ConcurrentHashMap<Int, Int>()
+    private val streamOpened = java.util.concurrent.ConcurrentHashMap<Int, Boolean>()
     private val streamClosed = java.util.concurrent.ConcurrentHashMap<Int, Boolean>()
     private val streamOpenLatch = java.util.concurrent.ConcurrentHashMap<Int, java.util.concurrent.CountDownLatch>()
     private val writeLock = Any()
@@ -92,6 +93,7 @@ open class TcpAdbConnection(
                 }
             } catch (_: Exception) {
             } finally {
+                readerRunning = false
                 cleanupStreams()
             }
         }, "TcpAdb-Reader").apply {
@@ -106,6 +108,7 @@ open class TcpAdbConnection(
         when (msg.command) {
             AdbProtocol.A_OKAY -> {
                 streamPeerIds[localId] = peerRemoteId
+                streamOpened[localId] = true
                 streamOpenLatch[localId]?.countDown()
             }
             AdbProtocol.A_WRTE -> {
@@ -131,6 +134,7 @@ open class TcpAdbConnection(
         val queue = java.util.concurrent.LinkedBlockingQueue<ByteArray>()
         val openLatch = java.util.concurrent.CountDownLatch(1)
         streamData[localId] = queue
+        streamOpened[localId] = false
         streamClosed[localId] = false
         streamOpenLatch[localId] = openLatch
 
@@ -138,16 +142,30 @@ open class TcpAdbConnection(
             val openBytes = "shell:$command".toByteArray(Charsets.UTF_8)
             writeRaw(AdbProtocol.encode(AdbProtocol.A_OPEN, localId, 0, openBytes))
 
-            if (!openLatch.await(10, java.util.concurrent.TimeUnit.SECONDS) || streamClosed[localId] == true) {
+            // 短命令可能在调用线程从 openLatch 唤醒前就完成 A_OKAY -> A_WRTE -> A_CLSE，
+            // 因此只用 streamOpened 判断是否建流成功，再用循环把队列中已到达的数据排空。
+            if (!openLatch.await(10, java.util.concurrent.TimeUnit.SECONDS) || streamOpened[localId] != true) {
                 return -1
             }
 
             val deadline = System.currentTimeMillis() + 30000L
             val output = outputSink ?: StringBuilder()
-            while (streamClosed[localId] != true && System.currentTimeMillis() < deadline) {
-                val chunk = queue.poll(500, java.util.concurrent.TimeUnit.MILLISECONDS)
-                if (chunk != null && chunk.isNotEmpty()) {
+            while (System.currentTimeMillis() < deadline) {
+                val closedBeforePoll = streamClosed[localId] == true
+                val disconnected = !isConnected || !readerRunning
+                val chunk = if (closedBeforePoll || disconnected) {
+                    queue.poll()
+                } else {
+                    queue.poll(500, java.util.concurrent.TimeUnit.MILLISECONDS)
+                }
+                if (chunk == null) {
+                    if (closedBeforePoll || disconnected) break
+                    continue
+                }
+                if (chunk.isNotEmpty()) {
                     output.append(String(chunk, Charsets.UTF_8))
+                } else if ((streamClosed[localId] == true || !isConnected || !readerRunning) && queue.isEmpty()) {
+                    break
                 }
             }
             if (streamClosed[localId] == true) 0 else -1
@@ -156,6 +174,7 @@ open class TcpAdbConnection(
         } finally {
             streamData.remove(localId)
             streamPeerIds.remove(localId)
+            streamOpened.remove(localId)
             streamClosed.remove(localId)
             streamOpenLatch.remove(localId)
         }
@@ -169,6 +188,7 @@ open class TcpAdbConnection(
         val queue = java.util.concurrent.ArrayBlockingQueue<ByteArray>(64)
         val openLatch = java.util.concurrent.CountDownLatch(1)
         streamData[localId] = queue
+        streamOpened[localId] = false
         streamClosed[localId] = false
         streamOpenLatch[localId] = openLatch
 
@@ -176,9 +196,10 @@ open class TcpAdbConnection(
             val openBytes = "shell:$command".toByteArray(Charsets.UTF_8)
             writeRaw(AdbProtocol.encode(AdbProtocol.A_OPEN, localId, 0, openBytes))
 
-            if (!openLatch.await(10, java.util.concurrent.TimeUnit.SECONDS) || streamClosed[localId] == true) {
+            if (!openLatch.await(10, java.util.concurrent.TimeUnit.SECONDS) || streamOpened[localId] != true) {
                 streamData.remove(localId)
                 streamPeerIds.remove(localId)
+                streamOpened.remove(localId)
                 streamClosed.remove(localId)
                 streamOpenLatch.remove(localId)
                 -1
@@ -188,6 +209,7 @@ open class TcpAdbConnection(
         } catch (e: Exception) {
             streamData.remove(localId)
             streamPeerIds.remove(localId)
+            streamOpened.remove(localId)
             streamClosed.remove(localId)
             streamOpenLatch.remove(localId)
             -1
@@ -220,6 +242,7 @@ open class TcpAdbConnection(
         }
         streamData.clear()
         streamPeerIds.clear()
+        streamOpened.clear()
         streamClosed.clear()
         streamOpenLatch.clear()
     }

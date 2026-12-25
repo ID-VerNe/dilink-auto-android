@@ -57,18 +57,21 @@
 ## 4. 构建与验证（PowerShell）
 
 ```powershell
-# 本机全模块单测（按需挑模块，避免每次全跑）
-.\gradlew.bat :protocol-core:test :vd-server:test :app-server:test
+# 与 CI 对齐的完整六模块门禁（五模块 Linux/Android + 桌面端 Windows）
+.\gradlew.bat :app-client:assembleDebug :app-client:testDebugUnitTest :vd-server:testDebugUnitTest :app-server:testDebugUnitTest :protocol-core:test :protocol:testDebugUnitTest :app-desktop:test
 
-# 与 CI 对齐的最小门禁（单次 gradle 调用避免重复挂载 buildVdServer / embedServerApk）
-.\gradlew.bat :app-client:lintDebug :app-client:assembleDebug :app-client:testDebugUnitTest :vd-server:testDebugUnitTest
+# 与 CI lint job 对齐
+.\gradlew.bat :app-client:lintDebug
 
 # 与 CI script-tests 对齐的离线脚本与发版 Python 检查（需已激活含 Pillow 的 .vnev，PowerShell 中调用 Git Bash）
 bash scripts/lib/mock-adb/run-mock-test.sh --offline-only
 python scripts/test_release_scripts.py -v
+
+# 仅跑单个模块单测时可按需裁剪（如开发期快速回归）
+.\gradlew.bat :protocol-core:test :app-desktop:test
 ```
 
-`.github/workflows/build.yml` 在 push 与 PR 上并行运行 `lint`（`:app-client:lintDebug`）、`build-and-test`（发版脚本单测 + `:app-client:assembleDebug :app-client:testDebugUnitTest :vd-server:testDebugUnitTest`，`:vd-server` 承载 BuildRevisionNotInlinedTest，issue #178）与 `script-tests`（`bash scripts/lib/mock-adb/run-mock-test.sh --offline-only` + `python scripts/test_release_scripts.py -v`），并由 `ci-gate` 汇总最终门禁状态（PR 推送新提交会自动取消同一 PR 的旧运行，`push main` 不取消）；CI 复用 runner 预装 Android SDK，Gradle 启用 caching/parallel。`.github/workflows/build-release.yml` 通过共享的 `.github/workflows/verify-reusable.yml` 作为发版前置阻塞 `verify` job；其余模块的单测需要本机跑。PR 的「测试」段必须贴原始输出（不是「已通过」）。
+`.github/workflows/build.yml` 在 push 与 PR 上并行运行四条门禁并由 `ci-gate` 汇总最终状态（PR 推送新提交会自动取消同一 PR 的旧运行，`push main` 不取消）：`lint`（`:app-client:lintDebug`）、`build-and-test`（发版脚本单测 + `:app-client:assembleDebug :app-client:testDebugUnitTest :vd-server:testDebugUnitTest :app-server:testDebugUnitTest :protocol-core:test :protocol:testDebugUnitTest`，`:vd-server` 承载 BuildRevisionNotInlinedTest，issue #178）、`script-tests`（`bash scripts/lib/mock-adb/run-mock-test.sh --offline-only` + `python scripts/test_release_scripts.py -v`）、`test-desktop`（`windows-latest` 执行 `:app-desktop:test`）。CI 复用 runner 预装 Android SDK，Gradle 启用 caching/parallel。`.github/workflows/build-release.yml` 通过共享的 `.github/workflows/verify-reusable.yml` 作为发版前置阻塞 `verify` job。PR 的「测试」段必须贴原始输出（不是「已通过」）。
 
 ## 5. 现场取证
 

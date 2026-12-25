@@ -122,20 +122,29 @@ class TcpAdbConnectionTest {
                 out.write(AdbProtocol.encode(AdbProtocol.A_OKAY, bgRemoteId, bgLocalId, null))
                 out.flush()
 
-                // Send background stream WRTE and CLSE
+                // Send background stream WRTE
                 out.write(AdbProtocol.encode(AdbProtocol.A_WRTE, bgRemoteId, bgLocalId, "bg output\n".toByteArray()))
                 out.flush()
 
-                // Read A_OKAY ack from client for WRTE
-                val ackWrte = TcpAdbConnection.readMessageFrom(inp)
-                assertEquals(AdbProtocol.A_OKAY, ackWrte.command)
+                // 3. 客户端 reader 线程回背景流 A_OKAY 与主线程发同步 shell A_OPEN 并发，
+                //    TCP 上到达顺序不固定，mock server 按到达顺序分别处理两条消息。
+                var bgAcked = false
+                var openSync: TcpAdbConnection.AdbMessage? = null
+                while (!bgAcked || openSync == null) {
+                    val msg = TcpAdbConnection.readMessageFrom(inp)
+                    when {
+                        msg.command == AdbProtocol.A_OKAY && !bgAcked -> {
+                            bgAcked = true
+                            out.write(AdbProtocol.encodeClose(bgRemoteId, bgLocalId))
+                            out.flush()
+                        }
+                        msg.command == AdbProtocol.A_OPEN && openSync == null -> {
+                            openSync = msg
+                        }
+                        else -> throw AssertionError("Unexpected ADB command while awaiting bg A_OKAY and sync A_OPEN: ${msg.command}")
+                    }
+                }
 
-                out.write(AdbProtocol.encodeClose(bgRemoteId, bgLocalId))
-                out.flush()
-
-                // 3. Read A_OPEN for sync shell
-                val openSync = TcpAdbConnection.readMessageFrom(inp)
-                assertEquals(AdbProtocol.A_OPEN, openSync.command)
                 val syncLocalId = openSync.arg0
                 val syncRemoteId = 101
                 out.write(AdbProtocol.encode(AdbProtocol.A_OKAY, syncRemoteId, syncLocalId, null))
@@ -162,6 +171,91 @@ class TcpAdbConnectionTest {
                 val rc = conn.shell("echo hello", syncOutput)
                 assertEquals("shell must succeed (rc=0) despite background stream output", 0, rc)
                 assertEquals("sync output\n", syncOutput.toString())
+            } finally {
+                conn.close()
+                serverThread.join(5000)
+                tempDir.deleteRecursively()
+            }
+        }
+    }
+
+    @Test
+    fun `shell returns 0 and drains output when A_OKAY A_WRTE A_CLSE arrive back-to-back`() {
+        java.net.ServerSocket(0).use { server ->
+            val tempDir = java.io.File(System.getProperty("java.io.tmpdir"), "adb_test_fast_${System.nanoTime()}")
+            tempDir.mkdirs()
+            val conn = TcpAdbConnection("127.0.0.1", server.localPort, tempDir)
+
+            val serverThread = Thread {
+                val client = server.accept()
+                val inp = client.getInputStream()
+                val out = client.getOutputStream()
+
+                TcpAdbConnection.readMessageFrom(inp)
+                out.write(AdbProtocol.encode(AdbProtocol.A_CNXN, 0x01000000, 4096, "device::\u0000".toByteArray()))
+                out.flush()
+
+                // 连续多次短命令：单次 flush 连续下发 A_OKAY + A_WRTE + A_CLSE，放大建流即关闭的时序窗口
+                repeat(20) { idx ->
+                    val open = TcpAdbConnection.readMessageFrom(inp)
+                    assertEquals(AdbProtocol.A_OPEN, open.command)
+                    val localId = open.arg0
+                    val remoteId = 200 + idx
+                    out.write(AdbProtocol.encode(AdbProtocol.A_OKAY, remoteId, localId, null))
+                    out.write(AdbProtocol.encode(AdbProtocol.A_WRTE, remoteId, localId, "fast-$idx\n".toByteArray()))
+                    out.write(AdbProtocol.encodeClose(remoteId, localId))
+                    out.flush()
+
+                    val ack = TcpAdbConnection.readMessageFrom(inp)
+                    assertEquals(AdbProtocol.A_OKAY, ack.command)
+                }
+            }
+            serverThread.start()
+
+            try {
+                assertTrue("connect must succeed", conn.connect())
+                repeat(20) { idx ->
+                    val out = StringBuilder()
+                    val rc = conn.shell("echo fast-$idx", out)
+                    assertEquals("第 $idx 次短命令必须返回 0", 0, rc)
+                    assertEquals("fast-$idx\n", out.toString())
+                }
+            } finally {
+                conn.close()
+                serverThread.join(5000)
+                tempDir.deleteRecursively()
+            }
+        }
+    }
+
+    @Test
+    fun `shell returns -1 when peer rejects A_OPEN with A_CLSE`() {
+        java.net.ServerSocket(0).use { server ->
+            val tempDir = java.io.File(System.getProperty("java.io.tmpdir"), "adb_test_reject_${System.nanoTime()}")
+            tempDir.mkdirs()
+            val conn = TcpAdbConnection("127.0.0.1", server.localPort, tempDir)
+
+            val serverThread = Thread {
+                val client = server.accept()
+                val inp = client.getInputStream()
+                val out = client.getOutputStream()
+
+                TcpAdbConnection.readMessageFrom(inp)
+                out.write(AdbProtocol.encode(AdbProtocol.A_CNXN, 0x01000000, 4096, "device::\u0000".toByteArray()))
+                out.flush()
+
+                val open = TcpAdbConnection.readMessageFrom(inp)
+                assertEquals(AdbProtocol.A_OPEN, open.command)
+                // 未回 A_OKAY 直接回 A_CLSE 表示拒绝建流
+                out.write(AdbProtocol.encodeClose(300, open.arg0))
+                out.flush()
+            }
+            serverThread.start()
+
+            try {
+                assertTrue("connect must succeed", conn.connect())
+                val rc = conn.shell("echo rejected")
+                assertEquals("对端直接 A_CLSE 拒绝建流时必须返回 -1", -1, rc)
             } finally {
                 conn.close()
                 serverThread.join(5000)
