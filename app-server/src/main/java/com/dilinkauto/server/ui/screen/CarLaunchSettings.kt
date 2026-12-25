@@ -311,6 +311,8 @@ internal fun ThemeModeSection(
         }
     }
 }
+
+/**
  * 生成 [SettingSection] 手动输入框的无障碍名称：96dp 窄输入框的浮动标签只放单位或短提示，
  * 读屏器通过此组合串同时播报设置项标题与单位（WCAG 2.2 SC 4.1.2 / 3.3.2）。
  */
