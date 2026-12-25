@@ -145,10 +145,6 @@ fun OnboardingScreen(
     var manualIp by rememberSaveable { mutableStateOf("") }
     var showManualIp by rememberSaveable { mutableStateOf(false) }
     var ipValidationError by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(resolvedInstallStatus, showManualIp) {
-        if (resolvedInstallStatus == InstallStatus.ERROR) showManualIp = true
-        if (!showManualIp) ipValidationError = null
-    }
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -182,6 +178,11 @@ fun OnboardingScreen(
 
     val resolvedInstallStatus = installStatusKind ?: InstallStatus.parse(installStatus)
     val isCarInstallDone = resolvedInstallStatus == InstallStatus.DONE
+
+    LaunchedEffect(resolvedInstallStatus, showManualIp) {
+        if (resolvedInstallStatus == InstallStatus.ERROR) showManualIp = true
+        if (!showManualIp) ipValidationError = null
+    }
 
     val welcomeTitle = stringResource(R.string.onboarding_welcome_title)
     val welcomeDesc = stringResource(R.string.onboarding_welcome_desc)

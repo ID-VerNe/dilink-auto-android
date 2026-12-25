@@ -204,4 +204,9 @@
     <string name="update_check_failed">Памылка праверкі абнаўленняў: %1$s</string>
     <string name="update_install_failed">Памылка ўсталявання: %1$s</string>
     <string name="update_unknown_sources_required">Спачатку дазвольце ўсталяванне невядомых праграм — старонка дазволу ўжо адкрыта; пасля націсніце «Паўтарыць»</string>
+    <string name="onboarding_car_installing">Усталяванне праграмы аўто…</string>
+    <string name="manual_ip">IP уручную</string>
+    <string name="car_install_ip_label">IP-адрас аўтамабіля</string>
+    <string name="car_install_ip_hint">Пакіньце пустым для аўтавызначэння</string>
+    <string name="car_ip_hint">напрыклад, 192.168.43.100</string>
 </resources>

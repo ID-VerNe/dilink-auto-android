@@ -202,4 +202,9 @@
     <string name="update_check_failed">Falha ao verificar atualizações: %1$s</string>
     <string name="update_install_failed">Falha na instalação: %1$s</string>
     <string name="update_unknown_sources_required">Permita primeiro a instalação de apps desconhecidos — a página de permissão está aberta; toque em «Repetir» ao concluir</string>
+    <string name="onboarding_car_installing">Instalando app do carro…</string>
+    <string name="manual_ip">IP Manual</string>
+    <string name="car_install_ip_label">Endereço IP do carro</string>
+    <string name="car_install_ip_hint">Deixe em branco para auto-detectar</string>
+    <string name="car_ip_hint">ex: 192.168.43.100</string>
 </resources>

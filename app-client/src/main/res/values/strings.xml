@@ -206,4 +206,9 @@
     <string name="update_check_failed">Update check failed: %1$s</string>
     <string name="update_install_failed">Install failed: %1$s</string>
     <string name="update_unknown_sources_required">Allow installing unknown apps first — the permission page is open; tap Retry when done</string>
+    <string name="onboarding_car_installing">Installing car app…</string>
+    <string name="manual_ip">Manual IP</string>
+    <string name="car_install_ip_label">Car IP address</string>
+    <string name="car_install_ip_hint">Leave empty to auto-detect</string>
+    <string name="car_ip_hint">e.g. 192.168.43.100</string>
 </resources>

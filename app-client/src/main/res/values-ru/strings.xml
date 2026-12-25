@@ -204,4 +204,9 @@
     <string name="update_check_failed">Ошибка проверки обновлений: %1$s</string>
     <string name="update_install_failed">Ошибка установки: %1$s</string>
     <string name="update_unknown_sources_required">Сначала разрешите установку неизвестных приложений — страница разрешения уже открыта; затем нажмите «Повторить»</string>
+    <string name="onboarding_car_installing">Установка приложения авто…</string>
+    <string name="manual_ip">IP вручную</string>
+    <string name="car_install_ip_label">IP-адрес автомобиля</string>
+    <string name="car_install_ip_hint">Оставьте пустым для автоопределения</string>
+    <string name="car_ip_hint">н-р 192.168.43.100</string>
 </resources>

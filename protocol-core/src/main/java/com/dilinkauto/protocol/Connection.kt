@@ -117,7 +117,7 @@ class Connection(
         isConnected = { connected.get() },
         getLastFrameReceivedAt = { lastFrameReceivedAt },
         sendHeartbeat = {
-            enqueueFrame(FrameCodec.Frame(Channel.CONTROL, ControlMsg.HEARTBEAT, ByteArray(0)))
+            enqueueAccountedFrame(FrameCodec.Frame(Channel.CONTROL, ControlMsg.HEARTBEAT, ByteArray(0)))
         },
         onDisconnect = { reason ->
             disconnectReason = reason
@@ -188,7 +188,7 @@ class Connection(
                         frame.messageType == ControlMsg.HEARTBEAT
                     ) {
                         // Heartbeat ack is a control frame — suspend-enqueue is safe on the reader.
-                        enqueueFrame(FrameCodec.Frame(Channel.CONTROL, ControlMsg.HEARTBEAT_ACK, ByteArray(0)))
+                        enqueueAccountedFrame(FrameCodec.Frame(Channel.CONTROL, ControlMsg.HEARTBEAT_ACK, ByteArray(0)))
                         continue
                     }
 
@@ -421,10 +421,37 @@ class Connection(
         return true
     }
 
+    /**
+     * 入队并维护 [pendingSendCount] 计数，保证与 writerJob / performTeardown 的扣减一一对应，
+     * 避免挂起路径导致 [pendingSends] 下溢。
+     */
+    private suspend fun enqueueAccountedFrame(frame: FrameCodec.Frame) {
+        if (!connected.get()) throw IOException("Not connected")
+        pendingSendCount.incrementAndGet()
+        var enqueued = false
+        try {
+            enqueueFrame(frame)
+            enqueued = true
+        } finally {
+            if (!enqueued) {
+                pendingSendCount.decrementAndGet()
+            }
+        }
+    }
+
     suspend fun sendFrameSuspending(frame: FrameCodec.Frame) {
         if (!connected.get()) throw IOException("Not connected")
-        sendMutex.withLock {
-            enqueueFrame(frame)
+        pendingSendCount.incrementAndGet()
+        var enqueued = false
+        try {
+            sendMutex.withLock {
+                enqueueFrame(frame)
+                enqueued = true
+            }
+        } finally {
+            if (!enqueued) {
+                pendingSendCount.decrementAndGet()
+            }
         }
     }
 

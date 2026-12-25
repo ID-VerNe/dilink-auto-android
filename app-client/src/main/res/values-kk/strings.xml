@@ -204,4 +204,9 @@
     <string name="update_check_failed">Жаңартуларды тексеру сәтсіз: %1$s</string>
     <string name="update_install_failed">Орнату сәтсіз: %1$s</string>
     <string name="update_unknown_sources_required">Алдымен белгісіз қолданбаларды орнатуға рұқсат беріңіз — рұқсат беті ашық; дайын болғанда «Қайталау» түймесін басыңыз</string>
+    <string name="onboarding_car_installing">Автокөлік қолданбасы орнатылуда…</string>
+    <string name="manual_ip">IP қолмен</string>
+    <string name="car_install_ip_label">Автокөлік IP мекенжайы</string>
+    <string name="car_install_ip_hint">Автоматты анықтау үшін бос қалдырыңыз</string>
+    <string name="car_ip_hint">мысалы, 192.168.43.100</string>
 </resources>

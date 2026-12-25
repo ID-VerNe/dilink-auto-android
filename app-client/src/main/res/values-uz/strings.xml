@@ -204,4 +204,9 @@
     <string name="update_check_failed">Yangilanishlarni tekshirish muvaffaqiyatsiz: %1$s</string>
     <string name="update_install_failed">O‘rnatish muvaffaqiyatsiz: %1$s</string>
     <string name="update_unknown_sources_required">Avval noma’lum ilovalarni o‘rnatishga ruxsat bering — ruxsat sahifasi ochiq; so‘ng «Qayta urinish» tugmasini bosing</string>
+    <string name="onboarding_car_installing">Avtomobil ilovasi o\'rnatilmoqda…</string>
+    <string name="manual_ip">IP qo\'lda</string>
+    <string name="car_install_ip_label">Avtomobil IP manzili</string>
+    <string name="car_install_ip_hint">Avtoaniqlash uchun bo\'sh qoldiring</string>
+    <string name="car_ip_hint">masalan, 192.168.43.100</string>
 </resources>

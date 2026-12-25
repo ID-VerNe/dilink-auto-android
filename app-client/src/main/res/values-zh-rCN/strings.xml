@@ -205,4 +205,9 @@
     <string name="update_check_failed">检查更新失败：%1$s</string>
     <string name="update_install_failed">安装失败：%1$s</string>
     <string name="update_unknown_sources_required">请先允许「安装未知应用」——授权页已打开，完成后点「重试」</string>
+    <string name="onboarding_car_installing">正在安装车机端应用…</string>
+    <string name="manual_ip">手动 IP</string>
+    <string name="car_install_ip_label">车机 IP 地址</string>
+    <string name="car_install_ip_hint">留空以自动检测</string>
+    <string name="car_ip_hint">例如 192.168.43.100</string>
 </resources>

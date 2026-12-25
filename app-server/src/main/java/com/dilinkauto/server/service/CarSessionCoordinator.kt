@@ -14,6 +14,7 @@ import com.dilinkauto.server.decoder.VideoDecoder
 import com.dilinkauto.server.probe.BydVehicleProbe
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
+import java.io.IOException
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
@@ -655,50 +656,11 @@ internal class CarSessionCoordinator(
                         ctrl.disconnect()
                         throw CancellationException("connectJob cancelled after TCP connect")
                     }
-                    controlConnection = ctrl
-                    phoneHost = host
-
-                    ctrl.onLog { msg -> carLogSend("ControlConn: $msg") }
-                    ctrl.onDisconnect { scope.launch { handleDisconnect() } }
-                    ctrl.onFrames(Channel.CONTROL) { handleControlFrame(it) }
-                    ctrl.onFrames(Channel.DATA) { handleDataFrame(it) }
-
-                    ctrl.start()
-                    carLogSend("Control connected to $host:$port — sending handshake")
-
-                    val displayMetrics = context.resources.displayMetrics
-                    val vp = CarViewport.size(displayMetrics.widthPixels, displayMetrics.heightPixels, displayMetrics.density)
-                    val viewportWidth = vp.first
-                    val viewportHeight = vp.second
-                    sendHandshake(ctrl, viewportWidth, viewportHeight, displayMetrics.densityDpi)
-                    handshakeDone = true
-
-                    withContext(Dispatchers.Main) { updateNotification(R.string.notification_connected) }
+                    completeControlConnect(ctrl, host, port, manualAttempt)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    carLogSend("WiFi connect failed ($host:$port): ${e.message}")
-                    if (handshakeDone) {
-                        handleDisconnect()
-                    } else {
-                        withWifiTrackLock {
-                            if (connectJob === newJob) {
-                                disconnectAllConnections(clearListeners = true)
-                            }
-                            if (manualAttempt) {
-                                // 手动 IP 连接不启 Wi-Fi 轮询，握手前失败必须取消父作用域并回到 IDLE
-                                // 给出失败提示；自动发现（manualAttempt=false）保持 CONNECTING，让
-                                // 3s 探测循环继续重试。
-                                connectionScope?.cancel()
-                                connectionScope = null
-                            }
-                        }
-                        if (manualAttempt) {
-                            setStatusMessage(R.string.status_manual_connect_failed, host)
-                            _state.value = CarConnectionService.State.IDLE
-                            scope.launch { updateNotification(R.string.notification_searching) }
-                        }
-                    }
+                    handleControlConnectFailure(host, port, e, manualAttempt)
                 }
             }
             newJob.invokeOnCompletion {
@@ -715,7 +677,85 @@ internal class CarSessionCoordinator(
         }
     }
 
-    private fun sendHandshake(ctrl: Connection, widthPx: Int, heightPx: Int, dpi: Int) {
+    /**
+     * 完成已建立的控制通道握手与激活：先同步入队 HANDSHAKE_REQUEST，再对外暴露
+     * [controlConnection]、启动读写并输出连接日志；若握手入队返回 false，则走建连失败路径。
+     */
+    internal suspend fun completeControlConnect(
+        ctrl: Connection,
+        host: String,
+        port: Int,
+        manualAttempt: Boolean = false
+    ) {
+        var pendingCtrl: Connection? = ctrl
+        try {
+            phoneHost = host
+
+            ctrl.onDisconnect { scope.launch { handleDisconnect() } }
+            ctrl.onFrames(Channel.CONTROL) { handleControlFrame(it) }
+            ctrl.onFrames(Channel.DATA) { handleDataFrame(it) }
+
+            val displayMetrics = context.resources.displayMetrics
+            val vp = CarViewport.size(displayMetrics.widthPixels, displayMetrics.heightPixels, displayMetrics.density)
+            val viewportWidth = vp.first
+            val viewportHeight = vp.second
+            // 先将 HANDSHAKE_REQUEST 同步入队，再暴露 controlConnection、启动读写并打连接日志，
+            // 避免离线 CarLog 回放抢占写队列槽位；入队失败走建连失败路径，绝不置 handshakeDone=true。
+            if (!sendHandshake(ctrl, viewportWidth, viewportHeight, displayMetrics.densityDpi)) {
+                throw IOException("HANDSHAKE_REQUEST enqueue failed")
+            }
+
+            controlConnection = ctrl
+            pendingCtrl = null
+            handshakeDone = true
+
+            ctrl.onLog { msg -> carLogSend("ControlConn: $msg") }
+            ctrl.start()
+            carLogSend("Control connected to $host:$port — handshake sent")
+
+            withContext(Dispatchers.Main) { updateNotification(R.string.notification_connected) }
+        } catch (e: CancellationException) {
+            pendingCtrl?.clearDisconnectListener()
+            pendingCtrl?.disconnect()
+            throw e
+        } catch (e: Exception) {
+            pendingCtrl?.clearDisconnectListener()
+            pendingCtrl?.disconnect()
+            handleControlConnectFailure(host, port, e, manualAttempt)
+        }
+    }
+
+    private fun handleControlConnectFailure(
+        host: String,
+        port: Int,
+        e: Exception,
+        manualAttempt: Boolean = false
+    ) {
+        carLogSend("WiFi connect failed ($host:$port): ${e.message}")
+        if (handshakeDone) {
+            handleDisconnect()
+        } else {
+            withWifiTrackLock {
+                disconnectAllConnections(clearListeners = true)
+                connectJob = null
+                activeConnectTarget = null
+                if (manualAttempt) {
+                    // 手动 IP 连接不启 Wi-Fi 轮询，握手前失败必须取消父作用域并回到 IDLE
+                    // 给出失败提示；自动发现（manualAttempt=false）保持 CONNECTING，让
+                    // 3s 探测循环继续重试。
+                    connectionScope?.cancel()
+                    connectionScope = null
+                }
+            }
+            if (manualAttempt) {
+                setStatusMessage(R.string.status_manual_connect_failed, host)
+                _state.value = CarConnectionService.State.IDLE
+                scope.launch { updateNotification(R.string.notification_searching) }
+            }
+        }
+    }
+
+    private fun sendHandshake(ctrl: Connection, widthPx: Int, heightPx: Int, dpi: Int): Boolean {
         // issue #202 A：行车端只负责把「用户设置」原样下发；越界/非法值在这里就拒绝，
         // 不要交给 coerceDpiOverride 夹到边界 —— 那正是 issue #202 现场 `@480dpi` 的来源
         // （手滑输入 560 → UI 夹成 480 → 每次重连都按 480 建屏）。
@@ -745,7 +785,7 @@ internal class CarSessionCoordinator(
             // 连接 / 旋转重握手生效，绝不触发会话内 VD resize。
             vdAreaTier = carPrefs.vdAreaTier
         )
-        ctrl.sendControl(ControlMsg.HANDSHAKE_REQUEST, handshake.encode())
+        return ctrl.sendControl(ControlMsg.HANDSHAKE_REQUEST, handshake.encode())
     }
 
     private fun connectVideoAndInput(host: String) {
@@ -1143,7 +1183,10 @@ vdServerJarSha256 = response.vdServerJarSha256
         }
 
         try {
-            sendHandshake(ctrl, newVpW, newVpH, dpi)
+            if (!sendHandshake(ctrl, newVpW, newVpH, dpi)) {
+                carLogSend("Re-handshake send failed: HANDSHAKE_REQUEST enqueue rejected", "W")
+                handleDisconnect()
+            }
         } catch (e: Exception) {
             carLogSend("Re-handshake send failed: ${e.message}")
             handleDisconnect()
