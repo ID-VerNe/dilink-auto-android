@@ -120,7 +120,6 @@ fun CarLaunchScreen(service: CarConnectionService, infoChips: List<InfoChip> = e
     LaunchedEffect(canShowSettings) {
         if (!canShowSettings) showSettingsDrawer = false
     }
-    }
 
     val audioSummary = stringResource(
         if (audioEnabled && phoneAudioSupported) R.string.launch_settings_summary_audio_on
