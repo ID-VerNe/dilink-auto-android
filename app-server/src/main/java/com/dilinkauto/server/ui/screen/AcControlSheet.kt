@@ -1,5 +1,6 @@
 package com.dilinkauto.server.ui.screen
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -11,43 +12,103 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Divider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.dilinkauto.server.R
 import com.dilinkauto.server.service.AcControlState
 import com.dilinkauto.server.service.AcUiState
 import com.dilinkauto.server.service.AcWindMode
+import com.dilinkauto.server.ui.theme.ChipUnselectedColor
+import com.dilinkauto.server.ui.theme.OutlineBorderColor
+
+/**
+ * 空调弹窗的胶囊按钮视觉态（供 JVM 单测直接钉死三种状态区分）。
+ */
+internal enum class AcActionVisualState {
+    ACTIVE,
+    INACTIVE,
+    DISABLED,
+}
+
+/**
+ * 空调弹窗的紧凑布局与状态映射纯函数（供 JVM 单测在无 Compose 运行时下验证）。
+ */
+internal object AcControlLayout {
+    /** 横屏双列布局宽度阈值（dp）：1280×800@2.4 为 533dp ≥ 480dp，走双列。 */
+    const val TWO_COLUMN_MIN_WIDTH_DP = 480
+
+    /** 车机横屏目标视口高度（dp）：1280×800@2.4 = 333dp。 */
+    const val TARGET_LANDSCAPE_VIEWPORT_HEIGHT_DP = 333
+
+    const val DIALOG_VERTICAL_PADDING_DP = 14
+    const val HEADER_HEIGHT_DP = 48
+    const val HEADER_DIVIDER_GAP_DP = 8
+    const val DIVIDER_HEIGHT_DP = 1
+    const val ACTION_BUTTON_HEIGHT_DP = 48
+    const val ACTION_ROW_GAP_DP = 10
+    const val STEP_BUTTON_SIZE_DP = 48
+    const val STEP_CARD_VERTICAL_PADDING_DP = 6
+    const val STEP_COLUMN_GAP_DP = 12
+
+    fun isTwoColumn(screenWidthDp: Int): Boolean = screenWidthDp >= TWO_COLUMN_MIN_WIDTH_DP
+
+    /** 估算横屏双列模式下的弹窗总高度（dp），确保完整落在 333dp 视口内不裁切。 */
+    fun estimatedLandscapeHeightDp(): Int {
+        val leftColumnHeight = (STEP_BUTTON_SIZE_DP + STEP_CARD_VERTICAL_PADDING_DP * 2) * 2 + STEP_COLUMN_GAP_DP
+        val rightColumnHeight = ACTION_BUTTON_HEIGHT_DP * 3 + ACTION_ROW_GAP_DP * 2
+        val bodyHeight = maxOf(leftColumnHeight, rightColumnHeight)
+        return DIALOG_VERTICAL_PADDING_DP * 2 +
+            HEADER_HEIGHT_DP +
+            HEADER_DIVIDER_GAP_DP * 2 +
+            DIVIDER_HEIGHT_DP +
+            bodyHeight
+    }
+
+    /** 根据可用性与激活态判定胶囊按钮的视觉分支。 */
+    fun actionVisualState(enabled: Boolean, active: Boolean): AcActionVisualState = when {
+        !enabled -> AcActionVisualState.DISABLED
+        active -> AcActionVisualState.ACTIVE
+        else -> AcActionVisualState.INACTIVE
+    }
+}
 
 /**
  * 空调就地设置块（issue #278-PA 温度档 + #278-PB 全量控制）。
  *
- * 盖在镜像画面上层的弹出块，弹层模式沿用 [AppInfoDialog] 的 `AlertDialog` +
- * `onDismissRequest`（点块外任意处关闭，车机惯例路径，不做额外关闭按钮）。
+ * 盖在镜像画面上层的紧凑自定义 `Dialog`（`usePlatformDefaultWidth = false` +
+ * `onDismissRequest` 点块外关闭，保留车机惯例路径）。
  *
  * PB 覆盖：开/关、温度 ±、风量 ±（0–7）、出风方向循环（7 种）、内外循环、通风、A/C。
  * 写链路全部是「乐观更新 → 写 → 回读确认 → 失败回滚 + toast」（见 AcSettingsProvider）。
  *
- * 布局（Nielsen #5/#8）：
- * - 状态概览：`28℃ · 开启` + 开/关按钮；
- * - 温度行：`− 28° +`，到 33/17 置灰；
- * - 风量行：`风量 − 3 +`，到 7/0 置灰；
- * - 出风 / 循环、通风 / A-C 两行胶囊按钮，点一次切下一个状态；
+ * 布局：
+ * - 顶栏：`AC 24° 开启` + 开/关按钮；
+ * - 宽屏（≥480dp）双列：左列温度/风量步进，右列出风/循环/通风+A-C 胶囊，总高约 257dp，
+ *   适配 1280×800@2.4（333dp 高）车机屏不裁切；
+ * - 窄屏（<480dp）单列，外层 `verticalScroll` 兜底竖屏与大字号不裁切；
  * - 小项读不到（null）时按钮置灰 + `--`，不留死入口。
  */
 @Composable
@@ -67,43 +128,62 @@ internal fun AcControlSheet(
     val wind = state?.windLevel
     val windMode = AcWindMode.from(state?.windMode)
     val cycleMode = state?.cycleMode
+    val isTwoColumn = AcControlLayout.isTwoColumn(LocalConfiguration.current.screenWidthDp)
 
-    AlertDialog(
+    Dialog(
         onDismissRequest = onDismiss,
-        title = {
-            Text(
-                stringResource(R.string.ac_title),
-                color = Color.White,
-                style = MaterialTheme.typography.titleLarge
-            )
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                // 状态概览 + 开/关。
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, OutlineBorderColor),
+            modifier = Modifier
+                .fillMaxWidth(0.92f)
+                .widthIn(max = 640.dp)
+                .padding(vertical = 8.dp),
+        ) {
+            Column(
+                modifier = Modifier
+                    .verticalScroll(rememberScrollState())
+                    .padding(
+                        horizontal = 16.dp,
+                        vertical = AcControlLayout.DIALOG_VERTICAL_PADDING_DP.dp,
+                    ),
+                verticalArrangement = Arrangement.spacedBy(AcControlLayout.HEADER_DIVIDER_GAP_DP.dp),
+            ) {
+                // 顶栏：标题 + 温度状态 + 电源开关。
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            temperature?.let { AcControlState.formatChipTemp(it) } ?: "--",
+                            text = stringResource(R.string.ac_title),
                             color = Color.White,
-                            style = MaterialTheme.typography.headlineMedium
+                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                        )
+                        Text(
+                            text = temperature?.let { AcControlState.formatChipTemp(it) } ?: "--",
+                            color = Color.White,
+                            style = MaterialTheme.typography.headlineMedium.copy(
+                                fontFeatureSettings = "tnum"
+                            ),
                         )
                         when (started) {
                             true -> Text(
-                                stringResource(R.string.ac_state_on),
+                                text = stringResource(R.string.ac_state_on),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                style = MaterialTheme.typography.bodyLarge
+                                style = MaterialTheme.typography.bodyLarge,
                             )
                             false -> Text(
-                                stringResource(R.string.ac_state_off),
+                                text = stringResource(R.string.ac_state_off),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                style = MaterialTheme.typography.bodyLarge
+                                style = MaterialTheme.typography.bodyLarge,
                             )
                             else -> {}
                         }
@@ -113,127 +193,215 @@ internal fun AcControlSheet(
                             if (started == true) R.string.ac_action_turn_off else R.string.ac_action_turn_on
                         ),
                         enabled = started != null,
+                        active = started == true,
                         onClick = onTogglePower,
-                        modifier = Modifier.width(96.dp),
+                        modifier = Modifier.widthIn(min = 96.dp),
                     )
                 }
 
-                // 温度行：− / 当前值 / +（边界置灰：约束优于报错）。
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    AcStepButton(
-                        label = "−",
-                        description = stringResource(R.string.ac_temp_down),
-                        enabled = temperature != null && AcControlState.canStepDown(temperature),
-                        onClick = { onStepTemp(-1) }
-                    )
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier.size(width = 96.dp, height = 56.dp)
+                Divider(color = OutlineBorderColor)
+
+                if (isTwoColumn) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(
-                            text = temperature?.let { AcControlState.formatChipTemp(it) } ?: "--",
-                            color = Color.White,
-                            style = MaterialTheme.typography.headlineLarge.copy(
-                                fontFeatureSettings = "tnum"
-                            ),
-                            textAlign = TextAlign.Center
+                        AcSteppersColumn(
+                            temperature = temperature,
+                            wind = wind,
+                            onStepTemp = onStepTemp,
+                            onStepWind = onStepWind,
+                            modifier = Modifier.weight(0.46f),
+                        )
+                        AcModesColumn(
+                            windMode = windMode,
+                            cycleMode = cycleMode,
+                            ventilation = state?.ventilation,
+                            compressor = state?.compressor,
+                            onCycleWindMode = onCycleWindMode,
+                            onToggleCycle = onToggleCycle,
+                            onToggleVentilation = onToggleVentilation,
+                            onToggleCompressor = onToggleCompressor,
+                            modifier = Modifier.weight(0.54f),
                         )
                     }
-                    AcStepButton(
-                        label = "+",
-                        description = stringResource(R.string.ac_temp_up),
-                        enabled = temperature != null && AcControlState.canStepUp(temperature),
-                        onClick = { onStepTemp(+1) }
-                    )
-                }
-
-                // 风量行：− / 档位 / +（0–7）。
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        stringResource(R.string.ac_wind_level),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodyLarge,
-                        modifier = Modifier.padding(end = 8.dp)
-                    )
-                    AcStepButton(
-                        label = "−",
-                        description = stringResource(R.string.ac_wind_down),
-                        enabled = wind != null && AcControlState.canWindDown(wind),
-                        onClick = { onStepWind(-1) }
-                    )
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier.size(width = 56.dp, height = 56.dp)
-                    ) {
-                        Text(
-                            text = wind?.toString() ?: "--",
-                            color = Color.White,
-                            style = MaterialTheme.typography.headlineSmall.copy(
-                                fontFeatureSettings = "tnum"
-                            ),
-                            textAlign = TextAlign.Center
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        AcSteppersColumn(
+                            temperature = temperature,
+                            wind = wind,
+                            onStepTemp = onStepTemp,
+                            onStepWind = onStepWind,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        AcModesColumn(
+                            windMode = windMode,
+                            cycleMode = cycleMode,
+                            ventilation = state?.ventilation,
+                            compressor = state?.compressor,
+                            onCycleWindMode = onCycleWindMode,
+                            onToggleCycle = onToggleCycle,
+                            onToggleVentilation = onToggleVentilation,
+                            onToggleCompressor = onToggleCompressor,
+                            modifier = Modifier.fillMaxWidth(),
                         )
                     }
-                    AcStepButton(
-                        label = "+",
-                        description = stringResource(R.string.ac_wind_up),
-                        enabled = wind != null && AcControlState.canWindUp(wind),
-                        onClick = { onStepWind(+1) }
-                    )
-                }
-
-                // 出风方向 / 内外循环。
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    AcActionButton(
-                        label = stringResource(R.string.ac_wind_mode) + " · " + windModeText(windMode),
-                        enabled = windMode != null,
-                        onClick = onCycleWindMode,
-                        modifier = Modifier.weight(1f)
-                    )
-                    AcActionButton(
-                        label = stringResource(R.string.ac_cycle) + " · " + cycleText(cycleMode),
-                        enabled = cycleMode != null,
-                        onClick = onToggleCycle,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-
-                // 通风 / A-C 压缩机。
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    AcActionButton(
-                        label = stringResource(R.string.ac_ventilation) + " · " + onOffText(state?.ventilation),
-                        enabled = state?.ventilation != null,
-                        onClick = onToggleVentilation,
-                        modifier = Modifier.weight(1f)
-                    )
-                    AcActionButton(
-                        label = stringResource(R.string.ac_compressor) + " · " + onOffText(state?.compressor),
-                        enabled = state?.compressor != null,
-                        onClick = onToggleCompressor,
-                        modifier = Modifier.weight(1f)
-                    )
                 }
             }
-        },
-        confirmButton = {},
-        containerColor = MaterialTheme.colorScheme.surface,
-        titleContentColor = Color.White,
-        textContentColor = MaterialTheme.colorScheme.onSurfaceVariant
-    )
+        }
+    }
+}
+
+/** 温度 + 风量步进区（横屏左列 / 竖屏上半区）。 */
+@Composable
+private fun AcSteppersColumn(
+    temperature: Int?,
+    wind: Int?,
+    onStepTemp: (Int) -> Unit,
+    onStepWind: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cardShape = RoundedCornerShape(12.dp)
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(AcControlLayout.STEP_COLUMN_GAP_DP.dp),
+    ) {
+        // 温度行：− / 当前值 / +（边界置灰：约束优于报错）。
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(cardShape)
+                .background(MaterialTheme.colorScheme.background.copy(alpha = 0.55f))
+                .border(1.dp, OutlineBorderColor, cardShape)
+                .padding(horizontal = 10.dp, vertical = AcControlLayout.STEP_CARD_VERTICAL_PADDING_DP.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            AcStepButton(
+                label = "−",
+                description = stringResource(R.string.ac_temp_down),
+                enabled = temperature != null && AcControlState.canStepDown(temperature),
+                onClick = { onStepTemp(-1) },
+            )
+            Text(
+                text = temperature?.let { AcControlState.formatChipTemp(it) } ?: "--",
+                color = Color.White,
+                style = MaterialTheme.typography.headlineLarge.copy(
+                    fontFeatureSettings = "tnum"
+                ),
+                textAlign = TextAlign.Center,
+            )
+            AcStepButton(
+                label = "+",
+                description = stringResource(R.string.ac_temp_up),
+                enabled = temperature != null && AcControlState.canStepUp(temperature),
+                onClick = { onStepTemp(+1) },
+            )
+        }
+
+        // 风量行：风量 / − / 档位 / +（0–7）。
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(cardShape)
+                .background(MaterialTheme.colorScheme.background.copy(alpha = 0.55f))
+                .border(1.dp, OutlineBorderColor, cardShape)
+                .padding(horizontal = 10.dp, vertical = AcControlLayout.STEP_CARD_VERTICAL_PADDING_DP.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(R.string.ac_wind_level),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodyLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                AcStepButton(
+                    label = "−",
+                    description = stringResource(R.string.ac_wind_down),
+                    enabled = wind != null && AcControlState.canWindDown(wind),
+                    onClick = { onStepWind(-1) },
+                )
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier.widthIn(min = 28.dp),
+                ) {
+                    Text(
+                        text = wind?.toString() ?: "--",
+                        color = Color.White,
+                        style = MaterialTheme.typography.headlineSmall.copy(
+                            fontFeatureSettings = "tnum"
+                        ),
+                        textAlign = TextAlign.Center,
+                    )
+                }
+                AcStepButton(
+                    label = "+",
+                    description = stringResource(R.string.ac_wind_up),
+                    enabled = wind != null && AcControlState.canWindUp(wind),
+                    onClick = { onStepWind(+1) },
+                )
+            }
+        }
+    }
+}
+
+/** 出风 / 循环 / 通风 + A/C 胶囊按钮区（横屏右列 / 竖屏下半区）。 */
+@Composable
+private fun AcModesColumn(
+    windMode: AcWindMode?,
+    cycleMode: Int?,
+    ventilation: Boolean?,
+    compressor: Boolean?,
+    onCycleWindMode: () -> Unit,
+    onToggleCycle: () -> Unit,
+    onToggleVentilation: () -> Unit,
+    onToggleCompressor: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(AcControlLayout.ACTION_ROW_GAP_DP.dp),
+    ) {
+        AcActionButton(
+            label = stringResource(R.string.ac_wind_mode) + " · " + windModeText(windMode),
+            enabled = windMode != null,
+            onClick = onCycleWindMode,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        AcActionButton(
+            label = stringResource(R.string.ac_cycle) + " · " + cycleText(cycleMode),
+            enabled = cycleMode != null,
+            active = cycleMode == AcControlState.CYCLE_IN,
+            onClick = onToggleCycle,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            AcActionButton(
+                label = stringResource(R.string.ac_ventilation) + " · " + onOffText(ventilation),
+                enabled = ventilation != null,
+                active = ventilation == true,
+                onClick = onToggleVentilation,
+                modifier = Modifier.weight(1f),
+            )
+            AcActionButton(
+                label = stringResource(R.string.ac_compressor) + " · " + onOffText(compressor),
+                enabled = compressor != null,
+                active = compressor == true,
+                onClick = onToggleCompressor,
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
 }
 
 /** 出风方向本地化文本（7 种标准模式，见 [AcWindMode]）。 */
@@ -266,7 +434,7 @@ private fun onOffText(value: Boolean?): String = when (value) {
 }
 
 /**
- * 步进按钮：56dp 圆形触控目标（≥48dp 无障碍下限，驾驶场景盲操作），
+ * 步进按钮：48dp 圆形触控目标（满足 ≥48dp 无障碍下限，驾驶场景盲操作），
  * 边界置灰不响应点击。
  */
 @Composable
@@ -279,15 +447,15 @@ private fun AcStepButton(
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
-            .size(56.dp)
+            .size(AcControlLayout.STEP_BUTTON_SIZE_DP.dp)
             .clip(CircleShape)
             .background(
-                if (enabled) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
+                if (enabled) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
                 else Color.Transparent
             )
             .border(
                 1.dp,
-                Color.White.copy(alpha = if (enabled) 0.5f else 0.2f),
+                Color.White.copy(alpha = if (enabled) 0.35f else 0.2f),
                 CircleShape
             )
             .clickable(enabled = enabled, onClick = onClick)
@@ -296,42 +464,61 @@ private fun AcStepButton(
         Text(
             label,
             color = if (enabled) Color.White else Color.White.copy(alpha = 0.38f),
-            fontSize = 28.sp,
+            fontSize = 24.sp,
             textAlign = TextAlign.Center
         )
     }
 }
 
-/** 胶囊动作按钮（开/关、出风、循环、通风、A/C）：48dp 高，禁用时置灰。 */
+/**
+ * 胶囊动作按钮（开/关、出风、循环、通风、A/C）：48dp 高，
+ * 区分激活态（primary 背景 + onPrimary 文案）、未激活可用态（ChipUnselectedColor + OutlineBorderColor）
+ * 与禁用态（透明背景 + 置灰文案），内置 12dp 水平内边距防止文字贴边。
+ */
 @Composable
 private fun AcActionButton(
     label: String,
     enabled: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    active: Boolean = false,
 ) {
+    val visualState = AcControlLayout.actionVisualState(enabled = enabled, active = active)
+    val backgroundColor = when (visualState) {
+        AcActionVisualState.ACTIVE -> MaterialTheme.colorScheme.primary
+        AcActionVisualState.INACTIVE -> ChipUnselectedColor
+        AcActionVisualState.DISABLED -> Color.Transparent
+    }
+    val borderColor = when (visualState) {
+        AcActionVisualState.ACTIVE -> Color.Transparent
+        AcActionVisualState.INACTIVE -> OutlineBorderColor
+        AcActionVisualState.DISABLED -> Color.White.copy(alpha = 0.2f)
+    }
+    val textColor = when (visualState) {
+        AcActionVisualState.ACTIVE -> MaterialTheme.colorScheme.onPrimary
+        AcActionVisualState.INACTIVE -> Color.White
+        AcActionVisualState.DISABLED -> Color.White.copy(alpha = 0.38f)
+    }
+    val shape = RoundedCornerShape(24.dp)
+
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
-            .height(48.dp)
-            .clip(RoundedCornerShape(24.dp))
-            .background(
-                if (enabled) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
-                else Color.Transparent
-            )
-            .border(
-                1.dp,
-                Color.White.copy(alpha = if (enabled) 0.5f else 0.2f),
-                RoundedCornerShape(24.dp)
-            )
+            .height(AcControlLayout.ACTION_BUTTON_HEIGHT_DP.dp)
+            .clip(shape)
+            .background(backgroundColor)
+            .border(1.dp, borderColor, shape)
             .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 12.dp)
     ) {
         Text(
-            label,
-            color = if (enabled) Color.White else Color.White.copy(alpha = 0.38f),
-            style = MaterialTheme.typography.bodyLarge,
+            text = label,
+            color = textColor,
+            style = MaterialTheme.typography.bodyLarge.copy(
+                fontWeight = if (visualState == AcActionVisualState.ACTIVE) FontWeight.SemiBold else FontWeight.Medium
+            ),
             maxLines = 1,
-            overflow = TextOverflow.Ellipsis
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }

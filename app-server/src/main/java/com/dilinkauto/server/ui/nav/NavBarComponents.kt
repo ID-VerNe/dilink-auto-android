@@ -23,6 +23,7 @@ fun NavActionButton(
     onClick: () -> Unit,
     enabled: Boolean = true,
     tint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    compact: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -37,15 +38,15 @@ fun NavActionButton(
             // 禁用态（issue #152-PA 的「最近」键在重握手窗口内）不响应点击，
             // 避免把 GO_RECENT 发进正在拆除的连接、刷 `dropped` 日志。
             .clickable(enabled = enabled, onClick = onClick)
-            // issue #341：输入键加入左栏后 1280x800@2.4（约 333dp 高）需要 5 键 + 3 chip
-            // 同栏不越界；触控高度 40 + 4*2 = 48dp，仍守住 48dp 无障碍下限（原 52dp）。
+            // issue #341：输入键加入左栏后 1280x800@2.4（约 333dp 高）需要 5 键 + 信息 chip
+            // 同栏不越界；默认 40 + 4*2 = 48dp，紧凑态（5 键 + 44dp 空调 chip）36 + 4*2 = 44dp。
             .padding(vertical = 4.dp)
     ) {
         Icon(
             icon,
             contentDescription = label,
             tint = if (enabled) tint else tint.copy(alpha = 0.38f),
-            modifier = Modifier.size(40.dp)
+            modifier = Modifier.size(if (compact) 36.dp else 40.dp)
         )
     }
 }
