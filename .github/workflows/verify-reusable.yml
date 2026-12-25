@@ -1,0 +1,86 @@
+name: Verify (Reusable)
+
+# 共享只读门禁 workflow：供 build.yml（PR / push main）与 build-release.yml（发版前置阻塞门禁）复用。
+# 只跑发版辅助脚本单测、debug lint、debug 编译与单测，不挂载 environment: release，也不注入任何 RELEASE_* 签名 secret。
+on:
+  workflow_call:
+    inputs:
+      cache-read-only:
+        description: '仅读取 Gradle 缓存（PR 场景防投毒）'
+        type: boolean
+        required: false
+        default: false
+      upload-debug-apk:
+        description: '是否上传 debug APK 产物'
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    # 本仓库没有 self-hosted runner，统一走 ubuntu-latest。
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      # 发版辅助脚本（版本计算 / notes 截断 / 产物断言）的 stdlib 单测（issue #394）。
+      - name: Run release helper unit tests
+        run: python3 -m unittest discover -s scripts/tests -v
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: "17"
+          distribution: "temurin"
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          # Audit B-03 缓存投毒防护：PR 场景始终只读缓存。
+          cache-read-only: ${{ inputs.cache-read-only || github.event_name == 'pull_request' }}
+
+      - name: Set up Android SDK
+        run: |
+          export ANDROID_HOME=$HOME/android-sdk
+          export ANDROID_SDK_ROOT=$ANDROID_HOME
+          echo "ANDROID_HOME=$ANDROID_HOME" >> $GITHUB_ENV
+          echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> $GITHUB_ENV
+          if [ ! -f "$ANDROID_HOME/platforms/android-34/build.prop" ]; then
+            wget -q https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -O /tmp/cmdline-tools.zip
+            mkdir -p $ANDROID_HOME/cmdline-tools/latest
+            unzip -q /tmp/cmdline-tools.zip -d $ANDROID_HOME/cmdline-tools/latest
+            mv $ANDROID_HOME/cmdline-tools/latest/cmdline-tools/* $ANDROID_HOME/cmdline-tools/latest/ 2>/dev/null || true
+            yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null
+            $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager \
+              "platforms;android-34" \
+              "build-tools;34.0.0" \
+              > /dev/null
+          fi
+
+      # L2 门禁：lint 与 test 必须同时存在（PIPE-CI-001）。
+      # 存量 14 条 lint error 由 app-client/lint-baseline.xml 锁定，新增 error 仍会红；
+      # baseline 不是“已修复”，烧基线另开 issue。
+      - name: Lint
+        run: |
+          chmod +x gradlew
+          ./gradlew :app-client:lintDebug
+
+      # 门禁命令与 docs/PR_GUIDE.md「开 PR 前自查」对齐：debug 编译 + 单测。
+      # :vd-server:testDebugUnitTest 承载 BuildRevisionNotInlinedTest（issue #178）：
+      # 版本串若被编译期内联进 PipelineServer$Companion，这里必须红。
+      # 不注入任何签名 secret —— 这条 job 不产发布产物。
+      - name: Build and test
+        run: |
+          chmod +x gradlew
+          ./gradlew :app-client:assembleDebug :app-client:testDebugUnitTest :vd-server:testDebugUnitTest
+
+      - name: Upload APK Artifact
+        if: ${{ inputs.upload-debug-apk }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: dilink-auto-client-debug
+          path: app-client/build/outputs/apk/debug/app-client-*.apk
