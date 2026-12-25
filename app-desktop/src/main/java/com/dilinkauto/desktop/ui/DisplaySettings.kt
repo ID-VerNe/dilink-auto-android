@@ -29,6 +29,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -225,3 +227,9 @@ internal fun DisplaySettingsView(
         state.phoneScreenHint?.let { Body(it) }
     }
 }
+
+/**
+ * DPI 覆盖输入框的可见标签与无障碍名称（同一来源，保证读屏器与界面文案一致，WCAG 2.2 SC 1.3.1 / 4.1.2）。
+ */
+internal fun dpiOverrideLabel(): String =
+    "DPI 覆盖（0 = 手机自动标定；有效范围 ${VdDeployArgs.DPI_OVERRIDE_MIN}–${VdDeployArgs.DPI_OVERRIDE_MAX}，越界会被夹紧）"

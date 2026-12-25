@@ -216,6 +216,12 @@ class SwingVideoViewTest {
         )
     }
 
+    fun `SwingVideoView 暴露非空无障碍名称与描述`() {
+        val view = SwingVideoView()
+        assertEquals(SwingVideoView.ACCESSIBLE_NAME, view.accessibleContext.accessibleName)
+        assertEquals(SwingVideoView.ACCESSIBLE_DESCRIPTION, view.accessibleContext.accessibleDescription)
+    }
+
     private fun image(
         width: Int,
         height: Int,

@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -36,8 +37,6 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -279,23 +278,18 @@ fun SettingsScreen(
                 shape = RoundedCornerShape(16.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(stringResource(R.string.log_enabled), fontWeight = FontWeight.Medium)
-                        Text(stringResource(R.string.log_enabled_desc), style = MaterialTheme.typography.bodySmall, color = Color.Gray)
-                    }
-                    Switch(
-                        checked = logEnabled,
-                        onCheckedChange = { enabled ->
-                            logEnabled = enabled
-                            ConnectionService.setLogEnabled(context, enabled)
-                        }
-                    )
-                }
+                LabeledSwitchRow(
+                    checked = logEnabled,
+                    onCheckedChange = { enabled ->
+                        logEnabled = enabled
+                        ConnectionService.setLogEnabled(context, enabled)
+                    },
+                    title = stringResource(R.string.log_enabled),
+                    description = stringResource(R.string.log_enabled_desc),
+                    contentPadding = PaddingValues(16.dp),
+                    titleFontWeight = FontWeight.Medium,
+                    descriptionColor = Color.Gray
+                )
             }
 
             Spacer(Modifier.height(32.dp))
@@ -336,28 +330,14 @@ fun SettingsScreen(
             text = {
                 Column(modifier = Modifier.selectableGroup()) {
                     listOf(5, 10, 15).forEach { minutes ->
-                        val isSelected = idleTimeoutMin == minutes
-                        Row(
-                            modifier = Modifier.fillMaxWidth()
-                                .selectable(
-                                    selected = isSelected,
-                                    role = Role.RadioButton,
-                                    onClick = {
-                                        saveIdleTimeout(minutes)
-                                        showIdleTimeoutDialog = false
-                                    }
-                                )
-                                .padding(vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            // 整行作为单选目标，RadioButton 本身不再单独响应点击以避免双焦点。
-                            RadioButton(
-                                selected = isSelected,
-                                onClick = null
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Text(stringResource(R.string.idle_timeout_minutes, minutes))
-                        }
+                        LabeledRadioRow(
+                            selected = idleTimeoutMin == minutes,
+                            onClick = {
+                                saveIdleTimeout(minutes)
+                                showIdleTimeoutDialog = false
+                            },
+                            label = stringResource(R.string.idle_timeout_minutes, minutes)
+                        )
                     }
                 }
             },

@@ -24,7 +24,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -273,37 +272,29 @@ fun AboutUpdateSection() {
 
     Spacer(Modifier.height(8.dp))
 
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(stringResource(R.string.updates_auto_check), color = Color.White)
-            Text(stringResource(R.string.updates_auto_check_desc), style = MaterialTheme.typography.bodySmall, color = Color.Gray)
-        }
-        Switch(
-            checked = autoCheck,
-            onCheckedChange = { enabled ->
-                autoCheck = enabled
-                UpdateManager.setAutoCheckEnabled(enabled)
-            }
-        )
-    }
+    LabeledSwitchRow(
+        checked = autoCheck,
+        onCheckedChange = { enabled ->
+            autoCheck = enabled
+            UpdateManager.setAutoCheckEnabled(enabled)
+        },
+        title = stringResource(R.string.updates_auto_check),
+        description = stringResource(R.string.updates_auto_check_desc),
+        contentPadding = PaddingValues(vertical = 4.dp),
+        titleColor = Color.White,
+        descriptionColor = Color.Gray
+    )
 
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(stringResource(R.string.updates_auto_download), color = Color.White)
-            Text(stringResource(R.string.updates_auto_download_desc), style = MaterialTheme.typography.bodySmall, color = Color.Gray)
-        }
-        Switch(
-            checked = autoDownload,
-            onCheckedChange = { enabled ->
-                autoDownload = enabled
-                UpdateManager.setAutoDownloadEnabled(enabled)
-            }
-        )
-    }
+    LabeledSwitchRow(
+        checked = autoDownload,
+        onCheckedChange = { enabled ->
+            autoDownload = enabled
+            UpdateManager.setAutoDownloadEnabled(enabled)
+        },
+        title = stringResource(R.string.updates_auto_download),
+        description = stringResource(R.string.updates_auto_download_desc),
+        contentPadding = PaddingValues(vertical = 4.dp),
+        titleColor = Color.White,
+        descriptionColor = Color.Gray
+    )
 }

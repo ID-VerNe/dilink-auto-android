@@ -51,7 +51,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -93,6 +94,7 @@ import com.dilinkauto.server.ui.theme.MusicColor
 import com.dilinkauto.server.ui.theme.NavBarBackgroundColor
 import com.dilinkauto.server.ui.theme.NavigationColor
 import com.dilinkauto.server.ui.theme.OtherColor
+import com.dilinkauto.server.ui.LabeledSwitchRow
 import com.dilinkauto.server.ui.theme.OutlineBorderColor
 import com.dilinkauto.server.ui.theme.PinnedColor
 import com.dilinkauto.server.ui.theme.carColors
@@ -253,51 +255,20 @@ private fun HomeUtilityHeader(
                 focusRequester.requestFocus()
             }
 
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(40.dp),
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(start = 14.dp, end = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+            TextField(
+                value = searchQuery,
+                onValueChange = onSearchQueryChange,
+                singleLine = true,
+                label = { Text(stringResource(R.string.search_apps)) },
+                leadingIcon = {
                     Icon(
                         imageVector = Icons.Default.Search,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(20.dp)
                     )
-                    Spacer(Modifier.width(10.dp))
-                    Box(
-                        modifier = Modifier.weight(1f),
-                        contentAlignment = Alignment.CenterStart
-                    ) {
-                        if (searchQuery.isEmpty()) {
-                            Text(
-                                text = stringResource(R.string.search_apps),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        BasicTextField(
-                            value = searchQuery,
-                            onValueChange = onSearchQueryChange,
-                            singleLine = true,
-                            textStyle = MaterialTheme.typography.bodyMedium.copy(color = Color.White),
-                            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .focusRequester(focusRequester)
-                        )
-                    }
+                },
+                trailingIcon = {
                     IconButton(
                         onClick = onCloseSearch,
                         modifier = Modifier.requiredSize(HomeLayoutBudget.MIN_TOUCH_TARGET_DP.dp)
@@ -309,52 +280,40 @@ private fun HomeUtilityHeader(
                             modifier = Modifier.size(20.dp)
                         )
                     }
-                }
-            }
-        } else {
-            // 左侧：手机屏幕黑遮罩胶囊（点击整条胶囊或开关均可切换）
-            Box(
+                },
+                textStyle = MaterialTheme.typography.bodyMedium,
+                colors = TextFieldDefaults.colors(
+                    focusedContainerColor = MaterialTheme.colorScheme.surface,
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+                    focusedIndicatorColor = MaterialTheme.colorScheme.primary,
+                    unfocusedIndicatorColor = MaterialTheme.colorScheme.outline
+                ),
                 modifier = Modifier
-                    .weight(1f, fill = false)
-                    .requiredHeight(HomeLayoutBudget.MIN_TOUCH_TARGET_DP.dp)
-                    .clickable { service.setPhoneScreenHidden(!hidden) },
-                contentAlignment = Alignment.CenterStart
-            ) {
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surface,
-                    modifier = Modifier.height(40.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(start = 12.dp, end = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = if (hidden) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = stringResource(
-                                if (hidden) R.string.phone_screen_status_hidden
-                                else R.string.phone_screen_status_shown
-                            ),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false)
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Switch(
-                            checked = !hidden,
-                            onCheckedChange = { visible -> service.setPhoneScreenHidden(!visible) }
-                        )
-                    }
+                    .fillMaxWidth()
+                    .focusRequester(focusRequester)
+            )
+        } else {
+            LabeledSwitchRow(
+                checked = !hidden,
+                onCheckedChange = { visible -> service.setPhoneScreenHidden(!visible) },
+                title = stringResource(
+                    if (hidden) R.string.phone_screen_status_hidden
+                    else R.string.phone_screen_status_shown
+                ),
+                modifier = Modifier.weight(1f, fill = false),
+                titleStyle = MaterialTheme.typography.labelLarge,
+                titleColor = MaterialTheme.colorScheme.onSurface,
+                titleMaxLines = 1,
+                leadingContent = {
+                    Icon(
+                        imageVector = if (hidden) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
                 }
-            }
+            )
 
             if (showSearch) {
                 Spacer(Modifier.width(12.dp))

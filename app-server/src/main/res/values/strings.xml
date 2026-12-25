@@ -190,6 +190,7 @@
     <!-- AC quick control (issue #278-PA) -->
     <string name="ac_title">AC</string>
     <string name="ac_chip_off">Off</string>
+    <string name="ac_chip_a11y">Climate control, %1$s</string>
     <string name="ac_state_on">On</string>
     <string name="ac_state_off">Off</string>
     <string name="ac_write_failed">Setting not applied, please retry</string>
@@ -241,4 +242,6 @@
     <string name="app_state_pinned">Pinned</string>
     <string name="mirror_touch_surface_desc">Mirrored phone screen</string>
     <string name="mirror_touch_surface_role">Touch screen</string>
+<string name="status_please_wait">Please wait</string>
+    <string name="mirror_display_a11y">Mirrored phone display — tap or drag to interact</string>
 </resources>

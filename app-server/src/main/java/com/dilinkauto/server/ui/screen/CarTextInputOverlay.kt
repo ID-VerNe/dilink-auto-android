@@ -198,6 +198,13 @@ private fun TextInputField(
         value = draft,
         onValueChange = onDraftChange,
         modifier = modifier.focusRequester(focusRequester),
+        label = {
+            Text(
+                text = stringResource(R.string.ime_input_hint),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        },
         placeholder = {
             Text(
                 text = stringResource(R.string.ime_input_hint),

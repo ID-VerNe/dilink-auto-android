@@ -24,6 +24,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -54,9 +56,15 @@ import com.dilinkauto.server.ui.theme.carColors
  *   传 `null`（含默认值）时渲染与扩展前**逐字节一致**——老 chip（时间/天气/电量）的非交互
  *   契约继续成立；非 null 时加胶囊描边 + `clickable`（可点语义与展示 chip 视觉区分），
  *   点击由 CarShell 接弹出设置块（`AcControlSheet`）。
+ * - [contentDescription]：可选无障碍播报名称（如空调 chip 补充「空调控制」上下文）；
+ *   为 `null` 时回退使用 [text]，不改变左栏 76dp 视觉文本长度。
  */
 @Immutable
-data class InfoChip(val text: String, val onClick: (() -> Unit)? = null)
+data class InfoChip(
+    val text: String,
+    val onClick: (() -> Unit)? = null,
+    val contentDescription: String? = null,
+)
 
 /**
  * 左栏竖排信息 chip（issue #54）。
@@ -112,9 +120,13 @@ private fun ClickableInfoChip(
     minHeight: Dp,
 ) {
     val shape = RoundedCornerShape(50)
+    val a11yDescription = chip.contentDescription ?: chip.text
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
+            .semantics(mergeDescendants = true) {
+                contentDescription = a11yDescription
+            }
             .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
             .heightIn(min = minHeight)
             .clickable(role = Role.Button, onClickLabel = chip.text) { chip.onClick?.invoke() }

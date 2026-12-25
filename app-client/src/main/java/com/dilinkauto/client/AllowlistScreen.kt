@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import com.dilinkauto.client.service.AllowlistRepository
 import com.dilinkauto.client.service.ConnectionService
 import com.dilinkauto.client.service.LauncherApps
+import com.dilinkauto.client.ui.LabeledSwitchRow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -97,6 +98,7 @@ fun AllowlistScreen(onBack: () -> Unit) {
                 onValueChange = { query = it },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
+                label = { Text(stringResource(R.string.allowlist_search_hint)) },
                 placeholder = { Text(stringResource(R.string.allowlist_search_hint), color = Color.Gray) },
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = Color.Gray) },
                 trailingIcon = {
@@ -172,51 +174,39 @@ fun AllowlistScreen(onBack: () -> Unit) {
                     shape = RoundedCornerShape(10.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        val painter by produceState<BitmapPainter?>(
-                            initialValue = iconCache.getIfPresent(row.pkg),
-                            key1 = row.pkg,
-                            key2 = iconCache
-                        ) {
-                            when (val cached = iconCache.lookup(row.pkg)) {
-                                is AllowlistIconCache.LookupResult.Present -> value = cached.value
-                                AllowlistIconCache.LookupResult.Missing -> value = null
-                                AllowlistIconCache.LookupResult.NotLoaded -> {
-                                    value = null
-                                    value = iconCache.getOrLoad(row.pkg) {
-                                        loadAllowlistIconPainter(pm, row.pkg)
-                                    }
+                    LabeledSwitchRow(
+                        checked = checked,
+                        onCheckedChange = {
+                            val next = if (it) allowed + row.pkg else allowed - row.pkg
+                            persist(next)
+                        },
+                        title = row.label,
+                        description = row.pkg,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        titleFontWeight = FontWeight.Medium,
+                        titleColor = Color.White,
+                        titleMaxLines = 1,
+                        descriptionColor = Color.Gray,
+                        descriptionMaxLines = 1,
+                        leadingContent = {
+                            val icon = remember(row.pkg) {
+                                try { pm.getApplicationIcon(row.pkg) } catch (_: PackageManager.NameNotFoundException) { null }
+                            }
+                            if (icon != null) {
+                                val bmp = remember(row.pkg) {
+                                    IconRenderer.toBitmap(icon, 28, rescale = false)
                                 }
+                                Icon(
+                                    painter = BitmapPainter(bmp.asImageBitmap()),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(28.dp)
+                                )
+                            } else {
+                                Icon(Icons.Default.Apps, contentDescription = null, tint = Color.Gray, modifier = Modifier.size(28.dp))
                             }
+                            Spacer(Modifier.width(12.dp))
                         }
-                        val currentPainter = painter
-                        if (currentPainter != null) {
-                            Icon(
-                                painter = currentPainter,
-                                contentDescription = null,
-                                modifier = Modifier.size(28.dp)
-                            )
-                        } else {
-                            Icon(Icons.Default.Apps, contentDescription = null, tint = Color.Gray, modifier = Modifier.size(28.dp))
-                        }
-                        Spacer(Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(row.label, fontWeight = FontWeight.Medium, color = Color.White, maxLines = 1)
-                            Text(row.pkg, style = MaterialTheme.typography.bodySmall, color = Color.Gray, maxLines = 1)
-                        }
-                        Switch(
-                            checked = checked,
-                            onCheckedChange = {
-                                val next = if (it) allowed + row.pkg else allowed - row.pkg
-                                persist(next)
-                            }
-                        )
-                    }
+                    )
                 }
             }
         }

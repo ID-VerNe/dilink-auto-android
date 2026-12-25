@@ -74,6 +74,9 @@ fun MirrorContent(
                 container.touchProxy.updateAccessibility(visible)
                 // 只切 SurfaceView 的可见性；容器与透明触摸代理始终在场，触摸链路不断。
                 container.surfaceView.visibility = if (visible) View.VISIBLE else View.INVISIBLE
+                // 仅在镜像页可见时向读屏器暴露透明触摸代理，避免停在 HOME 页时被无障碍焦点命中。
+                container.touchProxy.importantForAccessibility =
+                    if (visible) View.IMPORTANT_FOR_ACCESSIBILITY_YES else View.IMPORTANT_FOR_ACCESSIBILITY_NO
                 // issue #267：visibility 变化是 surface 创建/销毁的直接触发器，去重后打一条，
                 // 用于和 `[Screen]` 切页、`[FirstFrame] decor first draw` 对齐。
                 if (container.lastReportedVisible != visible) {
@@ -125,6 +128,9 @@ private class MirrorContainer(
     var lastReportedVisible: Boolean? = null
 
     init {
+        contentDescription = context.getString(R.string.mirror_display_a11y)
+        // 容器本身不作为独立无障碍焦点节点，交互焦点由 [touchProxy] 承载。
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         addView(
             surfaceView,
             FrameLayout.LayoutParams(
@@ -151,6 +157,7 @@ private class MirrorTouchProxy(
 ) : View(context) {
 
     init {
+        contentDescription = context.getString(R.string.mirror_display_a11y)
         // 初始状态遵循当前页面：非镜像页关闭无障碍可见性，防止 TalkBack 焦点卡在透明层。
         updateAccessibility(touchState.onAppScreen)
         ViewCompat.setAccessibilityDelegate(this, object : AccessibilityDelegateCompat() {
@@ -220,6 +227,10 @@ private fun createMirrorContainer(
     touchState: MirrorTouchState
 ): MirrorContainer {
     val surfaceView = SurfaceView(context).apply {
+        contentDescription = context.getString(R.string.mirror_display_a11y)
+        // SurfaceView 只负责视频画面渲染，交互无障碍焦点由上层 MirrorTouchProxy 承担，
+        // 标记为非重要节点避免读屏器重复播报两个重叠视图。
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         // issue #267：View attach 与 surface 回调的主线程即时时间。现有
         // `[MirrorScreen] SurfaceView surface created` 在 decoderExecutor 上异步打，
         // 不能代表回调真正发生的时刻；这里补一条同步打点，用于和

@@ -45,7 +45,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -72,6 +72,7 @@ import com.dilinkauto.server.service.CarConnectionService
 import com.dilinkauto.server.service.audioSwitchState
 import com.dilinkauto.server.ui.InfoBar
 import com.dilinkauto.server.ui.InfoChip
+import com.dilinkauto.server.ui.LabeledSwitchRow
 import com.dilinkauto.server.ui.theme.CardElevatedColor
 import com.dilinkauto.server.ui.theme.CarThemeMode
 import com.dilinkauto.server.ui.theme.OutlineBorderColor
@@ -737,31 +738,19 @@ private fun LaunchSettingsDrawerBody(
             Spacer(Modifier.height(16.dp))
 
             // 1. Wireless connection mode + inline setup card when enabled
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        stringResource(R.string.dev_mode_title),
-                        color = MaterialTheme.colorScheme.onSurface,
-                        style = MaterialTheme.typography.titleSmall
-                    )
-                    Text(
-                        if (devMode) stringResource(R.string.dev_mode_desc_on)
-                        else stringResource(R.string.dev_mode_desc_off),
-                        color = if (devMode) WarningColor else MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                }
-                Switch(
-                    checked = devMode,
-                    onCheckedChange = onDevModeChange,
-                    colors = SwitchDefaults.colors(
-                        checkedTrackColor = WarningColor
-                    )
+            LabeledSwitchRow(
+                checked = devMode,
+                onCheckedChange = onDevModeChange,
+                title = stringResource(R.string.dev_mode_title),
+                description = if (devMode) stringResource(R.string.dev_mode_desc_on)
+                else stringResource(R.string.dev_mode_desc_off),
+                titleStyle = MaterialTheme.typography.titleSmall,
+                titleColor = MaterialTheme.colorScheme.onSurface,
+                descriptionColor = if (devMode) WarningColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                switchColors = SwitchDefaults.colors(
+                    checkedTrackColor = WarningColor
                 )
-            }
+            )
 
             if (devMode) {
                 Spacer(Modifier.height(12.dp))
@@ -777,42 +766,30 @@ private fun LaunchSettingsDrawerBody(
                 phoneSupported = phoneAudioSupported,
                 audioEnabled = audioEnabled
             )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        stringResource(R.string.audio_mirror_title),
-                        color = MaterialTheme.colorScheme.onSurface,
-                        style = MaterialTheme.typography.titleSmall
-                    )
-                    Text(
-                        when (audioSwitch.blockReason) {
-                            AudioSwitchBlockReason.PHONE_UNSUPPORTED ->
-                                stringResource(R.string.audio_mirror_unsupported)
-                            AudioSwitchBlockReason.NONE ->
-                                if (audioSwitch.checked) stringResource(R.string.audio_mirror_desc_on)
-                                else stringResource(R.string.audio_mirror_desc_off)
-                        },
-                        color = when {
-                            audioSwitch.blockReason == AudioSwitchBlockReason.PHONE_UNSUPPORTED ->
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            audioSwitch.checked -> SuccessColor
-                            else -> MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                }
-                Switch(
-                    checked = audioSwitch.checked,
-                    onCheckedChange = onAudioEnabledChange,
-                    enabled = audioSwitch.clickable,
-                    colors = SwitchDefaults.colors(
-                        checkedTrackColor = SuccessColor
-                    )
+            LabeledSwitchRow(
+                checked = audioSwitch.checked,
+                onCheckedChange = onAudioEnabledChange,
+                enabled = audioSwitch.clickable,
+                title = stringResource(R.string.audio_mirror_title),
+                description = when (audioSwitch.blockReason) {
+                    AudioSwitchBlockReason.PHONE_UNSUPPORTED ->
+                        stringResource(R.string.audio_mirror_unsupported)
+                    AudioSwitchBlockReason.NONE ->
+                        if (audioSwitch.checked) stringResource(R.string.audio_mirror_desc_on)
+                        else stringResource(R.string.audio_mirror_desc_off)
+                },
+                titleStyle = MaterialTheme.typography.titleSmall,
+                titleColor = MaterialTheme.colorScheme.onSurface,
+                descriptionColor = when {
+                    audioSwitch.blockReason == AudioSwitchBlockReason.PHONE_UNSUPPORTED ->
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    audioSwitch.checked -> SuccessColor
+                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                switchColors = SwitchDefaults.colors(
+                    checkedTrackColor = SuccessColor
                 )
-            }
+            )
 
             Spacer(Modifier.height(16.dp))
             // 3. DPI Settings & Presets
@@ -898,32 +875,20 @@ private fun LaunchSettingsDrawerBody(
             // VD 合成面积档位（issue #153 分节 PB）。开 = 键盘兼容档 2560（issue #71 原行为），
             // 关 = 默认档。只在下次握手生效，不 resize 当前 VD。
             val compatTier = vdAreaTier == VdAreaTier.COMPAT_2560
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        stringResource(R.string.vd_area_tier_title),
-                        color = MaterialTheme.colorScheme.onSurface,
-                        style = MaterialTheme.typography.titleSmall
+            LabeledSwitchRow(
+                checked = compatTier,
+                onCheckedChange = { enabled ->
+                    onVdAreaTierChange(
+                        if (enabled) VdAreaTier.COMPAT_2560 else VdAreaTier.AUTO
                     )
-                    Text(
-                        if (compatTier) stringResource(R.string.vd_area_tier_desc_on)
-                        else stringResource(R.string.vd_area_tier_desc_off),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                }
-                Switch(
-                    checked = compatTier,
-                    onCheckedChange = { enabled ->
-                        onVdAreaTierChange(
-                            if (enabled) VdAreaTier.COMPAT_2560 else VdAreaTier.AUTO
-                        )
-                    }
-                )
-            }
+                },
+                title = stringResource(R.string.vd_area_tier_title),
+                description = if (compatTier) stringResource(R.string.vd_area_tier_desc_on)
+                else stringResource(R.string.vd_area_tier_desc_off),
+                titleStyle = MaterialTheme.typography.titleSmall,
+                titleColor = MaterialTheme.colorScheme.onSurface,
+                descriptionColor = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }

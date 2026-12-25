@@ -42,6 +42,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -243,7 +244,9 @@ fun DesktopWindow(app: DesktopApp, onClose: () -> Unit) {
                                 SwingPanel(
                                     background = Color.Black,
                                     factory = { current.videoView },
-                                    modifier = Modifier.fillMaxSize(),
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .semantics { contentDescription = SwingVideoView.ACCESSIBLE_NAME },
                                 )
                             }
                         }

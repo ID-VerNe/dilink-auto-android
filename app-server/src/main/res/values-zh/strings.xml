@@ -188,6 +188,7 @@
     <!-- AC quick control (issue #278-PA) -->
     <string name="ac_title">空调</string>
     <string name="ac_chip_off">关</string>
+    <string name="ac_chip_a11y">空调控制，%1$s</string>
     <string name="ac_state_on">开启</string>
     <string name="ac_state_off">关闭</string>
     <string name="ac_write_failed">设置未生效，请重试</string>
@@ -212,4 +213,6 @@
     <string name="app_state_pinned">已置顶</string>
     <string name="mirror_touch_surface_desc">手机投屏画面</string>
     <string name="mirror_touch_surface_role">触控画面</string>
+<string name="status_please_wait">请稍候</string>
+    <string name="mirror_display_a11y">手机镜像画面，点击或滑动可操作手机</string>
 </resources>
