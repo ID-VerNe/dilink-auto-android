@@ -97,22 +97,6 @@ object ShizukuManager {
         }
     }
 
-    /**
-     * Open the Shizuku app so the user can manage authorization manually.
-     */
-    @Deprecated("Use ShizukuNav.openShizukuApp instead", ReplaceWith("com.dilinkauto.client.ui.ShizukuNav.openShizukuApp(context)"))
-    fun openShizukuApp(context: Context) {
-        com.dilinkauto.client.ui.ShizukuNav.openShizukuApp(context)
-    }
-
-    /**
-     * Send the user somewhere they can install Shizuku.
-     */
-    @Deprecated("Use ShizukuNav.openShizukuStorePage instead", ReplaceWith("com.dilinkauto.client.ui.ShizukuNav.openShizukuStorePage(context)"))
-    fun openShizukuStorePage(context: Context) {
-        com.dilinkauto.client.ui.ShizukuNav.openShizukuStorePage(context)
-    }
-
     private fun getService(): IShizukuService? {
         return try {
             val binder: IBinder = Shizuku.getBinder()

@@ -32,12 +32,23 @@
     <!-- How to Connect -->
     <string name="how_to_connect_title">连接步骤</string>
 
-    <!-- Connection Mode (WiFi ADB / USB ADB) -->
-    <string name="dev_mode_title">Wi-Fi ADB 模式</string>
-    <string name="dev_mode_desc_on">Wi-Fi ADB（车机通过 Wi-Fi 连接手机 — 无需 USB 数据线）</string>
-    <string name="dev_mode_desc_off">USB ADB（车机通过 USB 数据线连接手机）</string>
-    <string name="wifi_adb_setup_title">Wi-Fi ADB 设置指南</string>
-    <string name="wifi_adb_setup_desc">使用 Wi-Fi ADB 模式前，请先在手机上开启网络 ADB。详见 DiLink Auto 手机端应用。</string>
+    <!-- Connection Mode (Wireless / USB) -->
+    <string name="dev_mode_title">无线连接模式</string>
+    <string name="dev_mode_desc_on">通过 Wi-Fi 连接手机（无需 USB 数据线）</string>
+    <string name="dev_mode_desc_off">通过 USB 数据线连接手机（推荐）</string>
+    <string name="wifi_adb_setup_title">无线连接设置</string>
+    <string name="wifi_adb_setup_desc">使用无线连接前，请先在手机上开启无线调试。详见 DiLink Auto 手机端应用。</string>
+    <string name="wireless_mode_badge">无线模式</string>
+
+    <!-- Launch Settings Drawer -->
+    <string name="launch_settings_button_title">显示与连接设置</string>
+    <string name="launch_settings_drawer_title">显示与连接设置</string>
+    <string name="launch_settings_close">关闭设置</string>
+    <string name="launch_settings_summary">%1$s · %2$s · %3$d FPS</string>
+    <string name="launch_settings_summary_audio_on">音频开</string>
+    <string name="launch_settings_summary_audio_off">音频关</string>
+    <string name="launch_settings_summary_scale_auto">自动缩放</string>
+    <string name="launch_settings_summary_scale_dpi">%1$d DPI</string>
 
     <!-- Audio mirroring (issue #72, Refs #13) -->
     <string name="audio_mirror_title">音频镜像</string>
@@ -45,43 +56,43 @@
     <string name="audio_mirror_desc_off">音频不发送到车机</string>
     <string name="audio_mirror_unsupported">手机系统不支持音频镜像（需 Android 11 及以上）</string>
 
-    <!-- Startup DPI Override -->
-    <string name="startup_dpi_title">启动 DPI</string>
-    <string name="startup_dpi_desc">0 = 自动校准（适用于大多数车机）</string>
-    <string name="startup_dpi_hint">DPI 越高 UI 越大。范围 120–480。竖屏应用可能被挤压。</string>
-    <string name="dpi_hint_static">超过 120–480 或本视口上限的输入会按自动标定值生效</string>
-    <string name="dpi_hint_basis">（以上次会话视口为准）</string>
-    <string name="dpi_hint_auto">上次会话实际生效 %1$d dpi；视口上限 %2$d dpi %3$s</string>
-    <string name="dpi_hint_in_range">上次会话实际生效 %1$d dpi；视口上限 %2$d dpi，设置 %3$d dpi 会原样生效 %4$s</string>
-    <string name="dpi_hint_over_cap">上次会话实际生效 %1$d dpi；视口上限 %2$d dpi，设置 %3$d dpi 超出，将按自动标定值使用 %4$s</string>
-    <string name="dpi_hint_invalid">上次会话实际生效 %1$d dpi；视口上限 %2$d dpi，设置 %3$d dpi 非法，将按自动标定值使用 %4$s</string>
+    <!-- Display Scale (DPI) -->
+    <string name="startup_dpi_title">显示缩放（DPI）</string>
+    <string name="startup_dpi_desc">自动适配车机屏幕的文字与图标大小</string>
+    <string name="startup_dpi_hint">数值越大，文字和按钮越大（范围 120–480）。过高可能让部分应用显示拥挤。</string>
+    <string name="dpi_hint_static">超出 120–480 或屏幕上限的数值会自动回退为「自动」</string>
+    <string name="dpi_hint_basis">（以上次连接为准）</string>
+    <string name="dpi_hint_auto">上次连接生效 %1$d DPI；屏幕上限 %2$d DPI %3$s</string>
+    <string name="dpi_hint_in_range">上次连接生效 %1$d DPI；屏幕上限 %2$d DPI，已设为 %3$d DPI %4$s</string>
+    <string name="dpi_hint_over_cap">上次连接生效 %1$d DPI；屏幕上限 %2$d DPI，%3$d DPI 超出上限将使用自动值 %4$s</string>
+    <string name="dpi_hint_invalid">上次连接生效 %1$d DPI；屏幕上限 %2$d DPI，%3$d DPI 超出范围将使用自动值 %4$s</string>
 
-    <!-- Video Bitrate Settings -->
-    <string name="video_bitrate_title">视频码率</string>
-    <string name="video_bitrate_desc">降低码率可减轻 Wi-Fi 传输与车机解码压力</string>
-    <string name="video_bitrate_hint">骁龙 439 等弱车机芯片建议 2.5–4 Mbps</string>
+    <!-- Video Quality (Bitrate) -->
+    <string name="video_bitrate_title">画质与码率</string>
+    <string name="video_bitrate_desc">降低码率可减少卡顿，提升 Wi-Fi 传输稳定性</string>
+    <string name="video_bitrate_hint">推荐 2.5–4 Mbps，兼顾文字清晰度与流畅体验</string>
 
-    <!-- Video FPS Settings -->
-    <string name="video_fps_title">目标帧率</string>
-    <string name="video_fps_desc">发送给解码器的帧率。降低帧率可减少 CPU/GPU 负载</string>
-    <string name="video_fps_hint">24 FPS 相比 30 FPS 可节省约 20% 的 CPU/GPU 与 Wi-Fi 负载</string>
-    <string name="video_fps_hint_measured">当前实测 %1$s fps（目标 %2$d fps）。30/60 档仍待实车验证，请以这个实测值为准</string>
+    <!-- Frame Rate (FPS) -->
+    <string name="video_fps_title">画面帧率（FPS）</string>
+    <string name="video_fps_desc">降低帧率可减少画面延迟，让车机运行更流畅</string>
+    <string name="video_fps_hint">24 FPS 兼顾流畅度与更低的车机负载</string>
+    <string name="video_fps_hint_measured">当前实测 %1$s FPS（目标 %2$d FPS）</string>
 
-    <!-- VD 合成面积档位（issue #153 PB） -->
-    <string name="vd_area_tier_title">VD 合成面积档位</string>
-    <string name="vd_area_tier_desc_off">默认档：按车机宽 1.6 倍封顶（最小 1600），合成面积约省 44%。下次连接生效</string>
-    <string name="vd_area_tier_desc_on">键盘兼容档：保留 2560 上限，输入法最完整、合成面积最大。下次连接生效</string>
+    <!-- 键盘兼容模式（issue #153 PB） -->
+    <string name="vd_area_tier_title">键盘兼容模式</string>
+    <string name="vd_area_tier_desc_off">标准模式：优化画面渲染负载，体验更流畅。下次连接生效。</string>
+    <string name="vd_area_tier_desc_on">兼容模式：优先保证输入法键盘完整显示，负载略高。下次连接生效。</string>
 
     <!-- Setting Presets -->
     <string name="preset_auto">自动</string>
     <string name="preset_dpi_160">160（标配）</string>
     <string name="preset_bitrate_2m">2M（极速）</string>
-    <string name="preset_bitrate_2_5m">2.5M（推荐 439）</string>
+    <string name="preset_bitrate_2_5m">2.5M（推荐）</string>
     <string name="preset_bitrate_3m">3M（均衡）</string>
     <string name="preset_bitrate_4m">4M（默认）</string>
     <string name="preset_bitrate_6m">6M（高清）</string>
-    <string name="preset_fps_20">20 FPS（超节能）</string>
-    <string name="preset_fps_24">24 FPS（推荐 439）</string>
+    <string name="preset_fps_20">20 FPS（节能）</string>
+    <string name="preset_fps_24">24 FPS（推荐）</string>
     <string name="preset_fps_30">30 FPS（流畅）</string>
     <string name="preset_fps_60">60 FPS（高刷）</string>
     <string name="fps_value">%1$d FPS</string>
@@ -98,8 +109,8 @@
 
     <!-- Connection Status -->
     <string name="status_ready_to_connect">就绪，等待连接</string>
-    <!-- issue #201：用户主动断开是持久化状态，重启 App 也不会自动连，必须明确提示。 -->
-    <string name="status_disconnected_by_user">已按上次操作断开，点「重新连接」才会连上</string>
+    <!-- 用户主动断开仅在本次行程内暂停自动重连，车机冷启动后会恢复自动连接。 -->
+    <string name="status_disconnected_by_user">本次行程已断开，点「立即重新连接」可重新连上</string>
     <string name="reconnect_button">重新连接</string>
     <string name="reconnect_button_after_disconnect">立即重新连接</string>
     <string name="status_connecting">正在连接…</string>
@@ -162,12 +173,17 @@
     <!-- Destructive action confirmation -->
     <string name="action_uninstall_confirm_title">卸载 %1$s？</string>
     <string name="action_uninstall_confirm_body">该应用将从你的手机上卸载，此操作无法撤销。</string>
+    <string name="action_disconnect">断开连接</string>
+    <string name="action_disconnect_confirm_title">断开手机连接？</string>
+    <string name="action_disconnect_confirm_body">当前投屏将停止，自动重连将暂停，直到你点击「立即重新连接」。</string>
 
     <!-- Now playing transport -->
     <string name="now_playing_previous">上一首</string>
     <string name="now_playing_play">播放</string>
     <string name="now_playing_pause">暂停</string>
     <string name="now_playing_next">下一首</string>
+    <string name="now_playing_collapse">收起播放栏</string>
+    <string name="now_playing_expand">展开播放栏</string>
 
     <!-- Home screen copy -->
     <string name="search_apps">搜索应用</string>
@@ -196,4 +212,7 @@
     <string name="phone_screen_title">手机屏幕</string>
     <string name="phone_screen_hidden_desc">已用黑遮罩隐藏（投屏继续）</string>
     <string name="phone_screen_shown_desc">手机屏幕可见 — 关闭开关可隐藏</string>
+    <string name="phone_screen_status_hidden">手机屏幕 · 已隐藏</string>
+    <string name="phone_screen_status_shown">手机屏幕 · 可见</string>
+    <string name="pinned_badge_desc">已置顶</string>
 </resources>

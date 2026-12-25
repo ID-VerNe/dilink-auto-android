@@ -23,6 +23,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /**
@@ -37,20 +39,23 @@ fun LabeledSwitchRow(
     modifier: Modifier = Modifier,
     description: String? = null,
     enabled: Boolean = true,
+    fillMaxWidth: Boolean = true,
     leadingContent: (@Composable () -> Unit)? = null,
     contentPadding: PaddingValues = PaddingValues(0.dp),
     titleStyle: TextStyle = LocalTextStyle.current,
     titleColor: Color = Color.Unspecified,
     titleFontWeight: FontWeight? = null,
     titleMaxLines: Int = Int.MAX_VALUE,
+    titleOverflow: TextOverflow = TextOverflow.Clip,
     descriptionStyle: TextStyle = MaterialTheme.typography.bodySmall,
     descriptionColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     descriptionMaxLines: Int = Int.MAX_VALUE,
+    switchSpacerWidth: Dp = 0.dp,
     switchColors: SwitchColors = SwitchDefaults.colors(),
 ) {
     Row(
         modifier = modifier
-            .fillMaxWidth()
+            .then(if (fillMaxWidth) Modifier.fillMaxWidth() else Modifier)
             .toggleable(
                 value = checked,
                 enabled = enabled,
@@ -63,13 +68,14 @@ fun LabeledSwitchRow(
         if (leadingContent != null) {
             leadingContent()
         }
-        Column(modifier = Modifier.weight(1f)) {
+        Column(modifier = Modifier.weight(1f, fill = fillMaxWidth)) {
             Text(
                 text = title,
                 style = titleStyle,
                 color = titleColor,
                 fontWeight = titleFontWeight,
-                maxLines = titleMaxLines
+                maxLines = titleMaxLines,
+                overflow = titleOverflow
             )
             if (description != null) {
                 Text(
@@ -79,6 +85,9 @@ fun LabeledSwitchRow(
                     maxLines = descriptionMaxLines
                 )
             }
+        }
+        if (switchSpacerWidth > 0.dp) {
+            Spacer(Modifier.width(switchSpacerWidth))
         }
         Switch(
             checked = checked,

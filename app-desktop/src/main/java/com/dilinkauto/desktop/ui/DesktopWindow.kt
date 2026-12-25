@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
@@ -38,7 +37,6 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -84,6 +82,19 @@ fun DesktopWindow(app: DesktopApp, onClose: () -> Unit) {
     // 视频区整块换成提示 + 重试按钮（见下方 VideoFailurePanel）。
     val lastError by (session?.lastError ?: NoLastError).collectAsState()
     val sessionState by (session?.state ?: NoState).collectAsState()
+    val firstFrameReceived by (session?.firstFrameReceived ?: NoFirstFrameReceived).collectAsState()
+    val reachedStreaming by (session?.reachedStreaming ?: NoReachedStreaming).collectAsState()
+    val streamingDurationSeconds by (session?.streamingDurationSeconds ?: NoStreamingDuration).collectAsState()
+    val selfHealAlert by app.selfHealAlert.collectAsState()
+
+    var logNotice by remember(session?.generation, sessionState, selfHealAlert) { mutableStateOf<String?>(null) }
+
+    fun openLog() {
+        logNotice = when (val result = app.openLogFile()) {
+            is DesktopApp.LogOpenResult.Opened -> null
+            is DesktopApp.LogOpenResult.Unavailable -> "${result.reason}：${result.path}"
+        }
+    }
 
     var view by remember { mutableStateOf(DesktopView.MIRROR) }
     // 窗口宽度额外加上导航栏（audit WIN-14）：视频面板占的是"窗口宽 − 导航栏宽"，
@@ -186,49 +197,63 @@ fun DesktopWindow(app: DesktopApp, onClose: () -> Unit) {
             )
             Box(Modifier.fillMaxSize()) {
                 val current = session
-                if (current == null) {
-                    BasicText(
-                        "正在连接 ${app.phoneHost} …",
-                        style = TextStyle(color = Palette.TextDim, fontSize = 14.sp),
-                        modifier = Modifier.align(Alignment.Center),
-                    )
-                } else if (view == DesktopView.MIRROR) {
-                    // 只在"镜像"页组合视频面板（audit WIN-01）。
-                    //
-                    // AWT 组件恒在 Compose 内容之上，而 `SwingPanel` 的 background
-                    // 是画在它自己那层 JPanel 上的（容器不透明，`setBackground` 见
-                    // 1.6.2 的 `SwingPanel$5`），所以"把 videoView.isVisible 置 false"
-                    // 治不了遮挡 —— 黑 JPanel 还在。唯一可靠的做法是这一页之外
-                    // **根本不组合** SwingPanel。
-                    //
-                    // 摘挂是安全的：AWT 的 `Container.addImpl` 在 add 时会把组件从
-                    // 旧父容器移走（自动 reparent），`FocusSwitcher` 也不注册全局
-                    // 监听器（均以字节码核对过），因此不存在"失去父容器"或泄漏。
-                    // 不组合期间 `videoView.setFrame` 只是 repaint 空转，回到本页
-                    // 立刻显示最近一帧。
-                    //
-                    // 失败面板（2026-10-10）：会话异常终止（连接被拒/部署失败/等待
-                    // VD 超时）时视频不会再有新帧 —— 整块换成提示 + 重试。必须
-                    // "不组合 SwingPanel"而不是叠加（AWT 恒在 Compose 之上，WIN-01）。
-                    // `!ended`：到过 STREAMING 的正常结束会随即自动关窗，不进入此
-                    // 分支，避免正常断连瞬间闪一下面板。
-                    val windowFailed = sessionState == SessionState.DISCONNECTED && !ended
-                    if (windowFailed) {
-                        VideoFailurePanel(
-                            error = lastError,
-                            onRetry = { app.restart(dpiOverride = null, hwaccelEnabled = null) },
-                            onReconfigure = { view = DesktopView.DISPLAY },
-                            modifier = Modifier.fillMaxSize().background(Palette.Backdrop),
+                if (view == DesktopView.MIRROR) {
+                    // 只在"镜像"页且处于 LIVE_VIDEO 时挂载 SwingPanel（audit WIN-01）：
+                    // AWT 组件恒在 Compose 内容之上，绝不能在已挂载的 SwingPanel 上叠加
+                    // Compose 浮层。首帧未到达、断连恢复或自愈上限提示时完全不组合 SwingPanel。
+                    when (
+                        resolveMirrorSurfaceMode(
+                            hasSession = current != null,
+                            state = sessionState,
+                            firstFrameReceived = firstFrameReceived,
+                            selfHealAlert = selfHealAlert,
                         )
-                    } else {
-                        // key(generation)：重连后换的是新的 videoView，必须让 SwingPanel 重建。
-                        key(current.generation) {
-                            SwingPanel(
-                                background = Color.Black,
-                                factory = { current.videoView },
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .semantics { contentDescription = SwingVideoView.ACCESSIBLE_NAME },
+                    ) {
+                        MirrorSurfaceMode.LIVE_VIDEO -> {
+                            // key(generation)：重连后换的是新的 videoView，必须让 SwingPanel 重建。
+                            key(current!!.generation) {
+                                SwingPanel(
+                                    background = Color.Black,
+                                    factory = { current.videoView },
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .semantics { contentDescription = SwingVideoView.ACCESSIBLE_NAME },
+                                )
+                            }
+                        }
+
+                        MirrorSurfaceMode.LOADING -> {
+                            StagedLoadingView(
+                                phoneHost = app.phoneHost,
+                                sessionState = if (current == null) SessionState.IDLE else sessionState,
+                                firstFrameReceived = firstFrameReceived,
+                                sessionGeneration = current?.generation,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
+
+                        MirrorSurfaceMode.RECOVERY -> {
+                            DisconnectRecoveryCard(
+                                phoneHost = app.phoneHost,
+                                reachedStreaming = reachedStreaming,
+                                streamingDurationSeconds = streamingDurationSeconds,
+                                error = lastError,
+                                logNotice = logNotice,
+                                onReconnect = { app.restart(dpiOverride = null, hwaccelEnabled = null) },
+                                onOpenLog = ::openLog,
+                                onOpenDisplaySettings = { view = DesktopView.DISPLAY },
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
+
+                        MirrorSurfaceMode.SELF_HEAL_ALERT -> {
+                            SelfHealRecoveryCard(
+                                alert = selfHealAlert!!,
+                                logNotice = logNotice,
+                                onReconnect = { app.restart(dpiOverride = null, hwaccelEnabled = null) },
+                                onOpenLog = ::openLog,
+                                onContinueWatching = { app.dismissSelfHealAlert() },
+                                modifier = Modifier.fillMaxSize(),
                             )
                         }
                     }
@@ -301,42 +326,6 @@ fun DesktopWindow(app: DesktopApp, onClose: () -> Unit) {
                     DesktopView.MIRROR -> Unit
                 }
             }
-        }
-    }
-}
-
-/**
- * 连接失败面板（2026-10-10）。
- *
- * 启动失败（连接被拒 / 握手被拒 / VD 部署失败 / 等待 VD 超时）不关窗
- * （WIN-06）—— 此前用户看到的是一片空白视频区，既不知道发生了什么，也没
- * 有就地重试的入口（只能去「显示」页点「应用并重连」）。这里显示
- * [error]（来自 `DesktopApp.Session.lastError`，由 `runSession` 的 catch
- * 汇聚）并提供「重试连接」，等价于「应用并重连」但不改任何参数。
- */
-@Composable
-private fun VideoFailurePanel(
-    error: String?,
-    onRetry: () -> Unit,
-    onReconfigure: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Column(
-        modifier = modifier.padding(24.dp),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        BasicText("连接未建立", style = TextStyle(color = Palette.Text, fontSize = 16.sp))
-        Spacer(Modifier.height(8.dp))
-        BasicText(
-            error ?: "会话已断开",
-            style = TextStyle(color = Palette.TextDim, fontSize = 13.sp, textAlign = TextAlign.Center),
-            modifier = Modifier.widthIn(max = 560.dp),
-        )
-        Spacer(Modifier.height(16.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ActionButton("重试连接", onClick = onRetry, primary = true)
-            ActionButton("打开显示设置", onClick = onReconfigure)
         }
     }
 }
