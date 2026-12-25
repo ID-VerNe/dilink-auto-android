@@ -122,6 +122,12 @@ android {
     testOptions {
         unitTests.isReturnDefaultValues = true
     }
+
+    // L2 门禁：app-client 存量 lint baseline 已烧清（commit e8646b3），不再配置 baseline，
+    // 任何新增 lint error 均直接失败。
+    lint {
+        abortOnError = true
+    }
 }
 
 dependencies {

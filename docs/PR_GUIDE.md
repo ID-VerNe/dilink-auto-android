@@ -85,7 +85,7 @@ git worktree add .worktrees/wt-<issue> -b <type>/<issue>-<slug> main
 
 1. 本机跑与 CI 对齐的完整六模块构建与单测，确认不是靠开发机私有状态绿出来的：
    ```powershell
-   .\gradlew.bat :app-client:lintDebug
+   .\gradlew.bat :app-client:lintDebug :app-server:lintDebug :vd-server:lintDebug :protocol:lintDebug detekt spotlessCheck
    .\gradlew.bat :app-client:assembleDebug :app-client:testDebugUnitTest :vd-server:testDebugUnitTest :app-server:testDebugUnitTest :protocol-core:test :protocol:testDebugUnitTest :app-desktop:test
    ```
    开发期可按需单跑目标模块，但开 PR 前须以完整六模块门禁对齐 CI。
@@ -102,7 +102,7 @@ git worktree add .worktrees/wt-<issue> -b <type>/<issue>-<slug> main
    ```
    - 输出**非空**（有 check）且**全部 success**（exit 0）才合格。输出为空 = CI 没跑（见下「Actions 启用前置」），**不因按钮能点就合**。
    - 「CI 没跑」与「CI 红了」同等不合格；「本机等价门禁」不再代替 CI —— PR 正文「## 测试」段必须**同时**贴本机 `.\gradlew.bat` 原始输出与 CI run 链接，缺一即视为未验证。
-- `.github/workflows/build.yml` 在 push 与 pull_request 上并行运行 `lint`（`:app-client:lintDebug`）、`build-and-test`（`:app-client:assembleDebug :app-client:testDebugUnitTest :vd-server:testDebugUnitTest :app-server:testDebugUnitTest :protocol-core:test :protocol:testDebugUnitTest` 并上传 debug APK）、`script-tests`（mock-adb 离线脚本门禁与发版 Python 冒烟测试）与 `test-desktop`（`windows-latest` 执行 `:app-desktop:test`），并由 `ci-gate` 汇总单一最终门禁状态；PR 推送新提交会自动取消同一 PR 的旧运行，`push main` 不取消。
+- `.github/workflows/build.yml` 在 push 与 pull_request 上并行运行 `lint`（四模块 Android Lint `:app-client:lintDebug :app-server:lintDebug :vd-server:lintDebug :protocol:lintDebug` + 全 6 模块 Detekt + Spotless ktlint）、`build-and-test`（`:app-client:assembleDebug :app-client:testDebugUnitTest :vd-server:testDebugUnitTest :app-server:testDebugUnitTest :protocol-core:test :protocol:testDebugUnitTest` 并上传 debug APK）、`script-tests`（mock-adb 离线脚本门禁与发版 Python 冒烟测试）与 `test-desktop`（`windows-latest` 执行 `:app-desktop:test`），并由 `ci-gate` 汇总单一最终门禁状态；PR 推送新提交会自动取消同一 PR 的旧运行，`push main` 不取消。
 
    **Actions 启用前置**：本仓库现为独立项目（2026-05 曾从上游 fork，2026-11-01 已脱离 GitHub fork 网络，`isFork=false`、`parent=null`），当前 push / PR 自动触发；以下规则只适用于仍在 fork 网络里的副本。fork 的 workflow 默认不自动运行，owner 须先在 Actions 页点过「I understand my workflows, go ahead and enable them」，否则任何 PR/push 都零 check（`gh pr checks` 输出为空）。启用只对未来事件生效，**不回溯补跑**已合并的 PR。`actions/permissions` 显示 `enabled:true` 与「Actions 页未启用」是两个不同开关，前者为 true 不代表后者已点。
 
