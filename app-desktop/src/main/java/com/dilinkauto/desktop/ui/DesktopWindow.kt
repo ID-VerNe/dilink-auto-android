@@ -446,7 +446,7 @@ private fun RailButton(
             .padding(vertical = 10.dp),
         contentAlignment = Alignment.Center,
     ) {
-        if (selected) {
+        if (selected == true) {
             // WCAG 2.2 SC 1.4.1：选中标签除背景外增加 3dp 左侧强调条、加粗边框与 SemiBold 字体
             Box(
                 modifier = Modifier
@@ -461,7 +461,7 @@ private fun RailButton(
             style = TextStyle(
                 color = Palette.Text,
                 fontSize = 13.sp,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                fontWeight = if (selected == true) FontWeight.SemiBold else FontWeight.Normal,
             ),
             modifier = Modifier.padding(vertical = 10.dp),
         )
