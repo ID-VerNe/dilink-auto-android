@@ -17,7 +17,7 @@ import kotlinx.coroutines.launch
 
 /**
  * 负责接收和解析手机下发的应用元数据、执行单图标/聚合图标内存预算安全门控，
- * 以及异步将图标写入持久化与解码缓存（从 [CarConnectionService] 剥离以遵循 SRP）。
+ * 以及异步将图标写入内存解码缓存（从 [CarConnectionService] 剥离以遵循 SRP）。
  */
 class CarAppListReceiver(
     private val context: Context,
@@ -39,15 +39,15 @@ class CarAppListReceiver(
         // Set the app list immediately so the grid can render placeholder
         // (category-icon) tiles while icons are still decoding. The phone's
         // icon PNGs are persisted on Dispatchers.IO below — never on Main.
+        // 源 PNG 仅在 Dispatchers.IO 上暂存内存并批量解码，不阻塞主线程且不写 eMMC。
         _appList.value = apps
         scope.launch(Dispatchers.IO) {
             var newIcons = 0
             var totalIconBytes = 0L
             apps.forEach { app ->
                 if (app.iconPng.isEmpty()) return@forEach
-                // Aggregate cap (audit S-M5): the frame limit is 128MB and
-                // a 4GB car head unit OOMs decoding the whole batch — this
-                // also bounds the eMMC source cache written below.
+                // 聚合字节上限门控（audit S-M5）：协议帧上限 128MB，限制单批图标总量
+                // 防止 4GB 车机内存 OOM。
                 if (!iconBudgetAccepts(totalIconBytes, app.iconPng.size)) {
                     log("App list: icon budget exhausted after $newIcons icons — skipping the rest", "W")
                     return@launch

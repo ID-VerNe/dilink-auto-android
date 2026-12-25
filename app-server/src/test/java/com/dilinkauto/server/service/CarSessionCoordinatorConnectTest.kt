@@ -64,8 +64,6 @@ class CarSessionCoordinatorConnectTest {
         }
 
         override fun getResources(): android.content.res.Resources = fakeRes
-        override fun getString(id: Int): String = fakeRes.getString(id)
-        override fun getString(id: Int, vararg formatArgs: Any?): String = fakeRes.getString(id, *formatArgs)
     }
 
     private class InMemoryPrefs : SharedPreferences {
@@ -284,6 +282,7 @@ class CarSessionCoordinatorConnectTest {
             "connectionScope 引用应已清空",
             coordinator.javaClass.getDeclaredField("connectionScope").apply { isAccessible = true }.get(coordinator),
         )
+    }
 
     private fun fakeContext(): Context {
         val metrics = DisplayMetrics().apply {

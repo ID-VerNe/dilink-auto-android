@@ -293,7 +293,11 @@ internal class CarSessionCoordinator(
     )
 
     fun setStatusMessage(resId: Int, vararg formatArgs: Any) {
-        _statusMessage.value = if (formatArgs.isEmpty()) context.getString(resId) else context.getString(resId, *formatArgs)
+        _statusMessage.value = if (formatArgs.isEmpty()) {
+            context.resources.getString(resId)
+        } else {
+            context.resources.getString(resId, *formatArgs)
+        }
     }
 
     private fun carLogSend(msg: String, level: String = "I") = logWriter.send(msg, level)
