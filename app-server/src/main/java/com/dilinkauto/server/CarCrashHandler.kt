@@ -19,6 +19,9 @@ object CarCrashHandler : Thread.UncaughtExceptionHandler {
     private val originalHandler = Thread.getDefaultUncaughtExceptionHandler()
     private const val CRASH_FILE = "crash-pending.log"
 
+    /** 跨会话保留在离线日志缓冲中的崩溃日志标记，匹配 CarLogWriter.beginSession 的 keepMarkers。 */
+    const val LOG_MARKER = "[CarCrash]"
+
     /**
      * Newest archived crash reports to keep (audit S-L5).
      *

@@ -336,15 +336,12 @@ class CarConnectionService : Service() {
             sessionCoordinator.handleSustainedBlackScreen()
         }
 
-        CarCrashHandler.logSink = { msg -> carLogSend(msg) }
-        carLogSend(CarCrashReport.deviceInfo(this))
-
-        val crash = CarCrashHandler.consumePendingCrash()
-        if (crash != null) {
-            carLogSend("──── PREVIOUS CRASH REPORT ────", "E")
-            crash.lines().forEach { carLogSend(it, "E") }
-            carLogSend("──── END CRASH REPORT ────", "E")
+        // 崩溃日志走 sendUnconditional 并带 LOG_MARKER，避免 release 默认关日志时丢弃，
+        // 且断线重连经过 beginSession 仍可保留；历史崩溃文件推迟到握手完成后再消费。
+        CarCrashHandler.logSink = { msg ->
+            logWriter.sendUnconditional("${CarCrashHandler.LOG_MARKER} $msg", "E")
         }
+        carLogSend(CarCrashReport.deviceInfo(this))
 
         acquireWakeLock()
         registerNetworkCallback()
