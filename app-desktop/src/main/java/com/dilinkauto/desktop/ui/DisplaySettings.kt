@@ -20,6 +20,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -47,6 +50,8 @@ data class DisplayPanelState(
     val phoneScreenOn: Boolean,
     /** 命令没进入输入通道时的提示（audit WIN-12）；null = 无需提示。 */
     val phoneScreenHint: String? = null,
+    /** [phoneScreenHint] 是否为失败提示（失败使用 Assertive，成功反馈使用 Polite）。 */
+    val phoneScreenHintIsError: Boolean = false,
     /** 是否有活动会话可以下达屏幕电源命令（无会话时禁用开关）。 */
     val phoneScreenEnabled: Boolean,
 )
@@ -131,6 +136,7 @@ internal fun DisplaySettingsView(
             } else {
                 "当前解码：软解"
             },
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
         )
 
         Spacer(Modifier.height(6.dp))
@@ -154,6 +160,9 @@ internal fun DisplaySettingsView(
             onCheckedChange = onTogglePhoneScreen,
         )
         Body("连接后默认隐藏手机屏幕（全屏黑遮罩，不关物理面板）；打开可临时显示，下次连接恢复默认隐藏。")
-        state.phoneScreenHint?.let { Body(it) }
+        state.phoneScreenHint?.let {
+            val mode = if (state.phoneScreenHintIsError) LiveRegionMode.Assertive else LiveRegionMode.Polite
+            Body(it, modifier = Modifier.semantics { liveRegion = mode })
+        }
     }
 }

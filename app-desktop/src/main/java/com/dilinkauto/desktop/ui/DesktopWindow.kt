@@ -35,6 +35,9 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.DpSize
@@ -100,6 +103,7 @@ fun DesktopWindow(app: DesktopApp, onClose: () -> Unit) {
 
     // 命令没进入输入通道时的提示（audit WIN-12）：此时开关不翻转，但要让用户知道原因。
     var phoneScreenHint by remember(session?.generation) { mutableStateOf<String?>(null) }
+    var phoneScreenHintIsError by remember(session?.generation) { mutableStateOf(false) }
 
     LaunchedEffect(ended) {
         if (ended) onClose()
@@ -188,7 +192,9 @@ fun DesktopWindow(app: DesktopApp, onClose: () -> Unit) {
                     BasicText(
                         "正在连接 ${app.phoneHost} …",
                         style = TextStyle(color = Palette.TextDim, fontSize = 14.sp),
-                        modifier = Modifier.align(Alignment.Center),
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .semantics { liveRegion = LiveRegionMode.Polite },
                     )
                 } else if (view == DesktopView.MIRROR) {
                     // 只在"镜像"页组合视频面板（audit WIN-01）。
@@ -255,6 +261,7 @@ fun DesktopWindow(app: DesktopApp, onClose: () -> Unit) {
                             keepAwakeSupported = app.keepAwakeSupported,
                             phoneScreenOn = phoneScreenOn,
                             phoneScreenHint = phoneScreenHint,
+                            phoneScreenHintIsError = phoneScreenHintIsError,
                             phoneScreenEnabled = current != null,
                         ),
                         onToggleFullscreen = ::setFullscreen,
@@ -282,9 +289,11 @@ fun DesktopWindow(app: DesktopApp, onClose: () -> Unit) {
                             // 显示的"意图"就会与手机的真实状态长期不一致。
                             if (session?.setDisplayPower(on) == true) {
                                 phoneScreenOn = on
+                                phoneScreenHintIsError = false
                                 phoneScreenHint = if (on) "已显示手机屏幕（投屏继续）"
                                 else "已隐藏手机屏幕（全屏黑遮罩，投屏继续）"
                             } else {
+                                phoneScreenHintIsError = true
                                 phoneScreenHint = "开关未变：输入口尚未连上，请稍后重试"
                             }
                         },
@@ -311,7 +320,7 @@ fun DesktopWindow(app: DesktopApp, onClose: () -> Unit) {
  * 汇聚）并提供「重试连接」，等价于「应用并重连」但不改任何参数。
  */
 @Composable
-private fun VideoFailurePanel(
+internal fun VideoFailurePanel(
     error: String?,
     onRetry: () -> Unit,
     onReconfigure: () -> Unit,
@@ -322,13 +331,21 @@ private fun VideoFailurePanel(
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        BasicText("连接未建立", style = TextStyle(color = Palette.Text, fontSize = 16.sp))
-        Spacer(Modifier.height(8.dp))
-        BasicText(
-            error ?: "会话已断开",
-            style = TextStyle(color = Palette.TextDim, fontSize = 13.sp, textAlign = TextAlign.Center),
-            modifier = Modifier.widthIn(max = 560.dp),
-        )
+        // 仅将故障标题与错误详情纳入 Assertive 实时区域，操作按钮留在实时区域外（WCAG ARIA19）。
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.semantics(mergeDescendants = true) {
+                liveRegion = LiveRegionMode.Assertive
+            },
+        ) {
+            BasicText("连接未建立", style = TextStyle(color = Palette.Text, fontSize = 16.sp))
+            Spacer(Modifier.height(8.dp))
+            BasicText(
+                error ?: "会话已断开",
+                style = TextStyle(color = Palette.TextDim, fontSize = 13.sp, textAlign = TextAlign.Center),
+                modifier = Modifier.widthIn(max = 560.dp),
+            )
+        }
         Spacer(Modifier.height(16.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ActionButton("重试连接", onClick = onRetry, primary = true)

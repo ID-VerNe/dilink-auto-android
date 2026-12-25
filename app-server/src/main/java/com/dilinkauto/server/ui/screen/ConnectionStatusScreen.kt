@@ -34,6 +34,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.dilinkauto.server.R
@@ -68,18 +71,26 @@ fun ConnectionStatus(
                         modifier = Modifier.size(48.dp)
                     )
                     Spacer(Modifier.height(24.dp))
-                    Text(
-                        stringResource(R.string.searching_for_phone),
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = Color.White
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        stringResource(R.string.phone_hint),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center
-                    )
+                    // 仅将状态文案纳入礼貌实时区域，下方手动连接输入框与按钮留在实时区域外。
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.semantics(mergeDescendants = true) {
+                            liveRegion = LiveRegionMode.Polite
+                        }
+                    ) {
+                        Text(
+                            stringResource(R.string.searching_for_phone),
+                            style = MaterialTheme.typography.headlineMedium,
+                            color = Color.White
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            stringResource(R.string.phone_hint),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center
+                        )
+                    }
 
                     // Manual connect option
                     Spacer(Modifier.height(32.dp))
@@ -94,7 +105,8 @@ fun ConnectionStatus(
                     Text(
                         stringResource(R.string.connecting),
                         style = MaterialTheme.typography.headlineMedium,
-                        color = Color.White
+                        color = Color.White,
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
                     )
                 }
                 CarConnectionService.State.CONNECTED -> {
@@ -108,7 +120,8 @@ fun ConnectionStatus(
                     Text(
                         stringResource(R.string.connected_waiting_for_data),
                         style = MaterialTheme.typography.headlineMedium,
-                        color = Color.White
+                        color = Color.White,
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
                     )
                 }
                 CarConnectionService.State.STREAMING -> {

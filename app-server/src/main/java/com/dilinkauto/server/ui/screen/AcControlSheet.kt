@@ -18,12 +18,20 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -33,6 +41,10 @@ import com.dilinkauto.server.R
 import com.dilinkauto.server.service.AcControlState
 import com.dilinkauto.server.service.AcUiState
 import com.dilinkauto.server.service.AcWindMode
+import kotlinx.coroutines.delay
+
+/** 空调温度与风量播报防抖间隔，避免连按步进或高频轮询造成 TalkBack 语音排队。 */
+private const val AC_READOUT_DEBOUNCE_MS = 400L
 
 /**
  * 空调就地设置块（issue #278-PA 温度档 + #278-PB 全量控制）。
@@ -68,6 +80,18 @@ internal fun AcControlSheet(
     val windMode = AcWindMode.from(state?.windMode)
     val cycleMode = state?.cycleMode
 
+    var announcedTemp by remember { mutableStateOf(temperature) }
+    LaunchedEffect(temperature) {
+        delay(AC_READOUT_DEBOUNCE_MS)
+        announcedTemp = temperature
+    }
+
+    var announcedWind by remember { mutableStateOf(wind) }
+    LaunchedEffect(wind) {
+        delay(AC_READOUT_DEBOUNCE_MS)
+        announcedWind = wind
+    }
+
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
@@ -98,12 +122,14 @@ internal fun AcControlSheet(
                             true -> Text(
                                 stringResource(R.string.ac_state_on),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                style = MaterialTheme.typography.bodyLarge
+                                style = MaterialTheme.typography.bodyLarge,
+                                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
                             )
                             false -> Text(
                                 stringResource(R.string.ac_state_off),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                style = MaterialTheme.typography.bodyLarge
+                                style = MaterialTheme.typography.bodyLarge,
+                                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
                             )
                             else -> {}
                         }
@@ -134,13 +160,18 @@ internal fun AcControlSheet(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier.size(width = 96.dp, height = 56.dp)
                     ) {
+                        val announcedTempText = announcedTemp?.let { AcControlState.formatChipTemp(it) } ?: "--"
                         Text(
                             text = temperature?.let { AcControlState.formatChipTemp(it) } ?: "--",
                             color = Color.White,
                             style = MaterialTheme.typography.headlineLarge.copy(
                                 fontFeatureSettings = "tnum"
                             ),
-                            textAlign = TextAlign.Center
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.clearAndSetSemantics {
+                                liveRegion = LiveRegionMode.Polite
+                                contentDescription = announcedTempText
+                            }
                         )
                     }
                     AcStepButton(
@@ -173,13 +204,19 @@ internal fun AcControlSheet(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier.size(width = 56.dp, height = 56.dp)
                     ) {
+                        val windLabel = stringResource(R.string.ac_wind_level)
+                        val announcedWindText = "$windLabel ${announcedWind?.toString() ?: "--"}"
                         Text(
                             text = wind?.toString() ?: "--",
                             color = Color.White,
                             style = MaterialTheme.typography.headlineSmall.copy(
                                 fontFeatureSettings = "tnum"
                             ),
-                            textAlign = TextAlign.Center
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.clearAndSetSemantics {
+                                liveRegion = LiveRegionMode.Polite
+                                contentDescription = announcedWindText
+                            }
                         )
                     }
                     AcStepButton(

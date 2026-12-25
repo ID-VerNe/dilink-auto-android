@@ -52,6 +52,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -64,6 +65,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -84,7 +89,11 @@ import com.dilinkauto.server.ui.theme.NavigationColor
 import com.dilinkauto.server.ui.theme.OtherColor
 import com.dilinkauto.server.ui.theme.OutlineBorderColor
 import com.dilinkauto.server.ui.theme.PinnedColor
+import kotlinx.coroutines.delay
 import kotlin.math.max
+
+/** 搜索无匹配播报防抖间隔，避免连续输入时重复触发屏幕阅读器播报。 */
+private const val HOME_SEARCH_EMPTY_DEBOUNCE_MS = 400L
 
 /**
  * Home screen content: app grid (or connection status) + now playing bar.
@@ -267,6 +276,16 @@ fun AppGrid(
         if (searchQuery.isBlank()) sorted
         else sorted.filter { it.appName.contains(searchQuery, ignoreCase = true) }
     }
+    val isNoMatch = filteredApps.isEmpty() && searchQuery.isNotBlank()
+    var debouncedNoMatchQuery by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(searchQuery, isNoMatch) {
+        if (!isNoMatch) {
+            debouncedNoMatchQuery = null
+        } else {
+            delay(HOME_SEARCH_EMPTY_DEBOUNCE_MS)
+            debouncedNoMatchQuery = searchQuery
+        }
+    }
 
     Column(modifier = modifier) {
         BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth()) {
@@ -274,9 +293,12 @@ fun AppGrid(
                 // Adaptive(100.dp) but without the runtime measurement crash risk
                 val gridColumns = max(3, (maxWidth / 100.dp).toInt().coerceAtMost(12))
 
-                if (filteredApps.isEmpty() && searchQuery.isNotBlank()) {
+                if (isNoMatch) {
                     // Nothing matched: say so and offer the way out. A blank grid
                     // reads as "loading failed" (audit UX-09).
+                    val announcedNoMatch = debouncedNoMatchQuery?.let {
+                        stringResource(R.string.no_apps_match, it)
+                    }
                     Box(
                         modifier = Modifier.fillMaxSize().padding(32.dp),
                         contentAlignment = Alignment.Center
@@ -286,7 +308,11 @@ fun AppGrid(
                                 stringResource(R.string.no_apps_match, searchQuery),
                                 style = MaterialTheme.typography.bodyLarge,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                textAlign = TextAlign.Center
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.clearAndSetSemantics {
+                                    liveRegion = LiveRegionMode.Polite
+                                    contentDescription = announcedNoMatch ?: ""
+                                }
                             )
                             Spacer(Modifier.height(8.dp))
                             TextButton(onClick = { searchQuery = "" }) {

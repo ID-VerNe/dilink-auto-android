@@ -1,5 +1,8 @@
 package com.dilinkauto.client.ui
 
+import android.accessibilityservice.AccessibilityServiceInfo
+import android.content.Context
+import android.view.accessibility.AccessibilityManager
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -44,6 +47,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -51,6 +57,27 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.dilinkauto.client.R
 import kotlinx.coroutines.delay
+
+/** 常规自动推进延迟（毫秒）。 */
+internal const val ONBOARDING_AUTO_ADVANCE_DELAY_MS = 300L
+
+/** 开启 TalkBack 等语音无障碍服务时的自动推进延迟（毫秒），确保「已授权」播报完毕（WCAG G199）。 */
+internal const val ONBOARDING_SCREEN_READER_AUTO_ADVANCE_DELAY_MS = 1500L
+
+internal fun onboardingAutoAdvanceDelayMs(isScreenReaderActive: Boolean): Long =
+    if (isScreenReaderActive) ONBOARDING_SCREEN_READER_AUTO_ADVANCE_DELAY_MS
+    else ONBOARDING_AUTO_ADVANCE_DELAY_MS
+
+/**
+ * 仅在触摸浏览或语音反馈类无障碍服务启用时返回 true，避免被本应用自身的非语音无障碍服务误触发。
+ */
+private fun isScreenReaderActive(context: Context): Boolean {
+    val am = context.getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager
+        ?: return false
+    if (!am.isEnabled) return false
+    return am.isTouchExplorationEnabled ||
+        am.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_SPOKEN).isNotEmpty()
+}
 
 private data class OnboardingStep(
     val icon: ImageVector,
@@ -174,7 +201,7 @@ fun OnboardingScreen(onComplete: () -> Unit, onInstallOnCar: () -> Unit, install
     // Auto-advance if current permission is already granted (skip welcome and car setup steps)
     LaunchedEffect(refreshKey, currentStep) {
         if (currentStep > 0 && currentStep != 4 && currentStep < steps.lastIndex && step.isGranted()) {
-            delay(300)
+            delay(onboardingAutoAdvanceDelayMs(isScreenReaderActive(context)))
             state.next()
         }
     }
@@ -244,7 +271,12 @@ fun OnboardingScreen(onComplete: () -> Unit, onInstallOnCar: () -> Unit, install
 
         if (currentStep > 0 && currentStep != 4 && step.isGranted()) {
             Spacer(Modifier.height(8.dp))
-            Text(stringResource(R.string.onboarding_granted_label), style = MaterialTheme.typography.labelLarge, color = InstallStatusVisuals.DoneColor)
+            Text(
+                stringResource(R.string.onboarding_granted_label),
+                style = MaterialTheme.typography.labelLarge,
+                color = InstallStatusVisuals.DoneColor,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+            )
         }
 
         // Car setup step: prerequisites + install button + skip
