@@ -73,7 +73,7 @@ internal fun AcControlSheet(
         title = {
             Text(
                 stringResource(R.string.ac_title),
-                color = Color.White,
+                color = MaterialTheme.colorScheme.onSurface,
                 style = MaterialTheme.typography.titleLarge
             )
         },
@@ -91,7 +91,7 @@ internal fun AcControlSheet(
                     ) {
                         Text(
                             temperature?.let { AcControlState.formatChipTemp(it) } ?: "--",
-                            color = Color.White,
+                            color = MaterialTheme.colorScheme.onSurface,
                             style = MaterialTheme.typography.headlineMedium
                         )
                         when (started) {
@@ -136,7 +136,7 @@ internal fun AcControlSheet(
                     ) {
                         Text(
                             text = temperature?.let { AcControlState.formatChipTemp(it) } ?: "--",
-                            color = Color.White,
+                            color = MaterialTheme.colorScheme.onSurface,
                             style = MaterialTheme.typography.headlineLarge.copy(
                                 fontFeatureSettings = "tnum"
                             ),
@@ -175,7 +175,7 @@ internal fun AcControlSheet(
                     ) {
                         Text(
                             text = wind?.toString() ?: "--",
-                            color = Color.White,
+                            color = MaterialTheme.colorScheme.onSurface,
                             style = MaterialTheme.typography.headlineSmall.copy(
                                 fontFeatureSettings = "tnum"
                             ),
@@ -231,7 +231,7 @@ internal fun AcControlSheet(
         },
         confirmButton = {},
         containerColor = MaterialTheme.colorScheme.surface,
-        titleContentColor = Color.White,
+        titleContentColor = MaterialTheme.colorScheme.onSurface,
         textContentColor = MaterialTheme.colorScheme.onSurfaceVariant
     )
 }
@@ -287,7 +287,7 @@ private fun AcStepButton(
             )
             .border(
                 1.dp,
-                Color.White.copy(alpha = if (enabled) 0.5f else 0.2f),
+                MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 0.5f else 0.2f),
                 CircleShape
             )
             .clickable(enabled = enabled, onClick = onClick)
@@ -295,7 +295,7 @@ private fun AcStepButton(
     ) {
         Text(
             label,
-            color = if (enabled) Color.White else Color.White.copy(alpha = 0.38f),
+            color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
             fontSize = 28.sp,
             textAlign = TextAlign.Center
         )
@@ -321,14 +321,14 @@ private fun AcActionButton(
             )
             .border(
                 1.dp,
-                Color.White.copy(alpha = if (enabled) 0.5f else 0.2f),
+                MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 0.5f else 0.2f),
                 RoundedCornerShape(24.dp)
             )
             .clickable(enabled = enabled, onClick = onClick)
     ) {
         Text(
             label,
-            color = if (enabled) Color.White else Color.White.copy(alpha = 0.38f),
+            color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
             style = MaterialTheme.typography.bodyLarge,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis

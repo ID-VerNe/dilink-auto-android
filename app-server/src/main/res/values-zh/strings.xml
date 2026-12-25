@@ -194,4 +194,10 @@
     <string name="phone_screen_title">手机屏幕</string>
     <string name="phone_screen_hidden_desc">已用黑遮罩隐藏（投屏继续）</string>
     <string name="phone_screen_shown_desc">手机屏幕可见 — 关闭开关可隐藏</string>
+    <!-- 昼夜主题模式 -->
+    <string name="theme_mode_title">界面主题</string>
+    <string name="theme_mode_desc">自动跟随系统昼夜模式，或手动固定浅色 / 深色</string>
+    <string name="theme_mode_auto">自动</string>
+    <string name="theme_mode_light">浅色</string>
+    <string name="theme_mode_dark">深色</string>
 </resources>

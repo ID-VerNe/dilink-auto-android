@@ -60,7 +60,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -78,12 +77,10 @@ import com.dilinkauto.server.ServerApp
 import com.dilinkauto.server.data.PinnedAppsRepository
 import com.dilinkauto.server.service.CarConnectionService
 import com.dilinkauto.server.ui.theme.CommunicationColor
-import com.dilinkauto.server.ui.theme.InfoColor
 import com.dilinkauto.server.ui.theme.MusicColor
 import com.dilinkauto.server.ui.theme.NavigationColor
 import com.dilinkauto.server.ui.theme.OtherColor
-import com.dilinkauto.server.ui.theme.OutlineBorderColor
-import com.dilinkauto.server.ui.theme.PinnedColor
+import com.dilinkauto.server.ui.theme.carColors
 import kotlin.math.max
 
 /**
@@ -358,10 +355,10 @@ fun AppGrid(
                 .imePadding(),
             shape = RoundedCornerShape(24.dp),
             colors = OutlinedTextFieldDefaults.colors(
-                focusedTextColor = Color.White,
-                unfocusedTextColor = Color.White,
+                focusedTextColor = MaterialTheme.colorScheme.onSurface,
+                unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
                 focusedBorderColor = MaterialTheme.colorScheme.primary,
-                unfocusedBorderColor = OutlineBorderColor,
+                unfocusedBorderColor = MaterialTheme.carColors.outlineBorder,
                 cursorColor = MaterialTheme.colorScheme.primary
             )
         )
@@ -375,7 +372,7 @@ fun AppGrid(
             title = {
                 Text(
                     stringResource(R.string.action_uninstall_confirm_title, target.appName),
-                    color = Color.White,
+                    color = MaterialTheme.colorScheme.onSurface,
                     style = MaterialTheme.typography.titleLarge
                 )
             },
@@ -404,7 +401,7 @@ fun AppGrid(
                 }
             },
             containerColor = MaterialTheme.colorScheme.surface,
-            titleContentColor = Color.White,
+            titleContentColor = MaterialTheme.colorScheme.onSurface,
             textContentColor = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
@@ -472,7 +469,7 @@ fun AppTile(
         Text(
             text = data.appName,
             style = MaterialTheme.typography.bodyMedium,
-            color = Color.White,
+            color = MaterialTheme.colorScheme.onBackground,
             textAlign = TextAlign.Center,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
@@ -492,7 +489,7 @@ fun AppTile(
         ) {
             DropdownMenuItem(
                 text = {
-                    Text(if (data.isPinned) stringResource(R.string.unpin_from_top) else stringResource(R.string.pin_to_top), color = Color.White, style = MaterialTheme.typography.titleMedium)
+                    Text(if (data.isPinned) stringResource(R.string.unpin_from_top) else stringResource(R.string.pin_to_top), color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleMedium)
                 },
                 onClick = {
                     menuExpanded = false
@@ -502,7 +499,7 @@ fun AppTile(
                     Icon(
                         if (data.isPinned) Icons.Default.PushPin else Icons.Outlined.PushPin,
                         null,
-                        tint = PinnedColor,
+                        tint = MaterialTheme.carColors.pinned,
                         modifier = Modifier.size(28.dp)
                     )
                 },
@@ -510,7 +507,7 @@ fun AppTile(
             )
             DropdownMenuItem(
                 text = {
-                    Text(stringResource(R.string.action_uninstall), color = Color.White, style = MaterialTheme.typography.titleMedium)
+                    Text(stringResource(R.string.action_uninstall), color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleMedium)
                 },
                 onClick = {
                     menuExpanded = false
@@ -523,14 +520,14 @@ fun AppTile(
             )
             DropdownMenuItem(
                 text = {
-                    Text(stringResource(R.string.action_app_info), color = Color.White, style = MaterialTheme.typography.titleMedium)
+                    Text(stringResource(R.string.action_app_info), color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleMedium)
                 },
                 onClick = {
                     menuExpanded = false
                     onAppInfo()
                 },
                 leadingIcon = {
-                    Icon(Icons.Default.Info, null, tint = InfoColor, modifier = Modifier.size(28.dp))
+                    Icon(Icons.Default.Info, null, tint = MaterialTheme.carColors.info, modifier = Modifier.size(28.dp))
                 },
                 modifier = Modifier.padding(vertical = 4.dp)
             )

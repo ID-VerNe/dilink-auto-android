@@ -19,14 +19,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.dilinkauto.protocol.MediaMetadata
 import com.dilinkauto.protocol.PlaybackState
 import com.dilinkauto.server.R
-import com.dilinkauto.server.ui.theme.NavBarBackgroundColor
+import com.dilinkauto.server.ui.theme.carColors
 
 /**
  * Bottom bar showing the current media track and transport controls.
@@ -43,7 +42,7 @@ fun NowPlayingBar(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(NavBarBackgroundColor)
+            .background(MaterialTheme.carColors.navBarBackground)
             .padding(horizontal = 24.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -53,7 +52,7 @@ fun NowPlayingBar(
                 Text(
                     metadata.title,
                     style = MaterialTheme.typography.titleMedium,
-                    color = Color.White,
+                    color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -80,7 +79,7 @@ fun NowPlayingBar(
                 Icon(
                     Icons.Default.SkipPrevious,
                     stringResource(R.string.now_playing_previous),
-                    tint = Color.White,
+                    tint = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.size(32.dp)
                 )
             }
@@ -96,7 +95,7 @@ fun NowPlayingBar(
                 Icon(
                     Icons.Default.SkipNext,
                     stringResource(R.string.now_playing_next),
-                    tint = Color.White,
+                    tint = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.size(32.dp)
                 )
             }

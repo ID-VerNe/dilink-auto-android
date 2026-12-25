@@ -17,7 +17,7 @@ import com.dilinkauto.server.R
 import com.dilinkauto.server.service.CarViewport
 import com.dilinkauto.server.ui.InfoChip
 import com.dilinkauto.server.ui.InfoChipColumn
-import com.dilinkauto.server.ui.theme.NavBarBackgroundColor
+import com.dilinkauto.server.ui.theme.carColors
 
 /**
  * 常驻导航栏 —— 串流期间始终可见。
@@ -146,7 +146,7 @@ fun PersistentNavBar(
         modifier = modifier
             .width(navBarDp)
             .fillMaxHeight()
-            .background(NavBarBackgroundColor)
+            .background(MaterialTheme.carColors.navBarBackground)
             .padding(vertical = 2.dp, horizontal = 4.dp)
     ) {
         InfoChipColumn(chips = chips, modifier = Modifier.padding(bottom = 2.dp))
@@ -180,7 +180,7 @@ fun PersistentBottomNavBar(
         modifier = modifier
             .fillMaxWidth()
             .height(navBarDp)
-            .background(NavBarBackgroundColor)
+            .background(MaterialTheme.carColors.navBarBackground)
             .padding(horizontal = 12.dp, vertical = 4.dp)
     ) {
         // 底栏取逆序（Eject, Recent, Back, Home），旋转后与 rail 自上而下的顺序互为镜像；

@@ -223,4 +223,11 @@
     <string name="phone_screen_title">Phone screen</string>
     <string name="phone_screen_hidden_desc">Hidden by black mask (mirroring continues)</string>
     <string name="phone_screen_shown_desc">Visible on phone — switch off to hide</string>
+
+    <!-- Day/night theme mode -->
+    <string name="theme_mode_title">Theme</string>
+    <string name="theme_mode_desc">Follow system day/night mode or force Light / Dark</string>
+    <string name="theme_mode_auto">Auto</string>
+    <string name="theme_mode_light">Light</string>
+    <string name="theme_mode_dark">Dark</string>
 </resources>

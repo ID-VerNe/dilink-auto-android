@@ -54,4 +54,7 @@ object AppPrefs {
     // Car-side text input bridge (issue #337): 默认 ON；关闭时不向手机宣告
     // FEATURE_TEXT_INPUT，也不显示车机输入条。
     const val TEXT_INPUT_ENABLED = "text_input_enabled"
+
+    // 车机端昼夜主题模式：AUTO（跟随系统）/ LIGHT（浅色）/ DARK（深色），默认 AUTO。
+    const val THEME_MODE = "theme_mode"
 }

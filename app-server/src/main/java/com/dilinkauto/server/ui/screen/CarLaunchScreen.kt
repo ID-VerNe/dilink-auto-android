@@ -35,7 +35,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -48,8 +47,8 @@ import com.dilinkauto.server.service.CarConnectionService
 import com.dilinkauto.server.service.audioSwitchState
 import com.dilinkauto.server.ui.InfoBar
 import com.dilinkauto.server.ui.InfoChip
-import com.dilinkauto.server.ui.theme.SuccessColor
-import com.dilinkauto.server.ui.theme.WarningColor
+import com.dilinkauto.server.ui.theme.CarThemeMode
+import com.dilinkauto.server.ui.theme.carColors
 
 /**
  * Full-screen launch / connection screen — no nav bar, connection-focused.
@@ -80,6 +79,7 @@ fun CarLaunchScreen(service: CarConnectionService, infoChips: List<InfoChip> = e
     // 能力位（service.phoneAudioSupported），不是车机自身 SDK。
     val audioEnabled by service.carPrefs.audioEnabledFlow.collectAsState()
     val phoneAudioSupported by service.phoneAudioSupported.collectAsState()
+    val themeMode by service.carPrefs.themeModeFlow.collectAsState()
     // issue #201：用户主动断开是**持久化**状态，进程重启后重新打开 App 也不会自动连，
     // 只能点「重新连接」。IDLE 态必须据此换文案，否则「就绪，等待连接」会被当成故障。
     // 普通读取即可：进入/离开 IDLE 都由上面被观察的 state 触发重组。
@@ -108,6 +108,8 @@ fun CarLaunchScreen(service: CarConnectionService, infoChips: List<InfoChip> = e
             onStartupBitrateChange = { service.carPrefs.startupBitrate = it },
             vdAreaTier = vdAreaTier,
             onVdAreaTierChange = { service.carPrefs.vdAreaTier = it },
+            themeMode = themeMode,
+            onThemeModeChange = { service.carPrefs.themeMode = it },
             onReconnect = { service.reconnect() }
         )
     }
@@ -232,7 +234,7 @@ private fun BrandingSection() {
     Text(
         stringResource(R.string.branding_title),
         style = MaterialTheme.typography.headlineLarge,
-        color = Color.White,
+        color = MaterialTheme.colorScheme.onBackground,
         fontWeight = FontWeight.Bold
     )
     Spacer(Modifier.height(8.dp))
@@ -272,6 +274,8 @@ private fun ConnectionStatusCard(
     onStartupBitrateChange: (Int) -> Unit,
     vdAreaTier: Int,
     onVdAreaTierChange: (Int) -> Unit,
+    themeMode: CarThemeMode,
+    onThemeModeChange: (CarThemeMode) -> Unit,
     onReconnect: () -> Unit
 ) {
     Card(
@@ -290,9 +294,9 @@ private fun ConnectionStatusCard(
                         .size(12.dp)
                         .background(
                             when (state) {
-                                CarConnectionService.State.STREAMING -> SuccessColor
-                                CarConnectionService.State.CONNECTED -> WarningColor
-                                CarConnectionService.State.CONNECTING -> WarningColor
+                                CarConnectionService.State.STREAMING -> MaterialTheme.carColors.success
+                                CarConnectionService.State.CONNECTED -> MaterialTheme.carColors.warning
+                                CarConnectionService.State.CONNECTING -> MaterialTheme.carColors.warning
                                 else -> MaterialTheme.colorScheme.onSurfaceVariant
                             },
                             RoundedCornerShape(6.dp)
@@ -314,7 +318,7 @@ private fun ConnectionStatusCard(
                             CarConnectionService.State.STREAMING -> stringResource(R.string.status_streaming)
                         },
                         style = MaterialTheme.typography.titleMedium,
-                        color = Color.White
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                     // issue #201：主动断开的 IDLE 态下，statusMessage 还是上一个会话的值
                     // （「正在连接…」「等待视频流…」），与上方文案冲突，直接不显示。
@@ -367,8 +371,15 @@ private fun ConnectionStatusCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(1.dp)
-                        .background(Color.White.copy(alpha = 0.1f))
+                        .background(MaterialTheme.carColors.divider)
                 )
+                Spacer(Modifier.height(12.dp))
+
+                ThemeModeSection(
+                    selectedMode = themeMode,
+                    onModeChange = onThemeModeChange
+                )
+
                 Spacer(Modifier.height(12.dp))
 
                 Row(
@@ -378,13 +389,13 @@ private fun ConnectionStatusCard(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             stringResource(R.string.dev_mode_title),
-                            color = Color.White,
+                            color = MaterialTheme.colorScheme.onSurface,
                             style = MaterialTheme.typography.titleSmall
                         )
                         Text(
                             if (devMode) stringResource(R.string.dev_mode_desc_on)
                             else stringResource(R.string.dev_mode_desc_off),
-                            color = if (devMode) WarningColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = if (devMode) MaterialTheme.carColors.warning else MaterialTheme.colorScheme.onSurfaceVariant,
                             style = MaterialTheme.typography.bodySmall
                         )
                     }
@@ -392,7 +403,7 @@ private fun ConnectionStatusCard(
                         checked = devMode,
                         onCheckedChange = onDevModeChange,
                         colors = SwitchDefaults.colors(
-                            checkedTrackColor = WarningColor
+                            checkedTrackColor = MaterialTheme.carColors.warning
                         )
                     )
                 }
@@ -413,7 +424,7 @@ private fun ConnectionStatusCard(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             stringResource(R.string.audio_mirror_title),
-                            color = Color.White,
+                            color = MaterialTheme.colorScheme.onSurface,
                             style = MaterialTheme.typography.titleSmall
                         )
                         Text(
@@ -427,7 +438,7 @@ private fun ConnectionStatusCard(
                             color = when {
                                 audioSwitch.blockReason == AudioSwitchBlockReason.PHONE_UNSUPPORTED ->
                                     MaterialTheme.colorScheme.onSurfaceVariant
-                                audioSwitch.checked -> SuccessColor
+                                audioSwitch.checked -> MaterialTheme.carColors.success
                                 else -> MaterialTheme.colorScheme.onSurfaceVariant
                             },
                             style = MaterialTheme.typography.bodySmall
@@ -438,7 +449,7 @@ private fun ConnectionStatusCard(
                         onCheckedChange = onAudioEnabledChange,
                         enabled = audioSwitch.clickable,
                         colors = SwitchDefaults.colors(
-                            checkedTrackColor = SuccessColor
+                            checkedTrackColor = MaterialTheme.carColors.success
                         )
                     )
                 }
@@ -534,7 +545,7 @@ private fun ConnectionStatusCard(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             stringResource(R.string.vd_area_tier_title),
-                            color = Color.White,
+                            color = MaterialTheme.colorScheme.onSurface,
                             style = MaterialTheme.typography.titleSmall
                         )
                         Text(
@@ -573,7 +584,7 @@ private fun HowToConnect() {
             Text(
                 stringResource(R.string.how_to_connect_title),
                 style = MaterialTheme.typography.titleMedium,
-                color = Color.White
+                color = MaterialTheme.colorScheme.onSurface
             )
             Spacer(Modifier.height(16.dp))
             ConnectStep("1", stringResource(R.string.how_to_step_1))

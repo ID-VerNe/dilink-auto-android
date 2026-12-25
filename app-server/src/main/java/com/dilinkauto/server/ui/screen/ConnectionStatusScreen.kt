@@ -31,7 +31,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -39,8 +38,7 @@ import androidx.compose.ui.unit.dp
 import com.dilinkauto.server.R
 import com.dilinkauto.server.data.ManualConnectState
 import com.dilinkauto.server.service.CarConnectionService
-import com.dilinkauto.server.ui.theme.SuccessColor
-import com.dilinkauto.server.ui.theme.WarningColor
+import com.dilinkauto.server.ui.theme.carColors
 
 /**
  * Connection-status panel shown inside [HomeContent] when the link is not yet
@@ -71,7 +69,7 @@ fun ConnectionStatus(
                     Text(
                         stringResource(R.string.searching_for_phone),
                         style = MaterialTheme.typography.headlineMedium,
-                        color = Color.White
+                        color = MaterialTheme.colorScheme.onBackground
                     )
                     Spacer(Modifier.height(8.dp))
                     Text(
@@ -87,28 +85,28 @@ fun ConnectionStatus(
                 }
                 CarConnectionService.State.CONNECTING -> {
                     CircularProgressIndicator(
-                        color = WarningColor,
+                        color = MaterialTheme.carColors.warning,
                         modifier = Modifier.size(48.dp)
                     )
                     Spacer(Modifier.height(24.dp))
                     Text(
                         stringResource(R.string.connecting),
                         style = MaterialTheme.typography.headlineMedium,
-                        color = Color.White
+                        color = MaterialTheme.colorScheme.onBackground
                     )
                 }
                 CarConnectionService.State.CONNECTED -> {
                     Icon(
                         Icons.Default.PhoneAndroid,
                         contentDescription = null,
-                        tint = SuccessColor,
+                        tint = MaterialTheme.carColors.success,
                         modifier = Modifier.size(48.dp)
                     )
                     Spacer(Modifier.height(24.dp))
                     Text(
                         stringResource(R.string.connected_waiting_for_data),
                         style = MaterialTheme.typography.headlineMedium,
-                        color = Color.White
+                        color = MaterialTheme.colorScheme.onBackground
                     )
                 }
                 CarConnectionService.State.STREAMING -> {
@@ -155,8 +153,8 @@ fun ManualConnectBox(onConnect: (String) -> Unit) {
                     singleLine = true,
                     modifier = Modifier.weight(1f),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = Color.White,
-                        unfocusedTextColor = Color.White,
+                        focusedTextColor = MaterialTheme.colorScheme.onSurface,
+                        unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
                         focusedBorderColor = MaterialTheme.colorScheme.primary,
                         unfocusedBorderColor = MaterialTheme.colorScheme.onSurfaceVariant
                     )

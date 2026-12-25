@@ -1,10 +1,12 @@
 package com.dilinkauto.server.service
 
 import android.content.Context
+import android.content.SharedPreferences
 import com.dilinkauto.protocol.AppPrefs
 import com.dilinkauto.protocol.VdAreaTier
 import com.dilinkauto.protocol.VideoConfig
 import com.dilinkauto.server.BuildConfig
+import com.dilinkauto.server.ui.theme.CarThemeMode
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -27,9 +29,12 @@ import kotlinx.coroutines.flow.asStateFlow
  * Instantiate lazily from the service (`by lazy`): a Service's field initializers
  * run before `attachBaseContext`, and opening the prefs file needs the base context.
  */
-internal class CarPrefs(context: Context) {
-
-    private val prefs = context.getSharedPreferences(AppPrefs.FILE_NAME, Context.MODE_PRIVATE)
+internal class CarPrefs internal constructor(
+    private val prefs: SharedPreferences
+) {
+    constructor(context: Context) : this(
+        context.getSharedPreferences(AppPrefs.FILE_NAME, Context.MODE_PRIVATE)
+    )
 
     /**
      * Set when the user explicitly disconnected.
@@ -149,6 +154,26 @@ internal class CarPrefs(context: Context) {
             val normalized = VdAreaTier.normalize(value)
             prefs.edit().putInt(AppPrefs.VD_AREA_TIER, normalized).apply()
             _vdAreaTier.value = normalized
+        }
+
+    // ─── 昼夜主题模式（AUTO / LIGHT / DARK，默认 AUTO）───
+    //
+    // StateFlow 镜像 + setter 唯一写入，范式同 devMode / vdAreaTier。
+    // 读取侧经 CarThemeMode.fromStored 归一化：缺失、脏字符串或类型不匹配时回落 AUTO。
+
+    private fun readThemeMode(): CarThemeMode {
+        val raw = runCatching { prefs.getString(AppPrefs.THEME_MODE, null) }.getOrNull()
+        return CarThemeMode.fromStored(raw)
+    }
+
+    private val _themeMode = MutableStateFlow(readThemeMode())
+    val themeModeFlow: StateFlow<CarThemeMode> = _themeMode.asStateFlow()
+
+    var themeMode: CarThemeMode
+        get() = readThemeMode()
+        set(value) {
+            prefs.edit().putString(AppPrefs.THEME_MODE, value.name).apply()
+            _themeMode.value = value
         }
 
     // ─── 天气（issue #41 / #154）───

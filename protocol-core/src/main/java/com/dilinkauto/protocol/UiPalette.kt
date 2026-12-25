@@ -12,6 +12,7 @@ package com.dilinkauto.protocol
  * Car-only slots (tertiary, surfaceVariant, error, …) stay in CarTheme.
  */
 object UiPalette {
+    // 深色主题（夜间驾驶）共享色板
     val PRIMARY: Int = 0xFF4FC3F7.toInt()
     val ON_PRIMARY: Int = 0xFF000000.toInt()
     val SECONDARY: Int = 0xFF1A73E8.toInt()
@@ -19,4 +20,13 @@ object UiPalette {
     val SURFACE: Int = 0xFF161B22.toInt()
     val ON_BACKGROUND: Int = 0xFFFFFFFF.toInt()
     val ON_SURFACE: Int = 0xFFFFFFFF.toInt()
+
+    // 浅色主题（日间强光驾驶）共享色板：主色与文本对比度均满足 ≥ 4.5:1
+    val LIGHT_PRIMARY: Int = 0xFF00639B.toInt()
+    val LIGHT_ON_PRIMARY: Int = 0xFFFFFFFF.toInt()
+    val LIGHT_SECONDARY: Int = 0xFF1A73E8.toInt()
+    val LIGHT_BACKGROUND: Int = 0xFFF2F5F9.toInt()
+    val LIGHT_SURFACE: Int = 0xFFFFFFFF.toInt()
+    val LIGHT_ON_BACKGROUND: Int = 0xFF111827.toInt()
+    val LIGHT_ON_SURFACE: Int = 0xFF111827.toInt()
 }
