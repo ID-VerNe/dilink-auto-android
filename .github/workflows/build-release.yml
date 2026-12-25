@@ -7,7 +7,7 @@ name: Build (Release)
 # 通过 -Papp.versionName 注入构建，仓库里的 gradle.properties 只做本地默认值。
 # 思路对齐 abdm-rs 的 push-main 自动发版。
 #
-# 发布资产：DiLinkAuto-Phone.apk、DiLinkAuto-Car.apk、update.json（App 自更新用）。
+# 发布资产：DiLinkAuto-Phone.apk、DiLinkAuto-Car.apk、update.json（App 自更新用）、SHA256SUMS.txt。
 # 纯文档提交（docs/、*.md 等）不触发；需要手动补发用 workflow_dispatch。
 on:
   push:
@@ -24,7 +24,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: release-main
@@ -36,9 +36,13 @@ jobs:
     runs-on: ubuntu-latest
     # 沿用 release environment（当前没有保护规则，push main 会直接发版）。
     environment: release
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
           fetch-tags: true
@@ -49,13 +53,13 @@ jobs:
           python3 scripts/compute_release_version.py --fetch >> "$GITHUB_OUTPUT"
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
         with:
           java-version: "17"
           distribution: "temurin"
 
       - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
 
       - name: Set up Android SDK
         run: |
@@ -65,6 +69,7 @@ jobs:
           echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT" >> $GITHUB_ENV
           if [ ! -f "$ANDROID_HOME/platforms/android-34/build.prop" ]; then
             wget -q https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -O /tmp/cmdline-tools.zip
+            echo "2d2d50857e4eb553af5a6dc3ad507a17adf43d115264b1afc116f95c92e5e258  /tmp/cmdline-tools.zip" | sha256sum -c -
             mkdir -p $ANDROID_HOME/cmdline-tools/latest
             unzip -q /tmp/cmdline-tools.zip -d $ANDROID_HOME/cmdline-tools/latest
             mv $ANDROID_HOME/cmdline-tools/latest/cmdline-tools/* $ANDROID_HOME/cmdline-tools/latest/ 2>/dev/null || true
@@ -171,18 +176,37 @@ jobs:
             --notes-file dist/release-notes.md
           cat dist/update.json
 
+      - name: Generate SHA256SUMS
+        run: |
+          (
+            cd dist
+            sha256sum DiLinkAuto-Phone.apk DiLinkAuto-Car.apk update.json > SHA256SUMS.txt
+            cat SHA256SUMS.txt
+            sha256sum -c SHA256SUMS.txt
+          )
+
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@96278af6caaf10aea03fd8d33a09a777ca52d62f # v3.2.0
+        with:
+          subject-path: |
+            dist/DiLinkAuto-Phone.apk
+            dist/DiLinkAuto-Car.apk
+            dist/update.json
+            dist/SHA256SUMS.txt
+
       - name: Upload release artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: dilink-auto-release-${{ steps.version.outputs.version }}
           path: |
             dist/DiLinkAuto-Phone.apk
             dist/DiLinkAuto-Car.apk
             dist/update.json
+            dist/SHA256SUMS.txt
             dist/release-notes.md
 
       - name: Create GitHub Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         with:
           tag_name: ${{ steps.version.outputs.tag }}
           target_commitish: ${{ github.sha }}
@@ -192,6 +216,7 @@ jobs:
             dist/DiLinkAuto-Phone.apk
             dist/DiLinkAuto-Car.apk
             dist/update.json
+            dist/SHA256SUMS.txt
           fail_on_unmatched_files: true
           prerelease: false
           generate_release_notes: false

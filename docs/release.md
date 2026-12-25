@@ -6,7 +6,7 @@
 ## 0. 一句话现状
 
 - 发布包由一把**独立的正式 keystore** 签名（证书 `CN=DiLink Auto`），keystore 本体**不入库**，只存在于发布者本机与 GitHub Actions secrets。
-- 发版 = 合并到 `main` 后由 `Build (Release)` 自动按 UTC+8 当前时间算出 `YYYYMMDD-HHMM` 版本 → 构建并创建 GitHub Release（资产含 `DiLinkAuto-Phone.apk`、`DiLinkAuto-Car.apk`、`update.json`）；**不再手改版本号、不再人工打 tag**（issue #390）。
+- 发版 = 合并到 `main` 后由 `Build (Release)` 自动按 UTC+8 当前时间算出 `YYYYMMDD-HHMM` 版本 → 构建并创建 GitHub Release（资产含 `DiLinkAuto-Phone.apk`、`DiLinkAuto-Car.apk`、`update.json`、`SHA256SUMS.txt`，并附带 GitHub Artifact Attestations / SLSA 构建溯源证明）；**不再手改版本号、不再人工打 tag**（issue #390）。预发布（`Build (Pre-Release)`）同样发布 `SHA256SUMS.txt` 与构建溯源证明。
 - 签名证书变更后，**新旧包不能互相覆盖安装**，必须卸载重装（手机端和车机端都一样）。
 
 ## 1. 版本号与 tag 规则
@@ -116,12 +116,27 @@ $sdk = "C:\Users\VerNe\AppData\Local\Android\Sdk\build-tools\36.0.0"
 1. **走 PR 合并到 `main`**（AGENTS.md §3 那五步），CI `Build (Main)` 全绿。不需要改 `gradle.properties` 的 `app.versionName`，也不需要打 tag。
 2. **等待 `Build (Release)` 自动跑完**：`push main` 触发（`paths-ignore` 跳过 `docs/**`、`*.md` 等纯文档提交）。流水线开头用 `scripts/compute_release_version.py --fetch` 按 UTC+8 现算 `YYYYMMDD-HHMM`（撞已有 tag 自动分钟 +1），构建时以 `-Papp.versionName=...` 注入；`gradle.properties` 只作本地默认值。
 3. **盯流水线**：`gh run list -R ID-VerNe/dilink-auto-android --workflow build-release.yml --limit 3`，`gh run watch <id>` 到 success。
-4. **验收资产**：流水线内已强制跑两道签名门禁（`Verify embedded car APK signature`、`Verify release APK certificate fingerprint`，期望指纹 `84417b25…36a`），并生成 `update.json`。可再核对：
+4. **验收资产**：流水线内已强制跑两道签名门禁（`Verify embedded car APK signature`、`Verify release APK certificate fingerprint`，期望指纹 `84417b25…36a`），并生成 `update.json`、`SHA256SUMS.txt` 与 SLSA 构建溯源证明（GitHub Artifact Attestations）。可再核对：
    ```powershell
    $env:NO_PROXY=""
    gh release view -R ID-VerNe/dilink-auto-android --json tagName,assets
    ```
-   应看到 `DiLinkAuto-Phone.apk`、`DiLinkAuto-Car.apk`、`update.json` 三个资产；人工抽检下载后跑第 3 节的 `apksigner`，指纹必须一致；不一致就删除该 Release 资产，修复后用 `workflow_dispatch` 发新版本。
+   应看到 `DiLinkAuto-Phone.apk`、`DiLinkAuto-Car.apk`、`update.json`、`SHA256SUMS.txt` 四个资产（预发布含两个 APK 与 `SHA256SUMS.txt`）。下载资产到同一目录后，依次校验文件摘要、SLSA 构建溯源与 APK 签名指纹：
+   ```powershell
+   # 1. 下载全部 Release 资产到当前目录
+   $env:NO_PROXY=""
+   gh release download -R ID-VerNe/dilink-auto-android
+
+   # 2. 校验 SHA-256 摘要（Git Bash / WSL / Linux；PowerShell 也可对照 Get-FileHash -Algorithm SHA256）
+   sha256sum -c SHA256SUMS.txt
+
+   # 3. 校验 GitHub Artifact Attestations（SLSA 构建溯源）
+   gh attestation verify DiLinkAuto-Phone.apk --repo ID-VerNe/dilink-auto-android
+   gh attestation verify DiLinkAuto-Car.apk --repo ID-VerNe/dilink-auto-android
+   gh attestation verify update.json --repo ID-VerNe/dilink-auto-android
+   gh attestation verify SHA256SUMS.txt --repo ID-VerNe/dilink-auto-android
+   ```
+   再按第 3 节跑 `apksigner`，证书指纹必须与 `84417b25…36a` 一致；任意一项校验失败就删除该 Release 资产，修复后用 `workflow_dispatch` 发新版本。
 5. **在 issue 贴证据**：run 链接 + `gh release view` / `update.json` 原始输出。
 
 手动补发（不重打旧 tag，按触发时刻算新版本）：

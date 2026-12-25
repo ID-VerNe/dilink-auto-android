@@ -11,7 +11,7 @@ on:
     tags: ['v[0-9]+.[0-9]+.[0-9]+-dev*']
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   pre-release:
@@ -20,20 +20,24 @@ jobs:
     # Audit B-07: gate publishing behind the protected `release` environment so
     # a tag push cannot auto-publish without the reviewers configured on it.
     environment: release
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
         with:
           java-version: "17"
           distribution: "temurin"
 
       - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
 
       - name: Set up Android SDK
         run: |
@@ -43,6 +47,7 @@ jobs:
           echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT" >> $GITHUB_ENV
           if [ ! -f "$ANDROID_HOME/platforms/android-34/build.prop" ]; then
             wget -q https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -O /tmp/cmdline-tools.zip
+            echo "2d2d50857e4eb553af5a6dc3ad507a17adf43d115264b1afc116f95c92e5e258  /tmp/cmdline-tools.zip" | sha256sum -c -
             mkdir -p $ANDROID_HOME/cmdline-tools/latest
             unzip -q /tmp/cmdline-tools.zip -d $ANDROID_HOME/cmdline-tools/latest
             mv $ANDROID_HOME/cmdline-tools/latest/cmdline-tools/* $ANDROID_HOME/cmdline-tools/latest/ 2>/dev/null || true
@@ -129,8 +134,22 @@ jobs:
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           cat /tmp/release-notes.md
 
+      - name: Generate SHA256SUMS
+        run: |
+          sha256sum DiLinkAuto-Phone.apk DiLinkAuto-Car.apk > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
+
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@96278af6caaf10aea03fd8d33a09a777ca52d62f # v3.2.0
+        with:
+          subject-path: |
+            DiLinkAuto-Phone.apk
+            DiLinkAuto-Car.apk
+            SHA256SUMS.txt
+
       - name: Create Pre-Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         with:
           tag_name: ${{ steps.notes.outputs.tag }}
           name: ${{ steps.notes.outputs.tag }} — Development Build
@@ -138,6 +157,7 @@ jobs:
           files: |
             DiLinkAuto-Phone.apk
             DiLinkAuto-Car.apk
+            SHA256SUMS.txt
           prerelease: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
