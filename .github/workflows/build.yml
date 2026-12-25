@@ -9,49 +9,30 @@ on:
 permissions:
   contents: read
 
+# 并发控制：仅在 pull_request 上取消同一 PR 已被新提交取代的旧运行；
+# push main 设为 false，确保合入主干的每次提交都完整跑完校验（对齐 build-release.yml）。
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
-  build:
-    # 纯门禁 workflow：push 与 pull_request 跑同一条 debug+test。
-    # 不再在 push 事件上跑 assembleRelease —— 发布 APK 是 tag 触发的
-    # build-release.yml / build-pre-release.yml 的职责，且 fork 上无
-    # RELEASE_* 签名 secret（actions/secrets total_count=0），assembleRelease
-    # 在 app-client/build.gradle.kts:54 会抛 GradleException，push 门禁必然红。
-    # 统一 ubuntu-latest：fork 没有 self-hosted runner（actions/runners
-    # total_count=0），push 分支走 self-hosted 会永远 queued，PR/push 都没有真门禁。
-    # Audit B-03 的 cache 投毒防护仍保留：PR 只读缓存，push 可写。
+  # 纯门禁 workflow：push 与 pull_request 跑同一套 lint + debug 编译与单测。
+  # 不再在 push 事件上跑 assembleRelease —— 发布 APK 是 build-release.yml /
+  # build-pre-release.yml 的职责，且 fork 上无 RELEASE_* 签名 secret，
+  # assembleRelease 在 app-client/build.gradle.kts:54 会抛 GradleException。
+  # 统一 ubuntu-latest：本仓库没有 self-hosted runner。
+  # Audit B-03 的 cache 投毒防护仍保留：PR 只读缓存，push 可写。
+  # 不注入任何签名 secret —— 本 workflow 不产发布产物（audit B-09/F-09）。
+  lint:
     runs-on: ubuntu-latest
 
     steps:
       - uses: actions/checkout@v4
 
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
-        with:
-          java-version: "17"
-          distribution: "temurin"
-
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
+      - name: Set up Android and Gradle
+        uses: ./.github/actions/setup-android-gradle
         with:
           cache-read-only: ${{ github.event_name == 'pull_request' }}
-
-      - name: Set up Android SDK
-        run: |
-          export ANDROID_HOME=$HOME/android-sdk
-          export ANDROID_SDK_ROOT=$ANDROID_HOME
-          echo "ANDROID_HOME=$ANDROID_HOME" >> $GITHUB_ENV
-          echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> $GITHUB_ENV
-          if [ ! -f "$ANDROID_HOME/platforms/android-34/build.prop" ]; then
-            wget -q https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -O /tmp/cmdline-tools.zip
-            mkdir -p $ANDROID_HOME/cmdline-tools/latest
-            unzip -q /tmp/cmdline-tools.zip -d $ANDROID_HOME/cmdline-tools/latest
-            mv $ANDROID_HOME/cmdline-tools/latest/cmdline-tools/* $ANDROID_HOME/cmdline-tools/latest/ 2>/dev/null || true
-            yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null
-            $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager \
-              "platforms;android-34" \
-              "build-tools;34.0.0" \
-              > /dev/null
-          fi
 
       # L2 门禁：lint 与 test 必须同时存在（PIPE-CI-001）。
       # 存量 14 条 lint error 由 app-client/lint-baseline.xml 锁定，新增 error 仍会红；
@@ -61,11 +42,20 @@ jobs:
           chmod +x gradlew
           ./gradlew :app-client:lintDebug
 
+  build-and-test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Android and Gradle
+        uses: ./.github/actions/setup-android-gradle
+        with:
+          cache-read-only: ${{ github.event_name == 'pull_request' }}
+
       # 门禁命令与 docs/PR_GUIDE.md「开 PR 前自查」对齐：debug 编译 + 单测。
       # :vd-server:testDebugUnitTest 承载 BuildRevisionNotInlinedTest（issue #178）：
       # 版本串若被编译期内联进 PipelineServer$Companion，这里必须红。
-      # 不注入任何签名 secret —— 这条 job 不产发布产物，audit B-09/F-09 的
-      # 「secrets 不进 PR」要求在这里升级为「secrets 不进 build.yml」。
       - name: Build and test
         run: |
           chmod +x gradlew
@@ -76,3 +66,22 @@ jobs:
         with:
           name: dilink-auto-client-debug
           path: app-client/build/outputs/apk/debug/app-client-*.apk
+
+  # 轻量汇总门禁：为 gh pr checks 与后续分支保护提供单一稳定的检查项。
+  ci-gate:
+    runs-on: ubuntu-latest
+    needs: [lint, build-and-test]
+    if: always()
+
+    steps:
+      - name: Verify required CI jobs succeeded
+        env:
+          LINT_RESULT: ${{ needs.lint.result }}
+          BUILD_AND_TEST_RESULT: ${{ needs.build-and-test.result }}
+        run: |
+          echo "lint: ${LINT_RESULT}"
+          echo "build-and-test: ${BUILD_AND_TEST_RESULT}"
+          if [ "${LINT_RESULT}" != "success" ] || [ "${BUILD_AND_TEST_RESULT}" != "success" ]; then
+            echo "CI 门禁未通过：lint=${LINT_RESULT}, build-and-test=${BUILD_AND_TEST_RESULT}" >&2
+            exit 1
+          fi
