@@ -16,10 +16,11 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # 纯门禁 workflow：push 与 pull_request 跑同一套 lint + debug 编译与单测。
-  # 不再在 push 事件上跑 assembleRelease —— 发布 APK 是 build-release.yml /
-  # build-pre-release.yml 的职责，且 fork 上无 RELEASE_* 签名 secret，
-  # assembleRelease 在 app-client/build.gradle.kts:54 会抛 GradleException。
+  # 纯门禁 workflow：push 与 pull_request 跑同一套 lint + debug 编译与单测（含发版脚本单测）。
+  # 不再在 push 事件上跑 assembleRelease —— 正式发布由 build-release.yml
+  # 在 push main 时自动触发（issue #390），build-pre-release.yml 仅保留历史 tag 形态；
+  # 且 fork 上无 RELEASE_* 签名 secret，assembleRelease 在
+  # app-client/build.gradle.kts:54 会抛 GradleException。
   # 统一 ubuntu-latest：本仓库没有 self-hosted runner。
   # Audit B-03 的 cache 投毒防护仍保留：PR 只读缓存，push 可写。
   # 不注入任何签名 secret —— 本 workflow 不产发布产物（audit B-09/F-09）。
@@ -47,6 +48,10 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+
+      # 发版辅助脚本（版本计算 / notes 截断 / 产物断言）的 stdlib 单测（issue #394）。
+      - name: Run release helper unit tests
+        run: python3 -m unittest discover -s scripts/tests -v
 
       - name: Set up Android and Gradle
         uses: ./.github/actions/setup-android-gradle
