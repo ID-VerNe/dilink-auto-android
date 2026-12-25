@@ -388,7 +388,6 @@ fun DesktopWindow(app: DesktopApp, onClose: () -> Unit) {
                 }
             }
         }
-        }
     }
 }
 
@@ -473,6 +472,7 @@ private fun RailButton(
     label: String,
     onClick: () -> Unit,
     selected: Boolean? = null,
+    role: Role = Role.Button,
 ) {
     val interactionModifier = if (selected != null) {
         Modifier.selectable(
