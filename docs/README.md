@@ -82,4 +82,4 @@
 
 ## 下载
 
-不提供具体版本号(代码版本与 Release tag 不一致,以 [Releases](https://github.com/ID-VerNe/dilink-auto-android/releases/latest) 为准)。当前代码版本以仓库里 `gradle.properties` 的 `app.versionName` 为准(格式 `YYYYMMDD-HHMM`,`versionCode` 由它派生,见 [Release Guide](./release.md) §1)。
+不提供具体版本号(代码版本与 Release tag 不一致,以 [Releases](https://github.com/ID-VerNe/dilink-auto-android/releases/latest) 为准)。当前已发布版本以 [Releases](https://github.com/ID-VerNe/dilink-auto-android/releases/latest) 最新 tag 为准(发版时由 CI 按 UTC+8 现算 `YYYYMMDD-HHMM`,`versionCode` 由它派生,见 [Release Guide](./release.md) §1);`gradle.properties` 的 `app.versionName` 只作本地默认值。
