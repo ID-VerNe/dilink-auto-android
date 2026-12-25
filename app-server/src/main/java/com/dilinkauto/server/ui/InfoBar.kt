@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -20,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -92,30 +94,36 @@ fun InfoChipColumn(chips: List<InfoChip>, modifier: Modifier = Modifier) {
 
 /**
  * 可点 chip 的统一形态（issue #278-PA）：胶囊描边 + `clickable`。
- * 描边与既有展示 chip 视觉区分（可点语义可发现性）；文本样式与展示 chip 完全一致，
- * 栏内高度不跳变。左栏 76dp 定宽内水平 padding 收敛（4dp），撑不破栏宽。
+ * 描边与既有展示 chip 视觉区分（可点语义可发现性）；外层用 48dp 最小触控容器承载点击区域
+ * （满足 WCAG 2.2 SC 2.5.8 与车机 48dp 无障碍触控下限），内层胶囊保持紧凑以适配左栏 68dp 可用宽。
  */
 @Composable
 private fun ClickableInfoChip(chip: InfoChip) {
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
-            .clip(RoundedCornerShape(50))
-            .border(1.dp, Color.White.copy(alpha = 0.5f), RoundedCornerShape(50))
-            .clickable(onClickLabel = chip.text) { chip.onClick?.invoke() }
-            .padding(horizontal = 4.dp, vertical = 2.dp)
+            .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+            .clickable(role = Role.Button, onClickLabel = chip.text) { chip.onClick?.invoke() }
     ) {
-        Text(
-            text = chip.text,
-            color = Color.White,
-            style = MaterialTheme.typography.labelMedium.copy(
-                fontSize = 12.sp,
-                fontFeatureSettings = "tnum"
-            ),
-            textAlign = TextAlign.Center,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .clip(RoundedCornerShape(50))
+                .border(1.dp, Color.White.copy(alpha = 0.5f), RoundedCornerShape(50))
+                .padding(horizontal = 4.dp, vertical = 2.dp)
+        ) {
+            Text(
+                text = chip.text,
+                color = Color.White,
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontSize = 12.sp,
+                    fontFeatureSettings = "tnum"
+                ),
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }
 

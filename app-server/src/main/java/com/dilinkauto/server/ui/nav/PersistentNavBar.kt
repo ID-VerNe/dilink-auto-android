@@ -2,6 +2,8 @@ package com.dilinkauto.server.ui.nav
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -139,14 +141,15 @@ fun PersistentNavBar(
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         // 有 chip 时 chip 与按键作为一个居中的整组，避免按键位置被顶到栏底后跳变。
-        // issue #341：输入键追加后 5 键 + 3 chip 需塞进 1280x800@2.4（约 333dp 高）：
-        // 容错实测 4dp 间距/4dp 内边距时最后一键贴底并被裁掉约 4px，改为间距 3dp、
-        // 上下 padding 2dp，按键保持 48dp 触控高度，总高约 316dp 留出余量。
+        // issue #341：输入键追加后 5 键 + 信息 chip 需适配 1280x800@2.4（约 333dp 高）；
+        // 空调可点 chip 扩至 48dp 触控热区后，追加 verticalScroll 兜底防止矮屏裁掉第 5 键，
+        // 高屏仍保持居中排布且不改栏宽（CarViewport.navBarWidthPx）。
         verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
         modifier = modifier
             .width(navBarDp)
             .fillMaxHeight()
             .background(NavBarBackgroundColor)
+            .verticalScroll(rememberScrollState())
             .padding(vertical = 2.dp, horizontal = 4.dp)
     ) {
         InfoChipColumn(chips = chips, modifier = Modifier.padding(bottom = 2.dp))
