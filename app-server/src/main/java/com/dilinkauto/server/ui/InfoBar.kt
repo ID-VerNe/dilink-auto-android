@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -22,6 +23,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -100,9 +102,8 @@ fun InfoChipColumn(chips: List<InfoChip>, modifier: Modifier = Modifier) {
 }
 
 /**
- * 可点 chip 的统一形态（issue #278-PA）：胶囊描边 + `clickable` + 触控下限。
- * 保证至少 48dp 宽与 [minHeight] 高（左栏 44dp、竖屏顶栏 48dp），
- * 并在左栏 76dp 定宽内收敛水平内边距，撑不破栏宽。
+ * 可点 chip 的统一形态（issue #278-PA + #447）：外层 48dp 触控容器（Role.Button），
+ * 内层胶囊描边保留紧凑视觉以适配左栏宽度。
  */
 @Composable
 private fun ClickableInfoChip(
@@ -114,21 +115,26 @@ private fun ClickableInfoChip(
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
-            .widthIn(min = 48.dp)
+            .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
             .heightIn(min = minHeight)
-            .clip(shape)
-            .border(1.dp, MaterialTheme.colorScheme.primary, shape)
-            .clickable(onClickLabel = chip.text) { chip.onClick?.invoke() }
-            .padding(horizontal = 8.dp, vertical = 2.dp)
+            .clickable(role = Role.Button, onClickLabel = chip.text) { chip.onClick?.invoke() }
     ) {
-        Text(
-            text = chip.text,
-            color = Color.White,
-            style = textStyle,
-            textAlign = TextAlign.Center,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .clip(shape)
+                .border(1.dp, MaterialTheme.colorScheme.primary, shape)
+                .padding(horizontal = 4.dp, vertical = 2.dp)
+        ) {
+            Text(
+                text = chip.text,
+                color = Color.White,
+                style = textStyle,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }
 
