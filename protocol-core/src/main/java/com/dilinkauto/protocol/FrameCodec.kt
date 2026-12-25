@@ -58,10 +58,6 @@ object FrameCodec {
         }
     }
 
-    /**
-     * Encodes a frame and writes it to the output stream.
-     * Thread-safe if the output stream is synchronized externally.
-     */
     // Reusable header buffer — avoids 6-byte allocation per frame (30x/sec)
     private val headerLocal = ThreadLocal.withInitial { ByteArray(HEADER_SIZE) }
 

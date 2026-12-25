@@ -96,7 +96,11 @@ subprojects {
         ratchetFrom("origin/main")
         kotlin {
             target("src/**/*.kt")
-            ktlint("1.3.1").setEditorConfigPath(rootProject.file(".editorconfig"))
+            ktlint("1.3.1")
+                .setEditorConfigPath(rootProject.file(".editorconfig"))
+                .editorConfigOverride(
+                    mapOf("ktlint_function_naming_ignore_when_annotated_with" to "Composable"),
+                )
         }
     }
 }

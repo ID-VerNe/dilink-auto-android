@@ -26,13 +26,12 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /**
- * 车机端无障碍与自适应布局原语。
+ * 车机端无障碍与自适应布局原语：统一封装标题语义（WCAG 2.2 SC 1.3.1 / 2.4.6）、
+ * 纵向滚动容器与最小尺寸修饰符（WCAG 2.2 SC 1.4.4 / 1.4.10），确保 200% 字体缩放
+ * 和 333dp 车机屏下不裁切文字与操作。
  *
- * 统一封装标题语义（WCAG 2.2 SC 1.3.1 / 2.4.6）、纵向滚动容器与最小尺寸修饰符
- * （WCAG 2.2 SC 1.4.4 / 1.4.10），确保 200% 字体缩放和 333dp 车机屏下不裁切文字与操作。
+ * 页面或弹窗主标题：自动声明 TalkBack `heading()` 语义。
  */
-
-/** 页面或弹窗主标题：自动声明 TalkBack `heading()` 语义。 */
 @Composable
 fun ScreenTitle(
     text: String,
