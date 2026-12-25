@@ -9,6 +9,13 @@ import com.dilinkauto.protocol.RecentsParser
 import com.dilinkauto.protocol.VdDeploy
 import com.dilinkauto.protocol.requireComponentName
 import com.dilinkauto.protocol.requirePackageName
+import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.Executor
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.ThreadFactory
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -53,6 +60,12 @@ internal class CarCommandRouter(
      * 单测注入假时钟 + no-op sleep，验证"窗口内探到内容就不报/不搬"。
      */
     private val settleWindow: ContentSettleWindow = ContentSettleWindow(),
+    /**
+     * 阻塞控制命令（`LAUNCH_APP`、`APP_INFO`）的专用串行执行器。
+     * 生产默认使用有界队列的单线程守护 `ExecutorService`，保证严格 FIFO 顺序
+     * 且绝不阻塞 `TouchReader`；JVM 单测可注入自定义 `Executor` 或同步执行器。
+     */
+    private val commandExecutor: Executor = createBlockingCommandExecutor(),
 ) {
     private val healer = VdDisplayHealer(execOut, displayId, repairLayerTree)
 
@@ -70,16 +83,16 @@ internal class CarCommandRouter(
         PipeLog.log("Car command received: 0x${Integer.toHexString(f.messageType.toInt() and 0xFF)}")
         when (f.messageType) {
             ControlMsg.LAUNCH_APP -> {
-                // S-02（issue #330）：decode 可能对恶意 payload 抛 ProtocolDecodeException，
-                // 必须在 dispatch 内兜住——记日志后 return，异常不外逃到读帧线程，也不产生
-                // 任何 am start / resolve-activity 命令。
-                val pkg = try {
-                    LaunchAppMessage.decode(f.payload).packageName
+                // S-02（issue #330）：decode 与包名校验必须在 TouchReader 内同步完成——
+                // 恶意 payload 记日志后直接 return，异常不外逃，也不向后台队列提交任务
+                // 或产生任何 am start / resolve-activity 命令。
+                val safePkg = try {
+                    requirePackageName(LaunchAppMessage.decode(f.payload).packageName)
                 } catch (e: Exception) {
                     PipeLog.err("LAUNCH_APP: decode failed: ${e.message}")
                     return
                 }
-                launchApp(pkg)
+                submitBlockingCommand("launch") { launchApp(safePkg) }
             }
             ControlMsg.GO_BACK -> { exec("input -d ${displayId()} keyevent 4"); checkStackEmpty() }
             ControlMsg.GO_HOME -> { exec("input -d ${displayId()} keyevent 3"); checkStackEmpty() }
@@ -100,9 +113,13 @@ internal class CarCommandRouter(
             }
             ControlMsg.APP_INFO -> {
                 val pkg = String(f.payload, Charsets.UTF_8)
-                val safePkg = try { requirePackageName(pkg) } catch (e: Exception) { PipeLog.err("APP_INFO: ${e.message}"); return }
-                val s = execOut("cmd package resolve-activity --brief -a android.settings.APPLICATION_DETAILS_SETTINGS com.android.settings")?.trim()
-                if (!s.isNullOrEmpty()) exec("am start --display ${displayId()} -n $s -d ${VdDeploy.shellQuote("package:$safePkg")}") else exec("am start --display ${displayId()} -a android.settings.APPLICATION_DETAILS_SETTINGS -d ${VdDeploy.shellQuote("package:$safePkg")}")
+                val safePkg = try {
+                    requirePackageName(pkg)
+                } catch (e: Exception) {
+                    PipeLog.err("APP_INFO: ${e.message}")
+                    return
+                }
+                submitBlockingCommand("APP_INFO") { openAppInfo(safePkg) }
             }
             // 手动开关手机屏幕（payload: 1 字节，0=隐藏/黑屏遮罩 1=显示手机屏幕，issue #338）。
             // 默认连上即自动遮罩（bindAndAccept 拉起 MainActivity，客户端进入 STREAMING 后自动隐藏），
@@ -121,6 +138,39 @@ internal class CarCommandRouter(
             }
             // 车机端"解码存活但内容持续纯黑"时请求显示自愈（issue #15），payload 忽略。
             ControlMsg.REQUEST_DISPLAY_HEAL -> healDisplay()
+        }
+    }
+
+    /**
+     * 停止阻塞控制命令的串行执行器。
+     * 在 `PipelineServer` 收尾关闭 shell 之前调用，丢弃未执行的排队命令并中断进行中的任务，
+     * 避免后台 `LAUNCH_APP` / `APP_INFO` 与收尾或已关闭的 shell 竞态。
+     */
+    fun shutdown() {
+        (commandExecutor as? ExecutorService)?.shutdownNow()
+    }
+
+    private fun submitBlockingCommand(label: String, task: () -> Unit) {
+        try {
+            commandExecutor.execute {
+                try {
+                    task()
+                } catch (e: Throwable) {
+                    if (e is InterruptedException) Thread.currentThread().interrupt()
+                    PipeLog.err("$label: ${e.message}")
+                }
+            }
+        } catch (_: RejectedExecutionException) {
+            PipeLog.err("$label: dropped (command queue full or shut down)")
+        }
+    }
+
+    private fun openAppInfo(safePkg: String) {
+        val s = execOut("cmd package resolve-activity --brief -a android.settings.APPLICATION_DETAILS_SETTINGS com.android.settings")?.trim()
+        if (!s.isNullOrEmpty()) {
+            exec("am start --display ${displayId()} -n $s -d ${VdDeploy.shellQuote("package:$safePkg")}")
+        } else {
+            exec("am start --display ${displayId()} -a android.settings.APPLICATION_DETAILS_SETTINGS -d ${VdDeploy.shellQuote("package:$safePkg")}")
         }
     }
 
@@ -744,38 +794,58 @@ internal class CarCommandRouter(
         }
     }
 
-    private companion object {
+    internal companion object {
         /**
          * 手机控制端包名，从跨模块常量派生（见 [AppTargets] 的说明：applicationId
          * 变更时集中在这里改，不在各模块散落硬编码）。[moveTopApp] 用它跳过
          * 把控制端自身搬进 VD —— 理由见那段的注释。[quickSwitch] 用它跳过
          * 把「切换目标」选成控制端自身。
          */
-        val SELF_PACKAGE = AppTargets.PHONE_MAIN_ACTIVITY.substringBefore('/')
+        private val SELF_PACKAGE = AppTargets.PHONE_MAIN_ACTIVITY.substringBefore('/')
 
         /**
          * 「铺满 VD」的轮询预算：8 × 300ms ≈ 2.4s，覆盖 am start 的异步落地
          * （见 [fillLaunchedApp]）。
          */
-        const val FILL_RETRIES = 8
-        const val FILL_POLL_MS = 300L
+        private const val FILL_RETRIES = 8
+        private const val FILL_POLL_MS = 300L
 
         /**
          * issue #48：`am display move-stack` 是异步入队的，回读前等一个很短的时间；
          * 300ms 与其它复查点同量级，不改变清理流程。
          */
-        const val TEARDOWN_PROBE_DELAY_MS = 300L
+        private const val TEARDOWN_PROBE_DELAY_MS = 300L
 
         /**
          * [recheckLayersAfterFill] 的等待：实车是 `am task resize` 之后约 1.6s 才
          * 观察到 DTA 被踢出层树（issue #19），1.5s 会早于故障发生，取 1.8s 留余量。
          */
-        const val LAYER_RECHECK_DELAY_MS = 1_800L
+        private const val LAYER_RECHECK_DELAY_MS = 1_800L
 
         /**
          * issue #17：`am display move-stack` 是异步入队的，把 home 任务搬进 VD 后
          * 等 400ms 再回读，避免读到迁移前的 display 段。
          */
-        const val HOME_TASK_VERIFY_MS = 400L
+        private const val HOME_TASK_VERIFY_MS = 400L
+
+        /**
+         * 阻塞控制命令（`LAUNCH_APP` / `APP_INFO`）有界队列上限：防止子进程挂起时
+         * 队列无限膨胀；超出上限的请求直接记日志丢弃。
+         */
+        const val BLOCKING_COMMAND_QUEUE_CAPACITY = 16
+
+        fun createBlockingCommandExecutor(
+            queueCapacity: Int = BLOCKING_COMMAND_QUEUE_CAPACITY,
+        ): ExecutorService = ThreadPoolExecutor(
+            1,
+            1,
+            0L,
+            TimeUnit.MILLISECONDS,
+            ArrayBlockingQueue(queueCapacity),
+            ThreadFactory { runnable ->
+                Thread(runnable, "CarCmdWorker").apply { isDaemon = true }
+            },
+            ThreadPoolExecutor.AbortPolicy(),
+        )
     }
 }
