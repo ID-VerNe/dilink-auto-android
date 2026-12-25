@@ -43,7 +43,10 @@ run {
         (project.findProperty(key) as String?)?.trim()?.takeIf { it.isNotEmpty() }
 
     val rawName = prop("app.versionName")
-        ?: throw GradleException("gradle.properties 缺少 app.versionName（版本号唯一来源，issue #224）")
+        ?: throw GradleException(
+            "未解析到 app.versionName：gradle.properties 本地默认值与 CI -Papp.versionName " +
+                "注入均缺失（issue #224 派生规则；issue #390 起发版由 CI 计算注入）"
+        )
 
     // YYYYMMDD-HHMM 共 12 位数字 + 1 个连字符
     val digits = rawName.filter { it.isDigit() }
