@@ -1,6 +1,16 @@
 package com.dilinkauto.server.ui.screen
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -9,9 +19,11 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -19,29 +31,40 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.PhoneAndroid
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.dilinkauto.protocol.SettingsFormat
 import com.dilinkauto.protocol.VdAreaTier
@@ -51,6 +74,8 @@ import com.dilinkauto.server.service.CarConnectionService
 import com.dilinkauto.server.service.audioSwitchState
 import com.dilinkauto.server.ui.InfoBar
 import com.dilinkauto.server.ui.InfoChip
+import com.dilinkauto.server.ui.theme.CardElevatedColor
+import com.dilinkauto.server.ui.theme.OutlineBorderColor
 import com.dilinkauto.server.ui.theme.SuccessColor
 import com.dilinkauto.server.ui.theme.WarningColor
 
@@ -83,83 +108,75 @@ fun CarLaunchScreen(service: CarConnectionService, infoChips: List<InfoChip> = e
     // 能力位（service.phoneAudioSupported），不是车机自身 SDK。
     val audioEnabled by service.carPrefs.audioEnabledFlow.collectAsState()
     val phoneAudioSupported by service.phoneAudioSupported.collectAsState()
-    // issue #201：用户主动断开是**持久化**状态，进程重启后重新打开 App 也不会自动连，
-    // 只能点「重新连接」。IDLE 态必须据此换文案，否则「就绪，等待连接」会被当成故障。
+    // 用户主动断开在当前行程内抑制自动重连（服务冷启动时清除）；IDLE 态据此换文案，
+    // 明确提示点「立即重新连接」可重新连上，避免被误当成故障。
     // 普通读取即可：进入/离开 IDLE 都由上面被观察的 state 触发重组。
     val disconnectedByUser = service.carPrefs.userDisconnected
 
-    // Both layouts below render the very same card; hoisting the wiring here
-    // keeps the 11-argument call and its callbacks in one place.
-    val statusCard: @Composable () -> Unit = {
-        ConnectionStatusCard(
-            state = state,
-            phoneName = phoneName,
-            statusMessage = statusMessage,
-            disconnectedByUser = disconnectedByUser,
-            devMode = devMode,
-            onDevModeChange = { service.carPrefs.devMode = it },
-            audioEnabled = audioEnabled,
-            phoneAudioSupported = phoneAudioSupported,
-            onAudioEnabledChange = { service.carPrefs.audioEnabled = it },
-            startupDpi = startupDpi,
-            onStartupDpiChange = { service.carPrefs.startupDpi = it },
-            dpiNote = dpiHintText(DpiHint.of(startupDpi, effectiveVdDpi, effectiveVdSafeMaxDpi)),
-            startupFps = startupFps,
-            onStartupFpsChange = { service.setStartupFps(it) },
-            measuredFps = measuredFps,
-            startupBitrate = startupBitrate,
-            onStartupBitrateChange = { service.carPrefs.startupBitrate = it },
-            vdAreaTier = vdAreaTier,
-            onVdAreaTierChange = { service.carPrefs.vdAreaTier = it },
-            onReconnect = { service.reconnect() }
-        )
+    val canShowSettings = state != CarConnectionService.State.STREAMING &&
+        state != CarConnectionService.State.CONNECTED
+    var showSettingsDrawer by remember { mutableStateOf(false) }
+    LaunchedEffect(canShowSettings) {
+        if (!canShowSettings) showSettingsDrawer = false
     }
+
+    val audioSummary = stringResource(
+        if (audioEnabled && phoneAudioSupported) R.string.launch_settings_summary_audio_on
+        else R.string.launch_settings_summary_audio_off
+    )
+    val scaleSummary = if (startupDpi > 0) {
+        stringResource(R.string.launch_settings_summary_scale_dpi, startupDpi)
+    } else {
+        stringResource(R.string.launch_settings_summary_scale_auto)
+    }
+    val settingsSummary = stringResource(
+        R.string.launch_settings_summary,
+        audioSummary,
+        scaleSummary,
+        startupFps
+    )
+    val dpiNote = dpiHintText(DpiHint.of(startupDpi, effectiveVdDpi, effectiveVdSafeMaxDpi))
 
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
     ) {
-        // issue #39：连接页顶部信息条（时间）。与主屏 InfoBar 同容器；
-        // 镜像页不进本函数（CarShell 在 showStreamingMode 分支处理），满足验收标准 5。
-        InfoBar(infoChips)
         BoxWithConstraints(
-            modifier = Modifier.fillMaxSize().padding(40.dp),
+            modifier = Modifier.fillMaxSize(),
             // issue #173 PA：窄屏内容列可滚动后，长列表必须从顶部起排；继续居中会在
             // 超高竖屏上把开头/结尾裁掉。宽屏 Row 是 fillMaxSize，对齐方式不影响它。
             contentAlignment = Alignment.TopCenter
         ) {
-            val isWide = maxWidth > 700.dp
+            val isWide = maxWidth >= 480.dp
+            val isCompactHeight = maxHeight < 420.dp
+            val outerPadding = if (isWide) 24.dp else 16.dp
 
             if (isWide) {
                 // Two-column layout for wide screens (car display)
                 Row(
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(outerPadding),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(48.dp)
+                    horizontalArrangement = Arrangement.spacedBy(if (maxWidth < 640.dp) 16.dp else 32.dp)
                 ) {
                     // Left: branding + instructions
                     Column(
                         modifier = Modifier.weight(1f),
                         horizontalAlignment = Alignment.Start
                     ) {
-                        BrandingSection()
+                        BrandingSection(compact = isCompactHeight)
 
                         if (state != CarConnectionService.State.STREAMING &&
                             state != CarConnectionService.State.CONNECTED) {
-                            Spacer(Modifier.height(48.dp))
-                            HowToConnect()
+                            Spacer(Modifier.height(if (isCompactHeight) 12.dp else 24.dp))
+                            HowToConnect(compact = isCompactHeight)
                         }
                     }
 
-                    // Right: status + action
-                    // issue #182：横屏右列原先只有 weight(1f)，高度 wrap-content 且没有
-                    // 滚动容器；1204x660 上 statusCard（3 个 SettingSection + 3 个 Switch）
-                    // + 可选 WifiAdbSetupCard + ManualConnectBox 远超一屏，底部选项恒被裁
-                    // 到屏幕外点不到。Row 给了有界 maxHeight，直接挂 verticalScroll 即可：
-                    // 不足一屏时 Column 高度=内容高、由 Row.CenterVertically 居中（原观感），
-                    // 超一屏时被夹到视口高度独立滚动。imePadding 与窄屏一致，保证键盘
-                    // 弹出时底部输入框仍可滚到。
+                    // Right: status + action + manual IP entry
+                    // 保留 verticalScroll 与 imePadding，确保软键盘弹出或极端小屏下仍可滚动操作。
                     Column(
                         modifier = Modifier
                             .weight(1f)
@@ -167,122 +184,155 @@ fun CarLaunchScreen(service: CarConnectionService, infoChips: List<InfoChip> = e
                             .verticalScroll(rememberScrollState()),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        statusCard()
-
-                        if (devMode && (state == CarConnectionService.State.IDLE ||
-                                    state == CarConnectionService.State.CONNECTING)) {
-                            Spacer(Modifier.height(16.dp))
-                            WifiAdbSetupCard()
-                        }
+                        ConnectionStatusCard(
+                            state = state,
+                            phoneName = phoneName,
+                            statusMessage = statusMessage,
+                            disconnectedByUser = disconnectedByUser,
+                            devMode = devMode,
+                            settingsSummary = settingsSummary,
+                            compact = isCompactHeight,
+                            onReconnect = { service.reconnect() },
+                            onOpenSettings = { showSettingsDrawer = true }
+                        )
 
                         if (state != CarConnectionService.State.STREAMING &&
                             state != CarConnectionService.State.CONNECTED) {
-                            Spacer(Modifier.height(24.dp))
-                            ManualConnectBox(onConnect = { ip -> service.connectManual(ip) })
+                            Spacer(Modifier.height(if (isCompactHeight) 8.dp else 16.dp))
+                            ManualConnectBox(
+                                onConnect = { ip -> service.connectManual(ip) },
+                                compact = isCompactHeight
+                            )
                         }
                     }
                 }
             } else {
                 // Single-column layout for narrow screens
-                // issue #173 PA：MI 9 竖屏 1080x2152 上，Branding + statusCard(3 个
-                // SettingSection + 3 个 Switch) + [WifiAdbSetupCard] 已占满到 y≈2048，
-                // 末尾的 HowToConnect / ManualConnectBox 恒被挤出屏幕外且原先无滚动容器
-                // （scripts/lib/ops.sh 的 S19 实证）。只给窄屏内容列加滚动：
-                //   - imePadding() 让软键盘弹出时「连接」按钮仍在可滚到的范围内；
-                //   - 宽屏 Row 的 weight(1f)/CenterVertically 与无限高滚动约束耦合，
-                //     且本 issue 实证阻塞只在竖屏，无真机验证前不动横屏主形态；
-                //   - InfoBar 在 Box 叠加层，不会被卷进滚动内容。
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier
                         .widthIn(max = 560.dp)
+                        .padding(outerPadding)
                         .imePadding()
                         .verticalScroll(rememberScrollState())
                 ) {
                     BrandingSection()
-                    Spacer(Modifier.height(32.dp))
-                    statusCard()
-
-                    if (devMode && (state == CarConnectionService.State.IDLE ||
-                                state == CarConnectionService.State.CONNECTING)) {
-                        Spacer(Modifier.height(12.dp))
-                        WifiAdbSetupCard()
-                    }
+                    Spacer(Modifier.height(20.dp))
+                    ConnectionStatusCard(
+                        state = state,
+                        phoneName = phoneName,
+                        statusMessage = statusMessage,
+                        disconnectedByUser = disconnectedByUser,
+                        devMode = devMode,
+                        settingsSummary = settingsSummary,
+                        compact = false,
+                        onReconnect = { service.reconnect() },
+                        onOpenSettings = { showSettingsDrawer = true }
+                    )
 
                     if (state != CarConnectionService.State.STREAMING &&
                         state != CarConnectionService.State.CONNECTED) {
-                        Spacer(Modifier.height(20.dp))
+                        Spacer(Modifier.height(16.dp))
                         HowToConnect()
 
-                        Spacer(Modifier.height(20.dp))
+                        Spacer(Modifier.height(16.dp))
                         ManualConnectBox(onConnect = { ip -> service.connectManual(ip) })
                     }
                 }
             }
+
+            LaunchSettingsDrawer(
+                visible = showSettingsDrawer && canShowSettings,
+                isWide = isWide,
+                topInsetForInfoBar = infoChips.isNotEmpty(),
+                devMode = devMode,
+                onDevModeChange = { service.carPrefs.devMode = it },
+                audioEnabled = audioEnabled,
+                phoneAudioSupported = phoneAudioSupported,
+                onAudioEnabledChange = { service.carPrefs.audioEnabled = it },
+                startupDpi = startupDpi,
+                onStartupDpiChange = { service.carPrefs.startupDpi = it },
+                dpiNote = dpiNote,
+                startupFps = startupFps,
+                onStartupFpsChange = { service.setStartupFps(it) },
+                measuredFps = measuredFps,
+                startupBitrate = startupBitrate,
+                onStartupBitrateChange = { service.carPrefs.startupBitrate = it },
+                vdAreaTier = vdAreaTier,
+                onVdAreaTierChange = { service.carPrefs.vdAreaTier = it },
+                onDismiss = { showSettingsDrawer = false }
+            )
         }
+
+        // issue #39：连接页顶部信息条（时间）。固定在最顶层 overlay，不随内容滚动。
+        InfoBar(infoChips, modifier = Modifier.align(Alignment.TopCenter))
     }
 }
 
 @Composable
-private fun BrandingSection() {
-    Icon(
-        Icons.Default.PhoneAndroid,
-        contentDescription = null,
-        tint = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.size(64.dp)
-    )
-    Spacer(Modifier.height(16.dp))
-    Text(
-        stringResource(R.string.branding_title),
-        style = MaterialTheme.typography.headlineLarge,
-        color = Color.White,
-        fontWeight = FontWeight.Bold
-    )
-    Spacer(Modifier.height(8.dp))
-    Text(
-        stringResource(R.string.branding_tagline),
-        style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant
-    )
+private fun BrandingSection(compact: Boolean = false) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(if (compact) 12.dp else 16.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(if (compact) 48.dp else 56.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(MaterialTheme.colorScheme.surface)
+                .border(1.dp, OutlineBorderColor, RoundedCornerShape(12.dp)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                Icons.Default.PhoneAndroid,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(if (compact) 28.dp else 32.dp)
+            )
+        }
+        Column {
+            Text(
+                stringResource(R.string.branding_title),
+                style = if (compact) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.headlineLarge,
+                color = Color.White,
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                stringResource(R.string.branding_tagline),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
 }
 
 /**
- * Connection status card with integrated WiFi/USB mode selector.
- * Shows connection indicator, status text, phone name, and the
- * connection mode toggle when not yet streaming.
+ * Focused connection status card.
+ * Shows connection indicator, status text, optional wireless-mode badge,
+ * reconnect action when idle, and a single entry point to the settings drawer.
  */
 @Composable
 private fun ConnectionStatusCard(
     state: CarConnectionService.State,
     phoneName: String,
     statusMessage: String,
-    /** issue #201：用户主动断开且标志仍持久化 —— IDLE 文案与按钮要据此改写。 */
+    /** 用户主动断开且标志仍在当前行程生效 —— IDLE 文案与按钮要据此改写。 */
     disconnectedByUser: Boolean,
     devMode: Boolean,
-    onDevModeChange: (Boolean) -> Unit,
-    audioEnabled: Boolean,
-    phoneAudioSupported: Boolean,
-    onAudioEnabledChange: (Boolean) -> Unit,
-    startupDpi: Int,
-    onStartupDpiChange: (Int) -> Unit,
-    /** issue #202：DPI 输入框下方的"实际生效值 / 视口上限"提示（[DpiHint] + `stringResource`）。 */
-    dpiNote: String,
-    startupFps: Int,
-    onStartupFpsChange: (Int) -> Unit,
-    /** 解码器实测入帧帧率（issue #203），0 = 无样本。 */
-    measuredFps: Double,
-    startupBitrate: Int,
-    onStartupBitrateChange: (Int) -> Unit,
-    vdAreaTier: Int,
-    onVdAreaTierChange: (Int) -> Unit,
-    onReconnect: () -> Unit
+    settingsSummary: String,
+    compact: Boolean,
+    onReconnect: () -> Unit,
+    onOpenSettings: () -> Unit
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
-        Column(modifier = Modifier.padding(20.dp)) {
+        Column(modifier = Modifier.padding(if (compact) 10.dp else 20.dp)) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -298,17 +348,17 @@ private fun ConnectionStatusCard(
                                 CarConnectionService.State.STREAMING -> SuccessColor
                                 CarConnectionService.State.CONNECTED -> WarningColor
                                 CarConnectionService.State.CONNECTING -> WarningColor
-                                else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                else -> MaterialTheme.colorScheme.primary
                             },
                             RoundedCornerShape(6.dp)
                         )
                 )
-                Spacer(Modifier.width(16.dp))
+                Spacer(Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         when (state) {
-                            // issue #201：IDLE 有两种含义 —— 从未连接 / 用户主动断开。
-                            // 后者是持久化的，必须明确告诉用户「要点重新连接才会连上」。
+                            // IDLE 有两种含义 —— 从未连接 / 当前行程内用户主动断开。
+                            // 后者会暂停自动重连，必须明确告诉用户可点「立即重新连接」。
                             CarConnectionService.State.IDLE ->
                                 stringResource(
                                     if (disconnectedByUser) R.string.status_disconnected_by_user
@@ -319,24 +369,33 @@ private fun ConnectionStatusCard(
                             CarConnectionService.State.STREAMING -> stringResource(R.string.status_streaming)
                         },
                         style = MaterialTheme.typography.titleMedium,
-                        color = Color.White
+                        color = Color.White,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
                     )
                     // issue #201：主动断开的 IDLE 态下，statusMessage 还是上一个会话的值
                     // （「正在连接…」「等待视频流…」），与上方文案冲突，直接不显示。
                     if (statusMessage.isNotEmpty() &&
                         !(state == CarConnectionService.State.IDLE && disconnectedByUser)
                     ) {
-                        Spacer(Modifier.height(4.dp))
+                        Spacer(Modifier.height(2.dp))
                         Text(
                             if (phoneName.isNotEmpty()) phoneName else statusMessage,
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
+                }
+                if (devMode) {
+                    Spacer(Modifier.width(8.dp))
+                    WirelessModeBadge()
                 }
                 // issue #183：IDLE 下不再转圈 —— 该状态现在有显式的「重新连接」按钮，
                 // 「就绪」却一直转圈会让人误以为仍在连接中。
                 if (state == CarConnectionService.State.CONNECTING) {
+                    Spacer(Modifier.width(8.dp))
                     CircularProgressIndicator(
                         color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(24.dp),
@@ -349,10 +408,13 @@ private fun ConnectionStatusCard(
             // 自动重连，UI 只剩需要手输 IP 的 ManualConnectBox，用户被迫「杀后台再打开」。
             // 横屏右列与竖屏单列共用本卡片，两套布局一次覆盖。
             if (state == CarConnectionService.State.IDLE) {
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(if (compact) 6.dp else 14.dp))
                 Button(
                     onClick = onReconnect,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp),
+                    shape = RoundedCornerShape(10.dp)
                 ) {
                     Text(
                         stringResource(
@@ -364,240 +426,495 @@ private fun ConnectionStatusCard(
                 }
             }
 
-            // Connection mode selector — always visible when not streaming
+            // Secondary entry to open the on-demand settings drawer when not streaming
             if (state != CarConnectionService.State.STREAMING &&
                 state != CarConnectionService.State.CONNECTED) {
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(if (compact) 6.dp else 14.dp))
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(1.dp)
                         .background(Color.White.copy(alpha = 0.1f))
                 )
-                Spacer(Modifier.height(12.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
+                Spacer(Modifier.height(if (compact) 6.dp else 12.dp))
+                Surface(
+                    onClick = onOpenSettings,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = if (compact) 48.dp else 56.dp),
+                    shape = RoundedCornerShape(10.dp),
+                    color = CardElevatedColor,
+                    border = BorderStroke(1.dp, OutlineBorderColor)
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            stringResource(R.string.dev_mode_title),
-                            color = Color.White,
-                            style = MaterialTheme.typography.titleSmall
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = if (compact) 6.dp else 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            Icons.Default.Settings,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(22.dp)
                         )
-                        Text(
-                            if (devMode) stringResource(R.string.dev_mode_desc_on)
-                            else stringResource(R.string.dev_mode_desc_off),
-                            color = if (devMode) WarningColor else MaterialTheme.colorScheme.onSurfaceVariant,
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                    }
-                    Switch(
-                        checked = devMode,
-                        onCheckedChange = onDevModeChange,
-                        colors = SwitchDefaults.colors(
-                            checkedTrackColor = WarningColor
-                        )
-                    )
-                }
-
-                Spacer(Modifier.height(12.dp))
-
-                // 音频镜像开关（issue #72, Refs #13）。置灰与原因文案由纯函数
-                // [audioSwitchState] 决定：手机端握手响应没回传音频位时置灰，
-                // 文案说明原因；否则显示「镜像期间手机自身静音」的预期行为说明。
-                val audioSwitch = audioSwitchState(
-                    phoneSupported = phoneAudioSupported,
-                    audioEnabled = audioEnabled
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            stringResource(R.string.audio_mirror_title),
-                            color = Color.White,
-                            style = MaterialTheme.typography.titleSmall
-                        )
-                        Text(
-                            when (audioSwitch.blockReason) {
-                                AudioSwitchBlockReason.PHONE_UNSUPPORTED ->
-                                    stringResource(R.string.audio_mirror_unsupported)
-                                AudioSwitchBlockReason.NONE ->
-                                    if (audioSwitch.checked) stringResource(R.string.audio_mirror_desc_on)
-                                    else stringResource(R.string.audio_mirror_desc_off)
-                            },
-                            color = when {
-                                audioSwitch.blockReason == AudioSwitchBlockReason.PHONE_UNSUPPORTED ->
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                audioSwitch.checked -> SuccessColor
-                                else -> MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                    }
-                    Switch(
-                        checked = audioSwitch.checked,
-                        onCheckedChange = onAudioEnabledChange,
-                        enabled = audioSwitch.clickable,
-                        colors = SwitchDefaults.colors(
-                            checkedTrackColor = SuccessColor
-                        )
-                    )
-                }
-
-                Spacer(Modifier.height(12.dp))
-                // DPI Settings & Presets
-                SettingSection(
-                    title = stringResource(R.string.startup_dpi_title),
-                    subtitle = stringResource(R.string.startup_dpi_desc),
-                    hint = stringResource(R.string.startup_dpi_hint),
-                    currentValueText = if (startupDpi > 0) startupDpi.toString() else stringResource(R.string.preset_auto),
-                    manualSeed = SettingsFormat.manualSeed(startupDpi, SettingsFormat.DPI_PRESETS),
-                    presets = listOf(
-                        stringResource(R.string.preset_auto) to SettingsFormat.DPI_AUTO,
-                        "140" to 140,
-                        stringResource(R.string.preset_dpi_160) to 160,
-                        "180" to 180,
-                        "200" to 200
-                    ),
-                    selectedPresetValue = startupDpi,
-                    onValueChange = onStartupDpiChange,
-                    coerceManualValue = { text ->
-                        SettingsFormat.coerceDpi(text.toIntOrNull() ?: SettingsFormat.DPI_AUTO)
-                    },
-                    note = dpiNote
-                )
-
-                Spacer(Modifier.height(16.dp))
-                // Bitrate Settings & Presets
-                SettingSection(
-                    title = stringResource(R.string.video_bitrate_title),
-                    subtitle = stringResource(R.string.video_bitrate_desc),
-                    hint = stringResource(R.string.video_bitrate_hint),
-                    currentValueText = SettingsFormat.formatBitrateMbps(startupBitrate),
-                    manualSeed = SettingsFormat.manualSeed(
-                        startupBitrate, SettingsFormat.BITRATE_PRESETS, divisor = 1_000_000
-                    ),
-                    presets = listOf(
-                        stringResource(R.string.preset_bitrate_2m) to 2_000_000,
-                        stringResource(R.string.preset_bitrate_2_5m) to 2_500_000,
-                        stringResource(R.string.preset_bitrate_3m) to 3_000_000,
-                        stringResource(R.string.preset_bitrate_4m) to 4_000_000,
-                        stringResource(R.string.preset_bitrate_6m) to 6_000_000
-                    ),
-                    selectedPresetValue = startupBitrate,
-                    onValueChange = onStartupBitrateChange,
-                    coerceManualValue = { text ->
-                        SettingsFormat.coerceBitrate((text.toIntOrNull() ?: 4) * 1_000_000)
-                    },
-                    manualSuffix = "Mbps"
-                )
-
-                Spacer(Modifier.height(16.dp))
-                // FPS Settings & Presets
-                //
-                // issue #203：不禁用任何档位（30/60 是否可达要由实车回签判定，提前禁用会让
-                // 手机端真正生效的刷新率永远失去验证机会）。这里只把解码器**实测**帧率
-                // 显示出来，让用户自己看到「设了 30 实际拿到多少」。
-                SettingSection(
-                    title = stringResource(R.string.video_fps_title),
-                    subtitle = stringResource(R.string.video_fps_desc),
-                    hint = if (measuredFps > 0.0) {
-                        stringResource(
-                            R.string.video_fps_hint_measured,
-                            String.format(java.util.Locale.US, "%.1f", measuredFps),
-                            startupFps,
-                        )
-                    } else stringResource(R.string.video_fps_hint),
-                    currentValueText = stringResource(R.string.fps_value, startupFps),
-                    manualSeed = SettingsFormat.manualSeed(startupFps, SettingsFormat.FPS_PRESETS),
-                    presets = listOf(
-                        stringResource(R.string.preset_fps_20) to 20,
-                        stringResource(R.string.preset_fps_24) to 24,
-                        stringResource(R.string.preset_fps_30) to 30,
-                        stringResource(R.string.preset_fps_60) to 60
-                    ),
-                    selectedPresetValue = startupFps,
-                    onValueChange = onStartupFpsChange,
-                    coerceManualValue = { text ->
-                        SettingsFormat.coerceFps(text.toIntOrNull() ?: 24)
-                    },
-                    manualSuffix = "FPS"
-                )
-
-                Spacer(Modifier.height(12.dp))
-                // VD 合成面积档位（issue #153 分节 PB）。开 = 键盘兼容档 2560（issue #71 原行为），
-                // 关 = 默认档 max(车机宽*1.6, 1600)。只在下次握手生效，不 resize 当前 VD。
-                val compatTier = vdAreaTier == VdAreaTier.COMPAT_2560
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            stringResource(R.string.vd_area_tier_title),
-                            color = Color.White,
-                            style = MaterialTheme.typography.titleSmall
-                        )
-                        Text(
-                            if (compatTier) stringResource(R.string.vd_area_tier_desc_on)
-                            else stringResource(R.string.vd_area_tier_desc_off),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                    }
-                    // 不传 colors：这里保持 Material3 默认的 track / thumb 配色。
-                    // 同文件的 devMode / 音频开关用 SwitchDefaults.colors(checkedTrackColor = …)
-                    // 只覆盖 track；本开关没有语义色需求，不引入无意义的 SwitchColors。
-                    Switch(
-                        checked = compatTier,
-                        onCheckedChange = { enabled ->
-                            onVdAreaTierChange(
-                                if (enabled) VdAreaTier.COMPAT_2560 else VdAreaTier.AUTO
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                stringResource(R.string.launch_settings_button_title),
+                                style = MaterialTheme.typography.titleSmall,
+                                color = Color.White,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                settingsSummary,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
-                    )
+                        Spacer(Modifier.width(8.dp))
+                        Icon(
+                            Icons.Default.ChevronRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
                 }
             }
         }
     }
 }
 
-
 @Composable
-private fun HowToConnect() {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+private fun WirelessModeBadge() {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(WarningColor.copy(alpha = 0.16f))
+            .border(1.dp, WarningColor.copy(alpha = 0.6f), RoundedCornerShape(50))
+            .padding(horizontal = 8.dp, vertical = 3.dp)
     ) {
-        Column(modifier = Modifier.padding(20.dp)) {
-            Text(
-                stringResource(R.string.how_to_connect_title),
-                style = MaterialTheme.typography.titleMedium,
-                color = Color.White
+        Text(
+            text = stringResource(R.string.wireless_mode_badge),
+            color = WarningColor,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1
+        )
+    }
+}
+
+/**
+ * On-demand settings container for the six launch/codec settings:
+ * - Wide landscape displays: modal right-side drawer overlay.
+ * - Narrow displays: Material3 [ModalBottomSheet].
+ */
+@Composable
+private fun LaunchSettingsDrawer(
+    visible: Boolean,
+    isWide: Boolean,
+    topInsetForInfoBar: Boolean,
+    devMode: Boolean,
+    onDevModeChange: (Boolean) -> Unit,
+    audioEnabled: Boolean,
+    phoneAudioSupported: Boolean,
+    onAudioEnabledChange: (Boolean) -> Unit,
+    startupDpi: Int,
+    onStartupDpiChange: (Int) -> Unit,
+    dpiNote: String,
+    startupFps: Int,
+    onStartupFpsChange: (Int) -> Unit,
+    measuredFps: Double,
+    startupBitrate: Int,
+    onStartupBitrateChange: (Int) -> Unit,
+    vdAreaTier: Int,
+    onVdAreaTierChange: (Int) -> Unit,
+    onDismiss: () -> Unit
+) {
+    if (isWide) {
+        BackHandler(enabled = visible, onBack = onDismiss)
+        AnimatedVisibility(
+            visible = visible,
+            enter = fadeIn(),
+            exit = fadeOut()
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.6f))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = onDismiss
+                    )
             )
-            Spacer(Modifier.height(16.dp))
-            ConnectStep("1", stringResource(R.string.how_to_step_1))
-            Spacer(Modifier.height(12.dp))
-            ConnectStep("2", stringResource(R.string.how_to_step_2))
-            Spacer(Modifier.height(12.dp))
-            ConnectStep("3", stringResource(R.string.how_to_step_3))
-            Spacer(Modifier.height(12.dp))
-            ConnectStep("4", stringResource(R.string.how_to_step_4))
+        }
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.CenterEnd
+        ) {
+            AnimatedVisibility(
+                visible = visible,
+                enter = slideInHorizontally(initialOffsetX = { it }),
+                exit = slideOutHorizontally(targetOffsetX = { it })
+            ) {
+                Surface(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .fillMaxWidth(0.75f)
+                        .widthIn(min = 320.dp, max = 440.dp),
+                    shape = RoundedCornerShape(topStart = 20.dp, bottomStart = 20.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    tonalElevation = 6.dp
+                ) {
+                    LaunchSettingsDrawerBody(
+                        topPaddingExtra = if (topInsetForInfoBar) 24.dp else 0.dp,
+                        devMode = devMode,
+                        onDevModeChange = onDevModeChange,
+                        audioEnabled = audioEnabled,
+                        phoneAudioSupported = phoneAudioSupported,
+                        onAudioEnabledChange = onAudioEnabledChange,
+                        startupDpi = startupDpi,
+                        onStartupDpiChange = onStartupDpiChange,
+                        dpiNote = dpiNote,
+                        startupFps = startupFps,
+                        onStartupFpsChange = onStartupFpsChange,
+                        measuredFps = measuredFps,
+                        startupBitrate = startupBitrate,
+                        onStartupBitrateChange = onStartupBitrateChange,
+                        vdAreaTier = vdAreaTier,
+                        onVdAreaTierChange = onVdAreaTierChange,
+                        onDismiss = onDismiss
+                    )
+                }
+            }
+        }
+    } else if (visible) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = onDismiss,
+            sheetState = sheetState,
+            containerColor = MaterialTheme.colorScheme.surface,
+            contentColor = MaterialTheme.colorScheme.onSurface
+        ) {
+            LaunchSettingsDrawerBody(
+                topPaddingExtra = 0.dp,
+                devMode = devMode,
+                onDevModeChange = onDevModeChange,
+                audioEnabled = audioEnabled,
+                phoneAudioSupported = phoneAudioSupported,
+                onAudioEnabledChange = onAudioEnabledChange,
+                startupDpi = startupDpi,
+                onStartupDpiChange = onStartupDpiChange,
+                dpiNote = dpiNote,
+                startupFps = startupFps,
+                onStartupFpsChange = onStartupFpsChange,
+                measuredFps = measuredFps,
+                startupBitrate = startupBitrate,
+                onStartupBitrateChange = onStartupBitrateChange,
+                vdAreaTier = vdAreaTier,
+                onVdAreaTierChange = onVdAreaTierChange,
+                onDismiss = onDismiss
+            )
         }
     }
 }
 
 @Composable
-private fun ConnectStep(number: String, text: String) {
+private fun LaunchSettingsDrawerBody(
+    topPaddingExtra: androidx.compose.ui.unit.Dp,
+    devMode: Boolean,
+    onDevModeChange: (Boolean) -> Unit,
+    audioEnabled: Boolean,
+    phoneAudioSupported: Boolean,
+    onAudioEnabledChange: (Boolean) -> Unit,
+    startupDpi: Int,
+    onStartupDpiChange: (Int) -> Unit,
+    dpiNote: String,
+    startupFps: Int,
+    onStartupFpsChange: (Int) -> Unit,
+    measuredFps: Double,
+    startupBitrate: Int,
+    onStartupBitrateChange: (Int) -> Unit,
+    vdAreaTier: Int,
+    onVdAreaTierChange: (Int) -> Unit,
+    onDismiss: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .imePadding()
+            .padding(
+                start = 20.dp,
+                end = 20.dp,
+                top = 12.dp + topPaddingExtra,
+                bottom = 20.dp
+            )
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                stringResource(R.string.launch_settings_drawer_title),
+                style = MaterialTheme.typography.titleLarge,
+                color = Color.White,
+                modifier = Modifier.weight(1f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            IconButton(
+                onClick = onDismiss,
+                modifier = Modifier.size(48.dp)
+            ) {
+                Icon(
+                    Icons.Default.Close,
+                    contentDescription = stringResource(R.string.launch_settings_close),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(1.dp)
+                .background(Color.White.copy(alpha = 0.1f))
+        )
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(top = 16.dp)
+        ) {
+            // 1. Wireless connection mode + inline setup card when enabled
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        stringResource(R.string.dev_mode_title),
+                        color = Color.White,
+                        style = MaterialTheme.typography.titleSmall
+                    )
+                    Text(
+                        if (devMode) stringResource(R.string.dev_mode_desc_on)
+                        else stringResource(R.string.dev_mode_desc_off),
+                        color = if (devMode) WarningColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+                Switch(
+                    checked = devMode,
+                    onCheckedChange = onDevModeChange,
+                    colors = SwitchDefaults.colors(
+                        checkedTrackColor = WarningColor
+                    )
+                )
+            }
+
+            if (devMode) {
+                Spacer(Modifier.height(12.dp))
+                WifiAdbSetupCard()
+            }
+
+            Spacer(Modifier.height(16.dp))
+
+            // 2. 音频镜像开关（issue #72, Refs #13）。置灰与原因文案由纯函数
+            // [audioSwitchState] 决定：手机端握手响应没回传音频位时置灰，
+            // 文案说明原因；否则显示「镜像期间手机自身静音」的预期行为说明。
+            val audioSwitch = audioSwitchState(
+                phoneSupported = phoneAudioSupported,
+                audioEnabled = audioEnabled
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        stringResource(R.string.audio_mirror_title),
+                        color = Color.White,
+                        style = MaterialTheme.typography.titleSmall
+                    )
+                    Text(
+                        when (audioSwitch.blockReason) {
+                            AudioSwitchBlockReason.PHONE_UNSUPPORTED ->
+                                stringResource(R.string.audio_mirror_unsupported)
+                            AudioSwitchBlockReason.NONE ->
+                                if (audioSwitch.checked) stringResource(R.string.audio_mirror_desc_on)
+                                else stringResource(R.string.audio_mirror_desc_off)
+                        },
+                        color = when {
+                            audioSwitch.blockReason == AudioSwitchBlockReason.PHONE_UNSUPPORTED ->
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            audioSwitch.checked -> SuccessColor
+                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+                Switch(
+                    checked = audioSwitch.checked,
+                    onCheckedChange = onAudioEnabledChange,
+                    enabled = audioSwitch.clickable,
+                    colors = SwitchDefaults.colors(
+                        checkedTrackColor = SuccessColor
+                    )
+                )
+            }
+
+            Spacer(Modifier.height(16.dp))
+            // 3. DPI Settings & Presets
+            SettingSection(
+                title = stringResource(R.string.startup_dpi_title),
+                subtitle = stringResource(R.string.startup_dpi_desc),
+                hint = stringResource(R.string.startup_dpi_hint),
+                currentValueText = if (startupDpi > 0) startupDpi.toString() else stringResource(R.string.preset_auto),
+                manualSeed = SettingsFormat.manualSeed(startupDpi, SettingsFormat.DPI_PRESETS),
+                presets = listOf(
+                    stringResource(R.string.preset_auto) to SettingsFormat.DPI_AUTO,
+                    "140" to 140,
+                    stringResource(R.string.preset_dpi_160) to 160,
+                    "180" to 180,
+                    "200" to 200
+                ),
+                selectedPresetValue = startupDpi,
+                onValueChange = onStartupDpiChange,
+                coerceManualValue = { text ->
+                    SettingsFormat.coerceDpi(text.toIntOrNull() ?: SettingsFormat.DPI_AUTO)
+                },
+                note = dpiNote
+            )
+
+            Spacer(Modifier.height(16.dp))
+            // 4. Bitrate Settings & Presets
+            SettingSection(
+                title = stringResource(R.string.video_bitrate_title),
+                subtitle = stringResource(R.string.video_bitrate_desc),
+                hint = stringResource(R.string.video_bitrate_hint),
+                currentValueText = SettingsFormat.formatBitrateMbps(startupBitrate),
+                manualSeed = SettingsFormat.manualSeed(
+                    startupBitrate, SettingsFormat.BITRATE_PRESETS, divisor = 1_000_000
+                ),
+                presets = listOf(
+                    stringResource(R.string.preset_bitrate_2m) to 2_000_000,
+                    stringResource(R.string.preset_bitrate_2_5m) to 2_500_000,
+                    stringResource(R.string.preset_bitrate_3m) to 3_000_000,
+                    stringResource(R.string.preset_bitrate_4m) to 4_000_000,
+                    stringResource(R.string.preset_bitrate_6m) to 6_000_000
+                ),
+                selectedPresetValue = startupBitrate,
+                onValueChange = onStartupBitrateChange,
+                coerceManualValue = { text ->
+                    SettingsFormat.coerceBitrate((text.toIntOrNull() ?: 4) * 1_000_000)
+                },
+                manualSuffix = "Mbps"
+            )
+
+            Spacer(Modifier.height(16.dp))
+            // FPS Settings & Presets
+            //
+            // issue #203：不禁用任何档位（30/60 是否可达要由实车回签判定，提前禁用会让
+            // 手机端真正生效的刷新率永远失去验证机会）。这里只把解码器**实测**帧率
+            // 显示出来，让用户自己看到「设了 30 实际拿到多少」。
+            SettingSection(
+                title = stringResource(R.string.video_fps_title),
+                subtitle = stringResource(R.string.video_fps_desc),
+                hint = if (measuredFps > 0.0) {
+                    stringResource(
+                        R.string.video_fps_hint_measured,
+                        String.format(java.util.Locale.US, "%.1f", measuredFps),
+                        startupFps,
+                    )
+                } else stringResource(R.string.video_fps_hint),
+                currentValueText = stringResource(R.string.fps_value, startupFps),
+                manualSeed = SettingsFormat.manualSeed(startupFps, SettingsFormat.FPS_PRESETS),
+                presets = listOf(
+                    stringResource(R.string.preset_fps_20) to 20,
+                    stringResource(R.string.preset_fps_24) to 24,
+                    stringResource(R.string.preset_fps_30) to 30,
+                    stringResource(R.string.preset_fps_60) to 60
+                ),
+                selectedPresetValue = startupFps,
+                onValueChange = onStartupFpsChange,
+                coerceManualValue = { text ->
+                    SettingsFormat.coerceFps(text.toIntOrNull() ?: 24)
+                },
+                manualSuffix = "FPS"
+            )
+
+            Spacer(Modifier.height(16.dp))
+            // VD 合成面积档位（issue #153 分节 PB）。开 = 键盘兼容档 2560（issue #71 原行为），
+            // 关 = 默认档。只在下次握手生效，不 resize 当前 VD。
+            val compatTier = vdAreaTier == VdAreaTier.COMPAT_2560
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        stringResource(R.string.vd_area_tier_title),
+                        color = Color.White,
+                        style = MaterialTheme.typography.titleSmall
+                    )
+                    Text(
+                        if (compatTier) stringResource(R.string.vd_area_tier_desc_on)
+                        else stringResource(R.string.vd_area_tier_desc_off),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+                Switch(
+                    checked = compatTier,
+                    onCheckedChange = { enabled ->
+                        onVdAreaTierChange(
+                            if (enabled) VdAreaTier.COMPAT_2560 else VdAreaTier.AUTO
+                        )
+                    }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun HowToConnect(compact: Boolean = false) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+    ) {
+        Column(modifier = Modifier.padding(if (compact) 14.dp else 20.dp)) {
+            Text(
+                stringResource(R.string.how_to_connect_title),
+                style = MaterialTheme.typography.titleMedium,
+                color = Color.White
+            )
+            Spacer(Modifier.height(if (compact) 8.dp else 16.dp))
+            ConnectStep("1", stringResource(R.string.how_to_step_1), compact)
+            Spacer(Modifier.height(if (compact) 6.dp else 12.dp))
+            ConnectStep("2", stringResource(R.string.how_to_step_2), compact)
+            Spacer(Modifier.height(if (compact) 6.dp else 12.dp))
+            ConnectStep("3", stringResource(R.string.how_to_step_3), compact)
+            Spacer(Modifier.height(if (compact) 6.dp else 12.dp))
+            ConnectStep("4", stringResource(R.string.how_to_step_4), compact)
+        }
+    }
+}
+
+@Composable
+private fun ConnectStep(number: String, text: String, compact: Boolean) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(
             modifier = Modifier
-                .size(28.dp)
+                .size(if (compact) 24.dp else 28.dp)
                 .background(
                     MaterialTheme.colorScheme.primary.copy(alpha = 0.2f),
                     RoundedCornerShape(14.dp)

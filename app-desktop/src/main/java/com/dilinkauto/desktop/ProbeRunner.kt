@@ -4,6 +4,7 @@ import com.dilinkauto.desktop.deploy.AdbDeploy
 import com.dilinkauto.desktop.deploy.AdbDeployer
 import com.dilinkauto.desktop.log.DesktopLog
 import com.dilinkauto.protocol.HandshakeResponse
+import com.dilinkauto.protocol.VdDeploy
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -89,13 +90,13 @@ internal class ProbeRunner(
             throw IOException("未设 DILINK_DEV_MODE=1，无法部署 VD server")
         }
         // 对端可控字段的白名单校验（audit D-01，与 DesktopApp 同一套）：
-        // adbPort 只允许标准端口，vdServerJarPath 必须落在 /sdcard/DiLinkAuto/ 下。
+        // adbPort 只允许标准端口，vdServerJarPath 只允许为空或精确等于 VdDeploy.JAR_PATH。
         AdbDeploy.checkAdbPort(response.adbPort)
-        val jarPath = AdbDeploy.sanitizeJarPath(response.vdServerJarPath)
+        AdbDeploy.sanitizeJarPath(response.vdServerJarPath)
         val deployed = deployer.deploy(
             config = config,
             adbPort = response.adbPort,
-            jarPath = jarPath,
+            jarPath = VdDeploy.JAR_PATH,
             log = { log.info("adb", it) },
             phoneVdWidth = response.vdWidth,
             phoneVdHeight = response.vdHeight,

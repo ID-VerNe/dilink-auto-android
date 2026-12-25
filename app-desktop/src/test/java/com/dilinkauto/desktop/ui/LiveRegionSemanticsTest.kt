@@ -11,16 +11,23 @@ import java.io.File
 class LiveRegionSemanticsTest {
 
     @Test
-    fun `DesktopWindow exposes Polite on connecting banner and Assertive on VideoFailurePanel without touching SwingPanel`() {
-        val src = sourceOf("app-desktop/src/main/java/com/dilinkauto/desktop/ui/DesktopWindow.kt")
-        val windowBody = src.substringAfter("fun DesktopWindow").substringBefore("internal fun VideoFailurePanel")
-        val failurePanel = src.substringAfter("internal fun VideoFailurePanel").substringBefore("private fun NavRail")
-
-        assertTrue("连接中横幅必须声明 LiveRegionMode.Polite", windowBody.contains("LiveRegionMode.Polite"))
-        assertTrue("VideoFailurePanel 必须声明 LiveRegionMode.Assertive", failurePanel.contains("LiveRegionMode.Assertive"))
-
-        val swingPanelBlock = windowBody.substringAfter("SwingPanel(").substringBefore(")")
+    fun `DesktopWindow keeps SwingPanel free of liveRegion while MirrorStateViews covers loading and recovery cards`() {
+        val windowSrc = sourceOf("app-desktop/src/main/java/com/dilinkauto/desktop/ui/DesktopWindow.kt")
+        val swingPanelBlock = windowSrc.substringAfter("SwingPanel(").substringBefore(")")
         assertFalse("SwingPanel 视频容器不得附加 liveRegion", swingPanelBlock.contains("liveRegion"))
+
+        val viewsSrc = sourceOf("app-desktop/src/main/java/com/dilinkauto/desktop/ui/MirrorStateViews.kt")
+        val loadingView = viewsSrc.substringAfter("internal fun StagedLoadingView").substringBefore("internal fun DisconnectRecoveryCard")
+        val disconnectCard = viewsSrc.substringAfter("internal fun DisconnectRecoveryCard").substringBefore("internal fun SelfHealRecoveryCard")
+        val selfHealCard = viewsSrc.substringAfter("internal fun SelfHealRecoveryCard").substringBefore("private fun MirrorCardBackdrop")
+
+        assertTrue("StagedLoadingView 必须声明 LiveRegionMode.Polite", loadingView.contains("LiveRegionMode.Polite"))
+        assertTrue(
+            "StagedLoadingView 必须通过 liveRegionDescription 剥离每秒递增耗时以防刷屏",
+            loadingView.contains("liveRegionDescription") && viewsSrc.contains("clearAndSetSemantics")
+        )
+        assertTrue("DisconnectRecoveryCard 必须声明 LiveRegionMode.Assertive", disconnectCard.contains("LiveRegionMode.Assertive"))
+        assertTrue("SelfHealRecoveryCard 必须声明 LiveRegionMode.Assertive", selfHealCard.contains("LiveRegionMode.Assertive"))
     }
 
     @Test
