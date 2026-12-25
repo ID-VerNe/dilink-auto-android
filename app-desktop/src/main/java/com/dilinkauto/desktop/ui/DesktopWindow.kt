@@ -451,10 +451,10 @@ internal fun NavRail(
             modifier = Modifier.selectableGroup(),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            RailButton("镜像", onClick = { onSelectView(DesktopView.MIRROR) }, selected = view == DesktopView.MIRROR, role = Role.Tab)
-            RailButton("连接", onClick = { onSelectView(DesktopView.SETUP) }, selected = view == DesktopView.SETUP, role = Role.Tab)
-            RailButton("应用", onClick = { onSelectView(DesktopView.APPS) }, selected = view == DesktopView.APPS, role = Role.Tab)
-            RailButton("显示", onClick = { onSelectView(DesktopView.DISPLAY) }, selected = view == DesktopView.DISPLAY, role = Role.Tab)
+            RailButton("镜像", onClick = { onSelectView(DesktopView.MIRROR) }, selected = view == DesktopView.MIRROR)
+            RailButton("连接", onClick = { onSelectView(DesktopView.SETUP) }, selected = view == DesktopView.SETUP)
+            RailButton("应用", onClick = { onSelectView(DesktopView.APPS) }, selected = view == DesktopView.APPS)
+            RailButton("显示", onClick = { onSelectView(DesktopView.DISPLAY) }, selected = view == DesktopView.DISPLAY)
         }
 
         Spacer(Modifier.height(4.dp))
@@ -472,7 +472,6 @@ private fun RailButton(
     label: String,
     onClick: () -> Unit,
     selected: Boolean? = null,
-    role: Role = Role.Button,
 ) {
     val interactionModifier = if (selected != null) {
         Modifier.selectable(
@@ -481,7 +480,7 @@ private fun RailButton(
             onClick = onClick,
         )
     } else {
-        Modifier.clickable(role = role, onClick = onClick)
+        Modifier.clickable(role = Role.Button, onClick = onClick)
     }
     val shape = RoundedCornerShape(8.dp)
     Box(

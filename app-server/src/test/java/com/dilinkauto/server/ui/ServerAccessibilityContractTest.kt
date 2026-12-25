@@ -104,8 +104,8 @@ class ServerAccessibilityContractTest {
         assertTrue(
             "车机端 AppTile 必须通过 customActions 暴露置顶与卸载操作，免长按可触发",
             homeScreenSrc.contains("customActions = listOf(") &&
-                homeScreenSrc.contains("onTogglePin()") &&
-                homeScreenSrc.contains("onUninstall()"),
+                homeScreenSrc.contains("onTogglePin(data.packageName)") &&
+                homeScreenSrc.contains("onUninstall(data)"),
         )
     }
 

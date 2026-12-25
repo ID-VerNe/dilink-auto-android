@@ -14,6 +14,7 @@ import java.io.File
 class ClientAccessibilityContractTest {
 
     private val settingsSrc = sourceOf("app-client/src/main/java/com/dilinkauto/client/ui/SettingsScreen.kt")
+    private val labeledControlsSrc = sourceOf("app-client/src/main/java/com/dilinkauto/client/ui/LabeledControls.kt")
     private val maskSrc = sourceOf("app-client/src/main/java/com/dilinkauto/client/ui/PhoneScreenMask.kt")
 
     @Test
@@ -27,10 +28,11 @@ class ClientAccessibilityContractTest {
             settingsSrc.contains(".selectableGroup()"),
         )
         assertTrue(
-            "空闲超时弹窗每行必须使用 selectable + Role.RadioButton，且 RadioButton 设 onClick = null",
-            settingsSrc.contains(".selectable(") &&
-                settingsSrc.contains("role = Role.RadioButton") &&
-                settingsSrc.contains("onClick = null"),
+            "空闲超时弹窗必须复用 LabeledRadioRow，由共享控件提供 selectable + Role.RadioButton + RadioButton(onClick = null)",
+            settingsSrc.contains("LabeledRadioRow(") &&
+                labeledControlsSrc.contains(".selectable(") &&
+                labeledControlsSrc.contains("role = Role.RadioButton") &&
+                labeledControlsSrc.contains("onClick = null"),
         )
         assertTrue(
             "SetupItem 必须通过 stateDescription 暴露已授权状态并声明 Role.Button",

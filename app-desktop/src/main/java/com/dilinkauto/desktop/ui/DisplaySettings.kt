@@ -142,12 +142,21 @@ internal fun DisplaySettingsView(
 
         Spacer(Modifier.height(6.dp))
         SectionTitle("画质（改动需重连）")
-        Body("DPI 覆盖（0 = 手机自动标定；有效范围 ${VdDeployArgs.DPI_OVERRIDE_MIN}–${VdDeployArgs.DPI_OVERRIDE_MAX}，越界会被夹紧）")
-        NumericTextField(
+        val dpiLabel = dpiOverrideLabel()
+        Body(dpiLabel)
+        BasicTextField(
             value = dpiText,
-            onValueChange = { dpiText = it },
-            maxDigits = 3,
-            modifier = Modifier.width(84.dp),
+            onValueChange = { input -> dpiText = input.filter(Char::isDigit).take(3) },
+            singleLine = true,
+            textStyle = TextStyle(color = Palette.Text, fontSize = 13.sp),
+            cursorBrush = SolidColor(Palette.Accent),
+            modifier = Modifier
+                .widthIn(min = 72.dp, max = 140.dp)
+                .semantics { contentDescription = dpiLabel }
+                .clip(RoundedCornerShape(6.dp))
+                .background(Palette.InputSurface)
+                .border(1.dp, Palette.Border, RoundedCornerShape(6.dp))
+                .padding(horizontal = 10.dp, vertical = 8.dp),
         )
         CheckRow(
             label = "D3D11VA 硬解（不支持时自动回退软解）",

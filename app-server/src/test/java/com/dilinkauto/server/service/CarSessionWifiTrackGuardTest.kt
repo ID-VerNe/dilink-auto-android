@@ -4,7 +4,9 @@ import android.content.ContextWrapper
 import android.content.SharedPreferences
 import com.dilinkauto.protocol.Connection
 import com.dilinkauto.protocol.Discovery
+import com.dilinkauto.protocol.MediaMetadata
 import com.dilinkauto.protocol.PhoneStatus
+import com.dilinkauto.protocol.PlaybackState
 import com.dilinkauto.protocol.Ports
 import com.dilinkauto.server.AppIconCache
 import com.dilinkauto.server.ServerApp
@@ -200,6 +202,8 @@ class CarSessionWifiTrackGuardTest {
         setField(coordinator, "_textInputState", MutableStateFlow(0))
         setField(coordinator, "_videoReady", MutableStateFlow(false))
         setField(coordinator, "_statusMessage", MutableStateFlow(""))
+        setField(coordinator, "_mediaMetadata", MutableStateFlow<MediaMetadata?>(null))
+        setField(coordinator, "_playbackState", MutableStateFlow<PlaybackState?>(null))
         setField(coordinator, "teardownGuard", AtomicBoolean(false))
         setField(coordinator, "surfaceWait", SurfaceWaitLogger())
         setField(

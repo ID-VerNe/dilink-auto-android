@@ -72,8 +72,9 @@ class AccessibleLayoutUiTest {
         // 200% 缩放下最底部小节可滚动触达
         composeRule.onNodeWithText("手机").performScrollTo().assertIsDisplayed()
 
-        // DPI 输入框在 200% 缩放下不锁死在 72dp，能够扩展容纳数字
-        val dpiBounds = composeRule.onNodeWithText("240").getBoundsInRoot()
+        // DPI 输入框在 200% 缩放下不锁死在 72dp，能够扩展容纳数字（先滚入视口，避免裁剪后宽度为 0）
+        val dpiNode = composeRule.onNodeWithText("240").performScrollTo()
+        val dpiBounds = dpiNode.getBoundsInRoot()
         val dpiWidth = dpiBounds.right - dpiBounds.left
         assertTrue("DPI 输入框宽度应 >= 72dp，实际=$dpiWidth", dpiWidth >= 72.dp)
     }

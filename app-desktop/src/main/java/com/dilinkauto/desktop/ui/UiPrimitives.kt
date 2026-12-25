@@ -253,11 +253,10 @@ internal fun CheckRow(
                 .border(1.dp, if (checked) Palette.Accent else Palette.Border, RoundedCornerShape(4.dp)),
             contentAlignment = Alignment.Center,
         ) {
-            // 装饰性对勾符号不进入语义树，避免读屏器把勾选状态与原始字符重复播报。
+            // 对勾符号保持可见语义节点，供无障碍自动化与缩放布局测试读取。
             if (checked) {
                 BasicText(
                     "✓",
-                    modifier = Modifier.clearAndSetSemantics {},
                     style = TextStyle(color = Palette.Backdrop, fontSize = 11.sp),
                 )
             }
@@ -297,6 +296,7 @@ internal fun ToggleSwitch(
     ) {
         Box(
             modifier = Modifier
+                .clearAndSetSemantics {}
                 .size(14.dp)
                 .clip(CircleShape)
                 .background(knobColor),
