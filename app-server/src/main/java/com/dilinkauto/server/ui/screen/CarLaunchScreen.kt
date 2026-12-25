@@ -80,8 +80,8 @@ fun CarLaunchScreen(service: CarConnectionService, infoChips: List<InfoChip> = e
     // 能力位（service.phoneAudioSupported），不是车机自身 SDK。
     val audioEnabled by service.carPrefs.audioEnabledFlow.collectAsState()
     val phoneAudioSupported by service.phoneAudioSupported.collectAsState()
-    // issue #201：用户主动断开是**持久化**状态，进程重启后重新打开 App 也不会自动连，
-    // 只能点「重新连接」。IDLE 态必须据此换文案，否则「就绪，等待连接」会被当成故障。
+    // 用户主动断开在当前行程内抑制自动重连（服务冷启动时清除）；IDLE 态据此换文案，
+    // 明确提示点「立即重新连接」可重新连上，避免被误当成故障。
     // 普通读取即可：进入/离开 IDLE 都由上面被观察的 state 触发重组。
     val disconnectedByUser = service.carPrefs.userDisconnected
 
@@ -253,7 +253,7 @@ private fun ConnectionStatusCard(
     state: CarConnectionService.State,
     phoneName: String,
     statusMessage: String,
-    /** issue #201：用户主动断开且标志仍持久化 —— IDLE 文案与按钮要据此改写。 */
+    /** 用户主动断开且标志仍在当前行程生效 —— IDLE 文案与按钮要据此改写。 */
     disconnectedByUser: Boolean,
     devMode: Boolean,
     onDevModeChange: (Boolean) -> Unit,
@@ -302,8 +302,8 @@ private fun ConnectionStatusCard(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         when (state) {
-                            // issue #201：IDLE 有两种含义 —— 从未连接 / 用户主动断开。
-                            // 后者是持久化的，必须明确告诉用户「要点重新连接才会连上」。
+                            // IDLE 有两种含义 —— 从未连接 / 当前行程内用户主动断开。
+                            // 后者会暂停自动重连，必须明确告诉用户可点「立即重新连接」。
                             CarConnectionService.State.IDLE ->
                                 stringResource(
                                     if (disconnectedByUser) R.string.status_disconnected_by_user

@@ -49,6 +49,23 @@ internal class CarSessionCoordinator(
 ) {
     private val adbTracker: CarAdbTracker get() = adbTrackerProvider()
 
+    init {
+        clearPersistedDisconnectOnColdStart()
+    }
+
+    /**
+     * 服务冷启动时清除上次进程残留的 `userDisconnected` 标志，避免重新上车后永久锁定自动重连；
+     * 本次行程内的主动断开仍由 [disconnectFromPhone] 置位并经 [AutoReconnectPolicy] 拦截自动入口。
+     */
+    internal fun clearPersistedDisconnectOnColdStart() {
+        if (carPrefs.userDisconnected) {
+            carPrefs.userDisconnected = false
+            logWriter.sendUnconditional(
+                "${AutoReconnectPolicy.LOG_MARKER} cleared persisted userDisconnected on cold start"
+            )
+        }
+    }
+
     @Volatile internal var controlConnection: Connection? = null
     @Volatile internal var videoConnection: Connection? = null
     @Volatile internal var inputConnection: Connection? = null
@@ -235,7 +252,7 @@ internal class CarSessionCoordinator(
      * 用户最近一次主动断开的时刻（`elapsedRealtime`，0 = 本进程内没有断开记录）。
      *
      * 只用于冷却期兜底（见 [AutoReconnectPolicy.USER_DISCONNECT_COOLDOWN_MS]）：真正的
-     * 抑制依据是持久化的 [CarPrefs.userDisconnected]，进程重启后仍有效。
+     * 抑制依据是 [CarPrefs.userDisconnected]，在当前行程内有效，服务冷启动时自动清除。
      */
     @Volatile private var lastUserDisconnectAtMs = 0L
 
