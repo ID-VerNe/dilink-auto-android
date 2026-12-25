@@ -1306,9 +1306,6 @@ class ConnectionService : Service() {
         /** issue #338：手机本地切换黑屏遮罩（来自 MainActivity 双击显示、通知动作、页面按钮）。 */
         const val ACTION_SET_PHONE_SCREEN = "com.dilinkauto.client.SET_PHONE_SCREEN"
         const val EXTRA_PHONE_SCREEN_HIDDEN = "com.dilinkauto.client.extra.PHONE_SCREEN_HIDDEN"
-        const val ALLOWLIST_PREFS = AllowlistRepository.PREFS_NAME
-        const val ALLOWLIST_PACKAGES_KEY = AllowlistRepository.KEY_PACKAGES
-        const val ALLOWLIST_CONFIGURED_KEY = AllowlistRepository.KEY_CONFIGURED
         const val NOTIFICATION_ID = 1001
 
         /** Propagate log toggle to car. Called from settings UI and onCreate. */
