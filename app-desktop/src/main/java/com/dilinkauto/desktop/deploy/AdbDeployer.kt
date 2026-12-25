@@ -98,6 +98,7 @@ class AdbDeployer(
         carHost: String = VdDeployArgs.CAR_HOST_ANY,
         allowedPackages: Collection<String> = emptyList(),
         authToken: String = "",
+        lifecycleTokenHex: String? = null,
         log: (String) -> Unit,
     ): Boolean {
         if (!VdSessionAuth.isValidAuthToken(authToken)) {
@@ -207,6 +208,7 @@ class AdbDeployer(
                 carHost = carHost,
                 allowedPackages = allowedPackages,
                 authToken = authToken,
+                lifecycleTokenHex = lifecycleTokenHex,
             )
             log("ADB 部署：优雅停止旧引擎")
 

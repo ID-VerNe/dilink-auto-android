@@ -20,6 +20,8 @@ import com.dilinkauto.protocol.PROTOCOL_VERSION
 import com.dilinkauto.protocol.Ports
 import com.dilinkauto.protocol.TouchEvent
 import com.dilinkauto.protocol.TouchMoveBatch
+import com.dilinkauto.protocol.VdDeploy
+import com.dilinkauto.protocol.VdLifecycle
 import com.dilinkauto.protocol.VdSessionAuth
 import com.dilinkauto.protocol.VideoConfig
 import com.dilinkauto.protocol.VideoMsg
@@ -285,7 +287,7 @@ class DesktopConnectionServiceTest {
             scope, controlPort, videoPort, inputPort,
             connectionMethod = CONNECTION_METHOD_USB_ADB,
             adbPort = 5555,
-            vdServerJarPath = "/sdcard/DiLinkAuto/vd-server.jar",
+            vdServerJarPath = VdDeploy.JAR_PATH,
         )
         phone.start()
 
@@ -304,7 +306,7 @@ class DesktopConnectionServiceTest {
             val resp = withTimeout(5_000) { deployRequested.await() }
             assertEquals(CONNECTION_METHOD_USB_ADB, resp.connectionMethod)
             assertEquals(5555, resp.adbPort)
-            assertEquals("/sdcard/DiLinkAuto/vd-server.jar", resp.vdServerJarPath)
+            assertEquals(VdDeploy.JAR_PATH, resp.vdServerJarPath)
 
             // 2) 部署未完成 → 还停在 HANDSHAKING，视频/输入口都没被连
             assertEquals(SessionState.HANDSHAKING, service.state)
@@ -393,8 +395,10 @@ private class FakePhone(
     /** 握手响应里回告的连接方式；SHIZUKU 由手机自部署，其余由桌面端部署（Phase 5c）。 */
     private val connectionMethod: Byte = CONNECTION_METHOD_SHIZUKU,
     private val adbPort: Int = Ports.ADB_PORT,
-    private val vdServerJarPath: String = "",
+    private val vdServerJarPath: String = VdDeploy.JAR_PATH,
+    private val vdServerJarSha256: String = "0123456789abcdef".repeat(4),
     private val sessionAuthToken: String = VdSessionAuth.newAuthToken(),
+    private val lifecycleToken: String = VdLifecycle.encodeAuthTokenHex(VdLifecycle.generateAuthToken()),
 ) {
     val handshakeRequest = CompletableDeferred<HandshakeRequest>()
     val videoAccepted = CompletableDeferred<Unit>()
@@ -501,9 +505,11 @@ private class FakePhone(
                     virtualDisplayId = 7,
                     adbPort = adbPort,
                     vdServerJarPath = vdServerJarPath,
+                    vdServerJarSha256 = vdServerJarSha256,
                     connectionMethod = connectionMethod,
                     vdDpi = 240,
                     sessionAuthToken = sessionAuthToken,
+                    lifecycleToken = lifecycleToken,
                 ).encode(),
             )
             if (acceptHandshake) {

@@ -219,8 +219,10 @@ internal class VdServerDeployer(
             // TcpAdbConnection 没有按流分发的读线程，残留消息会连带
             // 干掉刚启动的引擎（表现为日志 0 字节、进程秒死）。
             background = false,
-            dpiSource = dpiSource,            expectedSha256 = expectedSha256,
+            dpiSource = dpiSource,
+            expectedSha256 = expectedSha256,
             authToken = authToken,
+            lifecycleTokenHex = sessionCoordinator.handshakeLifecycleToken.ifEmpty { null }
         )
     }
 

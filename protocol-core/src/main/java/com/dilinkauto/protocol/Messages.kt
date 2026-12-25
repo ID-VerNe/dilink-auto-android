@@ -367,7 +367,17 @@ data class HandshakeResponse(
      * 本次会话用于 vd-server 9638/9639/9640 连接握手认证的高熵随机密钥（128-bit+ 十六进制）。
      * 仅在非空时作为可选尾字段编码，不破坏旧布局断言；绝不写入日志或 `/sdcard/`。
      */
-    val sessionAuthToken: String = ""
+    val sessionAuthToken: String = "",
+    /**
+     * 每次会话 256-bit 生命周期通道鉴权令牌（64 字符小写十六进制，32 字节）。
+     *
+     * 手机端在 `ConnectionService.handleHandshake` 生成并传给 `VirtualDisplayClient`；
+     * ADB 部署路径（车机端 `VdServerDeployer` / 桌面端 `AdbDeployer`）通过本字段拿到
+     * 令牌后经环境变量 [VdLifecycle.ENV_LIFECYCLE_TOKEN] 注入 `vd-server` 进程。
+     * 尾字段：空字符串表示未携带（兼容旧对端与既有截断测试，编码时省略尾字节）。
+     * 严禁将本字段写入日志或 `/sdcard/DiLinkAuto/`。
+     */
+    val lifecycleToken: String = ""
 ) {
     fun encode(): ByteArray {
         val nameBytes = deviceName.toByteArray(Charsets.UTF_8)
@@ -379,16 +389,27 @@ data class HandshakeResponse(
         } else {
             ByteArray(0)
         }
-        val jarShaExtra = if (jarShaBytes.isNotEmpty()) 2 + jarShaBytes.size else 0
         val authBytes = if (sessionAuthToken.isNotEmpty()) {
             sessionAuthToken.toByteArray(Charsets.UTF_8)
         } else {
             ByteArray(0)
         }
-        val authExtra = if (authBytes.isNotEmpty()) 2 + authBytes.size else 0
+        val normalizedLifecycleToken = VdLifecycle.decodeAuthTokenHex(lifecycleToken)
+            ?.let { VdLifecycle.encodeAuthTokenHex(it) }
+            .orEmpty()
+        val lifecycleBytes = normalizedLifecycleToken.toByteArray(Charsets.UTF_8)
+        // 所有尾字段均为空时完全不写尾字节（保持旧布局与截断测试）；只要任一非空就按固定顺序
+        // 写出占位空串，避免前序字段缺失导致后续字段错位。
+        val tailExtra = when {
+            lifecycleBytes.isNotEmpty() ->
+                2 + jarShaBytes.size + 2 + authBytes.size + 2 + lifecycleBytes.size
+            authBytes.isNotEmpty() -> 2 + jarShaBytes.size + 2 + authBytes.size
+            jarShaBytes.isNotEmpty() -> 2 + jarShaBytes.size
+            else -> 0
+        }
         val buf = ByteBuffer.allocate(
             4 + 1 + 2 + nameBytes.size + 4 + 4 + 4 + 4 + 2 + jarPathBytes.size + 1 + 4 + 4 + 4 + 4 +
-                2 + allowedBytes.size + jarShaExtra + authExtra
+                2 + allowedBytes.size + tailExtra
         ).order(ByteOrder.BIG_ENDIAN)
         buf.putInt(protocolVersion)
         buf.put(if (accepted) 1.toByte() else 0.toByte())
@@ -404,13 +425,26 @@ data class HandshakeResponse(
         buf.putInt(vdHeight)
         buf.putInt(supportedFeatures)
         buf.putUtf8(allowedCsv)
-        if (jarShaBytes.isNotEmpty()) {
+        if (tailExtra > 0) {
             buf.putUtf8(vdServerJarSha256)
-        }
-        if (authBytes.isNotEmpty()) {
-            buf.putUtf8(sessionAuthToken)
+            if (authBytes.isNotEmpty() || lifecycleBytes.isNotEmpty()) {
+                buf.putUtf8(sessionAuthToken)
+            }
+            if (lifecycleBytes.isNotEmpty()) {
+                buf.putUtf8(normalizedLifecycleToken)
+            }
         }
         return buf.array()
+    }
+
+    override fun toString(): String {
+        val tokenState = if (lifecycleToken.isNotEmpty()) "<redacted>" else "<empty>"
+        return "HandshakeResponse(protocolVersion=$protocolVersion, accepted=$accepted, " +
+            "deviceName=$deviceName, displayWidth=$displayWidth, displayHeight=$displayHeight, " +
+            "virtualDisplayId=$virtualDisplayId, adbPort=$adbPort, vdServerJarPath=$vdServerJarPath, " +
+            "connectionMethod=$connectionMethod, vdDpi=$vdDpi, vdWidth=$vdWidth, vdHeight=$vdHeight, " +
+            "supportedFeatures=$supportedFeatures, allowedPackages=$allowedPackages, " +
+            "lifecycleToken=$tokenState)"
     }
 
     companion object {
@@ -435,6 +469,10 @@ data class HandshakeResponse(
             val allowed = VdDeployArgs.parseAllowedPackages(buf.readShortLengthPrefixedOrEmpty())
             val jarSha256 = buf.readShortLengthPrefixedOrEmpty()
             val authToken = buf.readShortLengthPrefixedOrEmpty()
+            val rawLifecycleToken = buf.readShortLengthPrefixedOrEmpty()
+            val lifecycleTokenValue = VdLifecycle.decodeAuthTokenHex(rawLifecycleToken)
+                ?.let { VdLifecycle.encodeAuthTokenHex(it) }
+                .orEmpty()
             return HandshakeResponse(
                 protocolVersion = version,
                 accepted = accepted,
@@ -451,7 +489,8 @@ data class HandshakeResponse(
                 supportedFeatures = features,
                 allowedPackages = allowed,
                 vdServerJarSha256 = jarSha256,
-                sessionAuthToken = authToken
+                sessionAuthToken = authToken,
+                lifecycleToken = lifecycleTokenValue
             )
         }
     }

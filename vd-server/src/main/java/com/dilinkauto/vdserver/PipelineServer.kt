@@ -671,8 +671,11 @@ class PipelineServer(
     }
 
     private fun sendDisplayReady(ch: SocketChannel) {
+        val authToken = VdLifecycle.decodeAuthTokenHex(System.getenv(VdLifecycle.ENV_LIFECYCLE_TOKEN))
+            ?: throw IOException("Missing or invalid lifecycle auth token in ${VdLifecycle.ENV_LIFECYCLE_TOKEN}")
         val hasInjection = touchInjector.hasInjection
-        val buf = ByteBuffer.allocate(6); buf.put(VdLifecycle.MSG_DISPLAY_READY); buf.putInt(displayId); buf.put(if (hasInjection) 1 else 0); buf.flip()
+        val frame = buildLifecycleHandshakeFrame(authToken, displayId, hasInjection)
+        val buf = ByteBuffer.wrap(frame)
         ch.configureBlocking(true); while (buf.hasRemaining()) ch.write(buf); ch.configureBlocking(false)
     }
 
@@ -1393,4 +1396,27 @@ internal fun evaluateDiagFlag(
     }
 } catch (_: Exception) {
     false
+}
+
+/**
+ * 构造生命周期通道首包（39 字节）：`MSG_AUTH` (1B) + 32 字节会话令牌 +
+ * `MSG_DISPLAY_READY` (1B) + `displayId` (4B 大端) + `flags` (1B)。
+ *
+ * 抽成 top-level 函数便于纯 JVM 单测验证与 `VirtualDisplayClient` 的线协议对齐。
+ */
+internal fun buildLifecycleHandshakeFrame(
+    authToken: ByteArray,
+    displayId: Int,
+    hasInjection: Boolean
+): ByteArray {
+    require(authToken.size == VdLifecycle.AUTH_TOKEN_BYTES) {
+        "Expected ${VdLifecycle.AUTH_TOKEN_BYTES}-byte lifecycle auth token, got ${authToken.size}"
+    }
+    val buf = ByteBuffer.allocate(1 + VdLifecycle.AUTH_TOKEN_BYTES + 6)
+    buf.put(VdLifecycle.MSG_AUTH)
+    buf.put(authToken)
+    buf.put(VdLifecycle.MSG_DISPLAY_READY)
+    buf.putInt(displayId)
+    buf.put(if (hasInjection) 1 else 0)
+    return buf.array()
 }

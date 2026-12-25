@@ -153,6 +153,7 @@ object AdbDeploy {
         carHost: String = VdDeployArgs.CAR_HOST_ANY,
         allowedPackages: Collection<String> = emptyList(),
         authToken: String? = null,
+        lifecycleTokenHex: String? = null,
     ): VdDeploy.DeployPlan {
         val safeJarPath = sanitizeJarPath(jarPath)
         require(VdSessionAuth.isValidAuthToken(authToken)) {
@@ -181,6 +182,7 @@ object AdbDeploy {
             background = false,
             expectedSha256 = expectedSha256,
             authToken = authToken,
+            lifecycleTokenHex = lifecycleTokenHex,
         )
     }
 

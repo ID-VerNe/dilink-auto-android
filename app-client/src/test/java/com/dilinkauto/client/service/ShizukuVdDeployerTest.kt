@@ -1,6 +1,7 @@
 package com.dilinkauto.client.service
 
 import com.dilinkauto.protocol.VdDeploy
+import com.dilinkauto.protocol.VdLifecycle
 import com.dilinkauto.protocol.VdDeployExecutor
 import com.dilinkauto.protocol.VdProbeResult
 import com.dilinkauto.protocol.VdSessionAuth
@@ -175,5 +176,36 @@ class ShizukuVdDeployerTest {
         )
         assertNull("非法认证密钥必须 fail-closed 返回 null", invalid)
         assertTrue("认证失败时不得执行任何 shell 或 launch 命令", calls.isEmpty())
+    }
+
+    @Test
+    fun `deploy injects DILINK_LIFECYCLE_TOKEN env var when lifecycleTokenHex is provided`() = runBlocking {
+        val calls = mutableListOf<String>()
+        val tokenHex = VdLifecycle.encodeAuthTokenHex(VdLifecycle.generateAuthToken())
+        val outcome = ShizukuVdDeployer.deploy(
+            carWidth = 1920,
+            carHeight = 1080,
+            vdWidth = 1920,
+            vdHeight = 1080,
+            dpi = 240,
+            targetFps = 30,
+            targetBitrate = 4000000,
+            authToken = VdSessionAuth.newAuthToken(),
+            lifecycleTokenHex = tokenHex,
+            jarPath = VdDeploy.JAR_PATH,
+            expectedSha256 = validSha256,
+            executorOverride = fakeExecutor(calls),
+            jarStagerOverride = { _, _ -> true },
+            jarVerifierOverride = { _, _ -> true },
+        )
+
+        assertNotNull(outcome)
+        assertTrue(outcome!!.launched)
+        val launchCmd = calls.firstOrNull { it.startsWith("launch:") }
+        assertNotNull(launchCmd)
+        assertTrue(
+            "启动命令应通过环境变量注入 DILINK_LIFECYCLE_TOKEN: $launchCmd",
+            launchCmd!!.contains("${VdLifecycle.ENV_LIFECYCLE_TOKEN}='$tokenHex'"),
+        )
     }
 }

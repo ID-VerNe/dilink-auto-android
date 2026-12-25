@@ -459,6 +459,7 @@ object VdDeploy {
         background: Boolean,
         expectedSha256: String? = null,
         authToken: String? = null,
+        lifecycleTokenHex: String? = null,
     ): String {
         // 防御性校验：拒绝空路径、ART classpath 分隔符 `:`、路径穿越 `..` 与控制字符，
         // 避免后续调用方将未校验的对端输入传入 CLASSPATH 导致任意代码加载（CWE-427）。
@@ -489,8 +490,17 @@ object VdDeploy {
             ?.takeIf { VdSessionAuth.isValidAuthToken(it) }
             ?.let { "${VdSessionAuth.ENV_AUTH_TOKEN}=${shellQuote(it)} " }
             .orEmpty()
+        // 生命周期鉴权令牌通过环境变量注入（不进 argv、不落盘），且严格校验为 64 位十六进制
+        // 后再经 shellQuote 引用，防止对端注入任意 shell 字符。
+        val normalizedLifecycleToken = VdLifecycle.decodeAuthTokenHex(lifecycleTokenHex)
+            ?.let { VdLifecycle.encodeAuthTokenHex(it) }
+        val lifecycleEnv = if (normalizedLifecycleToken != null) {
+            "${VdLifecycle.ENV_LIFECYCLE_TOKEN}=${shellQuote(normalizedLifecycleToken)} "
+        } else {
+            ""
+        }
         val jarQ = shellQuote(jarPath)
-        val launch = "CLASSPATH=$jarQ ${authEnv}${prefix}app_process / $MAIN_CLASS $args " +
+        val launch = "CLASSPATH=$jarQ ${authEnv}${lifecycleEnv}${prefix}app_process / $MAIN_CLASS $args " +
             ">>${shellQuote(logPath)} 2>&1$amp"
         if (expectedSha256 == null) return launch
         val sha = normalizeSha256(expectedSha256)
@@ -573,7 +583,9 @@ object VdDeploy {
         dpiSource: String = VdDpiResolver.SOURCE_UNKNOWN,
         /** 期望的 vd-server.jar SHA-256 摘要；非空时在特权 shell 内启动 app_process 前强制核验。 */
         expectedSha256: String? = null,
-        authToken: String? = null
+        authToken: String? = null,
+        /** 每次会话 256-bit 生命周期通道鉴权令牌（64 字符十六进制），经环境变量注入引擎进程。 */
+        lifecycleTokenHex: String? = null
     ): DeployPlan {
         val safeJarPath = requireValidJarPath(jarPath)
         val token = sessionToken?.trim()?.takeIf { isValidSessionToken(it) } ?: newSessionToken()
@@ -585,7 +597,7 @@ object VdDeploy {
         return DeployPlan(
             args = args,
             launchCommand = commandLine(
-                safeJarPath, logPath, args, background, expectedSha256, validAuthToken
+                safeJarPath, logPath, args, background, expectedSha256, validAuthToken, lifecycleTokenHex
             ),
             sessionToken = token,
             stopCommand = gracefulStopCommand(token),

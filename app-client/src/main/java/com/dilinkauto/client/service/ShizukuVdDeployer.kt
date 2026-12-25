@@ -43,6 +43,8 @@ object ShizukuVdDeployer {
         dpiSource: String = "-",
         /** 每会话认证密钥（通过环境变量传入 vd-server；缺失或非法时 fail-closed 拒绝部署）。 */
         authToken: String = "",
+        /** 每次会话 256-bit 生命周期通道鉴权令牌（64 字符十六进制），经环境变量注入引擎进程。 */
+        lifecycleTokenHex: String? = null,
         jarPath: String = VdDeploy.JAR_PATH,
         logPath: String = VdDeploy.LOG_PATH,
         expectedSha256: String,
@@ -113,6 +115,7 @@ object ShizukuVdDeployer {
             dpiSource = dpiSource,
             expectedSha256 = normalizedSha256,
             authToken = authToken,
+            lifecycleTokenHex = lifecycleTokenHex,
         )
 
         val executor = executorOverride ?: object : VdDeployExecutor {

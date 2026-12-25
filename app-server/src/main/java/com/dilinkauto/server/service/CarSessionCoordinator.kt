@@ -100,6 +100,9 @@ internal class CarSessionCoordinator(
      */
     @Volatile var handshakeAllowedPackages: Set<String> = emptySet()
         internal set
+    /** 每次会话 256-bit 生命周期通道鉴权令牌（64 字符十六进制），仅透传给 ADB 部署环境变量，严禁写入日志。 */
+    @Volatile var handshakeLifecycleToken: String = ""
+        internal set
     var vdServerJarPath: String = VdDeploy.JAR_PATH
         internal set
     var vdServerJarSha256: String = ""
@@ -359,6 +362,7 @@ internal class CarSessionCoordinator(
         // issue #21：上一台手机的白名单不得跨会话残留。
         handshakeAllowedPackages = emptySet()
         sessionAuthToken = ""
+        handshakeLifecycleToken = ""
         _videoReady.value = false
         surfaceWait.reset()
         adbTracker.resetAdbReadiness()
@@ -886,6 +890,7 @@ internal class CarSessionCoordinator(
                 // issue #21：建屏恢复的白名单随握手响应到达，供随后的 ADB 部署拼进 argv。
                 handshakeAllowedPackages = response.allowedPackages
                 sessionAuthToken = response.sessionAuthToken
+                handshakeLifecycleToken = response.lifecycleToken
                 carLogSend(
                     "Handshake allowlist: " + if (response.allowedPackages.isEmpty()) {
                         "not handed down (recents restore unfiltered)"
@@ -1074,6 +1079,7 @@ vdServerJarSha256 = response.vdServerJarSha256
         // issue #21：新一次建 VD 前先清空，等本次握手响应重新给集合（重握手同样适用）。
         handshakeAllowedPackages = emptySet()
         sessionAuthToken = ""
+        handshakeLifecycleToken = ""
         vdWidth = newVpW
         vdHeight = newVpH
         _state.value = CarConnectionService.State.CONNECTING
@@ -1158,6 +1164,7 @@ vdServerJarSha256 = response.vdServerJarSha256
         // issue #21：白名单属于会话态，断开后清掉，避免下一台手机沿用旧集合。
         handshakeAllowedPackages = emptySet()
         sessionAuthToken = ""
+        handshakeLifecycleToken = ""
         // issue #151：电量属于会话态，断开后必须回到 `—`，否则会显示上一台手机的旧值。
         // issue #245-B：DATA 帧由 reader 线程直接回调 handleDataFrame（:470），与这里的
         // Main 收尾存在理论先后竞争 —— 旧会话最后一帧 PHONE_STATUS 可能在本次 null 之后

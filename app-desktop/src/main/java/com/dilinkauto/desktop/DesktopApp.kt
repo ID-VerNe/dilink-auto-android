@@ -452,6 +452,7 @@ class DesktopApp(
             carHost = localHost?.takeIf { it.isNotBlank() } ?: VdDeployArgs.CAR_HOST_ANY,
             allowedPackages = response.allowedPackages,
             authToken = response.sessionAuthToken,
+            lifecycleTokenHex = response.lifecycleToken.ifEmpty { null },
             log = { log.info("adb", it) },
         )
         if (!deployed) {

@@ -799,8 +799,13 @@ class ConnectionService : Service() {
 
         // Open lifecycle channel if not already open (survives re-handshakes).
         // A-03: created under vdLock so a concurrent handshake cannot double-bind.
-        synchronized(vdLock) {
-            vdClient ?: VirtualDisplayClient(serviceScope, this@ConnectionService).also {
+        // 每次会话生成新的 256-bit 生命周期鉴权令牌，绝不写入日志或共享存储。
+        val lifecycleTokenHex = synchronized(vdLock) {
+            val client = vdClient ?: VirtualDisplayClient(
+                scope = serviceScope,
+                appContext = this@ConnectionService,
+                expectedAuthToken = VdLifecycle.generateAuthToken()
+            ).also {
                 it.onStackEmpty = {
                     val c = controlConnection
                     if (c?.isConnected == true) {
@@ -845,6 +850,7 @@ class ConnectionService : Service() {
                 vdClient = it
                 FileLog.i(TAG, "VD lifecycle channel open on 127.0.0.1:${VirtualDisplayClient.SERVER_PORT}")
             }
+            client.expectedAuthTokenHex
         }
 
         // 握手响应前校验应用私有目录中的 vd-server.jar SHA-256；失败时 fail-closed 中止部署，
@@ -892,7 +898,8 @@ class ConnectionService : Service() {
             supportedFeatures = phoneFeatures(Build.VERSION.SDK_INT),
             allowedPackages = allowedPackages,
             vdServerJarSha256 = vdJarSha256,
-            sessionAuthToken = sessionAuthToken
+            sessionAuthToken = sessionAuthToken,
+            lifecycleToken = lifecycleTokenHex
         )
         handshakeJob?.cancel()
         handshakeJob = serviceScope.launch(Dispatchers.IO) {
@@ -922,8 +929,15 @@ class ConnectionService : Service() {
             // If Shizuku is available, deploy VD server directly BEFORE waiting for lifecycle connection
             if (useShizuku) {
                 startVdServerViaShizuku(
-                    request.screenWidth, request.screenHeight, vdWidth, vdHeight,
-                    displayDpi, vdJarSha256, vd.token, sessionAuthToken
+                    request.screenWidth,
+                    request.screenHeight,
+                    vdWidth,
+                    vdHeight,
+                    displayDpi,
+                    vdJarSha256,
+                    vd.token,
+                    sessionAuthToken,
+                    lifecycleTokenHex
                 )
             }
 
@@ -1018,7 +1032,8 @@ class ConnectionService : Service() {
      * Shizuku provides shell-level privileges so the phone can run app_process
      * without waiting for the car's USB ADB connection. The VD server will
      * reverse-connect to localhost:19647 as usual.
-     */    private suspend fun startVdServerViaShizuku(
+     */
+    private suspend fun startVdServerViaShizuku(
         carWidth: Int,
         carHeight: Int,
         vdWidth: Int,
@@ -1027,6 +1042,7 @@ class ConnectionService : Service() {
         jarSha256: String,
         dpiSource: String = "-",
         authToken: String = "",
+        lifecycleTokenHex: String? = null
     ) {
         try {
             val allowedPackages = appListBuilder.allowedPackages().orEmpty()
@@ -1041,9 +1057,11 @@ class ConnectionService : Service() {
                 targetBitrate = targetBitrate,
                 carHost = controlConnection?.remoteAddress ?: VdDeployArgs.CAR_HOST_ANY,
                 allowedPackages = allowedPackages,
-                dpiSource = dpiSource,                expectedSha256 = jarSha256,
+                dpiSource = dpiSource,
+                expectedSha256 = jarSha256,
                 localJarFile = localJarFile,
                 authToken = authToken,
+                lifecycleTokenHex = lifecycleTokenHex,
             )
             if (outcome == null) {
                 FileLog.e(TAG, "Shizuku VD server staging/verification/auth failed — tearing down (fail-closed)")

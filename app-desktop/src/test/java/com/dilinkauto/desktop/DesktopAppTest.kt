@@ -10,6 +10,7 @@ import com.dilinkauto.protocol.Connection
 import com.dilinkauto.protocol.ControlMsg
 import com.dilinkauto.protocol.HandshakeResponse
 import com.dilinkauto.protocol.Ports
+import com.dilinkauto.protocol.VdLifecycle
 import com.dilinkauto.protocol.VdSessionAuth
 import com.dilinkauto.protocol.VdDeployArgs
 import kotlinx.coroutines.CompletableDeferred
@@ -593,7 +594,9 @@ private class StreamingPhone(
         adbPort = Ports.ADB_PORT,
         connectionMethod = CONNECTION_METHOD_SHIZUKU,
         vdDpi = 240,
+        vdServerJarSha256 = "0123456789abcdef".repeat(4),
         sessionAuthToken = sessionAuthToken,
+        lifecycleToken = VdLifecycle.encodeAuthTokenHex(VdLifecycle.generateAuthToken()),
     )
 
     val port: Int get() = (control.localAddress as InetSocketAddress).port
@@ -667,6 +670,7 @@ private class NoShizukuPhone(
     private val vdServerJarSha256: String = "0123456789abcdef".repeat(4),
     private val vdWidth: Int = 0,
     private val vdHeight: Int = 0,
+    private val lifecycleToken: String = VdLifecycle.encodeAuthTokenHex(VdLifecycle.generateAuthToken()),
 ) : Closeable {
 
     private val server = ServerSocketChannel.open().apply {
@@ -701,6 +705,7 @@ private class NoShizukuPhone(
                     vdWidth = vdWidth,
                     vdHeight = vdHeight,
                     sessionAuthToken = VdSessionAuth.newAuthToken(),
+                    lifecycleToken = lifecycleToken,
                 ).encode(),
             )
         }
