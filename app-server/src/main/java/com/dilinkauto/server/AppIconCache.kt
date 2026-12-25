@@ -64,9 +64,6 @@ class AppIconCache(private val cacheDir: File) {
      */
     fun getPrepared(packageName: String): ImageBitmap? = prepared[packageName]
 
-    /** Number of prepared icons ready for instant rendering. */
-    fun preparedCount(): Int = prepared.size
-
     /**
      * Decode + resize all icons in parallel (bounded concurrency 4) on a background
      * thread. Call from a background coroutine BEFORE the grid becomes visible.

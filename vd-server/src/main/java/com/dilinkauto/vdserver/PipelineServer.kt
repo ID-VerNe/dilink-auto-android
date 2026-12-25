@@ -729,39 +729,35 @@ class PipelineServer(
             // Encoder + GL pipeline thread; mark urgent so background threads
             // (LifeWriter, watchdog) don't preempt the encode path on A53.
             android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_URGENT_DISPLAY)
-            var eglReady = false
             try {
                 glPipeline.initEglAndSurfaceTexture()
                 vdInputSurface = glPipeline.vdSurface()
-                eglReady = true
             } finally {
                 // S-M9: countDown moved into the finally. It only used to run on the success
                 // path, so an EGL/GL init exception left the main thread in a forever await()
                 // with running==true — the one combination the watchdog cannot act on.
                 inputSurfaceReady.countDown()
             }
-            if (eglReady) {
-                // Wait for main thread to create VD, accept connections, and set carVideoChannel.
-                //
-                // S-06: this was an unbounded LockSupport.park() with nobody to unpark it on
-                // the failure paths (run() only unparks after a successful bindAndAccept).
-                // running=false does not wake a parked thread, so the thread — and the whole
-                // shell-UID process, since it was not a daemon — stayed alive forever holding
-                // the VirtualDisplay and both binds. Now it parks in bounded slices and
-                // re-checks running; cleanup() additionally unparks explicitly.
-                while (carVideoChannel == null && running) LockSupport.parkNanos(PARK_POLL_NANOS)
-                val ch = carVideoChannel
-                val enc = encoder
-                if (running && ch != null && enc != null) {
-                    glPipeline.pipelineLoop(
-                        encoder = enc,
-                        carVideo = ch,
-                        running = { running },
-                        consumeSyncRequest = { syncFrameRequested.getAndSet(false) },
-                        // issue #254：首帧出编码器的时刻，用来钉住「VD 就绪 → 首帧」。
-                        onFirstFrame = { vdLease.noteFirstFrame() },
-                    )
-                }
+            // Wait for main thread to create VD, accept connections, and set carVideoChannel.
+            //
+            // S-06: this was an unbounded LockSupport.park() with nobody to unpark it on
+            // the failure paths (run() only unparks after a successful bindAndAccept).
+            // running=false does not wake a parked thread, so the thread — and the whole
+            // shell-UID process, since it was not a daemon — stayed alive forever holding
+            // the VirtualDisplay and both binds. Now it parks in bounded slices and
+            // re-checks running; cleanup() additionally unparks explicitly.
+            while (carVideoChannel == null && running) LockSupport.parkNanos(PARK_POLL_NANOS)
+            val ch = carVideoChannel
+            val enc = encoder
+            if (running && ch != null && enc != null) {
+                glPipeline.pipelineLoop(
+                    encoder = enc,
+                    carVideo = ch,
+                    running = { running },
+                    consumeSyncRequest = { syncFrameRequested.getAndSet(false) },
+                    // issue #254：首帧出编码器的时刻，用来钉住「VD 就绪 → 首帧」。
+                    onFirstFrame = { vdLease.noteFirstFrame() },
+                )
             }
         } catch (e: Exception) {
             err("Pipeline: ${e.message}")

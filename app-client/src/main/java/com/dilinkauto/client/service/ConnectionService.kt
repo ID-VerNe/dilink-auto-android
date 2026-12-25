@@ -40,7 +40,6 @@ class ConnectionService : Service() {
     private var serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     @Volatile private var controlConnection: Connection? = null
     @Volatile private var vdClient: VirtualDisplayClient? = null
-    private var pendingAppLaunch: String? = null
     private var handshakeJob: Job? = null
 
     /**
