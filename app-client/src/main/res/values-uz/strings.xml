@@ -198,4 +198,32 @@
     <string name="phone_screen_visible_hint">Yashirilgan ekranni qora ekranni ikki marta bosish orqali ko‘rsatish mumkin.</string>
     <string name="phone_screen_mask_hint">Telefon ekrani yashirilgan · Ko‘rsatish uchun ikki marta bosing</string>
     <string name="phone_screen_mask_reveal_a11y">Telefon ekrani yashirilgan. Telefon ekranini ko‘rsatish uchun ikki marta bosing.</string>
+
+    <!-- Phone self-update (issue #391) -->
+    <string name="updates_check_phone">Telefon yangilanishini tekshirish</string>
+    <string name="updates_checking">Yangilanishlar tekshirilmoqda…</string>
+    <string name="updates_up_to_date">Telefon: eng so\'nggi versiya (v%1$s)</string>
+    <string name="updates_available">Telefon: v%1$s mavjud</string>
+    <string name="updates_size_mb">%1$.1f MB</string>
+    <string name="updates_download_btn">Yangilanishni yuklab olish</string>
+    <string name="updates_downloading">Yuklab olinmoqda… %1$d%%</string>
+    <string name="updates_ready">Telefon: v%1$s tayyor</string>
+    <string name="updates_install_btn">Yangilanishni o\'rnatish</string>
+    <string name="updates_retry">Qayta urinish</string>
+    <string name="updates_available_title">Yangilanish mavjud</string>
+    <string name="updates_update_btn">Yangilash</string>
+    <string name="updates_dismiss_btn">O‘tkazib yuborish</string>
+    <string name="updates_downloading_title">Yangilanish v%1$s yuklanmoqda</string>
+    <string name="updates_ready_title">O‘rnatishga tayyor</string>
+    <string name="updates_installing">v%1$s o‘rnatilmoqda…</string>
+    <string name="updates_auto_check">Ishga tushganda yangilanishlarni tekshirish</string>
+    <string name="updates_auto_check_desc">6 soatda ko‘pi bilan bir marta tekshiradi</string>
+    <string name="updates_auto_download">Yangilanishlarni avtomatik yuklab olish</string>
+    <string name="updates_auto_download_desc">APK ni tekshiradi va o‘rnatishni taklif qiladi</string>
+    <string name="update_invalid_manifest">Yangilanish manifesti noto‘g‘ri</string>
+    <string name="update_checksum_mismatch">Nazorat summasi mos emas — yuklama bekor qilindi</string>
+    <string name="update_version_mismatch">APK versiyasi manifestga mos kelmaydi</string>
+    <string name="update_signature_mismatch">APK imzosi ilovaga mos kelmaydi</string>
+    <string name="update_check_failed">Yangilanishlarni tekshirish muvaffaqiyatsiz: %1$s</string>
+    <string name="update_install_failed">O‘rnatish muvaffaqiyatsiz: %1$s</string>
 </resources>

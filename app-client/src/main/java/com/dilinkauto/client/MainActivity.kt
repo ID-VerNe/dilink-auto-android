@@ -17,6 +17,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.dilinkauto.client.service.ConnectionService
+import com.dilinkauto.client.service.UpdateManager
 import com.dilinkauto.client.service.shouldShowPhoneScreenMask
 import com.dilinkauto.client.ui.BackStack
 import com.dilinkauto.client.ui.DiLinkAutoTheme
@@ -120,6 +121,8 @@ class MainActivity : ComponentActivity() {
                             onComplete = {
                                 onboardingCompleted = true
                                 navigation.reset(Screen.Main)
+                                // 首次完成引导后立刻按偏好做一次自动检查（不阻塞 UI）。
+                                UpdateManager.checkForUpdate(force = false)
                             },
                             onInstallOnCar = { installOnCar(null) },
                             installStatus = installStatus,
@@ -158,6 +161,15 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // issue #391：启动/回前台自动检查更新（受 auto_check 偏好与 6h 冷却约束，
+        // 已处于下载/待安装/安装中时由状态机直接忽略）。
+        if (onboardingCompleted) {
+            UpdateManager.checkForUpdate(force = false)
         }
     }
 

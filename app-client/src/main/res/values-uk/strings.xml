@@ -198,4 +198,32 @@
     <string name="phone_screen_visible_hint">Прихований екран можна показати подвійним торканням чорного екрана.</string>
     <string name="phone_screen_mask_hint">Екран телефона приховано · Торкніться двічі, щоб показати</string>
     <string name="phone_screen_mask_reveal_a11y">Екран телефона приховано. Торкніться двічі, щоб показати екран телефона.</string>
+
+    <!-- Phone self-update (issue #391) -->
+    <string name="updates_check_phone">Перевірити оновлення телефона</string>
+    <string name="updates_checking">Перевірка оновлень…</string>
+    <string name="updates_up_to_date">Телефон: актуальна версія (v%1$s)</string>
+    <string name="updates_available">Телефон: доступна v%1$s</string>
+    <string name="updates_size_mb">%1$.1f МБ</string>
+    <string name="updates_download_btn">Завантажити оновлення</string>
+    <string name="updates_downloading">Завантаження… %1$d%%</string>
+    <string name="updates_ready">Телефон: v%1$s готова</string>
+    <string name="updates_install_btn">Встановити оновлення</string>
+    <string name="updates_retry">Повторити</string>
+    <string name="updates_available_title">Доступне оновлення</string>
+    <string name="updates_update_btn">Оновити</string>
+    <string name="updates_dismiss_btn">Пропустити</string>
+    <string name="updates_downloading_title">Завантаження оновлення v%1$s</string>
+    <string name="updates_ready_title">Готово до встановлення</string>
+    <string name="updates_installing">Встановлення v%1$s…</string>
+    <string name="updates_auto_check">Перевіряти оновлення під час запуску</string>
+    <string name="updates_auto_check_desc">Перевіряє не частіше одного разу на 6 годин</string>
+    <string name="updates_auto_download">Автоматично завантажувати оновлення</string>
+    <string name="updates_auto_download_desc">Перевіряє APK і пропонує встановити вручну</string>
+    <string name="update_invalid_manifest">Недійсний маніфест оновлення</string>
+    <string name="update_checksum_mismatch">Невідповідність контрольної суми — завантаження відхилено</string>
+    <string name="update_version_mismatch">Версія APK не збігається з маніфестом</string>
+    <string name="update_signature_mismatch">Підпис APK не збігається з підписом застосунку</string>
+    <string name="update_check_failed">Помилка перевірки оновлень: %1$s</string>
+    <string name="update_install_failed">Помилка встановлення: %1$s</string>
 </resources>

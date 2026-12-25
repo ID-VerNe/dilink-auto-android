@@ -198,4 +198,32 @@
     <string name="phone_screen_visible_hint">Схаваны экран можна паказаць двайным дотыкам чорнага экрана.</string>
     <string name="phone_screen_mask_hint">Экран тэлефона схаваны · Кранеце двойчы, каб паказаць</string>
     <string name="phone_screen_mask_reveal_a11y">Экран тэлефона схаваны. Кранеце двойчы, каб паказаць экран тэлефона.</string>
+
+    <!-- Phone self-update (issue #391) -->
+    <string name="updates_check_phone">Праверыць абнаўленне тэлефона</string>
+    <string name="updates_checking">Праверка абнаўленняў…</string>
+    <string name="updates_up_to_date">Тэлефон: актуальная версія (v%1$s)</string>
+    <string name="updates_available">Тэлефон: даступна v%1$s</string>
+    <string name="updates_size_mb">%1$.1f МБ</string>
+    <string name="updates_download_btn">Спампаваць абнаўленне</string>
+    <string name="updates_downloading">Спампоўванне… %1$d%%</string>
+    <string name="updates_ready">Тэлефон: v%1$s гатова</string>
+    <string name="updates_install_btn">Усталяваць абнаўленне</string>
+    <string name="updates_retry">Паўтарыць</string>
+    <string name="updates_available_title">Даступна абнаўленне</string>
+    <string name="updates_update_btn">Абнавіць</string>
+    <string name="updates_dismiss_btn">Прапусціць</string>
+    <string name="updates_downloading_title">Загрузка абнаўлення v%1$s</string>
+    <string name="updates_ready_title">Гатова да ўстаноўкі</string>
+    <string name="updates_installing">Усталяванне v%1$s…</string>
+    <string name="updates_auto_check">Правяраць абнаўленні пры запуску</string>
+    <string name="updates_auto_check_desc">Не часцей за раз у 6 гадзін</string>
+    <string name="updates_auto_download">Аўтаматычна спампоўваць абнаўленні</string>
+    <string name="updates_auto_download_desc">Правярае APK і прапануе ўсталяваць уручную</string>
+    <string name="update_invalid_manifest">Несапраўдны файл абнаўлення</string>
+    <string name="update_checksum_mismatch">Памылка праверкі абнаўлення — файл адхілены</string>
+    <string name="update_version_mismatch">Версія APK не супадае з файлам абнаўлення</string>
+    <string name="update_signature_mismatch">Подпіс APK абнаўлення не супадае з праграмай</string>
+    <string name="update_check_failed">Памылка праверкі абнаўленняў: %1$s</string>
+    <string name="update_install_failed">Памылка ўсталявання: %1$s</string>
 </resources>

@@ -9,7 +9,9 @@ import com.dilinkauto.protocol.VdProbeResult
 import moe.shizuku.server.IRemoteProcess
 import moe.shizuku.server.IShizukuService
 import rikka.shizuku.Shizuku
+import java.io.File
 import java.io.FileInputStream
+import java.io.FileOutputStream
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 
@@ -227,6 +229,42 @@ object ShizukuManager {
         return try {
             process.waitForTimeout(deadlineMs, java.util.concurrent.TimeUnit.MILLISECONDS.name)
         } catch (_: Exception) { false }
+    }
+
+    /**
+     * Copy a local file to a destination path using Shizuku shell STDIN pipe.
+     *
+     * Restored for phone self-update (issue #391): the app's own filesDir is
+     * not readable by the shell UID, so staging `update.apk` into
+     * `/data/local/tmp` for `pm install` needs the shell process to write
+     * what the app streams into its stdin. Mirrors [execAndWait]'s deadline
+     * and FD-handling discipline: hold the ParcelFileDescriptor reference,
+     * close it in `finally`, and cap the wait at 30s so a stalled `cat`
+     * cannot block the caller forever.
+     */
+    fun copyToFile(source: File, destinationPath: String): Boolean {
+        if (!isAvailable) return false
+        return try {
+            val service = getService() ?: return false
+            val process = service.newProcess(arrayOf("sh", "-c", "cat > '$destinationPath'"), null, null)
+            val stdinFd = process.outputStream
+            var completed = false
+            try {
+                FileOutputStream(stdinFd.fileDescriptor).use { out ->
+                    source.inputStream().use { it.copyTo(out) }
+                }
+                completed = waitForWithDeadline(process, 30_000L)
+            } finally {
+                try { stdinFd.close() } catch (_: Exception) {}
+                if (!completed) {
+                    try { process.destroy() } catch (_: Exception) {}
+                }
+            }
+            completed
+        } catch (e: Exception) {
+            FileLog.w(TAG, "copyToFile via Shizuku failed: ${e.message}")
+            false
+        }
     }
 
     /**
