@@ -135,6 +135,7 @@
     <ID>MaxLineLength:Connection.kt$Connection$log("writer: frame #$writeCount ch=${frame.channel} size=${frame.payload.size} stalls=$writeStallCount")</ID>
     <ID>MaxLineLength:Connection.kt$Connection$val relevant = trace.drop(2).take(5).joinToString(" &lt;- ") { "${it.className.substringAfterLast('.')}:${it.methodName}:${it.lineNumber}" }</ID>
     <ID>MaxLineLength:ConnectionBackpressureTest.kt$ConnectionBackpressureTest$assertTrue("pendingSends must be bounded by QUEUE_CAPACITY", clientConn.pendingSends &lt;= Connection.QUEUE_CAPACITY)</ID>
+    <ID>MaxLineLength:ConnectionSendFrameFastPathTest.kt$ConnectionSendFrameFastPathTest$fun</ID>
     <ID>MaxLineLength:FrameCodec.kt$FrameCodec$PlatformLog.w("FrameCodec", "Large frame: ch=$channelId type=0x${msgType.toString(16)} payload=$payloadSize bytes")</ID>
     <ID>MaxLineLength:ImeRestoreGuardTest.kt$ImeRestoreGuardTest$org.junit.Assert.assertEquals("com.dilinkauto.client/.ime.HeadlessImeService", ImeRestore.HEADLESS_IME_COMPONENT)</ID>
     <ID>MaxLineLength:Ipv4ValidatorTest.kt$Ipv4ValidatorTest$assertFalse("Expected $ip to be rejected by isValid(strict=false)", Ipv4Validator.isValid(ip, strict = false))</ID>
@@ -155,6 +156,7 @@
     <ID>MaxLineLength:VdDeployArgs.kt$VdDeployArgs$val encodeScale = minOf(1f, MAX_ENCODE_WIDTH.toFloat() / encodeWidth, MAX_ENCODE_HEIGHT.toFloat() / encodeHeight)</ID>
     <ID>MaxLineLength:VdDeployConstantsTest.kt$VdDeployConstantsTest$assertFalse("不得再出现 `cat pid &gt; 哨兵`（非原子）", cmd.contains("cat ${VdDeploy.PID_PATH} &gt; ${VdDeploy.STOP_REQUEST_PATH}"))</ID>
     <ID>NestedBlockDepth:H264NalParser.kt$H264NalParser$fun isKeyFrame(data: ByteArray): Boolean</ID>
+    <ID>NestedBlockDepth:NioWriter.kt$NioWriter$@JvmStatic fun writeAll(channel: SocketChannel, bufs: Array&lt;ByteBuffer&gt;, timeoutNs: Long)</ID>
     <ID>NestedBlockDepth:WifiGatewayIpTest.kt$WifiGatewayIpTest$@Test fun `every octet value round trips`()</ID>
     <ID>NewLineAtEndOfFile:DimAlign.kt$com.dilinkauto.protocol.DimAlign.kt</ID>
     <ID>NewLineAtEndOfFile:DimAlignTest.kt$com.dilinkauto.protocol.DimAlignTest.kt</ID>
@@ -178,11 +180,14 @@
     <ID>ReturnCount:CityFormat.kt$CityFormat$fun parseAmapIpCity(json: String?): String?</ID>
     <ID>ReturnCount:CityFormat.kt$CityFormat$fun parseIpCity(body: String?): String?</ID>
     <ID>ReturnCount:CityFormat.kt$CityFormat$fun parseIpwhoCity(json: String?): String?</ID>
+    <ID>ReturnCount:CityFormat.kt$CityFormat$fun redactUrlForLog(rawUrl: String): String</ID>
     <ID>ReturnCount:CityFormat.kt$CityFormat$private fun com.google.gson.JsonElement?.asOptionalString(): String?</ID>
     <ID>ReturnCount:ComposeDecision.kt$ComposeDecision$fun decide( hasNewFrame: Boolean, nowNanos: Long, lastComposeNanos: Long, keepAliveIntervalNanos: Long, ): Action</ID>
+    <ID>ReturnCount:Connection.kt$Connection$fun sendFrame(frame: FrameCodec.Frame): Boolean</ID>
     <ID>ReturnCount:ContentBlackHealTracker.kt$ContentBlackHealTracker$fun onAliveBlackFrame(nowMs: Long): Boolean</ID>
     <ID>ReturnCount:DecodeLivenessTracker.kt$DecodeLivenessTracker$@Synchronized fun isAlive(count: Long, nowMs: Long): Boolean</ID>
     <ID>ReturnCount:FrameCodecWriteTimeoutTest.kt$FrameCodecWriteTimeoutTest.ScriptedChannel$override fun write(src: ByteBuffer): Int</ID>
+    <ID>ReturnCount:FrameCodecWriteTimeoutTest.kt$FrameCodecWriteTimeoutTest.ScriptedChannel$override fun write(srcs: Array&lt;out ByteBuffer&gt;, offset: Int, length: Int): Long</ID>
     <ID>ReturnCount:FrameRateBudget.kt$FrameRateBudget$fun capFor(decodeMs: Double?): Cap?</ID>
     <ID>ReturnCount:Messages.kt$private fun ByteBuffer.readShortLengthPrefixedOrEmpty(): String</ID>
     <ID>ReturnCount:NioReader.kt$NioReader$private fun checkStallDeadline(needed: Int)</ID>
@@ -208,8 +213,10 @@
     <ID>SwallowedException:MessagesTest.kt$MessagesTest$e: NegativeArraySizeException</ID>
     <ID>SwallowedException:MessagesTest.kt$MessagesTest$e: ProtocolDecodeException</ID>
     <ID>ThrowsCount:AudioPayload.kt$AudioPayload$fun decodeConfig(data: ByteArray): Config</ID>
+    <ID>ThrowsCount:Connection.kt$Connection$fun sendFrame(frame: FrameCodec.Frame): Boolean</ID>
     <ID>ThrowsCount:Connection.kt$Connection$fun start( enableHeartbeat: Boolean = true, heartbeatIntervalMs: Long = HEARTBEAT_INTERVAL_MS, heartbeatTimeoutMs: Long = HEARTBEAT_TIMEOUT_MS, writeTimeoutMs: Long = this.writeTimeoutMs )</ID>
     <ID>TooGenericExceptionCaught:Connection.kt$Connection$e: Throwable</ID>
+    <ID>TooGenericExceptionCaught:Connection.kt$Connection$t: Throwable</ID>
     <ID>TooGenericExceptionCaught:ConnectionFactory.kt$ConnectionFactory$e: Exception</ID>
     <ID>TooGenericExceptionCaught:ConnectionKeepAlive.kt$ConnectionKeepAlive$e: Throwable</ID>
     <ID>TooManyFunctions:Connection.kt$Connection</ID>

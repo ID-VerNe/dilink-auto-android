@@ -12,6 +12,7 @@
     <ID>CyclomaticComplexMethod:DisplayPowerController.kt$DisplayPowerController$private fun applyDisplayControlPower(on: Boolean): Boolean</ID>
     <ID>CyclomaticComplexMethod:GlPipeline.kt$GlPipeline$fun cleanup( deleteProgram: (Int) -&gt; Unit = { if (it != 0) GLES20.glDeleteProgram(it) }, deleteTextures: (Int) -&gt; Unit = { if (it != 0) GLES20.glDeleteTextures(1, intArrayOf(it), 0) }, terminateDisplay: (EGLDisplay) -&gt; Unit = { EGL14.eglTerminate(it) } )</ID>
     <ID>CyclomaticComplexMethod:GlPipeline.kt$GlPipeline$fun pipelineLoop( encoder: MediaCodec, carVideo: SocketChannel, running: () -&gt; Boolean, consumeSyncRequest: () -&gt; Boolean, /** * issue #254：第一帧编码输出被排空时回调一次。用来记录「VD 就绪 → 首帧」， * 证明建屏（预建）先于出帧完成；默认 no-op，测试与旧调用点不受影响。 */ onFirstFrame: () -&gt; Unit = {}, )</ID>
+    <ID>CyclomaticComplexMethod:GlPipelineDiagFlagCachingTest.kt$GlPipelineDiagFlagCachingTest$private fun deComment(text: String): String</ID>
     <ID>CyclomaticComplexMethod:GlPipelineSkipConsumptionTest.kt$GlPipelineSkipConsumptionTest$private fun deComment(text: String): String</ID>
     <ID>CyclomaticComplexMethod:ProcessWatchdog.kt$ProcessWatchdog$internal fun runLoop()</ID>
     <ID>CyclomaticComplexMethod:TeardownPlan.kt$TeardownRunner$fun run(): TeardownReport</ID>
@@ -20,18 +21,21 @@
     <ID>EmptyElseBlock:PipelineServer.kt$PipelineServer$if (!running || System.currentTimeMillis() &gt; deadline) { ch.close(); throw ConnectException("timeout") }</ID>
     <ID>EmptyFunctionBlock:ShellExecTest.kt$ShellExecTest.MockProcess.&lt;no name provided&gt;${}</ID>
     <ID>EmptyFunctionBlock:ShellExecWriteTest.kt$ShellExecWriteTest.&lt;no name provided&gt;${}</ID>
+    <ID>InstanceOfCheckForException:CarCommandRouter.kt$CarCommandRouter$e is InterruptedException</ID>
+    <ID>LargeClass:CarCommandRouterDispatchTest.kt$CarCommandRouterDispatchTest</ID>
     <ID>LargeClass:PipelineServer.kt$PipelineServer</ID>
     <ID>LongMethod:AudioPipeline.kt$AudioPipeline$private fun captureLoop(rec: AudioRecord, enc: MediaCodec)</ID>
     <ID>LongMethod:CarCommandRouter.kt$CarCommandRouter$fun ensureDisplayHasContent(id: Int)</ID>
     <ID>LongMethod:CarCommandRouter.kt$CarCommandRouter$fun moveAllTasksToDisplay( fromDisplay: Int, toDisplay: Int, budgetMs: Long = TEARDOWN_PROBE_DELAY_MS * 4, skipTasks: Set&lt;Int&gt; = emptySet(), onPending: (List&lt;Int&gt;) -&gt; Unit = {} ): Boolean</ID>
     <ID>LongMethod:GlPipeline.kt$GlPipeline$fun pipelineLoop( encoder: MediaCodec, carVideo: SocketChannel, running: () -&gt; Boolean, consumeSyncRequest: () -&gt; Boolean, /** * issue #254：第一帧编码输出被排空时回调一次。用来记录「VD 就绪 → 首帧」， * 证明建屏（预建）先于出帧完成；默认 no-op，测试与旧调用点不受影响。 */ onFirstFrame: () -&gt; Unit = {}, )</ID>
     <ID>LongMethod:PipelineServer.kt$PipelineServer$private fun buildTeardownPlan(): List&lt;TeardownStepPlan&gt;</ID>
+    <ID>LongMethod:PtsDiagFlagTest.kt$PtsDiagFlagTest$@Test fun `cadence benchmark over 1200 ticks reduces flagCheck calls and file IO runtime`()</ID>
     <ID>LongMethod:TeardownPlan.kt$TeardownRunner$fun run(): TeardownReport</ID>
     <ID>LongMethod:VdDisplayHealer.kt$VdDisplayHealer$fun healDisplay()</ID>
     <ID>LongParameterList:AsyncSocketSender.kt$AsyncSocketSender$( val capacity: Int, private val threadName: String, private val writeItem: (T) -&gt; Unit, private val closeChannel: () -&gt; Unit = {}, private val onWriteFailed: (Exception) -&gt; Unit = {}, private val onItemSent: ((sender: AsyncSocketSender&lt;T&gt;, item: T, writeNanos: Long) -&gt; Unit)? = null, private val closeJoinTimeoutMs: Long = CLOSE_JOIN_TIMEOUT_MS, private val pollMillis: Long = POLL_MILLIS )</ID>
     <ID>LongParameterList:AudioPipeline.kt$( frames: Long, allZeroPcm: Long, encMin: Int, encAvg: Long, encMax: Int, readZeroPad: Long, realZero: Long, readBytes: Long, )</ID>
     <ID>LongParameterList:AudioPipeline.kt$( frames: Long, silence: Long, allZeroPcm: Long, readZeroPad: Long, realZero: Long, readBytes: Long, )</ID>
-    <ID>LongParameterList:CarCommandRouter.kt$CarCommandRouter$( private val exec: (String) -&gt; Unit, private val execOut: (String) -&gt; String?, private val displayId: () -&gt; Int, private val onStackEmpty: () -&gt; Unit, private val setDisplayPower: (Boolean) -&gt; Unit, private val requestSyncFrame: () -&gt; Unit, private val repairLayerTree: () -&gt; Unit, private val allowedPackages: Set&lt;String&gt; = emptySet(), /** * issue #48 取证的测试接缝：[moveTopApp] 的 API 门槛读取点。生产默认读 * [android.os.Build.VERSION.SDK_INT]；JVM 单测里该值是 0，必须能注入 29 * 才能覆盖移动命令序列与新增诊断日志。默认值保证行为不变。 */ private val sdkInt: () -&gt; Int = { android.os.Build.VERSION.SDK_INT }, /** * issue #202 C：建屏后判定"无可见窗口"之前的沉降窗口。生产用默认 500ms， * 单测注入假时钟 + no-op sleep，验证"窗口内探到内容就不报/不搬"。 */ private val settleWindow: ContentSettleWindow = ContentSettleWindow(), )</ID>
+    <ID>LongParameterList:CarCommandRouter.kt$CarCommandRouter$( private val exec: (String) -&gt; Unit, private val execOut: (String) -&gt; String?, private val displayId: () -&gt; Int, private val onStackEmpty: () -&gt; Unit, private val setDisplayPower: (Boolean) -&gt; Unit, private val requestSyncFrame: () -&gt; Unit, private val repairLayerTree: () -&gt; Unit, private val allowedPackages: Set&lt;String&gt; = emptySet(), /** * issue #48 取证的测试接缝：[moveTopApp] 的 API 门槛读取点。生产默认读 * [android.os.Build.VERSION.SDK_INT]；JVM 单测里该值是 0，必须能注入 29 * 才能覆盖移动命令序列与新增诊断日志。默认值保证行为不变。 */ private val sdkInt: () -&gt; Int = { android.os.Build.VERSION.SDK_INT }, /** * issue #202 C：建屏后判定"无可见窗口"之前的沉降窗口。生产用默认 500ms， * 单测注入假时钟 + no-op sleep，验证"窗口内探到内容就不报/不搬"。 */ private val settleWindow: ContentSettleWindow = ContentSettleWindow(), /** * 阻塞控制命令（`LAUNCH_APP`、`APP_INFO`）的专用串行执行器。 * 生产默认使用有界队列的单线程守护 `ExecutorService`，保证严格 FIFO 顺序 * 且绝不阻塞 `TouchReader`；JVM 单测可注入自定义 `Executor` 或同步执行器。 */ private val commandExecutor: Executor = createBlockingCommandExecutor(), )</ID>
     <ID>LongParameterList:GlPipeline.kt$GlPipeline$( private val displayWidth: Int, private val displayHeight: Int, private val encodeWidth: Int, private val encodeHeight: Int, private val fps: Int, private val frameIntervalNanos: Long, private val bitrate: Int, /** * issue #370：一次性 PTS 诊断采样器；`null`（默认）= 不记录。是否开启由 [flagCheck] * 在每个周期节拍动态判定（标记文件 / env），关闭态不写缓冲、不产生诊断日志。 */ private val diagSampler: PtsDiagSampler? = null, /** issue #370 follow-up：每周期判诊断开关；默认关闭。 */ private val flagCheck: () -&gt; Boolean = { false }, )</ID>
     <ID>LongParameterList:PipelineServer.kt$PipelineServer$( private val displayWidth: Int, private val displayHeight: Int, private val dpi: Int, private val phoneHost: String, private val encodeWidth: Int, private val encodeHeight: Int, fps: Int, private val bitrate: Int = BITRATE, /** * S-01: receiver IP to pin 9638/9639 accepts to. null = accept any peer * (legacy behaviour for deployers that cannot determine their own outbound * address). The engine runs as shell UID with otherwise unauthenticated * ports, so anything that CAN determine it must pass it. */ private val carHost: String? = null, /** * issue #21：车机可见应用的包名集合（手机端 allowlist）。只在 [CarCommandRouter] * 的建屏恢复里生效，约束 `ensureContent` 不得把白名单外的应用拉进 VD。 * 空集合 = 部署端没下传（车机/桌面 ADB 路径），行为与引入前一致。 */ private val allowedPackages: Set&lt;String&gt; = emptySet(), /** * issue #180 第三版：本次会话的 token（部署方生成、经 argv 第 11 槽下传）。 * * 非空时只监听 `stop-request-&lt;token&gt;`；空 = 旧客户端/老脚本，回退固定名 * `stop-request` + mtime。见 [VdDeploy] 类头"会话归属"。 */ private val sessionToken: String = "", /** * issue #370：一次性 PTS 诊断采样器；`null`（默认）= 不记录。是否开启由 * [diagFlagEnabled] 每个周期节拍动态判定（env 优先，回退标记文件）。 */ private val diagSampler: PtsDiagSampler? = null, )</ID>
     <ID>LongParameterList:PipelineTickPlan.kt$( hasNewFrame: Boolean, nowNanos: Long, lastComposeNanos: Long, keepAliveIntervalNanos: Long, tickCount: Long, lastLogTick: Long, logEveryTicks: Long = PIPELINE_LOG_TICK_INTERVAL, )</ID>
@@ -129,13 +133,12 @@
     <ID>MaxLineLength:CarCommandRouter.kt$CarCommandRouter$PipeLog.log("fill: task $taskId -&gt; 0,0-$w,$h out='${out?.trim()?.replace(Regex("\\s+"), " ")?.take(120) ?: "&lt;no output&gt;"}'")</ID>
     <ID>MaxLineLength:CarCommandRouter.kt$CarCommandRouter$PipeLog.log("moveTopApp: nothing to move (top=${topComponent ?: "&lt;none&gt;"}, task=${taskId ?: "-"}, self=$isSelf)")</ID>
     <ID>MaxLineLength:CarCommandRouter.kt$CarCommandRouter$PipeLog.log("quickSwitch: am start -&gt; ${out?.trim()?.replace(Regex("\\s+"), " ")?.take(200) ?: "&lt;no output&gt;"}")</ID>
-    <ID>MaxLineLength:CarCommandRouter.kt$CarCommandRouter$if (!s.isNullOrEmpty()) exec("am start --display ${displayId()} -n $s -d ${VdDeploy.shellQuote("package:$safePkg")}") else exec("am start --display ${displayId()} -a android.settings.APPLICATION_DETAILS_SETTINGS -d ${VdDeploy.shellQuote("package:$safePkg")}")</ID>
+    <ID>MaxLineLength:CarCommandRouter.kt$CarCommandRouter$exec("am start --display ${displayId()} -a android.settings.APPLICATION_DETAILS_SETTINGS -d ${VdDeploy.shellQuote("package:$safePkg")}")</ID>
     <ID>MaxLineLength:CarCommandRouter.kt$CarCommandRouter$val o = execOut("am start --display ${displayId()} -a android.intent.action.MAIN -c android.intent.category.LAUNCHER $quotedPkg")</ID>
     <ID>MaxLineLength:CarCommandRouter.kt$CarCommandRouter$val out = execOut("am start --display $id --task ${target.taskId} -n ${VdDeploy.shellQuote(target.component)}")</ID>
     <ID>MaxLineLength:CarCommandRouter.kt$CarCommandRouter$val raw = execOut("cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER $quotedPkg 2&gt;/dev/null | tail -1")?.trim()</ID>
     <ID>MaxLineLength:CarCommandRouter.kt$CarCommandRouter$val residual = if (vdDisplayId &gt;= 0) ActivityDumpParser.tasksInDisplay(activitiesDump, vdDisplayId) else emptyList()</ID>
     <ID>MaxLineLength:CarCommandRouter.kt$CarCommandRouter$val s = execOut("cmd package resolve-activity --brief -a android.settings.APPLICATION_DETAILS_SETTINGS com.android.settings")?.trim()</ID>
-    <ID>MaxLineLength:CarCommandRouter.kt$CarCommandRouter$val safePkg = try { requirePackageName(pkg) } catch (e: Exception) { PipeLog.err("APP_INFO: ${e.message}"); return }</ID>
     <ID>MaxLineLength:CarCommandRouter.kt$CarCommandRouter$val sec = ActivityDumpParser.displaySection(execOut("dumpsys activity activities 2&gt;/dev/null") ?: "", id)</ID>
     <ID>MaxLineLength:CarCommandRouterDispatchTest.kt$CarCommandRouterDispatchTest$assertTrue(r.execs.contains("am start --display 7 -a android.settings.APPLICATION_DETAILS_SETTINGS -d 'package:com.foo.bar'"))</ID>
     <ID>MaxLineLength:CarCommandRouterDispatchTest.kt$CarCommandRouterDispatchTest$r.execOuts.contains("am start --display 7 -n 'com.autonavi.minimap/com.autonavi.map.activity.SplashActivity'")</ID>
@@ -157,7 +160,7 @@
     <ID>MaxLineLength:GlPipeline.kt$GlPipeline$GLES20.glVertexAttribPointer(glPosLoc, 2, GLES20.GL_FLOAT, false, 16, qb)</ID>
     <ID>MaxLineLength:GlPipeline.kt$GlPipeline$PipeLog.err("GL: PipeCB thread still alive after ${CB_THREAD_JOIN_TIMEOUT_MS}ms — releasing SurfaceTexture anyway")</ID>
     <ID>MaxLineLength:GlPipeline.kt$GlPipeline$PipeLog.err("Pipeline: video send stalled, exiting for reconnect (frames=$frameCount sendDrops=$sendDrops)")</ID>
-    <ID>MaxLineLength:GlPipeline.kt$GlPipeline$if (!isConfig &amp;&amp; flagCheck()) diagSampler?.recordEncoderBuffer(bufInfo.presentationTimeUs)</ID>
+    <ID>MaxLineLength:GlPipeline.kt$GlPipeline$if (!isConfig &amp;&amp; diagEnabled) diagSampler?.recordEncoderBuffer(bufInfo.presentationTimeUs)</ID>
     <ID>MaxLineLength:GlPipeline.kt$GlPipeline$if (adaptive.needsSyncFrame) { requestSyncFrameThrottled(encoder, "bitrate drop"); adaptive.onBitrateApplied() }</ID>
     <ID>MaxLineLength:GlPipeline.kt$GlPipeline$private fun applyBitrate(enc: MediaCodec, br: Int)</ID>
     <ID>MaxLineLength:GlPipeline.kt$GlPipeline$private fun loadShader(type: Int, src: String): Int</ID>
@@ -166,6 +169,7 @@
     <ID>MaxLineLength:GlPipeline.kt$GlPipeline$try { t.join(CB_THREAD_JOIN_TIMEOUT_MS) } catch (_: InterruptedException) { Thread.currentThread().interrupt() }</ID>
     <ID>MaxLineLength:GlPipeline.kt$GlPipeline$val cfgA = intArrayOf(EGL14.EGL_RED_SIZE, 8, EGL14.EGL_GREEN_SIZE, 8, EGL14.EGL_BLUE_SIZE, 8, EGL14.EGL_ALPHA_SIZE, 8, EGL14.EGL_RENDERABLE_TYPE, EGL14.EGL_OPENGL_ES2_BIT, EGL14.EGL_SURFACE_TYPE, EGL14.EGL_WINDOW_BIT, EGL14.EGL_NONE)</ID>
     <ID>MaxLineLength:GlPipeline.kt$GlPipeline$val ctx = EGL14.eglCreateContext(display, cfgs[0], EGL14.EGL_NO_CONTEXT, intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, 2, EGL14.EGL_NONE), 0)</ID>
+    <ID>MaxLineLength:GlPipelineDiagFlagCachingTest.kt$GlPipelineDiagFlagCachingTest$glPipelineCode.contains("if (!isConfig &amp;&amp; diagEnabled) diagSampler?.recordEncoderBuffer(bufInfo.presentationTimeUs)")</ID>
     <ID>MaxLineLength:GlPipelineShaderTest.kt$GlPipelineShaderTest$assertTrue("Vertex shader must transform aTexCoord by uTexMatrix", vs.contains("uTexMatrix * aTexCoord") || vs.contains("uTexMatrix*aTexCoord"))</ID>
     <ID>MaxLineLength:GlPipelineTimestampTest.kt$GlPipelineTimestampTest$val pts = GlPipeline.computeFramePtsNanos(hasNewFrame = true, surfaceTextureTimestamp = stTimestamp, nowNanos = nowNanos)</ID>
     <ID>MaxLineLength:GlPipelineTimestampTest.kt$GlPipelineTimestampTest$val pts1 = GlPipeline.computeFramePtsNanos(hasNewFrame = false, surfaceTextureTimestamp = 123_456_789_000L, nowNanos = nowNanos)</ID>
@@ -219,6 +223,7 @@
     <ID>NestedBlockDepth:AudioPipeline.kt$AudioPipeline$private fun emitFrame(enc: MediaCodec, outputId: Int, info: MediaCodec.BufferInfo)</ID>
     <ID>NestedBlockDepth:DisplayPowerController.kt$DisplayPowerController$private fun applyDisplayControlPower(on: Boolean): Boolean</ID>
     <ID>NestedBlockDepth:GlPipeline.kt$GlPipeline$fun pipelineLoop( encoder: MediaCodec, carVideo: SocketChannel, running: () -&gt; Boolean, consumeSyncRequest: () -&gt; Boolean, /** * issue #254：第一帧编码输出被排空时回调一次。用来记录「VD 就绪 → 首帧」， * 证明建屏（预建）先于出帧完成；默认 no-op，测试与旧调用点不受影响。 */ onFirstFrame: () -&gt; Unit = {}, )</ID>
+    <ID>NestedBlockDepth:GlPipelineDiagFlagCachingTest.kt$GlPipelineDiagFlagCachingTest$private fun deComment(text: String): String</ID>
     <ID>NestedBlockDepth:GlPipelineSkipConsumptionTest.kt$GlPipelineSkipConsumptionTest$private fun deComment(text: String): String</ID>
     <ID>NestedBlockDepth:PipelineServer.kt$PipelineServer$fun run()</ID>
     <ID>NestedBlockDepth:PipelineServer.kt$PipelineServer$private fun connectToPhoneHost(): SocketChannel?</ID>
@@ -252,6 +257,7 @@
     <ID>ReturnCount:DisplayPowerController.kt$DisplayPowerController$fun enableHeadlessIme(): Int</ID>
     <ID>ReturnCount:DisplayPowerController.kt$DisplayPowerController$private fun applyDisplayControlPower(on: Boolean): Boolean</ID>
     <ID>ReturnCount:DisplayPowerController.kt$DisplayPowerController$private fun powerResetCapability(): PowerResetCapability</ID>
+    <ID>ReturnCount:DisplayPowerController.kt$DisplayPowerController$private fun restoreSetting(key: String, value: String?, allowZero: Boolean = false)</ID>
     <ID>ReturnCount:PipelineServer.kt$PipelineServer$fun run()</ID>
     <ID>ReturnCount:PipelineServer.kt$PipelineServer$private fun bindAndAccept(): ConnectionSet?</ID>
     <ID>ReturnCount:PipelineServer.kt$PipelineServer$private fun clearStartupStopRequest()</ID>
@@ -302,6 +308,7 @@
     <ID>TooGenericExceptionCaught:VirtualDisplayCreator.kt$VirtualDisplayCreator$e: Exception</ID>
     <ID>TooGenericExceptionCaught:VirtualDisplayCreator.kt$e: Exception</ID>
     <ID>TooGenericExceptionCaught:WindowStateMonitor.kt$WindowStateMonitor$e: Exception</ID>
+    <ID>TooGenericExceptionThrown:CarCommandRouterDispatchTest.kt$CarCommandRouterDispatchTest$throw RuntimeException("simulated execOut boom")</ID>
     <ID>TooGenericExceptionThrown:FakeContext.kt$FakeContext.Companion$throw RuntimeException("Failed to initialize ActivityThread for FakeContext", e)</ID>
     <ID>TooGenericExceptionThrown:FakeContext.kt$FakeContext.Companion$throw RuntimeException(e)</ID>
     <ID>TooGenericExceptionThrown:ProcessWatchdogTest.kt$ProcessWatchdogTest$throw RuntimeException("forced cleanup failed")</ID>
