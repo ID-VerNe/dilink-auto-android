@@ -15,8 +15,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.dilinkauto.server.R
 import com.dilinkauto.server.service.CarViewport
-import com.dilinkauto.server.ui.InfoChip
 import com.dilinkauto.server.ui.InfoChipColumn
+import com.dilinkauto.server.ui.InfoChipList
 import com.dilinkauto.server.ui.theme.NavBarBackgroundColor
 
 /**
@@ -129,10 +129,11 @@ fun PersistentNavBar(
     onDisconnect: () -> Unit,
     connected: Boolean,
     modifier: Modifier = Modifier,
-    chips: List<InfoChip> = emptyList(),
+    chips: InfoChipList = InfoChipList.Empty,
     inputAvailable: Boolean = false,
     inputActive: Boolean = false,
-    onInput: () -> Unit = {}
+    onInput: () -> Unit = {},
+    infoContent: (@Composable () -> Unit)? = null
 ) {
     val navBarDp = rememberNavBarSize()
 
@@ -149,7 +150,11 @@ fun PersistentNavBar(
             .background(NavBarBackgroundColor)
             .padding(vertical = 2.dp, horizontal = 4.dp)
     ) {
-        InfoChipColumn(chips = chips, modifier = Modifier.padding(bottom = 2.dp))
+        if (infoContent != null) {
+            infoContent()
+        } else {
+            InfoChipColumn(chips = chips, modifier = Modifier.padding(bottom = 2.dp))
+        }
         NavActionButtons(
             onBack = onBack, onHome = onHome, onRecent = onRecent,
             onDisconnect = onDisconnect, connected = connected,

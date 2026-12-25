@@ -100,6 +100,22 @@ fun HomeContent(
     val mediaMetadata by service.mediaMetadata.collectAsState()
     val playbackState by service.playbackState.collectAsState()
 
+    val onUninstall = remember(service) { { pkg: String -> service.requestUninstall(pkg) } }
+    val onAppInfo = remember(service) { { pkg: String -> service.requestAppInfo(pkg) } }
+    val onManualConnect = remember(service) { { ip: String -> service.connectManual(ip) } }
+    val onPlayPause = remember(service) {
+        {
+            val action = if (service.playbackState.value?.state == PlaybackState.PLAYING) {
+                MediaAction.PAUSE
+            } else {
+                MediaAction.PLAY
+            }
+            service.sendMediaAction(action)
+        }
+    }
+    val onNext = remember(service) { { service.sendMediaAction(MediaAction.NEXT) } }
+    val onPrevious = remember(service) { { service.sendMediaAction(MediaAction.PREVIOUS) } }
+
     Column(Modifier.fillMaxSize()) {
         // issue #198：应用磁贴不再以 `state == STREAMING` 为门禁。
         // STREAMING 的新前置条件是「解码器已绑定当前 Surface 且渲染过帧」，而第一帧必须
@@ -133,15 +149,15 @@ fun HomeContent(
             AppGrid(
                 apps = appList,
                 onAppClick = onAppClick,
-                onUninstall = { pkg -> service.requestUninstall(pkg) },
-                onAppInfo = { pkg -> service.requestAppInfo(pkg) },
+                onUninstall = onUninstall,
+                onAppInfo = onAppInfo,
                 modifier = Modifier.weight(1f)
             )
         } else {
             ConnectionStatus(
                 state = state,
                 modifier = Modifier.weight(1f),
-                onManualConnect = { ip -> service.connectManual(ip) }
+                onManualConnect = onManualConnect
             )
         }
 
@@ -150,13 +166,9 @@ fun HomeContent(
             NowPlayingBar(
                 metadata = metadata,
                 playbackState = playbackState,
-                onPlayPause = {
-                    val action = if (playbackState?.state == PlaybackState.PLAYING)
-                        MediaAction.PAUSE else MediaAction.PLAY
-                    service.sendMediaAction(action)
-                },
-                onNext = { service.sendMediaAction(MediaAction.NEXT) },
-                onPrevious = { service.sendMediaAction(MediaAction.PREVIOUS) }
+                onPlayPause = onPlayPause,
+                onNext = onNext,
+                onPrevious = onPrevious
             )
         }
     }
@@ -170,6 +182,9 @@ fun HomeContent(
 @Composable
 private fun PhoneScreenControl(service: CarConnectionService) {
     val hidden by service.phoneScreenHidden.collectAsState()
+    val onCheckedChange = remember(service) {
+        { visible: Boolean -> service.setPhoneScreenHidden(!visible) }
+    }
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -208,7 +223,7 @@ private fun PhoneScreenControl(service: CarConnectionService) {
             }
             Switch(
                 checked = !hidden,
-                onCheckedChange = { visible -> service.setPhoneScreenHidden(!visible) }
+                onCheckedChange = onCheckedChange
             )
         }
     }
@@ -251,8 +266,11 @@ fun AppGrid(
     // persistence itself is the repository's job (SRP-07).
     var pinnedApps by remember { mutableStateOf(pinnedRepo.load()) }
 
-    val togglePin: (String) -> Unit = { pkg ->
-        pinnedApps = pinnedRepo.toggle(pkg)
+    val togglePin = remember(pinnedRepo) {
+        { pkg: String -> pinnedApps = pinnedRepo.toggle(pkg) }
+    }
+    val onRequestUninstall = remember {
+        { tile: AppTileData -> pendingUninstall = tile }
     }
 
     val filteredApps = remember(apps, searchQuery, pinnedApps) {
@@ -312,10 +330,10 @@ fun AppGrid(
                             )
                             AppTile(
                                 data = tile,
-                                onClick = { onAppClick(app.packageName) },
-                                onUninstall = { pendingUninstall = tile },
-                                onAppInfo = { onAppInfo(app.packageName) },
-                                onTogglePin = { togglePin(app.packageName) }
+                                onClick = onAppClick,
+                                onUninstall = onRequestUninstall,
+                                onAppInfo = onAppInfo,
+                                onTogglePin = togglePin
                             )
                         }
                     }
@@ -414,10 +432,10 @@ fun AppGrid(
 @Composable
 fun AppTile(
     data: AppTileData,
-    onClick: () -> Unit,
-    onUninstall: () -> Unit,
-    onAppInfo: () -> Unit,
-    onTogglePin: () -> Unit = {}
+    onClick: (String) -> Unit,
+    onUninstall: (AppTileData) -> Unit,
+    onAppInfo: (String) -> Unit,
+    onTogglePin: (String) -> Unit = {}
 ) {
     val categoryIcon = when (data.category) {
         AppCategory.NAVIGATION -> Icons.Default.Navigation
@@ -442,12 +460,14 @@ fun AppTile(
     }
 
     var menuExpanded by remember { mutableStateOf(false) }
+    val handleClick = remember(onClick, data.packageName) { { onClick(data.packageName) } }
+    val handleLongClick = remember { { menuExpanded = true } }
 
     Column(
         modifier = Modifier
             .combinedClickable(
-                onClick = onClick,
-                onLongClick = { menuExpanded = true }
+                onClick = handleClick,
+                onLongClick = handleLongClick
             )
             .padding(8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -496,7 +516,7 @@ fun AppTile(
                 },
                 onClick = {
                     menuExpanded = false
-                    onTogglePin()
+                    onTogglePin(data.packageName)
                 },
                 leadingIcon = {
                     Icon(
@@ -514,7 +534,7 @@ fun AppTile(
                 },
                 onClick = {
                     menuExpanded = false
-                    onUninstall()
+                    onUninstall(data)
                 },
                 leadingIcon = {
                     Icon(Icons.Default.Delete, null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(28.dp))
@@ -527,7 +547,7 @@ fun AppTile(
                 },
                 onClick = {
                     menuExpanded = false
-                    onAppInfo()
+                    onAppInfo(data.packageName)
                 },
                 leadingIcon = {
                     Icon(Icons.Default.Info, null, tint = InfoColor, modifier = Modifier.size(28.dp))

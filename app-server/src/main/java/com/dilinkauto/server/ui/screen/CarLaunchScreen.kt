@@ -47,7 +47,7 @@ import com.dilinkauto.server.service.AudioSwitchBlockReason
 import com.dilinkauto.server.service.CarConnectionService
 import com.dilinkauto.server.service.audioSwitchState
 import com.dilinkauto.server.ui.InfoBar
-import com.dilinkauto.server.ui.InfoChip
+import com.dilinkauto.server.ui.InfoChipList
 import com.dilinkauto.server.ui.theme.SuccessColor
 import com.dilinkauto.server.ui.theme.WarningColor
 
@@ -59,7 +59,11 @@ import com.dilinkauto.server.ui.theme.WarningColor
  * transitions to the streaming mode with nav bar, home, and apps.
  */
 @Composable
-fun CarLaunchScreen(service: CarConnectionService, infoChips: List<InfoChip> = emptyList()) {
+fun CarLaunchScreen(
+    service: CarConnectionService,
+    infoChips: InfoChipList = InfoChipList.Empty,
+    infoContent: (@Composable () -> Unit)? = null,
+) {
     val state by service.state.collectAsState()
     val phoneName by service.phoneName.collectAsState()
     val statusMessage by service.statusMessage.collectAsState()
@@ -119,7 +123,11 @@ fun CarLaunchScreen(service: CarConnectionService, infoChips: List<InfoChip> = e
     ) {
         // issue #39：连接页顶部信息条（时间）。与主屏 InfoBar 同容器；
         // 镜像页不进本函数（CarShell 在 showStreamingMode 分支处理），满足验收标准 5。
-        InfoBar(infoChips)
+        if (infoContent != null) {
+            infoContent()
+        } else {
+            InfoBar(infoChips)
+        }
         BoxWithConstraints(
             modifier = Modifier.fillMaxSize().padding(40.dp),
             // issue #173 PA：窄屏内容列可滚动后，长列表必须从顶部起排；继续居中会在
