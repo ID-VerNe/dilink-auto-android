@@ -4,6 +4,8 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import com.dilinkauto.protocol.ProtocolDecodeException
+import com.dilinkauto.protocol.requirePackageName
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -13,6 +15,7 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -51,11 +54,31 @@ class AppIconCache(private val cacheDir: File) {
         } catch (_: Exception) { null }
     }
 
+    /**
+     * 校验包名合法性并确认目标缓存文件路径严格落在 [cacheDir] 规范目录内，
+     * 防止路径遍历（CWE-22）读写或删除缓存目录之外的文件。
+     */
+    private fun resolveIconFile(packageName: String): File? {
+        try {
+            requirePackageName(packageName)
+        } catch (_: ProtocolDecodeException) {
+            return null
+        }
+        return try {
+            val baseDir = cacheDir.canonicalFile.toPath()
+            val target = File(cacheDir, "${packageName}_src.png").canonicalFile
+            if (target.toPath().startsWith(baseDir)) target else null
+        } catch (_: IOException) {
+            null
+        }
+    }
+
     /** Store the high-resolution source PNG received from the phone. */
     fun putSource(packageName: String, pngBytes: ByteArray) {
         if (pngBytes.isEmpty()) return
+        val target = resolveIconFile(packageName) ?: return
         sourceCache[packageName] = pngBytes
-        try { File(cacheDir, "${packageName}_src.png").writeBytes(pngBytes) } catch (_: Exception) {}
+        try { target.writeBytes(pngBytes) } catch (_: Exception) {}
     }
 
     /**
@@ -104,7 +127,7 @@ class AppIconCache(private val cacheDir: File) {
     }
 
     private fun loadSourceFromDisk(packageName: String): ByteArray? {
-        val f = File(cacheDir, "${packageName}_src.png")
+        val f = resolveIconFile(packageName) ?: return null
         if (!f.exists()) return null
         return try {
             val bytes = f.readBytes()
@@ -117,7 +140,7 @@ class AppIconCache(private val cacheDir: File) {
     fun evict(packageName: String) {
         sourceCache.remove(packageName)
         prepared.remove(packageName)
-        File(cacheDir, "${packageName}_src.png").delete()
+        resolveIconFile(packageName)?.delete()
     }
 
     /** Clear all in-memory and on-disk icon caches. Call on disconnect — the phone

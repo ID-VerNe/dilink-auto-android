@@ -2,6 +2,7 @@ package com.dilinkauto.desktop
 
 import com.dilinkauto.desktop.input.InputSender
 import com.dilinkauto.protocol.AppListMessage
+import com.dilinkauto.protocol.AppUninstalledMessage
 import com.dilinkauto.protocol.CONNECTION_METHOD_SHIZUKU
 import com.dilinkauto.protocol.Channel
 import com.dilinkauto.protocol.Connection
@@ -9,6 +10,7 @@ import com.dilinkauto.protocol.ControlMsg
 import com.dilinkauto.protocol.DataMsg
 import com.dilinkauto.protocol.FrameCodec
 import com.dilinkauto.protocol.HandshakeResponse
+import com.dilinkauto.protocol.ProtocolDecodeException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CancellationException
@@ -255,8 +257,20 @@ class DesktopConnectionService(
      */
     private fun onDataFrame(frame: FrameCodec.Frame) {
         when (frame.messageType) {
-            DataMsg.APP_LIST -> onAppList?.invoke(AppListMessage.decode(frame.payload))
-            DataMsg.APP_UNINSTALLED -> onAppUninstalled?.invoke(String(frame.payload, Charsets.UTF_8))
+            DataMsg.APP_LIST -> {
+                try {
+                    onAppList?.invoke(AppListMessage.decode(frame.payload))
+                } catch (e: ProtocolDecodeException) {
+                    log("Malformed APP_LIST ignored: ${e.message}")
+                }
+            }
+            DataMsg.APP_UNINSTALLED -> {
+                try {
+                    onAppUninstalled?.invoke(AppUninstalledMessage.decode(frame.payload).packageName)
+                } catch (e: ProtocolDecodeException) {
+                    log("Malformed APP_UNINSTALLED ignored: ${e.message}")
+                }
+            }
             else -> Unit
         }
     }
