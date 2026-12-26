@@ -83,12 +83,16 @@ git worktree add .worktrees/wt-<issue> -b <type>/<issue>-<slug> main
 
 ## 开 PR 前自查
 
-1. 本机跑与 CI 对齐的完整六模块构建与单测，确认不是靠开发机私有状态绿出来的：
+1. 本机跑与 CI 对齐的完整六模块构建、单测与脚本门禁，确认不是靠开发机私有状态绿出来的：
    ```powershell
    .\gradlew.bat :app-client:lintDebug :app-server:lintDebug :vd-server:lintDebug :protocol:lintDebug detekt spotlessCheck
    .\gradlew.bat :app-client:assembleDebug :app-client:testDebugUnitTest :vd-server:testDebugUnitTest :app-server:testDebugUnitTest :protocol-core:test :protocol:testDebugUnitTest :app-desktop:test
+   # 涉及 scripts/ 或发版脚本时同步自查（与 CI build-and-test / script-tests 对齐，需已激活含 Pillow 的 .vnev）：
+   python -m unittest discover -s scripts/tests -v
+   bash scripts/lib/mock-adb/run-mock-test.sh --offline-only
+   python scripts/test_release_scripts.py -v
    ```
-   开发期可按需单跑目标模块，但开 PR 前须以完整六模块门禁对齐 CI。
+   开发期可按需单跑目标模块，但开 PR 前须以完整六模块门禁对齐 CI。注意 `app-client` 与 `app-server` 已将 `UnusedResources` 设为 Android Lint error（PR #465），删除代码引用时需同步清理全部 `values*/strings.xml` 或无用资源，避免在 `lint` job 失败。
 2. **本机红线先跑基线**：同一检查在未打补丁 base 上复跑一遍，确认是代码问题还是环境问题 —— 环境问题不进修复，但要在 PR 里写明。
 3. 确认分支基于最新 `main`，`git fetch origin main` 后无落后。
 4. 实车/桌面端行为变更必须附现场证据：日志关键行、复现命令输出或截图路径；仅靠单测不算行为已验证。
@@ -102,7 +106,12 @@ git worktree add .worktrees/wt-<issue> -b <type>/<issue>-<slug> main
    ```
    - 输出**非空**（有 check）且**全部 success**（exit 0）才合格。输出为空 = CI 没跑（见下「Actions 启用前置」），**不因按钮能点就合**。
    - 「CI 没跑」与「CI 红了」同等不合格；「本机等价门禁」不再代替 CI —— PR 正文「## 测试」段必须**同时**贴本机 `.\gradlew.bat` 原始输出与 CI run 链接，缺一即视为未验证。
-- `.github/workflows/build.yml` 在 push 与 pull_request 上并行运行 `lint`（四模块 Android Lint `:app-client:lintDebug :app-server:lintDebug :vd-server:lintDebug :protocol:lintDebug` + 全 6 模块 Detekt + Spotless ktlint）、`build-and-test`（`:app-client:assembleDebug :app-client:testDebugUnitTest :vd-server:testDebugUnitTest :app-server:testDebugUnitTest :protocol-core:test :protocol:testDebugUnitTest` 并上传 debug APK）、`script-tests`（mock-adb 离线脚本门禁与发版 Python 冒烟测试）与 `test-desktop`（`windows-latest` 执行 `:app-desktop:test`），并由 `ci-gate` 汇总单一最终门禁状态；PR 推送新提交会自动取消同一 PR 的旧运行，`push main` 不取消。
+   - `.github/workflows/build.yml` 在 `push`（`main`）与 `pull_request`（`main`）上以 `contents: read` 权限并行运行四条门禁，并由 `ci-gate`（`if: always()`）汇总单一最终检查项（PR 推送新提交会自动取消同一 PR 的旧运行，`push main` 不取消；PR 场景 Gradle 缓存强制只读 `cache-read-only: true`）：
+     - **`lint`**：四模块 Android Lint（`:app-client:lintDebug :app-server:lintDebug :vd-server:lintDebug :protocol:lintDebug`；`app-client` 与 `app-server` 将 `UnusedResources` 提升为 error，`app-client` 与 `protocol` 无 baseline，`app-server` 与 `vd-server` 由 `lint-baseline.xml` 锁定存量）+ 全 6 模块 Detekt + Spotless ktlint（`ratchetFrom("origin/main")`，`fetch-depth: 0`）。
+     - **`build-and-test`**：`python3 -m unittest discover -s scripts/tests -v` + `:app-client:assembleDebug` + 五个 Linux/Android 模块单测（`:app-client:testDebugUnitTest :vd-server:testDebugUnitTest :app-server:testDebugUnitTest :protocol-core:test :protocol:testDebugUnitTest`）并上传 debug APK。
+     - **`script-tests`**：不装 Android SDK 的轻量并行门禁，运行 `bash scripts/lib/mock-adb/run-mock-test.sh --offline-only` 与 `python scripts/test_release_scripts.py -v`（PR #404）。
+     - **`test-desktop`**：`windows-latest` 执行 `.\gradlew.bat :app-desktop:test`。
+     - **`ci-gate`**：校验上述四条 job 全部 `success`，作为 `gh pr checks` 与分支保护的稳定汇总门禁（PR #405）。
 
    **Actions 启用前置**：本仓库现为独立项目（2026-05 曾从上游 fork，2026-11-01 已脱离 GitHub fork 网络，`isFork=false`、`parent=null`），当前 push / PR 自动触发；以下规则只适用于仍在 fork 网络里的副本。fork 的 workflow 默认不自动运行，owner 须先在 Actions 页点过「I understand my workflows, go ahead and enable them」，否则任何 PR/push 都零 check（`gh pr checks` 输出为空）。启用只对未来事件生效，**不回溯补跑**已合并的 PR。`actions/permissions` 显示 `enabled:true` 与「Actions 页未启用」是两个不同开关，前者为 true 不代表后者已点。
 
@@ -152,9 +161,17 @@ git worktree add .worktrees/wt-<issue> -b <type>/<issue>-<slug> main
 
 本地同时通过：<模块单测列表>。
 
+## 证据
+
+<行为类改动贴真机/现场证据定位；纯文档或无实测须写明原因（PIPE-IMPL-003、PIPE-EVID-009）>
+
 ## 影响面
 
 <行为变化 / 兼容性 / 明确不动的部分>
+
+## 回滚
+
+<回滚方式（revert commit / 开关关闭 / 配置回退）与回滚后基线行为（PIPE-PR-001）>
 
 ## 验收对照
 
