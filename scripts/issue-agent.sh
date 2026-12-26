@@ -137,6 +137,166 @@ get_pending_comments() {
   return 0
 }
 
+# Start a fresh Claude Code session, persist state, and register the session.
+# Params:
+#   $1 resume_comment      - optional user comment text to append via write_resume_prompt
+#   $2 error_detail        - optional second argument passed to handle_error on non-zero exit
+#   $3 validate_session_id - "true" to require session_id length >= 20 before saving state
+# Updates globals: STATUS_COMMENT_ID, AGENT_SESSION_ID, OUTPUT, CLAUDE_EXIT
+start_fresh_claude_session() {
+  local resume_comment="${1:-}"
+  local error_detail="${2:-}"
+  local validate_session_id="${3:-false}"
+
+  jq -n --arg issue "$ISSUE_NUM" --arg title "$ISSUE_TITLE" '{issue_number: $issue, title: $title}' > "$STATE_FILE"
+  status "🔍 Analyzing request..."
+  STATUS_COMMENT_ID=$(jq -r '.status_comment_id // ""' "$STATE_FILE" 2>/dev/null || echo "")
+  write_initial_prompt
+  if [ -n "$resume_comment" ]; then
+    write_resume_prompt "$resume_comment"
+  fi
+
+  AGENT_SESSION_ID=$(cat /proc/sys/kernel/random/uuid 2>/dev/null || uuidgen 2>/dev/null || echo "issue-${ISSUE_NUM}-$(date +%s)")
+  log_step "Claude: $CLAUDE_BIN --session-id $AGENT_SESSION_ID"
+  set +e
+  OUTPUT=$(timeout 7200 $CLAUDE_BIN --dangerously-skip-permissions --session-id "$AGENT_SESSION_ID" -p "Start by reading /tmp/agent-prompt-${ISSUE_NUM}.txt and complete the task described there." 2>&1)
+  CLAUDE_EXIT=$?
+  set -e
+  echo "--- Claude Code output ---"
+  echo "$OUTPUT"
+  echo "--- Claude Code finished (exit=$CLAUDE_EXIT) ---"
+  if [ "$CLAUDE_EXIT" -ne 0 ]; then
+    if [ -n "$error_detail" ]; then
+      handle_error "Claude Code exited with code $CLAUDE_EXIT" "$error_detail"
+    else
+      handle_error "Claude Code exited with code $CLAUDE_EXIT"
+    fi
+  fi
+
+  local session_id_to_save="${AGENT_SESSION_ID:-unknown}"
+  if [ "$validate_session_id" = true ]; then
+    if [ -z "$AGENT_SESSION_ID" ] || [ "${#AGENT_SESSION_ID}" -lt 20 ]; then
+      echo "WARNING: Invalid session_id ($AGENT_SESSION_ID) — not saving state"
+      return 0
+    fi
+    session_id_to_save="$AGENT_SESSION_ID"
+  fi
+
+  local existing_sid
+  existing_sid=$(jq -r '.status_comment_id // ""' "$STATE_FILE" 2>/dev/null || echo "")
+  jq -n \
+    --arg sid "$session_id_to_save" \
+    --arg branch "$BRANCH" \
+    --arg issue "$ISSUE_NUM" \
+    --arg title "$ISSUE_TITLE" \
+    --arg csid "$existing_sid" \
+    '{session_id: $sid, branch: $branch, issue_number: $issue, title: $title, status_comment_id: $csid, last_processed_comment_id: 0}' \
+    > "$STATE_FILE"
+  echo "State saved to $STATE_FILE (session=$session_id_to_save)"
+  register_session "$session_id_to_save"
+}
+
+# Build debug APK after the agent finishes (don't trust agent's build claim).
+# Updates global: APK_BUILT; exports JAVA_HOME, PATH, ANDROID_HOME, ANDROID_SDK_ROOT.
+build_debug_apk() {
+  echo "--- Building APK ---"
+  status "🔨 Building APK..."
+  rm -f app-client/build/outputs/apk/debug/app-client-debug.apk
+  chmod +x gradlew 2>/dev/null || true
+  sed -i 's/\r$//' gradlew 2>/dev/null || true
+  export JAVA_HOME="${JAVA_HOME_17_X64:-$JAVA_HOME}"
+  export PATH="${JAVA_HOME}/bin:$PATH"
+  export ANDROID_HOME="${ANDROID_HOME:-$HOME/android-sdk}"
+  export ANDROID_SDK_ROOT="$ANDROID_HOME"
+  echo "JAVA_HOME=$JAVA_HOME"
+  echo "ANDROID_HOME=$ANDROID_HOME"
+  APK_BUILT=false
+  if ./gradlew :app-client:assembleDebug 2>&1 | tail -5; then
+    if [ -f "app-client/build/outputs/apk/debug/app-client-debug.apk" ]; then
+      APK_BUILT=true
+    fi
+  fi
+}
+
+# Assemble /tmp/summary-comment.md and post it via status().
+# Params:
+#   $1 heading             - markdown heading line
+#   $2 footer              - footer instruction line
+#   $3 include_push_status - "true" to append ### Push section using PUSH_OK
+post_agent_summary() {
+  local heading="$1"
+  local footer="$2"
+  local include_push_status="${3:-false}"
+
+  SUMMARY_TEXT=$(echo "$SUMMARY_JSON" | jq -r '.summary')
+
+  cat > /tmp/summary-comment.md << EOFCOMMENT
+${heading}
+
+**Branch:** [\`${BRANCH}\`](${SERVER_URL}/${REPO}/tree/${BRANCH})${COMMIT_SHA:+ (\`${COMMIT_SHA}\`)}${PR_URL:+  |  **PR:** [${PR_URL}](${PR_URL})}
+
+${SUMMARY_TEXT}
+
+EOFCOMMENT
+
+  if [ "$APK_BUILT" = true ]; then
+    cat >> /tmp/summary-comment.md << EOFCOMMENT
+### Build
+✅ APK built — [download](${SERVER_URL}/${REPO}/actions/runs/${RUN_ID})
+
+EOFCOMMENT
+  else
+    cat >> /tmp/summary-comment.md << EOFCOMMENT
+### Build
+❌ Build failed — check the [workflow run](${SERVER_URL}/${REPO}/actions/runs/${RUN_ID})
+
+EOFCOMMENT
+  fi
+
+  if [ "$include_push_status" = true ]; then
+    if [ "$PUSH_OK" = true ]; then
+      cat >> /tmp/summary-comment.md << EOFCOMMENT
+### Push
+✅ Pushed to [\`${BRANCH}\`](${SERVER_URL}/${REPO}/tree/${BRANCH})${COMMIT_SHA:+ (\`${COMMIT_SHA}\`)}
+
+EOFCOMMENT
+    else
+      cat >> /tmp/summary-comment.md << EOFCOMMENT
+### Push
+❌ Push failed — changes are committed locally but not on GitHub
+
+EOFCOMMENT
+    fi
+  fi
+
+  cat >> /tmp/summary-comment.md << EOFCOMMENT
+---
+${footer}
+EOFCOMMENT
+
+  status "$(cat /tmp/summary-comment.md)"
+}
+
+# Handle agent-requested actions ("close" or "pr") from SUMMARY_JSON.
+# Updates globals: ACTION, PR_RESPONSE, PR_URL.
+dispatch_agent_action() {
+  ACTION=$(echo "$SUMMARY_JSON" | jq -r '.action // "none"')
+  if [ "$ACTION" = "close" ]; then
+    echo "[action] Closing issue #$ISSUE_NUM per agent request"
+    github_api PATCH "/repos/${REPO}/issues/${ISSUE_NUM}" '{"state":"closed"}' > /dev/null || true
+    rm -f "$STATE_FILE" 2>/dev/null || true
+  elif [ "$ACTION" = "pr" ]; then
+    echo "[action] Creating pull request for $BRANCH → $RELEASE_TARGET"
+    PR_RESPONSE=$(github_api POST "/repos/${REPO}/pulls" "{\"title\":\"${ISSUE_TITLE}\",\"head\":\"${BRANCH}\",\"base\":\"${RELEASE_TARGET}\",\"body\":\"Closes #${ISSUE_NUM}\"}")
+    PR_URL=$(echo "$PR_RESPONSE" | jq -r '.html_url // ""' 2>/dev/null || true)
+    if [ -n "$PR_URL" ] && [ "$PR_URL" != "null" ]; then
+      echo "PR created: $PR_URL"
+    else
+      echo "PR creation failed — response: $(echo "$PR_RESPONSE" | head -3)"
+    fi
+  fi
+}
+
 # Helpers are now in scripts/lib/ — sourced at the top of this script
 # --- Main ---
 echo "=========================================="
@@ -235,24 +395,7 @@ log_step "EVENT=$EVENT ISSUE=$ISSUE_NUM STATE_FILE=$STATE_FILE"
 # --- Run Claude Code ---
 if [ "$EVENT" = "issues" ]; then
   echo "--- New issue: starting fresh conversation ---"
-  jq -n --arg issue "$ISSUE_NUM" --arg title "$ISSUE_TITLE" '{issue_number: $issue, title: $title}' > "$STATE_FILE"
-  status "🔍 Analyzing request..."
-  STATUS_COMMENT_ID=$(jq -r '.status_comment_id // ""' "$STATE_FILE" 2>/dev/null || echo "")
-  write_initial_prompt
-
-  echo "--- Starting Claude Code (new conversation) ---"
-  AGENT_SESSION_ID=$(cat /proc/sys/kernel/random/uuid 2>/dev/null || uuidgen 2>/dev/null || echo "issue-${ISSUE_NUM}-$(date +%s)")
-  log_step "Claude: $CLAUDE_BIN --session-id $AGENT_SESSION_ID"
-  set +e
-  OUTPUT=$(timeout 7200 $CLAUDE_BIN --dangerously-skip-permissions --session-id "$AGENT_SESSION_ID" -p "Start by reading /tmp/agent-prompt-${ISSUE_NUM}.txt and complete the task described there." 2>&1)
-  CLAUDE_EXIT=$?
-  set -e
-  echo "--- Claude Code output ---"
-  echo "$OUTPUT"
-  echo "--- Claude Code finished (exit=$CLAUDE_EXIT) ---"
-  if [ "$CLAUDE_EXIT" -ne 0 ]; then
-    handle_error "Claude Code exited with code $CLAUDE_EXIT" "Prompt: /tmp/agent-prompt-${ISSUE_NUM}.txt"
-  fi
+  start_fresh_claude_session "" "Prompt: /tmp/agent-prompt-${ISSUE_NUM}.txt" true
 
   CONV_ID=$(capture_conversation_id "$OUTPUT")
   if [ -z "$CONV_ID" ]; then
@@ -266,23 +409,6 @@ if [ "$EVENT" = "issues" ]; then
 
   SUMMARY_JSON=$(extract_summary_json "$OUTPUT")
   echo "Summary: $SUMMARY_JSON"
-
-  # Save state with per-issue session ID
-  if [ -n "$AGENT_SESSION_ID" ] && [ "${#AGENT_SESSION_ID}" -ge 20 ]; then
-    _existing_sid=$(jq -r '.status_comment_id // ""' "$STATE_FILE" 2>/dev/null || echo "")
-    jq -n \
-      --arg sid "$AGENT_SESSION_ID" \
-      --arg branch "$BRANCH" \
-      --arg issue "$ISSUE_NUM" \
-      --arg title "$ISSUE_TITLE" \
-      --arg csid "$_existing_sid" \
-      '{session_id: $sid, branch: $branch, issue_number: $issue, title: $title, status_comment_id: $csid, last_processed_comment_id: 0}' \
-      > "$STATE_FILE"
-    echo "State saved to $STATE_FILE (session=$AGENT_SESSION_ID)"
-    register_session "$AGENT_SESSION_ID"
-  else
-    echo "WARNING: Invalid session_id ($AGENT_SESSION_ID) — not saving state"
-  fi
 
   # Commit and push if changes were made
   COMMIT_SHA=""
@@ -303,87 +429,16 @@ if [ "$EVENT" = "issues" ]; then
   COMMIT_SHA=$(git rev-parse --short HEAD)
 
   # Always build after the agent finishes (don't trust agent's build claim)
-  echo "--- Building APK ---"
-  status "🔨 Building APK..."
-  rm -f app-client/build/outputs/apk/debug/app-client-debug.apk
-  chmod +x gradlew 2>/dev/null || true
-  sed -i 's/\r$//' gradlew 2>/dev/null || true
-  export JAVA_HOME="${JAVA_HOME_17_X64:-$JAVA_HOME}"
-  export PATH="${JAVA_HOME}/bin:$PATH"
-  export ANDROID_HOME="${ANDROID_HOME:-$HOME/android-sdk}"
-  export ANDROID_SDK_ROOT="$ANDROID_HOME"
-  echo "JAVA_HOME=$JAVA_HOME"
-  echo "ANDROID_HOME=$ANDROID_HOME"
-  APK_BUILT=false
-  if ./gradlew :app-client:assembleDebug 2>&1 | tail -5; then
-    if [ -f "app-client/build/outputs/apk/debug/app-client-debug.apk" ]; then
-      APK_BUILT=true
-    fi
-  fi
+  build_debug_apk
 
   # Post single summary comment
-  SUMMARY_TEXT=$(echo "$SUMMARY_JSON" | jq -r '.summary')
-
-  cat > /tmp/summary-comment.md << EOFCOMMENT
-## 🤖 Agent Investigation — Issue #${ISSUE_NUM}
-
-**Branch:** [\`${BRANCH}\`](${SERVER_URL}/${REPO}/tree/${BRANCH})${COMMIT_SHA:+ (\`${COMMIT_SHA}\`)}${PR_URL:+  |  **PR:** [${PR_URL}](${PR_URL})}
-
-${SUMMARY_TEXT}
-
-EOFCOMMENT
-
-  if [ "$APK_BUILT" = true ]; then
-    cat >> /tmp/summary-comment.md << EOFCOMMENT
-### Build
-✅ APK built — [download](${SERVER_URL}/${REPO}/actions/runs/${RUN_ID})
-
-EOFCOMMENT
-  else
-    cat >> /tmp/summary-comment.md << EOFCOMMENT
-### Build
-❌ Build failed — check the [workflow run](${SERVER_URL}/${REPO}/actions/runs/${RUN_ID})
-
-EOFCOMMENT
-  fi
-
-  if [ "$PUSH_OK" = true ]; then
-    cat >> /tmp/summary-comment.md << EOFCOMMENT
-### Push
-✅ Pushed to [\`${BRANCH}\`](${SERVER_URL}/${REPO}/tree/${BRANCH})${COMMIT_SHA:+ (\`${COMMIT_SHA}\`)}
-
-EOFCOMMENT
-  else
-    cat >> /tmp/summary-comment.md << EOFCOMMENT
-### Push
-❌ Push failed — changes are committed locally but not on GitHub
-
-EOFCOMMENT
-  fi
-
-  cat >> /tmp/summary-comment.md << 'EOFCOMMENT'
----
-Reply to this issue to continue. The agent will pick up from where it left off.
-EOFCOMMENT
-
-  status "$(cat /tmp/summary-comment.md)"
+  post_agent_summary \
+    "## 🤖 Agent Investigation — Issue #${ISSUE_NUM}" \
+    "Reply to this issue to continue. The agent will pick up from where it left off." \
+    true
 
   # Handle agent-requested actions
-  ACTION=$(echo "$SUMMARY_JSON" | jq -r '.action // "none"')
-  if [ "$ACTION" = "close" ]; then
-    echo "[action] Closing issue #$ISSUE_NUM per agent request"
-    github_api PATCH "/repos/${REPO}/issues/${ISSUE_NUM}" '{"state":"closed"}' > /dev/null || true
-    rm -f "$STATE_FILE" 2>/dev/null || true
-  elif [ "$ACTION" = "pr" ]; then
-    echo "[action] Creating pull request for $BRANCH → $RELEASE_TARGET"
-    PR_RESPONSE=$(github_api POST "/repos/${REPO}/pulls" "{\"title\":\"${ISSUE_TITLE}\",\"head\":\"${BRANCH}\",\"base\":\"${RELEASE_TARGET}\",\"body\":\"Closes #${ISSUE_NUM}\"}")
-    PR_URL=$(echo "$PR_RESPONSE" | jq -r '.html_url // ""' 2>/dev/null || true)
-    if [ -n "$PR_URL" ] && [ "$PR_URL" != "null" ]; then
-      echo "PR created: $PR_URL"
-    else
-      echo "PR creation failed — response: $(echo "$PR_RESPONSE" | head -3)"
-    fi
-  fi
+  dispatch_agent_action
 
 elif [ "$EVENT" = "issue_comment" ]; then
   echo "--- Issue comment: resuming or starting conversation ---"
@@ -479,36 +534,7 @@ EOFMSG
   # Fresh start: no valid state, or resume failed
   if [ -z "$SESSION_ID" ]; then
     log_step "Fresh start for issue comment"
-    jq -n --arg issue "$ISSUE_NUM" --arg title "$ISSUE_TITLE" '{issue_number: $issue, title: $title}' > "$STATE_FILE"
-    status "🔍 Analyzing request..."
-    STATUS_COMMENT_ID=$(jq -r '.status_comment_id // ""' "$STATE_FILE" 2>/dev/null || echo "")
-    log_step "STATUS_COMMENT_ID=$STATUS_COMMENT_ID"
-    write_initial_prompt
-    write_resume_prompt "$COMBINED_COMMENT"
-
-    AGENT_SESSION_ID=$(cat /proc/sys/kernel/random/uuid 2>/dev/null || uuidgen 2>/dev/null || echo "issue-${ISSUE_NUM}-$(date +%s)")
-    log_step "Claude: $CLAUDE_BIN --session-id $AGENT_SESSION_ID"
-    set +e
-    OUTPUT=$(timeout 7200 $CLAUDE_BIN --dangerously-skip-permissions --session-id "$AGENT_SESSION_ID" -p "Start by reading /tmp/agent-prompt-${ISSUE_NUM}.txt and complete the task described there." 2>&1)
-    CLAUDE_EXIT=$?
-    set -e
-    echo "--- Claude output (fresh) ---"
-    echo "$OUTPUT"
-    if [ "$CLAUDE_EXIT" -ne 0 ]; then
-      handle_error "Claude Code exited with code $CLAUDE_EXIT"
-    fi
-    echo "--- Claude Code finished ---"
-
-    _existing_sid=$(jq -r '.status_comment_id // ""' "$STATE_FILE" 2>/dev/null || echo "")
-    jq -n \
-      --arg sid "${AGENT_SESSION_ID:-unknown}" \
-      --arg branch "$BRANCH" \
-      --arg issue "$ISSUE_NUM" \
-      --arg title "$ISSUE_TITLE" \
-      --arg csid "$_existing_sid" \
-      '{session_id: $sid, branch: $branch, issue_number: $issue, title: $title, status_comment_id: $csid, last_processed_comment_id: 0}' \
-      > "$STATE_FILE"
-    register_session "${AGENT_SESSION_ID:-unknown}"
+    start_fresh_claude_session "$COMBINED_COMMENT" "" false
   fi
 
   SUMMARY_JSON=$(extract_summary_json "$OUTPUT")
@@ -525,72 +551,15 @@ EOFMSG
   fi
 
   # Always build after the agent finishes (don't trust agent's build claim)
-  echo "--- Building APK ---"
-  status "🔨 Building APK..."
-  rm -f app-client/build/outputs/apk/debug/app-client-debug.apk
-  chmod +x gradlew 2>/dev/null || true
-  sed -i 's/\r$//' gradlew 2>/dev/null || true
-  export JAVA_HOME="${JAVA_HOME_17_X64:-$JAVA_HOME}"
-  export PATH="${JAVA_HOME}/bin:$PATH"
-  export ANDROID_HOME="${ANDROID_HOME:-$HOME/android-sdk}"
-  export ANDROID_SDK_ROOT="$ANDROID_HOME"
-  echo "JAVA_HOME=$JAVA_HOME"
-  echo "ANDROID_HOME=$ANDROID_HOME"
-  APK_BUILT=false
-  if ./gradlew :app-client:assembleDebug 2>&1 | tail -5; then
-    if [ -f "app-client/build/outputs/apk/debug/app-client-debug.apk" ]; then
-      APK_BUILT=true
-    fi
-  fi
+  build_debug_apk
 
-  SUMMARY_TEXT=$(echo "$SUMMARY_JSON" | jq -r '.summary')
-
-  cat > /tmp/summary-comment.md << EOFCOMMENT
-## 🤖 Agent Update — Issue #${ISSUE_NUM}
-
-**Branch:** [\`${BRANCH}\`](${SERVER_URL}/${REPO}/tree/${BRANCH})${COMMIT_SHA:+ (\`${COMMIT_SHA}\`)}${PR_URL:+  |  **PR:** [${PR_URL}](${PR_URL})}
-
-${SUMMARY_TEXT}
-
-EOFCOMMENT
-
-  if [ "$APK_BUILT" = true ]; then
-    cat >> /tmp/summary-comment.md << EOFCOMMENT
-### Build
-✅ APK built — [download](${SERVER_URL}/${REPO}/actions/runs/${RUN_ID})
-
-EOFCOMMENT
-  else
-    cat >> /tmp/summary-comment.md << EOFCOMMENT
-### Build
-❌ Build failed — check the [workflow run](${SERVER_URL}/${REPO}/actions/runs/${RUN_ID})
-
-EOFCOMMENT
-  fi
-
-  cat >> /tmp/summary-comment.md << 'EOFCOMMENT'
----
-Reply to continue. The agent resumes its conversation and picks up where it left off.
-EOFCOMMENT
-
-  status "$(cat /tmp/summary-comment.md)"
+  post_agent_summary \
+    "## 🤖 Agent Update — Issue #${ISSUE_NUM}" \
+    "Reply to continue. The agent resumes its conversation and picks up where it left off." \
+    false
 
   # Handle agent-requested actions
-  ACTION=$(echo "$SUMMARY_JSON" | jq -r '.action // "none"')
-  if [ "$ACTION" = "close" ]; then
-    echo "[action] Closing issue #$ISSUE_NUM per agent request"
-    github_api PATCH "/repos/${REPO}/issues/${ISSUE_NUM}" '{"state":"closed"}' > /dev/null || true
-    rm -f "$STATE_FILE" 2>/dev/null || true
-  elif [ "$ACTION" = "pr" ]; then
-    echo "[action] Creating pull request for $BRANCH → $RELEASE_TARGET"
-    PR_RESPONSE=$(github_api POST "/repos/${REPO}/pulls" "{\"title\":\"${ISSUE_TITLE}\",\"head\":\"${BRANCH}\",\"base\":\"${RELEASE_TARGET}\",\"body\":\"Closes #${ISSUE_NUM}\"}")
-    PR_URL=$(echo "$PR_RESPONSE" | jq -r '.html_url // ""' 2>/dev/null || true)
-    if [ -n "$PR_URL" ] && [ "$PR_URL" != "null" ]; then
-      echo "PR created: $PR_URL"
-    else
-      echo "PR creation failed — response: $(echo "$PR_RESPONSE" | head -3)"
-    fi
-  fi
+  dispatch_agent_action
 
   # Save last processed comment ID so next run only fetches newer comments
   if [ -f "$STATE_FILE" ] && [ -n "${NEW_LAST_ID:-}" ] && [ "$NEW_LAST_ID" != "${LAST_PROCESSED_ID:-0}" ]; then
