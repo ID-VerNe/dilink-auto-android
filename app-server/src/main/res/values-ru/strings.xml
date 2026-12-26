@@ -86,4 +86,15 @@
     <string name="mirror_touch_surface_desc">Зеркальный экран телефона</string>
     <string name="mirror_touch_surface_role">Сенсорный экран</string>
     <string name="cancel_connect_button">Отменить подключение</string>
+    <string name="status_manual_connect_failed">Не удалось подключиться к %1$s</string>
+    <string name="theme_mode_title">Тема</string>
+    <string name="theme_mode_dark">Тёмная</string>
+    <string name="now_playing_seek">Ход воспроизведения</string>
+    <string name="ac_chip_a11y">Климат-контроль, %1$s</string>
+    <string name="now_playing_restore">Показать медиаплеер</string>
+    <string name="theme_mode_desc">Следовать системному дневному/ночному режиму или принудительно Светлая / Тёмная</string>
+    <string name="theme_mode_auto">Авто</string>
+    <string name="theme_mode_light">Светлая</string>
+    <string name="status_connect_cancelled">Подключение отменено</string>
+    <string name="mirror_display_a11y">Зеркальный экран телефона — нажмите или проведите для взаимодействия</string>
 </resources>

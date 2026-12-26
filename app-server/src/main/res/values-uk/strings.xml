@@ -86,4 +86,15 @@
     <string name="mirror_touch_surface_desc">Дзеркальний екран телефона</string>
     <string name="mirror_touch_surface_role">Сенсорний екран</string>
     <string name="cancel_connect_button">Скасувати підключення</string>
+    <string name="status_manual_connect_failed">Не вдалося підключитися до %1$s</string>
+    <string name="theme_mode_title">Тема</string>
+    <string name="theme_mode_dark">Темна</string>
+    <string name="now_playing_seek">Хід відтворення</string>
+    <string name="ac_chip_a11y">Клімат-контроль, %1$s</string>
+    <string name="now_playing_restore">Показати медіаплеєр</string>
+    <string name="theme_mode_desc">Дотримуватися системного денного/нічного режиму або примусово Світла / Темна</string>
+    <string name="theme_mode_auto">Авто</string>
+    <string name="theme_mode_light">Світла</string>
+    <string name="status_connect_cancelled">Підключення скасовано</string>
+    <string name="mirror_display_a11y">Дзеркальний екран телефона — торкніться або проведіть для взаємодії</string>
 </resources>

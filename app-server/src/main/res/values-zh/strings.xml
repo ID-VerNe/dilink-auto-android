@@ -213,6 +213,5 @@
     <string name="app_state_pinned">已置顶</string>
     <string name="mirror_touch_surface_desc">手机投屏画面</string>
     <string name="mirror_touch_surface_role">触控画面</string>
-<string name="status_please_wait">请稍候</string>
     <string name="mirror_display_a11y">手机镜像画面，点击或滑动可操作手机</string>
 </resources>
