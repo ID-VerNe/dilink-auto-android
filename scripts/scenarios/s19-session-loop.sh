@@ -74,12 +74,15 @@ scenario_asserts() {
   # —— 末轮干净收尾（判据同 S03）——
   wait_state_eq car   IDLE    30 || { bad "car 未回 IDLE（$(car_state_now)）"; rc=1; }
   wait_state_eq phone WAITING 30 || { bad "phone 未回 WAITING（$(phone_state_now)，client 掉了？）"; rc=1; }
-  wait_engine_gone 30 && ok "引擎已归零（20 轮无挂死残留）" || { bad "引擎残留（pid=$(engine_pid)）"; rc=1; }
+  if wait_engine_gone 30; then ok "引擎已归零（20 轮无挂死残留）"; else bad "引擎残留（pid=$(engine_pid)）"; rc=1; fi
   # 末轮是 Eject 收尾：client 活着回 WAITING，9637 重新 LISTEN（同 S03 判据）
-  wait_port_listening phone 9637 30 && ok "9637 已恢复 LISTEN（client 回 WAITING）" \
-                                    || { bad "9637 未恢复 LISTEN"; rc=1; }
-  wait_no_established phone 9638 30 && ok "9638 会话连接已断" || { bad "9638 仍有 ESTABLISHED"; rc=1; }
-  wait_no_established phone 9639 30 && ok "9639 会话连接已断" || { bad "9639 仍有 ESTABLISHED"; rc=1; }
+  if wait_port_listening phone 9637 30; then
+    ok "9637 已恢复 LISTEN（client 回 WAITING）"
+  else
+    bad "9637 未恢复 LISTEN"; rc=1
+  fi
+  if wait_no_established phone 9638 30; then ok "9638 会话连接已断"; else bad "9638 仍有 ESTABLISHED"; rc=1; fi
+  if wait_no_established phone 9639 30; then ok "9639 会话连接已断"; else bad "9639 仍有 ESTABLISHED"; rc=1; fi
   assert_sentinel phone "$BASELINE_SCREEN_OFF_TIMEOUT" 30 || rc=1
   # —— 日志面（20 轮累积；logcat 缓冲可能被 20 轮冲掉早期行——命中缺失时
   #    结合 sequence.jsonl 的 op 时间戳判读，防跨轮假阳性优先）——

@@ -30,6 +30,7 @@ capture_conversation_id() {
 extract_summary_json() {
   local output="$1"
   local json
+  # shellcheck disable=SC2016 # Markdown 代码围栏字面量，非命令替换
   json=$(echo "$output" | sed -n '/```json/,/```/p' | sed '1d;$d' || true)
   if [ -z "$json" ]; then
     json='{"summary":"Agent finished but no JSON summary block found in the output.","changes_made":false,"build_success":false,"action":"none"}'
@@ -41,7 +42,8 @@ extract_summary_json() {
 register_session() {
   local cid="$1"
   local cwd="${2:-$(pwd -P)}"
-  local sessions_dir="$(dirname "$CLAUDE_PROJECTS_DIR")/sessions"
+  local sessions_dir
+  sessions_dir="$(dirname "$CLAUDE_PROJECTS_DIR")/sessions"
   mkdir -p "$sessions_dir"
   cat > "${sessions_dir}/${cid}.json" << SESSIONEOF
 {"pid":0,"sessionId":"${cid}","cwd":"${cwd}","startedAt":$(date +%s)000,"version":"2.1.121","kind":"headless","entrypoint":"claude-cli"}
@@ -60,11 +62,11 @@ write_initial_prompt() {
   _resolve=""
   [ -n "${GITHUB_API_IP:-}" ] && _resolve="--resolve api.github.com:443:${GITHUB_API_IP}"
 
-  cat > /tmp/agent-prompt-${ISSUE_NUM}.txt << ENDPROMPT
+  cat > "/tmp/agent-prompt-${ISSUE_NUM}.txt" << ENDPROMPT
 You are an autonomous development agent for **DiLink-Auto** — an open-source Android Auto alternative for BYD DiLink 3.0+ cars. Phone apps run on a virtual display, encode as H.264 video, and stream to the car over WiFi TCP. Touch events flow back from car to phone.
 
 Read all docs in docs/*.md before starting.
-Build with: `./gradlew :app-client:assembleDebug`
+Build with: \`./gradlew :app-client:assembleDebug\`
 You are already on the correct branch for this issue — do NOT create a new branch.
 
 ## ⚠️ MANDATORY: Update the Status Comment
@@ -90,7 +92,7 @@ CRITICAL: This is a temporary GitHub Actions runner session. Before finishing yo
 
 ENDPROMPT
 
-  cat >> /tmp/agent-prompt-${ISSUE_NUM}.txt << ENDPROMPT
+  cat >> "/tmp/agent-prompt-${ISSUE_NUM}.txt" << ENDPROMPT
 ## GitHub Issue #${ISSUE_NUM}: ${ISSUE_TITLE}
 
 ${ISSUE_BODY}
@@ -119,7 +121,7 @@ write_resume_prompt() {
   _resolve=""
   [ -n "${GITHUB_API_IP:-}" ] && _resolve="--resolve api.github.com:443:${GITHUB_API_IP}"
 
-  cat >> /tmp/agent-prompt-${ISSUE_NUM}.txt << ENDPROMPT
+  cat >> "/tmp/agent-prompt-${ISSUE_NUM}.txt" << ENDPROMPT
 ## User's New Request
 
 ${comment}

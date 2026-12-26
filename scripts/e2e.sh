@@ -39,8 +39,11 @@ set -uo pipefail
 unset -f rm rmdir unlink 2>/dev/null || true
 unset BASH_ENV
 if [ -x /usr/bin/rm ]; then
+  # shellcheck disable=SC2329 # 覆盖 MSYS/WorkBuddy 会话中的 rm 包装命令
   rm()     { /usr/bin/rm "$@"; }
+  # shellcheck disable=SC2329 # 覆盖 rmdir 包装命令
   rmdir()  { /usr/bin/rmdir "$@"; }
+  # shellcheck disable=SC2329 # 覆盖 unlink 包装命令
   unlink() { /usr/bin/unlink "$@"; }
 fi
 
@@ -139,8 +142,10 @@ if [ -f "$LOCAL_ENV" ]; then
     echo "  先执行：git rm --cached .e2e.local.env" >&2
     exit 2
   fi
-  # shellcheck disable=SC1090
-  set -a; . "$LOCAL_ENV"; set +a
+  set -a
+  # shellcheck source=/dev/null
+  . "$LOCAL_ENV"
+  set +a
   PIN_SRC=".e2e.local.env（本机、git 忽略）"
 fi
 [ -n "$ENV_PIN_PHONE" ] && DILINK_TEST_PIN_PHONE="$ENV_PIN_PHONE"
@@ -192,8 +197,8 @@ _scan_and_pick() {
     elif [ "$has_srv" = "1" ]; then role="car"
     elif [ "$has_cli" = "1" ]; then role="phone"
     else role="none"; fi
-    MODEL[$i]="${model:-?}"
-    ROLE[$i]="$role"
+    MODEL[i]="${model:-?}"
+    ROLE[i]="$role"
   done
 
   for i in "${!SER[@]}"; do
@@ -207,7 +212,7 @@ _scan_and_pick() {
       *:*) ps=$((ps + 1)) ;;   # TCP 传输 → 更像发送端 B
       *)   cs=$((cs + 1)) ;;   # USB 传输 → 更像接收端 A
     esac
-    CSCORE[$i]=$cs; PSCORE[$i]=$ps
+    CSCORE[i]=$cs; PSCORE[i]=$ps
   done
 
   # 打印发现表（一次 adb 调用换来的信息，全部展示，便于事后核对判定依据）
@@ -315,8 +320,9 @@ _keyguard_locked() { # <serial>：0=锁着
     isKeyguardShowing=false) return 1 ;;
   esac
   # Android 9 没有 isKeyguardShowing，回落 policy 的 showing=（issue #173 实测）。
-  adb -s "$1" shell "dumpsys window policy 2>/dev/null | grep -E '^[[:space:]]*showing=(true|false)' | tail -1" 2>/dev/null \
-    | tr -d '\r\n' | grep -q 'true'
+  local policy_out
+  policy_out=$(adb -s "$1" shell "dumpsys window policy 2>/dev/null | grep -E '^[[:space:]]*showing=(true|false)' | tail -1" 2>/dev/null | tr -d '\r\n')
+  grep -q 'true' <<< "$policy_out"
 }
 if [ "$SUITE" != "desktop" ] && _keyguard_locked "$CAR_SERIAL"; then
   warn "A($CAR_SERIAL) 处于锁屏：该 ROM 会忽略注入触摸，脚本解锁必失败（runbook §0）"
@@ -403,10 +409,10 @@ run_dual() {
     if [ -n "$retry_list" ]; then
       step "复跑失败场景：$retry_list（复跑通过 → 判 FLAKY）"
       retry_dir="$RUN_ID/dual-retry1"
-      E2E_RUN_ID="$retry_dir" bash "$DUAL" \
-        --phone "$PHONE_SERIAL" --car "$CAR_SERIAL" --scenario "$retry_list" \
-        $([ "$SKIP_BUILD" = "1" ] && echo --skip-build) \
-        $([ "$PHYSICAL_OPS" = "on" ] && echo --physical-ops on) \
+      local -a retry_args=(--phone "$PHONE_SERIAL" --car "$CAR_SERIAL" --scenario "$retry_list")
+      [ "$SKIP_BUILD" = "1" ] && retry_args+=(--skip-build)
+      [ "$PHYSICAL_OPS" = "on" ] && retry_args+=(--physical-ops on)
+      E2E_RUN_ID="$retry_dir" bash "$DUAL" "${retry_args[@]}" \
         2>&1 | tee "$OUT/dual-retry1-console.log"
       info "复跑退出码=${PIPESTATUS[0]}"
     fi

@@ -74,7 +74,26 @@ python scripts/test_release_scripts.py -v
 .\gradlew.bat :protocol-core:test :app-desktop:test
 ```
 
-`.github/workflows/build.yml` 在 push 与 PR 上并行运行四条门禁并由 `ci-gate` 汇总最终状态（PR 推送新提交会自动取消同一 PR 的旧运行，`push main` 不取消）：`lint`（四模块 Android Lint `:app-client:lintDebug :app-server:lintDebug :vd-server:lintDebug :protocol:lintDebug` + 全 6 模块 Detekt + Spotless ktlint；`:app-server`/`:vd-server` 存量基线锁定，Detekt 基线按模块锁定，Spotless ratchetFrom origin/main 且 checkout fetch-depth: 0）、`build-and-test`（发版脚本单测 + `:app-client:assembleDebug :app-client:testDebugUnitTest :vd-server:testDebugUnitTest :app-server:testDebugUnitTest :protocol-core:test :protocol:testDebugUnitTest`，`:vd-server` 承载 BuildRevisionNotInlinedTest，issue #178）、`script-tests`（`bash scripts/lib/mock-adb/run-mock-test.sh --offline-only` + `python scripts/test_release_scripts.py -v`）、`test-desktop`（`windows-latest` 执行 `:app-desktop:test`）。CI 复用 runner 预装 Android SDK，Gradle 启用 caching/parallel。`.github/workflows/build-release.yml` 通过共享的 `.github/workflows/verify-reusable.yml` 作为发版前置阻塞 `verify` job。PR 的「测试」段必须贴原始输出（不是「已通过」）。
+`.github/workflows/build.yml` 在 push 与 PR 上并行运行五条门禁并由 `ci-gate` 汇总最终状态（PR 推送新提交会自动取消同一 PR 的旧运行，`push main` 不取消）：`lint`（四模块 Android Lint `:app-client:lintDebug :app-server:lintDebug :vd-server:lintDebug :protocol:lintDebug` + 全 6 模块 Detekt + Spotless ktlint；`:app-server`/`:vd-server` 存量基线锁定，Detekt 基线按模块锁定，Spotless ratchetFrom origin/main 且 checkout fetch-depth: 0）、`script-lint`（`ruff` 与 `shellcheck`）、`build-and-test`（发版脚本单测 + `:app-client:assembleDebug :app-client:testDebugUnitTest :vd-server:testDebugUnitTest :app-server:testDebugUnitTest :protocol-core:test :protocol:testDebugUnitTest`，`:vd-server` 承载 BuildRevisionNotInlinedTest，issue #178）、`script-tests`（`bash scripts/lib/mock-adb/run-mock-test.sh --offline-only` + `python scripts/test_release_scripts.py -v`）、`test-desktop`（`windows-latest` 执行 `:app-desktop:test`）。CI 复用 runner 预装 Android SDK，Gradle 启用 caching/parallel。`.github/workflows/build-release.yml` 通过共享的 `.github/workflows/verify-reusable.yml` 作为发版前置阻塞 `verify` job。PR 的「测试」段必须贴原始输出（不是「已通过」）。
+
+### 4.1 本地脚本门禁与 pre-commit（PowerShell）
+
+仓库根目录已提供固定版本的 `.pre-commit-config.yaml` 与 `ruff.toml`，与 CI 的 `script-lint` 口径一致。首次协作或新环境初始化时，在 PowerShell 中激活 `.vnev` 后安装钩子并运行本地检查：
+
+```powershell
+# 1. 激活虚拟环境并安装工具
+.\.vnev\Scripts\Activate.ps1
+python -m pip install pre-commit ruff==0.17.8 shellcheck-py==0.12.0.1
+
+# 2. 安装 Git pre-commit 钩子并全仓校验一次
+pre-commit install
+pre-commit run --all-files
+
+# 3. 与 CI script-lint 对齐的本地单跑命令
+ruff check scripts/ debug-logs/
+$shFiles = @(Get-ChildItem -Path scripts -Recurse -Filter *.sh | ForEach-Object { $_.FullName }) + (Resolve-Path scripts\lib\mock-adb\adb).Path
+shellcheck -x -P SCRIPTDIR @shFiles
+```
 
 ## 5. 现场取证
 
@@ -153,7 +172,7 @@ gh workflow run build-release.yml -R ID-VerNe/dilink-auto-android --ref main
 
 <!-- pipeline:begin -->
 规范等级: L2
-PIPELINE_HOME: C:\Users\VerNe\Downloads\Documents\编程推进管线
+PIPELINE_HOME: 需先在 PowerShell 设置 `$env:PIPELINE_HOME`（指向本机《编程推进管线》目录）
 检查命令: pwsh "$env:PIPELINE_HOME\scripts\pipeline-check.ps1" -Repo . -Level L2
 三条红线: 先开 issue 再动手（PIPE-ISSUE-001）；一个 PR 必须有一个不同会话的 Reviewer 书面 approve（PIPE-ROLE-003）；回签通过才能关单（PIPE-MERGE-005）。
 <!-- pipeline:end -->

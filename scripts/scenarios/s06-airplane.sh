@@ -67,8 +67,11 @@ scenario_asserts() {
     if [ "$cur_car" = "IDLE" ] && [ "$cur_phone" = "WAITING" ]; then
       ok "路径 B：按设计停留可重连态（car=IDLE phone=WAITING，A 上可重新 Connect）"
       # 一致性：WAITING 分支下 9637 应重新 LISTEN（「可重连态」的字面含义）
-      wait_port_listening phone 9637 15 && ok "9637 重新 LISTEN（可重连态成立）" \
-        || { bad "phone=WAITING 但 9637 未 LISTEN"; rc=1; }
+      if wait_port_listening phone 9637 15; then
+        ok "9637 重新 LISTEN（可重连态成立）"
+      else
+        bad "phone=WAITING 但 9637 未 LISTEN"; rc=1
+      fi
     else
       bad "既未自动重连也未干净回落：car=$cur_car phone=$cur_phone（静默挂死？）"
       rc=1

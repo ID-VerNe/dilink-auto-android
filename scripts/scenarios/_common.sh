@@ -127,9 +127,10 @@ assert_streaming_healthy() {
   vdlog_scan 'Video on :9638' --min 1 || rc=1
   vdlog_scan 'Starting: VD=' --min 1 || rc=1
   # 5) VD 尺寸 = 握手下发值（硬断言；wm size -d <vdId> 的 Physical size）
-  local hs; hs=$(vd_handshake_size)
+  local hs hs_w hs_h; hs=$(vd_handshake_size)
   if [ -n "$hs" ]; then
-    assert_vd_size_eq $hs 15 || rc=1
+    read -r hs_w hs_h <<< "$hs"
+    assert_vd_size_eq "$hs_w" "$hs_h" 15 || rc=1
   else
     bad "vdlog 无握手尺寸行（Starting: VD=WxH）——按 .plan/e2e-observability.md §F 校准"; rc=1
   fi
@@ -206,17 +207,27 @@ assert_teardown_clean() {
   local expect_9637=${1:-free}
   local d="$E2E_RUN_DIR/$E2E_SCENARIO_ID"
   local rc=0
-  wait_engine_gone 30 && ok "引擎已优雅退出（≤30s 观测窗；优雅退出实测 6.1~6.3s）" \
-                     || { bad "引擎仍在（pid=$(engine_pid)）——超出 12s 硬预算即回归"; rc=1; }
-  if [ "$expect_9637" = "listening" ]; then
-    wait_port_listening phone 9637 30 && ok "9637 已恢复 LISTEN（client 回 WAITING）" \
-                                      || { bad "9637 未恢复 LISTEN（client 没回到监听态？）"; rc=1; }
+  if wait_engine_gone 30; then
+    ok "引擎已优雅退出（≤30s 观测窗；优雅退出实测 6.1~6.3s）"
   else
-    wait_port_free phone 9637 30 && ok "9637 已释放" || { bad "9637 未释放"; rc=1; }
+    bad "引擎仍在（pid=$(engine_pid)）——超出 12s 硬预算即回归"; rc=1
+  fi
+  if [ "$expect_9637" = "listening" ]; then
+    if wait_port_listening phone 9637 30; then
+      ok "9637 已恢复 LISTEN（client 回 WAITING）"
+    else
+      bad "9637 未恢复 LISTEN（client 没回到监听态？）"; rc=1
+    fi
+  else
+    if wait_port_free phone 9637 30; then
+      ok "9637 已释放"
+    else
+      bad "9637 未释放"; rc=1
+    fi
   fi
   # 数据面拆干净（两种收尾都成立）：视频/触摸口的会话连接必须消失
-  wait_no_established phone 9638 30 && ok "9638 会话连接已断" || { bad "9638 仍有 ESTABLISHED"; rc=1; }
-  wait_no_established phone 9639 30 && ok "9639 会话连接已断" || { bad "9639 仍有 ESTABLISHED"; rc=1; }
+  if wait_no_established phone 9638 30; then ok "9638 会话连接已断"; else bad "9638 仍有 ESTABLISHED"; rc=1; fi
+  if wait_no_established phone 9639 30; then ok "9639 会话连接已断"; else bad "9639 仍有 ESTABLISHED"; rc=1; fi
   assert_sentinel phone "$BASELINE_SCREEN_OFF_TIMEOUT" 30 || rc=1
   pull_vdlog "$d/vd-server-teardown.log" > /dev/null 2>&1 || true
   assert_no_force_kill "$d/vd-server-teardown.log" "$E2E_VDLOG" || rc=1
@@ -246,4 +257,4 @@ scenario_note() { echo "# NOTE: $*"; }
 # 用法：
 #   E2E_SCENARIO_SKIP="toybox 无 nc，无法构造 9637 占用"
 #   return 0        # setup/asserts 里
-skip_env() { E2E_SCENARIO_SKIP="$*"; }
+skip_env() { export E2E_SCENARIO_SKIP="$*"; }

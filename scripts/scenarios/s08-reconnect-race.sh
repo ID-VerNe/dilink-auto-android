@@ -83,8 +83,11 @@ scenario_asserts() {
   pull_clientlog "$d/client.log" > /dev/null 2>&1 || clientlog_snapshot "$d/client.log" > /dev/null 2>&1 || true
   if [ -s "$d/client.log" ]; then
     n=$(countF "$d/client.log" 'Previous VD server did not exit in time — forced kill used')
-    [ "$n" = "0" ] && ok "client.log 无「Previous VD server did not exit in time — forced kill used」" \
-      || { bad "client.log 出现强制 kill 兜底 ×$n（竞态触发强杀=回归）"; rc=1; }
+    if [ "$n" = "0" ]; then
+      ok "client.log 无「Previous VD server did not exit in time — forced kill used」"
+    else
+      bad "client.log 出现强制 kill 兜底 ×$n（竞态触发强杀=回归）"; rc=1
+    fi
   else
     bad "client.log 取不到（pull 与快照都失败）——无法补扫强制 kill 兜底串"
     rc=1

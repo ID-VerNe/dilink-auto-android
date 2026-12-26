@@ -16,7 +16,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # 纯门禁 workflow：push 与 pull_request 跑同一套 lint + debug 编译与单测（含发版脚本单测）。
+  # 纯门禁 workflow：push 与 pull_request 跑同一套 lint + script-lint + debug 编译与单测（含发版脚本单测）。
   # 不再在 push 事件上跑 assembleRelease —— 正式发布由 build-release.yml
   # 在 push main 时自动触发（issue #390），build-pre-release.yml 仅保留历史 tag 形态；
   # 且 fork 上无 RELEASE_* 签名 secret，assembleRelease 在
@@ -24,6 +24,31 @@ jobs:
   # 统一 ubuntu-latest：本仓库没有 self-hosted runner。
   # Audit B-03 的 cache 投毒防护仍保留：PR 只读缓存，push 可写。
   # 不注入任何签名 secret —— 本 workflow 不产发布产物（audit B-09/F-09）。
+  script-lint:
+    # 脚本静态门禁：与 Android 构建并行执行，秒级拦截 Python / Shell 缺陷。
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install script linters
+        run: python -m pip install --no-cache-dir ruff==0.17.8 shellcheck-py==0.12.0.1
+
+      - name: Lint Python scripts (ruff)
+        run: ruff check scripts/ debug-logs/
+
+      - name: Lint shell scripts (shellcheck)
+        run: |
+          mapfile -t sh_files < <(find scripts -name '*.sh' -o -path 'scripts/lib/mock-adb/adb' | sort)
+          shellcheck -x -P SCRIPTDIR "${sh_files[@]}"
+
   lint:
     runs-on: ubuntu-latest
 
@@ -133,22 +158,24 @@ jobs:
   # 轻量汇总门禁：为 gh pr checks 与后续分支保护提供单一稳定的检查项。
   ci-gate:
     runs-on: ubuntu-latest
-    needs: [lint, build-and-test, script-tests, test-desktop]
+    needs: [lint, script-lint, build-and-test, script-tests, test-desktop]
     if: always()
 
     steps:
       - name: Verify required CI jobs succeeded
         env:
           LINT_RESULT: ${{ needs.lint.result }}
+          SCRIPT_LINT_RESULT: ${{ needs.script-lint.result }}
           BUILD_AND_TEST_RESULT: ${{ needs.build-and-test.result }}
           SCRIPT_TESTS_RESULT: ${{ needs.script-tests.result }}
           TEST_DESKTOP_RESULT: ${{ needs.test-desktop.result }}
         run: |
           echo "lint: ${LINT_RESULT}"
+          echo "script-lint: ${SCRIPT_LINT_RESULT}"
           echo "build-and-test: ${BUILD_AND_TEST_RESULT}"
           echo "script-tests: ${SCRIPT_TESTS_RESULT}"
           echo "test-desktop: ${TEST_DESKTOP_RESULT}"
-          if [ "${LINT_RESULT}" != "success" ] || [ "${BUILD_AND_TEST_RESULT}" != "success" ] || [ "${SCRIPT_TESTS_RESULT}" != "success" ] || [ "${TEST_DESKTOP_RESULT}" != "success" ]; then
-            echo "CI 门禁未通过：lint=${LINT_RESULT}, build-and-test=${BUILD_AND_TEST_RESULT}, script-tests=${SCRIPT_TESTS_RESULT}, test-desktop=${TEST_DESKTOP_RESULT}" >&2
+          if [ "${LINT_RESULT}" != "success" ] || [ "${SCRIPT_LINT_RESULT}" != "success" ] || [ "${BUILD_AND_TEST_RESULT}" != "success" ] || [ "${SCRIPT_TESTS_RESULT}" != "success" ] || [ "${TEST_DESKTOP_RESULT}" != "success" ]; then
+            echo "CI 门禁未通过：lint=${LINT_RESULT}, script-lint=${SCRIPT_LINT_RESULT}, build-and-test=${BUILD_AND_TEST_RESULT}, script-tests=${SCRIPT_TESTS_RESULT}, test-desktop=${TEST_DESKTOP_RESULT}" >&2
             exit 1
           fi

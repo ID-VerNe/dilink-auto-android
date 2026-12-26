@@ -38,9 +38,10 @@ scenario_asserts() {
   wait_state_eq car   STREAMING 90 || { bad "旋转后 car 未回 STREAMING（$(car_state_now)）"; rc=1; }
   wait_state_eq phone STREAMING 90 || { bad "旋转后 phone 未回 STREAMING（$(phone_state_now)）"; rc=1; }
   # 新 VD 尺寸 = 新握手下发值（注意：握手行可能有多条，vd_handshake_size 取末条）
-  local after; after=$(vd_handshake_size)
+  local after after_w after_h; after=$(vd_handshake_size)
   if [ -n "$after" ]; then
-    assert_vd_size_eq $after 20 || rc=1
+    read -r after_w after_h <<< "$after"
+    assert_vd_size_eq "$after_w" "$after_h" 20 || rc=1
   else
     bad "旋转后 vdlog 无新握手尺寸行（Starting: VD=WxH）"; rc=1
   fi

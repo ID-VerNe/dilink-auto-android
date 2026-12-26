@@ -32,8 +32,8 @@ scenario_asserts() {
   local rc=0
   assert_streaming_healthy || rc=1
   # 双端状态面一致性（不变量表 §5：A 的 UI 状态 vs B 的 FileLog 状态收敛到同一复合态）
-  [ "$(car_state_now)"   = "STREAMING" ] && ok "car 状态 STREAMING"   || { bad "car 状态=$(car_state_now)"; rc=1; }
-  [ "$(phone_state_now)" = "STREAMING" ] && ok "phone 状态 STREAMING" || { bad "phone 状态=$(phone_state_now)"; rc=1; }
+  if [ "$(car_state_now)" = "STREAMING" ]; then ok "car 状态 STREAMING"; else bad "car 状态=$(car_state_now)"; rc=1; fi
+  if [ "$(phone_state_now)" = "STREAMING" ]; then ok "phone 状态 STREAMING"; else bad "phone 状态=$(phone_state_now)"; rc=1; fi
   # 日志面归档（restore 前 pull 终版，供事后复核）
   pull_clientlog "$E2E_RUN_DIR/$E2E_SCENARIO_ID/client.log" > /dev/null 2>&1 || true
   return $rc
