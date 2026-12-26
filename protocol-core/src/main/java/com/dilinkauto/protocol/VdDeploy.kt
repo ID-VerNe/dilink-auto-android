@@ -186,18 +186,27 @@ object VdDeploy {
      * 3. 在特权 shell 内计算 `sha256sum` 并与 [expectedSha256] 精确比对；
      * 4. 比对通过后原子 `mv -f` 替换目标并确认 `0600`，输出 [STAGE_OK_MARKER]；
      * 5. 任意一步失败立即删除临时文件并以非 0 退出（fail-closed）。
+     *
+     * @param exactBytes 非空时用 `head -c <N>` 精确读取 N 字节后退出（issue #470：车机经 ADB
+     *   shell 流写入 stdin 时，ADB v1 shell 流的 EOF 语义依赖 `A_CLSE` 时机，不如"读满即退出"
+     *   可靠）；为空时保持 `cat` 读至 EOF（Shizuku / 桌面端既有行为）。
      */
     fun stageJarFromStdinCommand(
         expectedSha256: String,
         jarPath: String = JAR_PATH,
+        exactBytes: Int? = null,
     ): String {
         val safeJar = requireValidJarPath(jarPath)
         val sha = normalizeSha256(expectedSha256)
+        if (exactBytes != null) {
+            require(exactBytes > 0) { "exactBytes 必须为正数：$exactBytes" }
+        }
         val jarQ = shellQuote(safeJar)
         val shaQ = shellQuote(sha)
         val tmpPrefixQ = shellQuote("$safeJar.tmp.")
+        val reader = if (exactBytes == null) "cat" else "head -c $exactBytes"
         return "${prepareJarDirCommand()} && tmp=${tmpPrefixQ}\$\$ && rm -f \"\$tmp\" && " +
-            "(cat > \"\$tmp\" && chmod 0600 \"\$tmp\" && " +
+            "($reader > \"\$tmp\" && chmod 0600 \"\$tmp\" && " +
             "actual=\$(sha256sum \"\$tmp\" 2>/dev/null) && actual=\${actual%% *} && " +
             "[ \"\$actual\" = $shaQ ] && mv -f \"\$tmp\" $jarQ && chmod 0600 $jarQ && " +
             "echo $STAGE_OK_MARKER) || { rm -f \"\$tmp\" 2>/dev/null; exit 1; }"

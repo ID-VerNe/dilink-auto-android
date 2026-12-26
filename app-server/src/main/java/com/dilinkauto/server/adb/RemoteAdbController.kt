@@ -32,7 +32,7 @@ class RemoteAdbController(
     private val keyDir: File,
     /** Test seam: unit tests inject a scripted fake; production builds the real one. */
     private val connectionFactory: (String, Int, File) -> TcpAdbConnection =
-        { h, p, k -> TcpAdbConnection(h, p, k) }
+        { h, p, k -> TcpAdbConnection(h, p, k) },
 ) {
     private var adb: TcpAdbConnection? = null
 
@@ -40,23 +40,21 @@ class RemoteAdbController(
     var isConnected = false
         private set
 
-    fun connect(): Boolean {
-        return try {
-            Log.i(TAG, "Connecting to phone ADB at $phoneHost:$adbPort...")
-            adb = connectionFactory(phoneHost, adbPort, keyDir)
-            if (adb!!.connect()) {
-                isConnected = true
-                Log.i(TAG, "ADB connected to phone, virtualDisplayId=$virtualDisplayId")
-                true
-            } else {
-                isConnected = false
-                false
-            }
-        } catch (e: Exception) {
-            Log.e(TAG, "Failed to connect ADB to $phoneHost:$adbPort", e)
+    fun connect(): Boolean = try {
+        Log.i(TAG, "Connecting to phone ADB at $phoneHost:$adbPort...")
+        adb = connectionFactory(phoneHost, adbPort, keyDir)
+        if (adb!!.connect()) {
+            isConnected = true
+            Log.i(TAG, "ADB connected to phone, virtualDisplayId=$virtualDisplayId")
+            true
+        } else {
             isConnected = false
             false
         }
+    } catch (e: Exception) {
+        Log.e(TAG, "Failed to connect ADB to $phoneHost:$adbPort", e)
+        isConnected = false
+        false
     }
 
     fun shell(command: String): Boolean {
@@ -71,6 +69,42 @@ class RemoteAdbController(
             isConnected = false
             false
         }
+    }
+
+    /**
+     * 与 [shell] 同语义，但返回命令 stdout（issue #470）。
+     *
+     * ADB v1 shell 协议不回传退出码，[TcpAdbConnection.shell] 只要流正常关闭就返回 0；
+     * 因此调用方（[com.dilinkauto.server.service.CarAdbTracker]）必须解析输出里的
+     * `VD_VERIFY_OK` / `VD_STAGE_OK` 等 marker 判定命令结果，不能把"流关了"当成"命令成功"。
+     * 传输层失败返回 null 并清 `isConnected`（与 [shell] 同一契约）。
+     */
+    fun shellWithOutput(command: String): String? {
+        val connection = adb ?: return null
+        return captureShellOutput(command) { out -> connection.shell(command, out) }
+    }
+
+    /**
+     * 执行 shell 命令并把 [input] 写入其 stdin，返回命令输出；失败返回 null 并清 `isConnected`（issue #470）。
+     */
+    fun shellWithInput(command: String, input: ByteArray): String? {
+        val connection = adb ?: return null
+        return captureShellOutput("shellWithInput") { out -> connection.shellWithInput(command, input, out) }
+    }
+
+    /** 收集 shell 输出：rc != 0 或异常返回 null 并清 `isConnected`。 */
+    private fun captureShellOutput(label: String, run: (StringBuilder) -> Int): String? = try {
+        val out = StringBuilder()
+        if (run(out) != 0) {
+            isConnected = false
+            null
+        } else {
+            out.toString()
+        }
+    } catch (e: Exception) {
+        Log.e(TAG, "$label exception", e)
+        isConnected = false
+        null
     }
 
     fun shellBackground(command: String): Int {
@@ -101,7 +135,9 @@ class RemoteAdbController(
     }
 
     fun disconnect() {
-        try { adb?.close() } catch (_: Exception) {}
+        try {
+            adb?.close()
+        } catch (_: Exception) {}
         adb = null
         isConnected = false
     }
