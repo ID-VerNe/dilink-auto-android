@@ -125,7 +125,7 @@ DiLink-Auto/
 ## 构建与测试
 
 ```powershell
-# 手机 APK（自动 buildVdServer + embedServerApk，把车机 APK 与 vd-server.jar 塞进 client assets）
+# 手机 APK（自动 buildVdServer + embedServerApk，把车机 APK 与 vd-server.jar 塞进 client assets；vd-server.jar 由 :vd-server:packageVdServerJar 单源生成）
 .\gradlew.bat :app-client:assembleDebug
 
 # 与 CI 对齐的最小门禁

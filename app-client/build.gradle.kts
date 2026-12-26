@@ -1,8 +1,3 @@
-import java.net.URLClassLoader
-import java.io.FileOutputStream
-import java.util.zip.ZipOutputStream
-import java.util.zip.ZipEntry
-
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -164,79 +159,31 @@ dependencies {
 }
 
 // Build the VD server JAR and copy to assets before the client APK is assembled.
-// vd-server is a proper Gradle module — compilation handled by AGP/Kotlin.
-// This task just runs d8 + jar packaging.
+// issue #470：JAR 的 d8 + zip 打包统一在 :vd-server:packageVdServerJar 完成（车机端内嵌的是
+// 字节完全一致的同一份产物），这里只负责复制到手机端 assets。
 tasks.register("buildVdServer") {
-    dependsOn(":vd-server:bundleLibRuntimeToJarDebug")
-    // 下面 doLast 直接读 :protocol 的 debug classes.jar；只依赖 :vd-server 的 debug
-    // 任务时，release-only 构建里这个 jar 可能不在任务图里，D8 会以
-    // NoSuchFileException 失败（本地 release 构建复现，issue #37 验证时发现）。
-    dependsOn(":protocol:bundleLibRuntimeToJarDebug")
-    // :protocol-core 是纯 JVM 模块（PlatformLog 等协议基元都在这里）。Phase 0 把它
-    // 从 :protocol 拆出后，下面那份 inputs 曾漏掉它 —— 编译期正常、d8 也正常，直到
-    // app_process 启动 vd-server 时才以 NoClassDefFoundError: PlatformLog 崩掉，
-    // 且因为崩在最早一行日志之前，vd-server.log 完全空白，极难定位。
-    dependsOn(":protocol-core:jar")
+    dependsOn(":vd-server:packageVdServerJar")
 
-    val vdBuildDir = file("${rootDir}/vd-server/build/tmp/vds-d8")
-    val vdClassesJar = file("${rootDir}/vd-server/build/intermediates/runtime_library_classes_jar/debug/classes.jar")
-    val protocolJar = file("${rootDir}/protocol/build/intermediates/runtime_library_classes_jar/debug/classes.jar")
-    val protocolCoreJar = file("${rootDir}/protocol-core/build/libs/protocol-core.jar")
-    val d8Jar = file("${android.sdkDirectory}/build-tools/${android.buildToolsVersion}/lib/d8.jar")
+    val packagedJar = file("${rootDir}/vd-server/build/outputs/vd-server.jar")
     val assetsDir = file("src/main/assets")
-
-    // Kotlin stdlib + coroutines (needed at runtime by vd-server via app_process)
-    val kotlinLibs = project.configurations.detachedConfiguration(
-        project.dependencies.create("org.jetbrains.kotlin:kotlin-stdlib:1.9.22"),
-        project.dependencies.create("org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.7.3")
-    ).resolve()
 
     outputs.upToDateWhen { false }
 
     doLast {
-        vdBuildDir.deleteRecursively()
-        vdBuildDir.mkdirs()
-
         // Clean stale artifacts from assets
         file("${assetsDir}/vd-server.dex").delete()
-
-        // DEX vd-server + protocol + protocol-core + kotlin stdlib (needed for app_process runtime)
-        val inputs = listOf(vdClassesJar.absolutePath, protocolJar.absolutePath, protocolCoreJar.absolutePath) +
-            kotlinLibs.map { it.absolutePath }
-        val d8Args = (listOf("--output", vdBuildDir.absolutePath) + inputs).toTypedArray()
-
-        val d8ClassLoader = URLClassLoader(arrayOf(d8Jar.toURI().toURL()), javaClass.classLoader)
-        try {
-            val d8Class = d8ClassLoader.loadClass("com.android.tools.r8.D8")
-            val mainMethod = d8Class.getMethod("main", Array<String>::class.java)
-            mainMethod.invoke(null, d8Args)
-        } finally {
-            d8ClassLoader.close()
+        if (!packagedJar.exists()) {
+            throw GradleException(
+                "vd-server.jar not found at ${packagedJar.absolutePath} — " +
+                    ":vd-server:packageVdServerJar did not produce it."
+            )
         }
-
-        // Rename to vd-server.dex (delete old first — renameTo fails silently on Windows if dest exists)
-        val classesDex = file("${vdBuildDir}/classes.dex")
-        val serverDex = file("${vdBuildDir}/vd-server.dex")
-        serverDex.delete()
-        if (!classesDex.renameTo(serverDex)) {
-            classesDex.copyTo(serverDex, overwrite = true)
-            classesDex.delete()
-        }
-
-        // Create JAR (ZIP containing vd-server.dex as classes.dex)
-        val jarFile = file("${vdBuildDir}/vd-server.jar")
-        jarFile.delete()
-        ZipOutputStream(FileOutputStream(jarFile)).use { zos ->
-            zos.putNextEntry(ZipEntry("classes.dex"))
-            serverDex.inputStream().use { it.copyTo(zos) }
-            zos.closeEntry()
-        }
-
-        // Copy to phone app assets only (car deploys it over USB-ADB)
         assetsDir.mkdirs()
-        jarFile.copyTo(file("${assetsDir}/vd-server.jar"), overwrite = true)
-
-        println("VD server JAR built: ${jarFile.length()} bytes -> assets")
+        val target = file("${assetsDir}/vd-server.jar")
+        // Delete first: a stale copy must never survive a failed copy.
+        if (target.exists()) target.delete()
+        packagedJar.copyTo(target, overwrite = true)
+        println("VD server JAR copied to client assets: ${target.length()} bytes")
     }
 }
 
