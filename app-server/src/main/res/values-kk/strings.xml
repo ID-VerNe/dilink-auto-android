@@ -86,4 +86,15 @@
     <string name="mirror_touch_surface_desc">Айналанатын телефон экраны</string>
     <string name="mirror_touch_surface_role">Сенсорлық экран</string>
     <string name="cancel_connect_button">Қосылуды болдырмау</string>
+    <string name="status_manual_connect_failed">%1$s қосылу сәтсіз аяқталды</string>
+    <string name="theme_mode_title">Тақырып</string>
+    <string name="theme_mode_dark">Қараңғы</string>
+    <string name="now_playing_seek">Ойнату барысы</string>
+    <string name="ac_chip_a11y">Климаттық бақылау, %1$s</string>
+    <string name="now_playing_restore">Медиа ойнатқышты көрсету</string>
+    <string name="theme_mode_desc">Жүйенің күндізгі/түнгі режимін ұстану немесе Ашық / Қараңғыны мәжбүрлеу</string>
+    <string name="theme_mode_auto">Авто</string>
+    <string name="theme_mode_light">Ашық</string>
+    <string name="status_connect_cancelled">Қосылу тоқтатылды</string>
+    <string name="mirror_display_a11y">Айналанған телефон экраны — өзара әрекеттесу үшін басыңыз немесе сүйреңіз</string>
 </resources>

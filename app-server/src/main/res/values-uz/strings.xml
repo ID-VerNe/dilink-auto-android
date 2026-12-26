@@ -86,4 +86,15 @@
     <string name="mirror_touch_surface_desc">Aks ettirilgan telefon ekrani</string>
     <string name="mirror_touch_surface_role">Sensorli ekran</string>
     <string name="cancel_connect_button">Ulanishni bekor qilish</string>
+    <string name="status_manual_connect_failed">%1$s ga ulanib bolmadi</string>
+    <string name="theme_mode_title">Mavzu</string>
+    <string name="theme_mode_dark">Qorongi</string>
+    <string name="now_playing_seek">Ijro jarayoni</string>
+    <string name="ac_chip_a11y">Iqlim nazorati, %1$s</string>
+    <string name="now_playing_restore">Media pleerni korsatish</string>
+    <string name="theme_mode_desc">Tizimning kunduzgi/tungi rejimiga amal qilish yoki Yorug / Qorongini majburan tanlash</string>
+    <string name="theme_mode_auto">Avtomatik</string>
+    <string name="theme_mode_light">Yorug</string>
+    <string name="status_connect_cancelled">Ulanish bekor qilindi</string>
+    <string name="mirror_display_a11y">Kozgu qilingan telefon ekrani — ozaro ishlash uchun bosing yoki torting</string>
 </resources>
