@@ -83,7 +83,7 @@ What this means in practice:
 #   (includes the embedded car APK and vd-server.jar as assets)
 ```
 
-The `buildVdServer` task compiles `vd-server/` to `vd-server.dex`, packages it as `vd-server.jar`, and copies it into `app-client/src/main/assets/`. The `embedServerApk` task bundles `app-server.apk` into the client assets the same way. Only the phone APK needs to be installed manually — the car APK and VD server jar are pushed/embedded automatically.
+The `:vd-server:packageVdServerJar` task compiles `vd-server/` and packages `vd-server.jar` as the single build artifact; `app-client:buildVdServer` copies it into `app-client/src/main/assets/` and `app-server:buildVdServerJar` copies the same bytes into `app-server/src/main/assets/` (triggered by `preBuild`) so the car can stage it over ADB shell stdin when the phone has no Shizuku (issue #470). The `embedServerApk` task bundles `app-server.apk` into the client assets the same way. Only the phone APK needs to be installed manually — the car APK and VD server jar are pushed/embedded automatically.
 
 Release builds require the `RELEASE_KEYSTORE_PASSWORD` and `RELEASE_KEY_PASSWORD` environment variables to be set; if either is missing the build fails immediately instead of producing an unsigned APK. The keystore itself is never committed — it lives only in CI secrets. The version is single-sourced: at release time CI computes `YYYYMMDD-HHMM` (UTC+8) and injects it with `-Papp.versionName=…`; `gradle.properties`'s `app.versionName` is only the local default, and `versionCode` is derived from it — never hand-written. A one-off local build can override it without touching the file (`-Papp.versionName=20261118-0429`). See [./release.md](./release.md) for the full signing and release procedure.
 

@@ -42,3 +42,34 @@ android {
 }
 
 // 公共 AndroidX / Compose / 协程 / 单元测试依赖及 :protocol（含 TcpAdbConnection）由 dilink.android.app 统一注入。
+
+// issue #470：车机端内嵌同源 vd-server.jar（与 app-client 内嵌的是 :vd-server:packageVdServerJar
+// 产出的同一份字节）。无 Shizuku 时车机经 ADB shell stdin 把它暂存到手机 shell 私有目录，
+// 内嵌摘要必须与握手下发的摘要一致（版本不一致 fail-closed）。产物按 .gitignore 不入库。
+tasks.register("buildVdServerJar") {
+    dependsOn(":vd-server:packageVdServerJar")
+
+    val packagedJar = file("${rootDir}/vd-server/build/outputs/vd-server.jar")
+    val assetsDir = file("src/main/assets")
+
+    outputs.upToDateWhen { false }
+
+    doLast {
+        if (!packagedJar.exists()) {
+            throw GradleException(
+                "vd-server.jar not found at ${packagedJar.absolutePath} — " +
+                    ":vd-server:packageVdServerJar did not produce it."
+            )
+        }
+        assetsDir.mkdirs()
+        val target = file("${assetsDir}/vd-server.jar")
+        // Delete first: a stale copy must never survive a failed copy.
+        if (target.exists()) target.delete()
+        packagedJar.copyTo(target, overwrite = true)
+        println("Car embedded VD server JAR copied to server assets: ${target.length()} bytes")
+    }
+}
+
+tasks.named("preBuild") {
+    dependsOn("buildVdServerJar")
+}
