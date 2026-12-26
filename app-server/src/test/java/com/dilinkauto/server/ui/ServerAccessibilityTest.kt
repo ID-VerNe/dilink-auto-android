@@ -13,8 +13,6 @@ import java.io.File
  */
 class ServerAccessibilityTest {
 
-    private val labeledControlsSrc =
-        sourceOf("app-server/src/main/java/com/dilinkauto/server/ui/LabeledControls.kt")
     private val carLaunchSrc =
         sourceOf("app-server/src/main/java/com/dilinkauto/server/ui/screen/CarLaunchScreen.kt")
     private val carLaunchSettingsSrc =
@@ -46,16 +44,6 @@ class ServerAccessibilityTest {
         val ac = InfoChip(text = "24°", onClick = {}, contentDescription = "Climate control, 24°")
         assertEquals("24°", ac.text)
         assertEquals("Climate control, 24°", ac.contentDescription)
-    }
-
-    @Test
-    fun `LabeledControls merges switch and radio semantics`() {
-        assertTrue(labeledControlsSrc.contains(".toggleable("))
-        assertTrue(labeledControlsSrc.contains("role = Role.Switch"))
-        assertTrue(labeledControlsSrc.contains("onCheckedChange = null"))
-        assertTrue(labeledControlsSrc.contains(".selectable("))
-        assertTrue(labeledControlsSrc.contains("role = Role.RadioButton"))
-        assertTrue(labeledControlsSrc.contains("onClick = null"))
     }
 
     @Test

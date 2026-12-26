@@ -58,6 +58,8 @@ import com.dilinkauto.client.service.ConnectionService
 import com.dilinkauto.client.service.InstallStatus
 import com.dilinkauto.protocol.Ipv4Validator
 import com.dilinkauto.protocol.Ports
+import com.dilinkauto.ui.common.AdaptiveScrollColumn
+import com.dilinkauto.ui.common.ScreenTitle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 

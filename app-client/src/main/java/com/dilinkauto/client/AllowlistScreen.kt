@@ -59,8 +59,8 @@ import androidx.compose.ui.unit.dp
 import com.dilinkauto.client.service.AllowlistRepository
 import com.dilinkauto.client.service.ConnectionService
 import com.dilinkauto.client.service.LauncherApps
-import com.dilinkauto.client.ui.LabeledSwitchRow
-import com.dilinkauto.client.ui.ScreenTitle
+import com.dilinkauto.ui.common.LabeledSwitchRow
+import com.dilinkauto.ui.common.ScreenTitle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext

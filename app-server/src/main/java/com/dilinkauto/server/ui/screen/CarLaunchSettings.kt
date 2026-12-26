@@ -51,10 +51,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dilinkauto.server.R
-import com.dilinkauto.server.ui.SectionHeading
 import com.dilinkauto.server.ui.adaptiveMinWidth
 import com.dilinkauto.server.ui.theme.CarThemeMode
 import com.dilinkauto.server.ui.theme.carColors
+import com.dilinkauto.ui.common.SectionHeading
 
 /**
  * Settings row + WiFi-ADB setup card from the car launch screen.

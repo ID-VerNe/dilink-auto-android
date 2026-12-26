@@ -14,7 +14,7 @@ import java.io.File
 class ClientAccessibilityContractTest {
 
     private val settingsSrc = sourceOf("app-client/src/main/java/com/dilinkauto/client/ui/SettingsScreen.kt")
-    private val labeledControlsSrc = sourceOf("app-client/src/main/java/com/dilinkauto/client/ui/LabeledControls.kt")
+    private val labeledControlsSrc = sourceOf("ui-common/src/main/java/com/dilinkauto/ui/common/LabeledControls.kt")
     private val maskSrc = sourceOf("app-client/src/main/java/com/dilinkauto/client/ui/PhoneScreenMask.kt")
 
     @Test

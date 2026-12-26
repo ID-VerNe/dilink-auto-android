@@ -47,6 +47,7 @@ import com.dilinkauto.client.R
 import com.dilinkauto.client.service.UpdateManager
 import com.dilinkauto.client.service.UpdateRetry
 import com.dilinkauto.client.service.UpdateState
+import com.dilinkauto.ui.common.LabeledSwitchRow
 
 private val UPDATE_GREEN = Color(0xFF4CAF50)
 private val UPDATE_GREEN_BG = Color(0xFF1B3A2A)

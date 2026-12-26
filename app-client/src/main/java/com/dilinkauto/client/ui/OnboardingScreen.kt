@@ -91,6 +91,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import com.dilinkauto.client.R
 import com.dilinkauto.client.service.InstallStatus
 import com.dilinkauto.protocol.Ipv4Validator
+import com.dilinkauto.ui.common.ScreenTitle
 import kotlinx.coroutines.delay
 
 /** 常规自动推进延迟（毫秒）。 */

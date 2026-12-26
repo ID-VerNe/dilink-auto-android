@@ -37,6 +37,7 @@ import com.dilinkauto.server.ui.screen.HowToConnect
 import com.dilinkauto.server.ui.screen.SettingSection
 import com.dilinkauto.server.ui.screen.WifiAdbSetupCard
 import com.dilinkauto.server.ui.theme.CarTheme
+import com.dilinkauto.ui.common.AdaptiveScrollColumn
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test

@@ -40,9 +40,9 @@ import androidx.compose.ui.unit.dp
 import com.dilinkauto.server.R
 import com.dilinkauto.server.data.ManualConnectState
 import com.dilinkauto.server.service.CarConnectionService
-import com.dilinkauto.server.ui.ScreenTitle
-import com.dilinkauto.server.ui.SectionHeading
 import com.dilinkauto.server.ui.theme.carColors
+import com.dilinkauto.ui.common.ScreenTitle
+import com.dilinkauto.ui.common.SectionHeading
 
 /**
  * Connection-status panel shown inside [HomeContent] when the link is not yet

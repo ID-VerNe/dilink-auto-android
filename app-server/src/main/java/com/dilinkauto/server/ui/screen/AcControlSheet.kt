@@ -52,9 +52,9 @@ import com.dilinkauto.server.R
 import com.dilinkauto.server.service.AcControlState
 import com.dilinkauto.server.service.AcUiState
 import com.dilinkauto.server.service.AcWindMode
-import com.dilinkauto.server.ui.ScreenTitle
 import com.dilinkauto.server.ui.theme.ChipUnselectedColor
 import com.dilinkauto.server.ui.theme.OutlineBorderColor
+import com.dilinkauto.ui.common.ScreenTitle
 import kotlinx.coroutines.delay
 
 /** 空调温度与风量播报防抖间隔，避免连按步进或高频轮询造成 TalkBack 语音排队。 */

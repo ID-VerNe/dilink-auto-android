@@ -1,4 +1,4 @@
-package com.dilinkauto.client.ui
+package com.dilinkauto.ui.common
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
  * 合并无障碍语义的开关行：整行通过 [Modifier.toggleable] 暴露 [Role.Switch] 与开关状态，
  * 内部 [Switch] 传 `onCheckedChange = null` 避免拆成两个独立焦点节点（WCAG 2.2 SC 4.1.2 / 1.3.1）。
  */
+@Suppress("FunctionNaming", "LongParameterList")
 @Composable
 fun LabeledSwitchRow(
     checked: Boolean,
@@ -44,7 +45,7 @@ fun LabeledSwitchRow(
     titleFontWeight: FontWeight? = null,
     titleMaxLines: Int = Int.MAX_VALUE,
     descriptionStyle: TextStyle = MaterialTheme.typography.bodySmall,
-    descriptionColor: Color = Color.Gray,
+    descriptionColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     descriptionMaxLines: Int = Int.MAX_VALUE,
     switchColors: SwitchColors = SwitchDefaults.colors(),
 ) {
@@ -93,6 +94,7 @@ fun LabeledSwitchRow(
  * 合并无障碍语义的单选行：整行通过 [Modifier.selectable] 暴露 [Role.RadioButton] 与选中状态，
  * 内部 [RadioButton] 传 `onClick = null` 避免读屏器播报未命名的独立单选框（WCAG 2.2 SC 4.1.2 / 1.3.1）。
  */
+@Suppress("FunctionNaming", "LongParameterList")
 @Composable
 fun LabeledRadioRow(
     selected: Boolean,

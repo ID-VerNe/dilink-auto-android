@@ -21,6 +21,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.dilinkauto.client.AllowlistScreen
 import com.dilinkauto.client.R
 import com.dilinkauto.client.service.InstallStatus
+import com.dilinkauto.ui.common.AdaptiveScrollColumn
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test

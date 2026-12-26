@@ -55,6 +55,11 @@ import com.dilinkauto.client.R
 import com.dilinkauto.client.ShizukuManager
 import com.dilinkauto.client.service.ConnectionService
 import com.dilinkauto.client.service.IdleExitPolicy
+import com.dilinkauto.ui.common.AdaptiveScrollColumn
+import com.dilinkauto.ui.common.LabeledRadioRow
+import com.dilinkauto.ui.common.LabeledSwitchRow
+import com.dilinkauto.ui.common.ScreenTitle
+import com.dilinkauto.ui.common.SectionHeading
 
 /**
  * Settings screen: permissions, debug, about.
@@ -145,6 +150,9 @@ fun SettingsScreen(
             SectionHeading(
                 stringResource(R.string.settings_permissions),
                 modifier = Modifier.padding(bottom = 12.dp),
+                style = MaterialTheme.typography.labelLarge,
+                color = Color.Gray,
+                fontWeight = FontWeight.Bold,
             )
 
             SetupItem(
@@ -236,6 +244,9 @@ fun SettingsScreen(
             SectionHeading(
                 stringResource(R.string.settings_service),
                 modifier = Modifier.padding(bottom = 12.dp),
+                style = MaterialTheme.typography.labelLarge,
+                color = Color.Gray,
+                fontWeight = FontWeight.Bold,
             )
 
             Card(
@@ -267,6 +278,9 @@ fun SettingsScreen(
             SectionHeading(
                 stringResource(R.string.settings_debug),
                 modifier = Modifier.padding(bottom = 12.dp),
+                style = MaterialTheme.typography.labelLarge,
+                color = Color.Gray,
+                fontWeight = FontWeight.Bold,
             )
 
             Card(
@@ -294,6 +308,9 @@ fun SettingsScreen(
             SectionHeading(
                 stringResource(R.string.about_title),
                 modifier = Modifier.padding(bottom = 12.dp),
+                style = MaterialTheme.typography.labelLarge,
+                color = Color.Gray,
+                fontWeight = FontWeight.Bold,
             )
 
             Card(

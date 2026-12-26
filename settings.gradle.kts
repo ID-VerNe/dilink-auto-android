@@ -25,6 +25,7 @@ rootProject.name = "DiLink-Auto"
 
 include(":protocol-core")
 include(":protocol")
+include(":ui-common")
 include(":app-client")
 include(":app-server")
 include(":vd-server")

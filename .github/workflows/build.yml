@@ -48,7 +48,7 @@ jobs:
       - name: Lint
         run: |
           chmod +x gradlew
-          ./gradlew :app-client:lintDebug :app-server:lintDebug :vd-server:lintDebug :protocol:lintDebug detekt spotlessCheck
+          ./gradlew :ui-common:lintDebug :app-client:lintDebug :app-server:lintDebug :vd-server:lintDebug :protocol:lintDebug detekt spotlessCheck
 
   build-and-test:
     runs-on: ubuntu-latest
@@ -74,7 +74,7 @@ jobs:
       - name: Build and test
         run: |
           chmod +x gradlew
-          ./gradlew :app-client:assembleDebug :app-client:testDebugUnitTest :vd-server:testDebugUnitTest :app-server:testDebugUnitTest :protocol-core:test :protocol:testDebugUnitTest
+          ./gradlew :ui-common:testDebugUnitTest :app-client:assembleDebug :app-client:testDebugUnitTest :vd-server:testDebugUnitTest :app-server:testDebugUnitTest :protocol-core:test :protocol:testDebugUnitTest
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4

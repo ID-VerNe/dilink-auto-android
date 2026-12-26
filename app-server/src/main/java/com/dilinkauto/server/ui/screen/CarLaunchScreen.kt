@@ -72,18 +72,18 @@ import com.dilinkauto.server.R
 import com.dilinkauto.server.service.AudioSwitchBlockReason
 import com.dilinkauto.server.service.CarConnectionService
 import com.dilinkauto.server.service.audioSwitchState
-import com.dilinkauto.server.ui.AdaptiveScrollColumn
 import com.dilinkauto.server.ui.InfoBar
 import com.dilinkauto.server.ui.InfoChipList
-import com.dilinkauto.server.ui.LabeledSwitchRow
-import com.dilinkauto.server.ui.ScreenTitle
-import com.dilinkauto.server.ui.SectionHeading
 import com.dilinkauto.server.ui.theme.CarThemeMode
 import com.dilinkauto.server.ui.theme.CardElevatedColor
 import com.dilinkauto.server.ui.theme.OutlineBorderColor
 import com.dilinkauto.server.ui.theme.SuccessColor
 import com.dilinkauto.server.ui.theme.WarningColor
 import com.dilinkauto.server.ui.theme.carColors
+import com.dilinkauto.ui.common.AdaptiveScrollColumn
+import com.dilinkauto.ui.common.LabeledSwitchRow
+import com.dilinkauto.ui.common.ScreenTitle
+import com.dilinkauto.ui.common.SectionHeading
 
 /**
  * Full-screen launch / connection screen — no nav bar, connection-focused.

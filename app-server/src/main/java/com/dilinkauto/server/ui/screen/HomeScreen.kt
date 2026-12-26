@@ -83,8 +83,6 @@ import com.dilinkauto.server.R
 import com.dilinkauto.server.ServerApp
 import com.dilinkauto.server.data.PinnedAppsRepository
 import com.dilinkauto.server.service.CarConnectionService
-import com.dilinkauto.server.ui.LabeledSwitchRow
-import com.dilinkauto.server.ui.ScreenTitle
 import com.dilinkauto.server.ui.theme.CommunicationColor
 import com.dilinkauto.server.ui.theme.MusicColor
 import com.dilinkauto.server.ui.theme.NavBarBackgroundColor
@@ -93,6 +91,8 @@ import com.dilinkauto.server.ui.theme.OtherColor
 import com.dilinkauto.server.ui.theme.OutlineBorderColor
 import com.dilinkauto.server.ui.theme.PinnedColor
 import com.dilinkauto.server.ui.theme.carColors
+import com.dilinkauto.ui.common.LabeledSwitchRow
+import com.dilinkauto.ui.common.ScreenTitle
 import kotlinx.coroutines.delay
 import kotlin.math.max
 
