@@ -15,7 +15,7 @@
 
 | 项 | 位置 / 规则 |
 |---|---|
-| 版本号来源 | 发版时由 `Build (Release)` 按 UTC+8 现算 `YYYYMMDD-HHMM`（`scripts/compute_release_version.py`，撞已有 tag 自动分钟 +1），通过 `-Papp.versionName` 注入构建；`gradle.properties` 的 `app.versionName` 只作本地默认值 |
+| 版本号来源 | 发版时由 `Build (Release)` 按 UTC+8 现算 `YYYYMMDD-HHMM`（`scripts/compute_release_version.py --fetch`，撞已有 tag 自动分钟 +1），通过 `-Papp.versionName` 注入构建；`gradle.properties` 的 `app.versionName` 只作本地默认值。脚本的 `--now` 参数**仅用于测试隔离**：指定 `--now` 且不带 `--fetch` 时既不读本地 git tag 也不 fetch 远端，已存在 tag 仅来自 `--existing-tag`；真实发版必须带 `--fetch`（issue #394 OBS-4） |
 | `versionCode` | **由 `app.versionName` 派生**：`20261117-2247` → `26111722`（`YYMMDDHH`）。不要再手填 |
 | 正式发版 tag | `vYYYYMMDD-HHMM`（如 `v20261225-1800`），由 `Build (Release)` 在发布时用 `action-gh-release` 创建，不再手推 |
 | 预发布 tag | 历史形态 `vX.Y.Z-dev-N`，触发 `Build (Pre-Release)`；日期版本不走这条 |
@@ -114,11 +114,12 @@ $sdk = "C:\Users\VerNe\AppData\Local\Android\Sdk\build-tools\36.0.0"
 ## 4. 发布流程（照抄即可，issue #390 起自动发版）
 
 1. **走 PR 合并到 `main`**（AGENTS.md §3 那五步），CI `Build (Main)` 全绿。不需要改 `gradle.properties` 的 `app.versionName`，也不需要打 tag。
-2. **等待 `Build (Release)` 自动跑完**：`push main` 触发（`paths-ignore` 跳过 `docs/**`、`*.md` 等纯文档提交），手动 `workflow_dispatch` 也会走同一条门禁链路：
-   - **前置阻塞门禁（`verify` job）**：以只读权限（`contents: read`）、不挂载 `environment: release` 且不注入任何 `RELEASE_*` 签名 secret 的方式调用 `.github/workflows/verify-reusable.yml`，执行 `python3 -m unittest discover -s scripts/tests -v`、`:app-client:lintDebug` 与 `:app-client:assembleDebug :app-client:testDebugUnitTest :vd-server:testDebugUnitTest`。任一失败都会阻断 `release` job，不创建 GitHub Release，`/releases/latest/download/update.json` 维持上一个已知可用版本。
-   - **签名与发布（`release` job，`needs: [verify]`）**：仅在 `verify` 通过后才执行，单独授予 `contents: write` 权限并挂载 `environment: release`；开头用 `scripts/compute_release_version.py --fetch` 按 UTC+8 现算 `YYYYMMDD-HHMM`（撞已有 tag 自动分钟 +1），构建时以 `-Papp.versionName=...` 注入；`gradle.properties` 只作本地默认值。
+2. **等待 `Build (Release)` 自动跑完**：`push main` 触发（`paths-ignore` 跳过 `docs/**`、`*.md` 等纯文档提交），手动 `workflow_dispatch` 也会走同一条三段式门禁链路（workflow 顶层权限为 `contents: read`）：
+   - **前置阻塞门禁（`verify` job）**：以只读权限（`contents: read`）、不挂载 `environment: release` 且不注入任何 `RELEASE_*` 签名 secret 的方式调用 `.github/workflows/verify-reusable.yml`，执行 `python3 -m unittest discover -s scripts/tests -v`、`:app-client:lintDebug` 与 `:app-client:assembleDebug :app-client:testDebugUnitTest :vd-server:testDebugUnitTest`。任一失败都会阻断后续 `build` 与 `publish` job，不创建 GitHub Release，`/releases/latest/download/update.json` 维持上一个已知可用版本。
+   - **只读构建与校验（`build` job，`needs: verify`）**：继承顶层 `contents: read` 权限、**不**挂载 `environment: release`；开头用 `scripts/compute_release_version.py --fetch` 按 UTC+8 现算 `YYYYMMDD-HHMM`（撞已有 tag 自动分钟 +1），复用 runner 预装 Android SDK（仅补缺 `platforms;android-34` / `build-tools;34.0.0`），解码 keystore 后以 `-Papp.versionName=...` 构建正式包；依次通过签名校验、证书指纹校验、`aapt2` 产物版本断言后，生成截断后的 `release-notes.md` 与 `update.json`，最后将四个产物上传为 workflow artifact（`dilink-auto-release-<version>`）。
+   - **独立写权限发布（`publish` job，`needs: build`）**：仅在 `build` 通过后执行，单独授予 `contents: write` 权限并挂载 `environment: release`，下载 `build` 上传的产物并用 `softprops/action-gh-release@v2` 创建 tag 与 GitHub Release（不触碰源码、Gradle 或 keystore）。`build-pre-release.yml` 同样采用只读 `build` + 写权限 `publish` 的拆分结构。
 3. **盯流水线**：`gh run list -R ID-VerNe/dilink-auto-android --workflow build-release.yml --limit 3`，`gh run watch <id>` 到 success。
-4. **验收资产**：流水线内已强制跑两道签名门禁（`Verify embedded car APK signature`、`Verify release APK certificate fingerprint`，期望指纹 `84417b25…36a`），并生成 `update.json`。可再核对：
+4. **验收资产**：`build` job 内已强制跑三道产物门禁——`Verify embedded car APK signature`（比对内嵌车机包与 release 车机包证书摘要）、`Verify release APK certificate fingerprint`（校验两份正式 APK 指纹逐字匹配 `84417b25…36a`）、`Verify staged APK package and versionName`（`scripts/verify_apk_version.py` 用 `aapt2 dump badging` 断言 `dist/DiLinkAuto-Phone.apk` 为 `com.dilinkauto.client`、`dist/DiLinkAuto-Car.apk` 为 `com.dilinkauto.server` 且 `versionName` 与本次 CI 计算值一致，issue #394 OBS-1）——再生成 `update.json`。可再核对：
    ```powershell
    $env:NO_PROXY=""
    gh release view -R ID-VerNe/dilink-auto-android --json tagName,assets
@@ -126,7 +127,9 @@ $sdk = "C:\Users\VerNe\AppData\Local\Android\Sdk\build-tools\36.0.0"
    应看到 `DiLinkAuto-Phone.apk`、`DiLinkAuto-Car.apk`、`update.json` 三个资产；人工抽检下载后跑第 3 节的 `apksigner`，指纹必须一致；不一致就删除该 Release 资产，修复后用 `workflow_dispatch` 发新版本。
 5. **在 issue 贴证据**：run 链接 + `gh release view` / `update.json` 原始输出。
 
-> Release notes 由 `scripts/release_notes.py` 生成（issue #394 OBS-5）：默认只展开**最近 60 条**提交，整段 UTF-8 超过 **12000 字节**时再从最旧保留行继续裁剪，被省略条数写入结尾提示（完整列表用提示里的 `git log <range>` 查看）。截断只影响 notes 文本与 `update.json.notes` 体积，不删 git 历史、不改 tag；超大区间的历史 Release 不回溯改写，随下一次成功发版自然替换。
+> **Release notes 截断**（`scripts/release_notes.py`，issue #394 OBS-5）：按上一 tag 取 `<prev_tag>..HEAD`（区间为空或无 tag 时逐级回退到 `HEAD~30..HEAD` / `-30`），默认只展开**最近 60 条**提交，整段 UTF-8 超过 **12000 字节**时再从最旧保留行继续裁剪，被省略条数写入结尾提示（完整列表用提示里的 `git log <range> --no-merges` 查看）。截断只影响 notes 文本与 `update.json.notes` 体积，不删 git 历史、不改 tag；超大区间的历史 Release 不回溯改写，随下一次成功发版自然替换。
+>
+> **内嵌车机 APK 与车机自动更新**（issue #392 / PR #399）：手机端正式包通过 `embedServerApk` 内嵌同证书的 `app-server-release.apk`。开启手机端 `car_auto_update` 开关（`AppPrefs.CAR_AUTO_UPDATE`，默认**关闭**）后，初始握手阶段（非 `STREAMING`，旋转重握手绝不打断流）若经 `CarAutoUpdatePolicy.decide` 判定车机 `appVersionName` 严格落后于手机端（带 5 分钟冷却与 `CarAppInstallHost.installInFlight` 单飞保护），手机会自动通过 WiFi ADB 推送内嵌车机包并在安装完成后重新连接；因此 `Verify embedded car APK signature` 门禁是保障车机自动更新不因签名不一致被拒装的关键防线。
 
 手动补发（不重打旧 tag，按触发时刻算新版本）：
 
@@ -145,8 +148,8 @@ gh workflow run build-release.yml -R ID-VerNe/dilink-auto-android --ref main
 | 4 | `RELEASE_*` 齐全时 debug 变体也用正式签名 | `app-client/build.gradle.kts:83-86` 会把 release signingConfig 套到 debug 变体上，**预发布流水线同样需要 keystore** | `build-pre-release.yml` 也要先解码 keystore |
 | 5 | 未跟踪文件污染版本串 | `.tmp/`（worktree 目录）未忽略时，`BUILD_REVISION` 恒为 `-dirty` | `/.tmp/` 已进 `.gitignore`；发版前仍要 `git status` 复核 |
 | 6 | 签名变更后覆盖安装 | 老包装机 → 新包 `INSTALL_FAILED_UPDATE_INCOMPATIBLE`/签名不一致 | 首次迁移到正式签名时**先卸载旧包**；用户升级说明里要写明 |
-| 7 | 车机内嵌 APK 的变体 | 旧行为固定嵌入 `app-server-debug.apk`（audit B-05）；正式签名后手机端自更新会推 debug 签名包，与车机上已装的正式签名包冲突 | **已修复（issue #37）**：`embedServerApk` 按客户端变体选 `app-server-release.apk` / `app-server-debug.apk`；`build-release.yml` 的 `Verify embedded car APK signature` 步骤比对两份产物的证书摘要，不一致即失败 |
-| 8 | `environment: release` 没有保护规则 | 首次运行会自动创建，但 `GET /repos/…/environments` 当前返回 `total_count: 0`，即**没有** required reviewers；issue #390 起 push 到 `main` 即由 `Build (Release)` 自动发版，不再靠推 tag 触发 | 想加审批闸门需要手建 environment 并配置 reviewers；不要以为写了 `environment:` 就有闸门 |
+| 7 | 车机内嵌 APK 的变体 | 旧行为固定嵌入 `app-server-debug.apk`（audit B-05）；正式签名后手机端手动安装或握手自动更新（`car_auto_update`，issue #392）会推 debug 签名包，与车机上已装的正式签名包冲突 | **已修复（issue #37）**：`embedServerApk` 按客户端变体选 `app-server-release.apk` / `app-server-debug.apk`；`build-release.yml` 的 `Verify embedded car APK signature` 步骤比对两份产物的证书摘要，不一致即失败 |
+| 8 | `environment: release` 没有保护规则 | `build-release.yml` 与 `build-pre-release.yml` 均已将 `environment: release` 收敛到独立的 `publish` job（`contents: write`），但 `GET /repos/…/environments` 当前返回 `total_count: 0`，即**没有** required reviewers；issue #390 起 push 到 `main` 通过 `verify` 与 `build` 后即由 `publish` 自动发版 | 想加审批闸门需要手建 environment 并配置 reviewers；不要以为写了 `environment:` 就有闸门 |
 | 9 | GitHub 标签过滤器的 `+` 语义 | 分支/标签过滤器里 `+` 表示"前一个字符一次或多次"，`v[0-9]+.[0-9]+.[0-9]+` 才能匹配 `v1.0.2`；它不是正则 | 改 tag 规则时按这个语义写，别用正则直觉 |
 | 10 | 历史 tag 的资产不会自动更新 | 改了构建配置后，旧 tag 的 Release 资产仍是旧包 | 用新 tag 发新版本；**不要**删 tag 重推 |
 | 11 | PowerShell 读 `local.properties` | `sdk.dir` 值带 `C\:\\…` 转义，直接喂给 `Get-ChildItem -Directory` 会报错 | 脚本里直接用 `C:\Users\VerNe\AppData\Local\Android\Sdk` 硬编码或用 `-LiteralPath` |
