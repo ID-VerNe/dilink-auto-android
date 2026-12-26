@@ -25,6 +25,9 @@ import java.util.concurrent.atomic.AtomicInteger;
 public class UsbAdbConnection {
     private static final String TAG = "UsbAdbConnection";
 
+    /** stdin 写完后等命令结束（读满 → sha256sum → mv）的整体预算（issue #470）。 */
+    private static final long INPUT_TIMEOUT_MS = 60_000L;
+
     private final Context context;
     private UsbDeviceConnection connection;
     private UsbEndpoint endpointIn;
@@ -34,6 +37,12 @@ public class UsbAdbConnection {
     private final ConcurrentHashMap<Integer, BlockingQueue<byte[]>> streamData = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<Integer, Integer> streamPeerIds = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<Integer, Boolean> streamClosed = new ConcurrentHashMap<>();
+
+    /**
+     * 每个流的 A_OKAY 流控信号（issue #470）：向 shell 流写 stdin（A_WRTE）时对端每消费一包回一个
+     * A_OKAY，拿到许可才发下一包。普通 shell() 不注册信号量，A_OKAY 分支的 release 为 no-op。
+     */
+    private final ConcurrentHashMap<Integer, Semaphore> streamOkays = new ConcurrentHashMap<>();
     private volatile boolean connected = false;
     private volatile boolean closed = false;
     private Thread readerThread;
@@ -210,6 +219,101 @@ public class UsbAdbConnection {
     }
 
     /**
+     * 执行 shell 命令并把 {@code input} 写入其 stdin，同步等待命令结束并返回输出（issue #470）。
+     *
+     * 用途：车机经 USB ADB 把内嵌 {@code vd-server.jar} 流式写入手机 shell 私有目录。
+     * 按协商的 {@code maxPayload} 分块发 A_WRTE，每块等 A_OKAY 许可再发下一块（流控）；
+     * 任何超时、对端提前 A_CLSE 或传输异常返回 null（fail-closed，调用方必须校验输出里的 marker）。
+     */
+    public String shellWithInput(String command, byte[] input) {
+        return shellWithInput(command, input, INPUT_TIMEOUT_MS);
+    }
+
+    public String shellWithInput(String command, byte[] input, long timeoutMs) {
+        if (input == null) return null;
+        int localId = nextLocalId.getAndIncrement();
+        BlockingQueue<byte[]> queue = new LinkedBlockingQueue<>();
+        Semaphore okSignals = new Semaphore(0);
+        streamData.put(localId, queue);
+        streamClosed.put(localId, false);
+        streamOkays.put(localId, okSignals);
+
+        CompletableFuture<Void> openFuture = new CompletableFuture<>();
+        pendingOpens.put(localId, openFuture);
+        sendRaw(AdbProtocol.encodeOpen(localId, "shell:" + command));
+
+        try {
+            openFuture.get(10, TimeUnit.SECONDS);
+        } catch (Exception e) {
+            logE("shellWithInput open failed: " + e.getMessage());
+            cleanup(localId);
+            return null;
+        }
+
+        try {
+            Integer peerId = streamPeerIds.get(localId);
+            if (peerId == null) {
+                logE("shellWithInput: no peer id for stream " + localId);
+                return null;
+            }
+            // 建流 A_OKAY 的许可与数据包无关，先排空
+            while (okSignals.tryAcquire()) {
+                // drain
+            }
+            int offset = 0;
+            while (offset < input.length) {
+                if (Boolean.TRUE.equals(streamClosed.get(localId))) {
+                    logW("shellWithInput: stream closed early at offset " + offset + "/" + input.length);
+                    return null;
+                }
+                int chunkSize = Math.min(maxPayload, input.length - offset);
+                byte[] chunk = java.util.Arrays.copyOfRange(input, offset, offset + chunkSize);
+                sendRaw(AdbProtocol.encodeWrite(localId, peerId, chunk));
+                offset += chunkSize;
+                if (!okSignals.tryAcquire(10, TimeUnit.SECONDS)) {
+                    logW("shellWithInput: A_OKAY timeout at offset " + offset + "/" + input.length);
+                    return null;
+                }
+                if (Boolean.TRUE.equals(streamClosed.get(localId))) {
+                    logW("shellWithInput: stream closed early at offset " + offset + "/" + input.length);
+                    return null;
+                }
+            }
+
+            long deadline = System.currentTimeMillis() + timeoutMs;
+            StringBuilder sb = new StringBuilder();
+            while (!Boolean.TRUE.equals(streamClosed.get(localId)) && System.currentTimeMillis() < deadline) {
+                try {
+                    byte[] data = queue.poll(5, TimeUnit.SECONDS);
+                    if (data != null) {
+                        sb.append(new String(data));
+                    } else if (Boolean.TRUE.equals(streamClosed.get(localId))) {
+                        break;
+                    }
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    return null;
+                }
+            }
+            if (!Boolean.TRUE.equals(streamClosed.get(localId))) {
+                logW("shellWithInput timed out after " + timeoutMs + "ms: " + command);
+                return null;
+            }
+            byte[] remaining;
+            while ((remaining = queue.poll()) != null) {
+                sb.append(new String(remaining));
+            }
+            return sb.toString();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return null;
+        } finally {
+            streamOkays.remove(localId);
+            cleanup(localId);
+        }
+    }
+
+    /**
      * Returns diagnostic info about the ADB key (fingerprint, path, whether loaded or generated).
      * Written to a file on the phone for debugging USB auth issues.
      */
@@ -277,6 +381,7 @@ public class UsbAdbConnection {
         streamData.clear();
         streamPeerIds.clear();
         streamClosed.clear();
+        streamOkays.clear();
         pendingOpens.clear();
         log("USB ADB closed");
     }
@@ -407,6 +512,10 @@ public class UsbAdbConnection {
                 if (future != null) {
                     future.complete(null);
                 }
+                Semaphore okSignal = streamOkays.get(arg1);
+                if (okSignal != null) {
+                    okSignal.release();
+                }
                 break;
 
             case AdbProtocol.A_WRTE:
@@ -425,6 +534,11 @@ public class UsbAdbConnection {
             case AdbProtocol.A_CLSE:
                 // Stream closed by device
                 streamClosed.put(arg1, true);
+                // 唤醒可能正在等 A_OKAY 的 stdin 写入方，避免对端提前关流时白等到超时
+                Semaphore closedSignal = streamOkays.get(arg1);
+                if (closedSignal != null) {
+                    closedSignal.release();
+                }
                 break;
         }
     }

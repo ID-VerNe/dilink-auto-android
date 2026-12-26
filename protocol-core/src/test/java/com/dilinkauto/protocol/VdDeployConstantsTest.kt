@@ -86,6 +86,52 @@ class VdDeployConstantsTest {
     }
 
     @Test
+    fun `stage command with exactBytes reads exact byte count via head and keeps fail-closed checks`() {
+        // issue #470：车机经 ADB shell 流写 stdin 时用 head -c N 读满即退出，不依赖 CLSE 当 EOF。
+        val sha = "b".repeat(64)
+        val exactCmd = VdDeploy.stageJarFromStdinCommand(sha, exactBytes = 1_403_022)
+        assertTrue("exactBytes 版本必须用 head -c N 读精确字节数: $exactCmd", exactCmd.contains("head -c 1403022 > \"\$tmp\""))
+        assertFalse("exactBytes 版本不得再用 cat 读至 EOF: $exactCmd", exactCmd.contains("(cat > "))
+        assertTrue("仍须校验 sha256sum: $exactCmd", exactCmd.contains("sha256sum"))
+        assertTrue("仍须比对期望摘要: $exactCmd", exactCmd.contains("'$sha'"))
+        assertTrue("仍须原子 mv: $exactCmd", exactCmd.contains("mv -f"))
+        assertTrue("仍须输出 STAGE_OK 标记: $exactCmd", exactCmd.contains(VdDeploy.STAGE_OK_MARKER))
+        assertTrue("失败仍须 fail-closed exit 1: $exactCmd", exactCmd.contains("exit 1"))
+
+        val defaultCmd = VdDeploy.stageJarFromStdinCommand(sha)
+        assertTrue("默认（Shizuku）路径保持 cat 读至 EOF: $defaultCmd", defaultCmd.contains("(cat > \"\$tmp\""))
+        assertFalse("默认路径不得引入 head -c: $defaultCmd", defaultCmd.contains("head -c"))
+    }
+
+    @Test
+    fun `stage command rejects non-positive exactBytes and keeps path sha whitelist`() {
+        val sha = "c".repeat(64)
+        for (bad in listOf(0, -1)) {
+            var threw = false
+            try {
+                VdDeploy.stageJarFromStdinCommand(sha, exactBytes = bad)
+            } catch (_: IllegalArgumentException) {
+                threw = true
+            }
+            assertTrue("exactBytes=$bad 必须被拒绝", threw)
+        }
+        var threwPath = false
+        try {
+            VdDeploy.stageJarFromStdinCommand(sha, "/sdcard/DiLinkAuto/vd-server.jar", exactBytes = 16)
+        } catch (_: IllegalArgumentException) {
+            threwPath = true
+        }
+        assertTrue("exactBytes 版本仍必须拒绝 /sdcard 路径", threwPath)
+        var threwSha = false
+        try {
+            VdDeploy.stageJarFromStdinCommand("deadbeef", exactBytes = 16)
+        } catch (_: IllegalArgumentException) {
+            threwSha = true
+        }
+        assertTrue("exactBytes 版本仍必须拒绝非法摘要", threwSha)
+    }
+
+    @Test
     fun `kill commands locate with pgrep and kill by pid, never pkill -f`() {
         // 2026-10-10 MI 9 实测：`pkill -f` 会连发起它的 wrapper shell 一起杀
         // （adb 返回 137），"这次 kill 命中没有"从此不可读。强杀改用与探针同一套
