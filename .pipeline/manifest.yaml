@@ -5,4 +5,8 @@ adopted_commit: 2f56b345cb29130ad47e8dbdd6dad58117c6cb9d
 project_type: android-app
 owner: ID-VerNe
 exemptions:
-  []
+  # issue #472（sev/P1，CI build-and-test 偶发被两例测试计数竞态卡红）：Owner 2026-12-26 在会话中
+  # 书面批准 PIPE-WIP-002 例外，允许在已有 4 个 open PR（#471/#467/#434/#427）时再开 #472 修复 PR。
+  - rule: PIPE-WIP-002
+    reason: "issue #472 sev/P1 偶发卡红所有 PR 门禁，Owner 2026-12-26 批准按 PIPE-WIP-004 临时超额开修复 PR"
+    expires: 2026-12-31

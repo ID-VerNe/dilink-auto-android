@@ -143,6 +143,12 @@ class CarTouchSenderTest {
         assertTrue(sender.sendTextEditorAction(3))
 
         assertTrue("Text frames received within timeout", latch.await(3, TimeUnit.SECONDS))
+        // sendTextFrame 先写帧、后递增 sendCount：服务端收到帧触发 latch 时计数可能尚未更新，
+        // 有界等待计数落定再断言（与 testSendCountAndMultiBatchIncrements 同一写法，issue #472）。
+        val countDeadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3)
+        while (sender.getSendCount() < 3L && System.nanoTime() < countDeadline) {
+            Thread.sleep(10)
+        }
         assertEquals(3L, sender.getSendCount())
 
         val byType = received.associate { it.first to it.second }
