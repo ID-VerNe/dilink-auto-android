@@ -1,10 +1,8 @@
 package com.dilinkauto.desktop
 
-import com.dilinkauto.desktop.deploy.AdbDeploy
 import com.dilinkauto.desktop.deploy.AdbDeployer
 import com.dilinkauto.desktop.log.DesktopLog
 import com.dilinkauto.protocol.HandshakeResponse
-import com.dilinkauto.protocol.VdDeployArgs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -25,8 +23,6 @@ import java.util.concurrent.atomic.AtomicLong
 internal class ProbeRunner(
     private val config: DesktopConfig,
     private val log: DesktopLog,
-) {
-
     /**
      * **会话级持有**的 adb 部署器（audit WIN-02）。
      *
@@ -35,7 +31,9 @@ internal class ProbeRunner(
      * `deploy()` 返回时就被 `finally` 关掉 —— 而那一刻 VD server 刚启动，于是
      * 引擎在绑定 9638/9639 之前被回收，探针的 ADB 分支 100% 不可用。
      */
-    private val deployer = AdbDeployer()
+    private val deployer: AdbDeployer = AdbDeployer(),
+    private val devModeEnabled: () -> Boolean = { System.getenv("DILINK_DEV_MODE") == "1" },
+) {
 
     fun run() {
         val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
@@ -84,33 +82,18 @@ internal class ProbeRunner(
      * 失败一律抛出终止会话（audit WIN-06）：手机侧只在成功时回 `VD_PORTS_BOUND`，
      * 静默返回会让探针一直挂在那里打印 `fps=0`，看不出原因。
      */
-    private suspend fun deployVdServer(response: HandshakeResponse, localHost: String?) {
-        if (System.getenv("DILINK_DEV_MODE") != "1") {
+    internal suspend fun deployVdServer(response: HandshakeResponse, localHost: String?) {
+        if (!devModeEnabled()) {
             log.warn(TAG, "手机无 Shizuku，且未设 DILINK_DEV_MODE=1 —— 无法部署 VD server")
             throw IOException("未设 DILINK_DEV_MODE=1，无法部署 VD server")
         }
-        // 对端可控字段的白名单校验（audit D-01，与 DesktopApp 同一套）：
-// adbPort 只允许标准端口，vdServerJarPath 必须落在 shell 私有目录 /data/local/tmp/dilink-auto/ 下，
-        // 且必须携带合法的 SHA-256 摘要。
-        AdbDeploy.checkAdbPort(response.adbPort)
-        val jarPath = AdbDeploy.sanitizeJarPath(response.vdServerJarPath)
-        val jarSha256 = AdbDeploy.checkJarSha256(response.vdServerJarSha256)
-        val deployed = deployer.deploy(
+        deployer.deployFromHandshake(
             config = config,
-            adbPort = response.adbPort,
-            jarPath = jarPath,
-            expectedSha256 = jarSha256,
-            phoneVdWidth = response.vdWidth,
-            phoneVdHeight = response.vdHeight,
-            carHost = localHost?.takeIf { it.isNotBlank() } ?: VdDeployArgs.CAR_HOST_ANY,
-            allowedPackages = response.allowedPackages,
-            authToken = response.sessionAuthToken,
-            lifecycleTokenHex = response.lifecycleToken.ifEmpty { null },
+            response = response,
+            localHost = localHost,
+            failureMessage = "ADB 部署 VD server 失败 —— 详见上面的 adb 日志",
             log = { log.info("adb", it) },
         )
-        if (!deployed) {
-            throw IOException("ADB 部署 VD server 失败 —— 详见上面的 adb 日志")
-        }
     }
 
     private companion object {
