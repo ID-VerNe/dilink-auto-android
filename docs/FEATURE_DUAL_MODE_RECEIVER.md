@@ -1,6 +1,6 @@
 # 功能：接收服务端"模式"按钮（车机反向控制 / 代理转发）+ VD→投屏自动降级
 
-状态（2026-12-05 复核）：`ScreenMode` 枚举与 `CaptureModePolicy` 降级策略已在 `protocol-core` 落地并由 `CaptureModePolicyTest`（6 例）锁定；上层 UI / 协议帧 / `MediaProjection` 采集通道 / 中继转发与真机验证均**未落地**，对应待办见 §5（当前均**未开单**）。
+状态（2026-12-26 复核）：`ScreenMode` 枚举与 `CaptureModePolicy` 降级策略已在 `protocol-core` 落地并由 `CaptureModePolicyTest`（6 例）锁定；上层 UI / 协议帧 / `MediaProjection` 采集通道 / 中继转发与真机验证均**未落地**，对应待办见 §5（当前均**未开单**）。底层 `vd-server` 部署/暂存安全契约（#407、#414、#420、#471）与 AndroidX Compat 广播/Intent 迁移（#468）已在主线落地，见 §2 现状基线。
 
 ## 1. 需求（用户原述归纳）
 在"接收服务端"的接收页加一个 **"模式"** 按钮，在两形态间切换：
@@ -11,7 +11,13 @@
 
 ## 2. 代码勘察结论（现状）
 - 现有管线是**单向**：`手机采集 → 编码 H.264 → 接收端(车机 app-server / 桌面 app-desktop) 解码+回注触摸`。
-- 已具备：vd-server 采集（`vd-server/VirtualDisplayCreator`+`PipelineServer`）、手机侧 `VirtualDisplayClient`、车机 `CarConnectionService`、桌面 `DesktopConnectionService`、ADB/Shizuku 部署。
+- 已具备：vd-server 采集（`vd-server/VirtualDisplayCreator`+`PipelineServer`）、手机侧 `VirtualDisplayClient`、车机 `CarConnectionService`（`CarSessionCoordinator` / `CarAdbTracker` / `VdServerDeployer` / `VdJarStaging`）、桌面 `DesktopConnectionService`、ADB/Shizuku 部署。
+- **当前 `vd-server` 部署与安全基线（#407、#414、#420、#471）**：
+  - 单源打包：`:vd-server:packageVdServerJar` 产出确定性 `vd-server.jar`，同时嵌入 `app-client/src/main/assets/` 与 `app-server/src/main/assets/`。
+  - Shell 私有路径与 SHA-256 校验（fail-closed）：部署 `CLASSPATH` 固定指向 shell 私有目录 `VdDeploy.JAR_PATH`（`/data/local/tmp/dilink-auto/vd-server.jar`，拒绝 `/sdcard/` 与目录穿越），启动前及 `exec app_process` 命令行内双重核验 64 位 SHA-256 摘要（`VdDeploy.verifyJarSha256Command`、`VD_VERIFY_OK`）。
+  - ADB stdin 暂存与 TCP fail-closed：无 Shizuku 时，车机 `VdJarStaging` 先核对内嵌 `vd-server.jar` 摘要与握手期望一致，再经 ADB shell stdin（`VdDeploy.stageJarFromStdinCommand` + `VD_STAGE_OK` 标记，原子 `mv`）暂存到手机；USB 与 TCP ADB 同步命令统一解析 stdout 标记，不再把流关闭误判为成功。
+  - 每会话认证：`VdDeploy.buildDeployPlan` 与 `PipelineServer` 强制校验每会话令牌（`VdSessionAuth.ENV_AUTH_TOKEN`）及生命周期通道令牌（`VdLifecycle.ENV_LIFECYCLE_TOKEN`），缺令牌或非法令牌一律 fail-closed 拒绝部署/接入。
+- **AndroidX Compat 广播与 Intent 基线（#468）**：车机与手机端动态广播统一使用 `ContextCompat.registerReceiver(..., ContextCompat.RECEIVER_NOT_EXPORTED)`（`CarAdbTracker`、`ClockProvider`、`ConnectionService`、`PhoneBatteryReporter`），Parcelable 提取统一使用 `IntentCompat.getParcelableExtra`（`MainActivity`、`CarAdbTracker`）；后续新增 `MediaProjection` 前台服务或接收端模式切换广播/Intent 须沿用该基线。
 - **不存在**：代理/中继转发、反向控制、`MediaProjection` 投屏采集、设备品牌 VD 兼容名单。这些是本功能要新增的。
 
 ## 3. 设计
@@ -46,10 +52,10 @@ enum class ReceiverMode {
 - `protocol-core`：`ScreenMode` + `CaptureModePolicy`（VD 优先 + 息屏→主屏降级阶梯）+ `CaptureModePolicyTest`(6)。
 - 全仓测试覆盖补齐：18 个新测试文件 / 139 用例全绿（见 `docs/IMPLEMENTATION_REPORT_TESTING.md`）。同报告 §5 另记录了后续的"为可测性重构"seam（ADB 帧/加解密、`Connection` 心跳可注入、`AssetSource`、`CarInstaller`、重连退避/图标预算纯函数，约 +44 用例，合计 183，全部行为不变）。
 
-**待办（需一次 brainstorm 敲定 UX + 真机验证，不建议盲改主连线；截至 2026-12-05 均未开单）**
+**待办（需一次 brainstorm 敲定 UX + 真机验证，不建议盲改主连线；截至 2026-12-26 均未开单）**
 1. 明确"接收服务端"到底是哪一端（`app-desktop` 是纯 JVM 无法 VD/screencast；VD/投屏降级须落在 Android 接收端）与两模式的 UX 文案/入口。**未开单**。
-2. `MediaProjection` 采集通道（息屏投屏/主屏投屏）新增实现 + 前台服务权限。**未开单**。
-3. PROXY_RELAY 的转发协议（不解码中继）与两端会话协商。**未开单**。
+2. `MediaProjection` 采集通道（息屏投屏/主屏投屏）新增实现 + 前台服务权限（沿用 #468 的 `ContextCompat.registerReceiver` / `IntentCompat` 规范）。**未开单**。
+3. PROXY_RELAY 的转发协议（不解码中继）与两端会话协商（需兼容 #414 每会话认证令牌与 #420/#471 私有目录 SHA-256 暂存契约）。**未开单**。
 4. VD "是否点亮"判据 + 各品牌降级验证（需真机矩阵）。**未开单**。
 5. "模式"按钮 UI + `ReceiverMode` 状态机接入现有 `CarLaunchScreen` / `DesktopWindow` 而不破坏现有连接/部署主线。**未开单**。
 

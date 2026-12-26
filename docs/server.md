@@ -20,9 +20,9 @@ Car APK is embedded in the phone APK. The phone installs the car app via dadb on
 
 The car app separates the connection flow from the streaming experience into two distinct modes, matching the phone app's approach:
 
-- **Launch mode** (`CarLaunchScreen`): Full-screen, connection-focused. Shows branding, step-by-step connection instructions, connection status, manual IP entry, and the startup DPI / bitrate / FPS inputs. No navigation bar — the entire screen is dedicated to getting connected. Shown when the car app starts and remains until app icons are received from the phone via the control connection.
+- **Launch mode** (`CarLaunchScreen`): Full-screen, connection-focused. Shows branding, step-by-step connection instructions, a focused `ConnectionStatusCard` (status indicator, reconnect / cancel-connect actions, wireless-mode badge, and a settings summary entry), and manual IP entry (`ManualConnectBox`). Startup and display settings live in an on-demand `LaunchSettingsDrawer` (modal right-side drawer on wide `>= 480dp` screens, Material3 `ModalBottomSheet` on narrow screens, PR #453) instead of crowding the main connection card. No navigation bar — the entire screen is dedicated to getting connected. Shown when the car app starts and remains until app icons are received from the phone via the control connection.
 
-- **Streaming mode** (`CarShell` with `PersistentNavBar`): The layout with left navigation bar (Eject / Home / Back / Recent) and content area (app grid, mirror view). Shown once `appList` is non-empty and the state is CONNECTED or STREAMING. During a mid-stream rotation re-handshake, `onCarViewportChanged` sets state to CONNECTING and tears down the VD, but the streaming-layout gate also accepts `state == CONNECTING && appList.isNotEmpty()` so the layout stays put and a "waiting for video" overlay covers the ~2s redeploy gap instead of flashing back to `CarLaunchScreen` (which would destroy the SurfaceView's surface and block decoder restart).
+- **Streaming mode** (`CarShell` with `PersistentNavBar`): The layout with left navigation bar (landscape) or bottom bar (portrait) — `Home / Back / Recent / [Input] / Eject` in the left rail, reversed in portrait so the destructive `Eject` button stays isolated at the end (#417) — plus adaptive quick-launch app shortcuts (#428) and the content area (compact 44dp utility header + app grid + slim 52dp dockable media bar on `Screen.HOME`, mirror view + persistent collapsible mini-player overlay on `Screen.APP`, #421/#435). Shown once `appList` is non-empty and the state is CONNECTED or STREAMING. During a mid-stream rotation re-handshake, `onCarViewportChanged` sets state to CONNECTING and tears down the VD, but the streaming-layout gate also accepts `state == CONNECTING && appList.isNotEmpty()` so the layout stays put and a "waiting for video" overlay covers the ~2s redeploy gap instead of flashing back to `CarLaunchScreen` (which would destroy the SurfaceView's surface and block decoder restart).
 
 The transition trigger: when the phone sends `APP_LIST` via the control connection and the connection state reaches CONNECTED/STREAMING, the UI switches from launch mode to streaming mode.
 
@@ -30,7 +30,7 @@ The transition trigger: when the phone sends `APP_LIST` via the control connecti
 
 ### CarConnectionService
 
-Foreground service managing the connection lifecycle with a parallel prerequisite state machine and 4 dedicated connections. Substantially slimmed down to 407 lines through architectural decoupling (Refs #87, #92), delegating state coordination, ADB tracking, app-list parsing, and audio decoding to dedicated collaborators.
+Foreground service managing the connection lifecycle with a parallel prerequisite state machine and 4 dedicated connections (`service/CarConnectionService.kt`, ~602 lines). Delegates session/network coordination, ADB tracking, app-list parsing, VD deployment, media session, audio focus/decoding, and ambient info providers to dedicated collaborators (Refs #87, #92).
 
 **4-Connection Architecture:**
 - `controlConnection`: handshake, feature negotiation, heartbeat, app commands, DATA channel (app list, media metadata, car logs)
@@ -41,10 +41,10 @@ Foreground service managing the connection lifecycle with a parallel prerequisit
 - Any critical connection dying cascades → full session teardown; audio failure degrades gracefully without killing video
 
 **Parallel Track Architecture & Collaborators (Refs #87, #92):**
-- Delegated to `CarSessionCoordinator`, `CarAdbTracker`, `CarAppListReceiver`, and `AudioPlayer`.
+- Delegated to `CarSessionCoordinator`, `CarAdbTracker`, `CarAppListReceiver`, `VdServerDeployer`, `CarMediaSessionManager`, `AudioPlayer`, and `CarAudioFocusManager`.
 - Reconnect backoff utilizes `BackoffPolicy` from `:protocol-core` rather than ad-hoc calculations.
 - Decoder health monitored via `DecodeLivenessTracker`.
-- `connectionScope`: parent Job for all discovery coroutines, cancelled on disconnect
+- `connectionScope`: parent Job for all discovery coroutines, cancelled on disconnect; `gatewayPollJob`, `discoveryJob`, and `connectJob` are tracked under `withWifiTrackLock` so gateway polling and mDNS discovery never leak or preempt an in-flight TCP handshake to the same `host:port` (#440)
 - Track A and Track B run simultaneously
 - `checkAndAdvance()` evaluates overall state when any prerequisite changes
 - User disconnect: stays IDLE, no auto-reconnect (persisted to SharedPreferences)
@@ -52,23 +52,23 @@ Foreground service managing the connection lifecycle with a parallel prerequisit
 - `handleDisconnect()` runs at most once per session generation (`teardownGuard`): an intentional teardown clears the disconnect listeners, and any re-entry is refused, so one teardown can no longer fan out into 2–4 concurrent reconnect coroutines that each overwrite the previous one's `connectionScope`/`connectJob` (audit S-05)
 
 **Track A — WiFi:**
-- Discovery: gateway IP (hotspot/LAN, retries every 3s) → mDNS → manual IP
+- Discovery: gateway IP (hotspot/LAN via `WifiGatewayProbe`, retries every 3s under a tracked `gatewayPollJob`, #440) → mDNS (`Discovery`, using `NsdManager.ServiceInfoCallback` on API 34+, #466) → manual IP. Automatic hits on the currently connecting `ConnectTarget(host, port)` are skipped while `connectJob` is active, preventing the 3s gateway poll from aborting an in-flight 10s TCP handshake; explicit user actions (`force = true`) or a different target preempt immediately.
 - Control connection: NIO non-blocking SocketChannel connect to phone TCP:9637
-- Handshake (built via `HandshakeFactory.buildHandshakeRequest`): sends viewport dimensions + DPI + appVersionCode + appVersionName + targetFps + `dpiOverride` + `bitrate` → receives phone info + vdServerJarPath + connectionMethod + adjusted VD DPI (`handshakeVdDpi`)
-- On handshake response: waits for `VD_PORTS_BOUND`, then opens video (9638) + input (9639) connections in parallel, sets `wifiReady = true` after all 3 established
+- Handshake (built via `HandshakeFactory.buildHandshakeRequest`): sends viewport dimensions + DPI + appVersionCode + appVersionName + targetFps + `dpiOverride` + `bitrate` + `vdAreaTier` → receives phone info + `vdServerJarPath` + `vdServerJarSha256` + `sessionAuthToken` + `handshakeLifecycleToken` + connectionMethod + adjusted VD DPI (`handshakeVdDpi`) + `handshakeAllowedPackages`
+- On handshake response: waits for `VD_PORTS_BOUND`, then opens video (9638) + input (9639) + audio (9640, when negotiated) connections in parallel, sets `wifiReady = true` after all required channels are established
 - Video: receives H.264 frames via video connection, dispatches to `VideoDecoder`. CONFIG (SPS/PPS) and the most recent IDR are cached inside `VideoDecoder` so the codec can be (re)started at any time; the decoder is NOT started on an offscreen `SurfaceTexture(0)` — decoded frames with no consumer would waste hardware-decode bandwidth and a temporary gralloc allocation. The decoder starts when `MirrorScreen`'s real `SurfaceView` surface becomes available.
 - Touch: delegated to `CarTouchSender` (single-thread executor) via `sendTouchEvent()` / `sendTouchBatch()`
 - Heartbeat: 3s interval, 10s watchdog timeout (control connection only)
 - Reconnect backoff: `CarConnectionService.reconnectBackoffMs(failures)` (companion pure function) — 500ms on the first failure, doubling per failure, capped at 8000ms with the shift clamped. The formula used to be inlined at the call site and never tested (6d25390 extracted both this and the icon budget so the tests exercise the real constants).
 
 **Track B — USB:**
-- Registers `BroadcastReceiver` for `USB_DEVICE_ATTACHED` / `USB_DEVICE_DETACHED` (plus the permission-prompt action). A device that attaches after the one-shot scan re-arms the USB track (audit S-M7).
+- Registers `BroadcastReceiver` for `USB_DEVICE_ATTACHED` / `USB_DEVICE_DETACHED` (plus the permission-prompt action) via `ContextCompat.registerReceiver(..., ContextCompat.RECEIVER_NOT_EXPORTED)` (#468), and unpacks `UsbDevice` extras via `IntentCompat.getParcelableExtra` (#468). A device that attaches after the one-shot scan re-arms the USB track (audit S-M7).
 - `MainActivity` forwards USB intents to the service (`onUsbDeviceFromActivity`), caching the device when the service is not yet bound and delivering exactly once on bind.
 - Scan USB devices for ADB interface
 - USB ADB connect via `UsbAdbConnection` (in protocol/ module), with `logSink` routing all ADB auth logs to `CarLogWriter`
 - A mid-session USB detach ends the live session through the same teardown path a real disconnect uses (audit S-M7): the session is half-dead — UI still says STREAMING but every later rotation re-handshake would fail — so it returns to IDLE and reconnects cleanly.
 - Launches phone app via `am start -n` using the shared `AppTargets.PHONE_MAIN_ACTIVITY` constant (issue #345: vd-server's black-mask host launch uses the same single source)
-- Dev mode: TCP ADB path uses `RemoteAdbController` instead of `UsbAdbConnection`, auto-reconnects on phone IP change
+- Dev mode: TCP ADB path uses `RemoteAdbController` instead of `UsbAdbConnection`, auto-reconnects on phone IP change, and shares `CarAdbTracker.runTcpAdbBackoffAttempts` (driven by `TcpAdbReconnectPolicy`, #456) across both `startTcpAdbTrack` and post-reset reconnects (`scheduleTcpAdbReconnect`).
 
 **State Flows:**
 - `_state`, `_phoneName`, `_appList`, `_mediaMetadata`, `_playbackState`: primary state exposed to UI
@@ -96,15 +96,19 @@ Foreground service managing the connection lifecycle with a parallel prerequisit
 
 Manages multi-channel network connections (`service/CarSessionCoordinator.kt`), separating connection orchestration from Android Service lifecycle:
 - Manages four dedicated TCP channels: control (9637), video (9638), input (9639), and audio (9640).
-- Performs initial handshake with `HandshakeFactory`, evaluating `FEATURE_AUDIO` via `isAudioNegotiated`.
+- Tracks `gatewayPollJob`, `discoveryJob`, and `connectJob` under `withWifiTrackLock`, cancelling prior loops cleanly on reconnect/disconnect and skipping duplicate automatic connect attempts while a TCP connect to the same `ConnectTarget(host, port)` is already in flight (#440).
+- Performs initial handshake with `HandshakeFactory`, evaluating `FEATURE_AUDIO` via `isAudioNegotiated`, and receives per-session auth tokens (`sessionAuthToken`, `handshakeLifecycleToken`) and the expected `vd-server.jar` SHA-256 digest (#414, #420).
 - Orchestrates mid-stream rotation re-handshake and black-screen re-handshake on the existing control connection.
-- Dispatches received video to `VideoDecoder`, audio to `AudioPlayer`, and app events to `CarAppListReceiver`.
+- Dispatches received video to `VideoDecoder`, audio to `AudioPlayer`, app events to `CarAppListReceiver`, and playback state updates to `CarMediaSessionManager` (#423).
+- Defers shipping pending crash reports (`flushPendingCrashReport`) until after handshake completion via `CarLogWriter.sendUnconditional` tagged with `CarCrashHandler.LOG_MARKER` so crash reports are not lost when no phone is connected at `onCreate` (#415).
 
 ### CarAdbTracker
 
 Manages USB ADB and TCP ADB connection tracks (`service/CarAdbTracker.kt`):
-- Handles USB broadcast intents, device enumeration, authentication, and background app launching.
-- Maintains TCP ADB fallback logic and monitors consecutive ADB failures (`noAdbCount >= 3`).
+- Registers USB broadcasts with `ContextCompat.registerReceiver(..., ContextCompat.RECEIVER_NOT_EXPORTED)` and unpacks `UsbDevice` extras with `IntentCompat.getParcelableExtra` (#468).
+- Handles USB device enumeration, authentication, non-ADB USB detach filtering, and background phone-app launching.
+- Maintains TCP ADB fallback logic, monitors consecutive ADB failures (`noAdbCount >= 3`), and shares one backoff loop (`runTcpAdbBackoffAttempts` using `TcpAdbReconnectPolicy`) between `startTcpAdbTrack` and `scheduleTcpAdbReconnect` (#456).
+- Executes synchronous shell commands fail-closed across both USB and TCP ADB (`executeAdb`, `executeAdbWithInput`, `evaluateSyncOutput`): because ADB v1 shell does not return exit codes, the TCP branch now reads stdout via `RemoteAdbController.shellWithOutput` / `shellWithInput` and requires explicit trailing `VD_VERIFY_OK` / `VD_STAGE_OK` / probe markers instead of treating stream closure as success (#471).
 - Tracks ADB state transitions independently of the Wi-Fi streaming state.
 
 ### CarAppListReceiver
@@ -113,13 +117,12 @@ Processes app lists and launcher metadata (`service/CarAppListReceiver.kt`):
 - Decodes incoming app lists and validates icon sizes against `AppIconLimits` (`MAX_ICON_DIM`, `MAX_ICON_BYTES`) to prevent memory exhaustion on low-RAM head units.
 - Manages icon cache population and updates the reactive app list state.
 
-### AudioPlayer
+### AudioPlayer, CarAudioFocusManager & CarMediaSessionManager
 
-Manages AAC-LC audio stream decoding and playback on the car (`audio/AudioPlayer.kt`):
-- **Codec**: Configures `MediaCodec` for AAC-LC audio decoding from `AudioPayload.CONFIG` (`csd-0`).
-- **Jitter Buffer**: Maintains a 150ms jitter buffer (configurable in range 60~200ms) to smooth out Wi-Fi transmission jitter without excessive audio lag.
-- **Playback**: Outputs decoded PCM audio to `AudioTrack` configured for low-latency media playback.
-- **Silence Metrics**: Logs periodic silence frame statistics (`silenceFrames`/`totalFrames`), closing the S23 testing contract against false-green silent passes (issue #84).
+Manages AAC-LC audio stream decoding, car audio focus, and framework media-key routing (#423):
+- **`AudioPlayer`** (`decoder/AudioPlayer.kt`): Configures `MediaCodec` for AAC-LC audio decoding from `AudioPayload.CONFIG` (`csd-0`), maintains a 150ms jitter buffer (configurable 60–200ms) outputting PCM to low-latency `AudioTrack`, and logs periodic silence metrics (`silenceFrames`/`totalFrames`, issue #84).
+- **`CarAudioFocusManager`** (`decoder/CarAudioFocusManager.kt`, `decoder/AudioFocusPolicy.kt`): Requests and abandons API 26+ `AudioFocusRequest` (`AUDIOFOCUS_GAIN`, `USAGE_MEDIA` / `CONTENT_TYPE_MOVIE`, delayed focus supported) through `AudioFocusStateMachine`. Applies volume ducking/muting via `onGainChanged` and dispatches `MediaAction` callbacks on focus loss; all framework calls are wrapped in `try/catch` so audio-focus faults never disrupt video streaming.
+- **`CarMediaSessionManager`** (`service/CarMediaSessionManager.kt`, `service/MediaSessionPolicy.kt`): Creates and activates a framework `android.media.session.MediaSession` (`DiLinkAutoMediaSession`) during `STREAMING` and releases it on disconnect/destroy. Syncs `CarSessionCoordinator.playbackState` into the session's `PlaybackState` so DiLink steering-wheel and hardware media buttons route to the car app, mapping `onPlay`/`onPause`/`onSkipToNext`/`onSkipToPrevious`/`onMediaButtonEvent` (and `MainActivity.onKeyDown`/`onKeyUp` fallback) to phone `MediaAction` commands. All framework calls are exception-isolated.
 
 ### HandshakeFactory
 
@@ -132,7 +135,12 @@ Owns deployment of the vd-server (`PipelineServer`) onto the phone from the car,
 - `deploy()` — runs the availability check, retry, and TCP-ADB fallback. Called from the state machine when both tracks are ready or after a USB-ADB connection completes post-handshake.
 - `deployDirect(controller)` — for the dev-mode TCP-ADB path, which already has a fresh `RemoteAdbController` in hand and bypasses the availability probe.
 
-Reads viewport dims + DPI from the host (which owns the display) via `CarViewport.size`, and reports status through the host's message sink. DPI comes from `handshakeVdDpi` (if the phone adjusted it) or `VideoConfig.calculateOptimalDpi` otherwise. Uses `VdDeploy.buildDeployPlan` for the launch command; the stop side is owned by `VdDeploy.gracefulStopCommand` inside the shared sequence (stop is not part of the plan). Extracted from `CarConnectionService` — which has since been comprehensively refactored down to 407 lines (Refs #87, #92) by extracting `CarSessionCoordinator`, `CarAdbTracker`, and `CarAppListReceiver`.
+Reads viewport dims + DPI from the host (which owns the display) via `CarViewport.size`, and reports status through the host's message sink. DPI comes from `handshakeVdDpi` (clamped by `VdDeployerDpiPolicy` / `maxSafeDpi` against the final car viewport) or `VideoConfig.calculateOptimalDpi` otherwise. Uses `VdDeploy.buildDeployPlan` for the launch command; the stop side is owned by `VdDeploy.gracefulStopCommand` inside the shared sequence (stop is not part of the plan).
+
+**JAR staging, SHA-256 verification & per-session auth (#407, #414, #420, #471):**
+- **Shell-private classpath**: `resolveDeployTarget` enforces that the JAR path stays inside the shell-private directory `VdDeploy.JAR_DIR_PATH` (`/data/local/tmp/dilink-auto/`, default `VdDeploy.JAR_PATH`) and rejects `/sdcard/` or path traversal, and validates a 64-char hex SHA-256 digest (fail-closed).
+- **Embedded JAR ADB stdin staging (`service/VdJarStaging.kt`, #471)**: Before launching, `jarStaging.ensureVerified(jarPath, expectedSha256)` runs `VdDeploy.verifyJarSha256Command` inside the privileged ADB shell. If the phone has no Shizuku (so the JAR is absent or stale), it reads the car APK's embedded `assets/vd-server.jar` (built single-source by `:vd-server:packageVdServerJar`), checks that its SHA-256 matches the phone's handshake digest (refusing to stage on version mismatch), streams it over ADB shell stdin via `VdDeploy.stageJarFromStdinCommand` (verifying `sha256sum` + atomic `mv` + `VD_STAGE_OK` marker), and re-verifies fail-closed. The launch command itself re-verifies SHA-256 immediately before `exec app_process` to close TOCTOU.
+- **Per-session auth**: `buildPlan` fails closed if `sessionCoordinator.sessionAuthToken` fails `VdSessionAuth.isValidAuthToken`, passing both `authToken` and `lifecycleTokenHex` into `VdDeploy.buildDeployPlan`.
 
 **Stopping the old engine**: Stop is a **cooperative sentinel protocol**, not a signal. Measured on MI 9 (2026-10-10): on ART, a bare `SIGTERM` terminates `app_process` immediately and **never runs the JVM shutdown hook**, so `PipelineServer.cleanup()` is skipped — the old `SIGTERM → SIGKILL` two-stage stop was silently equivalent to a force kill. Instead `vdRunDeploySequence` first writes `/sdcard/DiLinkAuto/stop-request` (`VdDeploy.gracefulStopCommand`, must return instantly — the desktop transport has a 5s deadline). The engine's watchdog polls that file, consumes it, and flips `running=false` + unparks every wait point, so `run()` unwinds through its natural exit path and the full `cleanup()` runs. `vdRunDeploySequence` then waits for exit: it polls the phone over ADB with `VdDeploy.probeExitCodeCommand` (exit 0 = alive, exit 1 = gone) for up to 12s (`VdDeploySequence.GRACEFUL_EXIT_TIMEOUT_MS`, polling every 150ms; the measured sentinel→exit latency on MI 9 is **6.1~6.3s**, so the earlier 6s/10s budgets were both too tight) and needs **two consecutive GONE** probes before accepting the exit — a transient false on a transport hiccup must not green-light a launch that races a still-live engine. A probe that could not run at all (`VdProbeResult.UNKNOWN`, transport dead) is accepted immediately so the deploy never stalls. On graceful timeout a force kill (`VdDeploy.killCommandForce`) is issued and the wait retried once with the short 3s (`EXIT_WAIT_TIMEOUT_MS`) budget. Two live engines race for the same VirtualDisplay / DTA / 9638-9639 binds and the loser never runs `cleanup()` — one leaked VD per reconnect, which is what turns the car screen black after a few cycles. The engine additionally deletes a stale sentinel at startup so a request that was never consumed cannot kill the replacement instance. The orchestration itself lives in protocol-core (`VdDeploySequence.kt`) because the car, phone-Shizuku and desktop sites had already drifted into three different "wait for exit" rules.
 
@@ -202,23 +210,25 @@ Report and device-info formatting live in `CarCrashReport` (audit R3-SRP-19), sp
 
 ### RemoteAdbController
 
-Direct ADB client using a persistent TCP ADB connection (`adb/RemoteAdbController.kt`). Uses `TcpAdbConnection` which keeps a single socket open for all commands. Provides `shell`, `shellBackground` (keeps ADB stream open — prevents `app_process` from being killed by a non-interactive shell exit), `shellNoWait`, and `disconnect`. Used by the dev-mode TCP-ADB path and by `VdServerDeployer.deployDirect`.
+Direct ADB client using a persistent TCP ADB connection (`adb/RemoteAdbController.kt`). Uses `TcpAdbConnection` which keeps a single socket open for all commands. Provides `shell`, `shellWithOutput`, `shellWithInput` (writes stdin bytes and captures stdout for fail-closed marker checks in #471), `shellBackground` (keeps ADB stream open — prevents `app_process` from being killed by a non-interactive shell exit), `shellNoWait`, and `disconnect`. Used by the dev-mode TCP-ADB path and by `VdServerDeployer.deployDirect`.
 
 ### CarShell
 
 Top-level car shell: streaming layout (mirror + nav bar) or launch screen (`ui/screen/CarShell.kt`). Extracted from `MainActivity` so the Activity holds only its lifecycle concerns (service binding, USB intent forwarding, immersive mode, rotation re-handshake) and this file owns the Compose tree and screen-state routing.
 
-- `showStreamingMode = appList.isNotEmpty() && (isConnected || state == CONNECTING)` — the CONNECTING branch keeps the streaming layout visible during a mid-stream rotation redeploy so the video-wait overlay covers the gap instead of flashing `CarLaunchScreen`.
-- `CarContentArea`: shared content area for both landscape (Row) and portrait (Column) layouts — renders `MirrorContent`, the "waiting for video" overlay when the stream isn't ready, and `HomeContent` when current screen is HOME. The two layout branches differ only in nav-bar placement.
-- App info dialog (`ui/screen/AppInfoDialog.kt`) shown when `appInfoData` is non-null; layout split out of this file (audit R3-SRP-19).
+- `showStreamingMode = hasApps && (isConnected || state == CONNECTING)` — the CONNECTING branch keeps the streaming layout visible during a mid-stream rotation redeploy so the video-wait overlay covers the gap instead of flashing `CarLaunchScreen`.
+- **Leaf-scoped state collection & stable callbacks (#464)**: `CarShell` root only collects low-frequency `state` and `appList`. High-frequency or localized flows are pushed down to dedicated leaf hosts — `InfoChipHost` (time, weather, phone battery, AC), `AppInfoDialogHost` (`appInfoData`), `AcControlSheetHost` (`acState`, only collected while the dialog is open), `VideoWaitOverlay` (`videoReady`, `statusMessage`), `TextInputStateSync` + `@Stable TextInputUiHolder` (`phoneTextInputSupported`, `textInputState`), `StreamingLeftNavBar` / `StreamingBottomNavBar`, and `CarContentArea` (`mediaMetadata`, `playbackState`) — with `remember`-stabilized callbacks so periodic updates do not recompose the shell root or mirror subtree.
+- **Disconnect confirmation (#417)**: Tapping the isolated `Eject` button opens a confirmation `AlertDialog` (`showDisconnectConfirm`, 48dp min-height buttons) rather than disconnecting on an accidental tap; the dialog auto-dismisses if the session disconnects remotely.
+- `CarContentArea`: shared content area for both landscape (Row) and portrait (Column) layouts — renders `MirrorContent`, `VideoWaitOverlay` (with `LiveRegionMode.Polite` semantics, #438) when the stream isn't ready, `HomeContent` + docked `NowPlayingBar` / `NowPlayingCollapsedChip` on `Screen.HOME`, and the collapsible `NowPlayingOverlay` on `Screen.APP` (#421, #435). The two layout branches differ only in nav-bar placement.
 - `vdStackEmpty` collected → switches to HOME screen.
 
 ### MainActivity
 
 Car-side launcher Activity (`MainActivity.kt`). Owns only process-level concerns:
 
-- Service bind / unbind and forwarding the USB-attach intent (`ACTION_USB_DEVICE_ATTACHED`) to `CarConnectionService`.
-- Immersive mode (sticky fullscreen via `SYSTEM_UI_FLAG_IMMERSIVE_STICKY` on focus gain).
+- Service bind / unbind and forwarding the USB-attach intent (`ACTION_USB_DEVICE_ATTACHED`), extracting `UsbDevice` via `IntentCompat.getParcelableExtra` (#468).
+- Immersive mode via AndroidX Core Compat (#468): `WindowCompat.setDecorFitsSystemWindows(window, false)` and `WindowCompat.getInsetsController` (`BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE`, hiding `WindowInsetsCompat.Type.systemBars()`).
+- Hardware media-key fallback (#423): `onKeyDown` / `onKeyUp` forward supported media key codes to `CarConnectionService.handleMediaKeyEvent` during `STREAMING`.
 - Rotation re-handshake: `onConfigurationChanged` pushes the new viewport dims into `CarConnectionService.onCarViewportChanged` so the phone recreates the VD at the new orientation without tearing down the bound service. `configChanges` in the manifest (`orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden`) lets the Activity receive `onConfigurationChanged` instead of being recreated.
 - No `screenOrientation` lock — the car screen may be a rotatable panel.
 
@@ -228,47 +238,64 @@ The Compose tree (streaming vs launch screen, nav bar, app-info dialog) lives in
 
 Full-screen connection-focused composable shown before the phone connection is established — no nav bar, no app grid (`ui/screen/CarLaunchScreen.kt`).
 
-- DiLink Auto branding (icon, title, tagline)
-- `ConnectionStatusCard` with colored indicator dot (green=streaming, orange=connected/connecting, gray=idle) and live status text. Contains:
+- DiLink Auto branding (`BrandingSection`: icon, `ScreenTitle`, tagline) and responsive two-column (`maxWidth >= 480.dp`) / single-column layout (`AdaptiveScrollColumn` for 200% font scaling).
+- Focused `ConnectionStatusCard` (#453) with colored indicator dot, live status text (`LiveRegionMode.Polite` with merged descendants, #438), optional `WirelessModeBadge` when `devMode` is on, explicit **Reconnect** button when `IDLE` (distinct copy when `disconnectedByUser`), **Cancel connect** `OutlinedButton` when `CONNECTING`, and a single secondary entry row showing a live summary of audio / scale / FPS that opens the settings drawer.
+- **On-demand `LaunchSettingsDrawer` (#453)**: Opens as a modal right-side drawer on wide landscape displays (`>= 480.dp`) or a Material3 `ModalBottomSheet` on narrow displays, and auto-closes upon entering `CONNECTED`/`STREAMING`. Houses:
+  - Day/night theme mode selector (`CarThemeMode`: `AUTO` / `LIGHT` / `DARK`, #454)
   - Dev mode toggle (TCP ADB instead of USB)
-  - Three startup settings, each a preset chip row plus a manual field (`ui/screen/CarLaunchSettings.kt`, shared with the phone-side settings screens through `SettingsFormat`): `startup_dpi` (0 = Auto → `VideoConfig.calculateOptimalDpi`; [120, 480] override coerced by `VdDeployArgs.coerceDpiOverride` via `SettingsFormat.coerceDpi`), bitrate (presets 2 / 2.5 / 3 / 4 / 6 Mbps, `SettingsFormat.coerceBitrate`), and FPS (20 / 24 / 30 / 60, `SettingsFormat.coerceFps`, which lands inside `VideoConfig.MIN_FPS..MAX_FPS`).
-  - DPI and bitrate are read at handshake construction time, so a change takes effect on the next connect or mid-stream rotation re-handshake. FPS goes through `CarConnectionService.setStartupFps`, which also applies it to the live `targetFps` immediately.
-  - The manual field owns its raw text and commits only on **Done** or **focus loss** (audit UX-02). It used to echo the coerced value back on every keystroke, so typing "160" collapsed to 120 on the first digit and silently stored the wrong DPI; the seed is the stored number (`SettingsFormat.manualSeed`), never digits scraped from a display label that may read "2.5M", and input is filtered to 3 ASCII digits. The selected chip pairs its light-blue container with `onPrimary` (black, 10.48:1) instead of white (2.00:1) (audit UX-03), the hint drops its 0.7 alpha (UX-05), and the chip row is a `FlowRow` so a longer translation wraps instead of overflowing the card.
+  - Audio mirroring toggle (disabled when phone does not report `phoneAudioSupported`)
+  - Startup settings (`ui/screen/CarLaunchSettings.kt`, shared with phone via `SettingsFormat`, with `LiveRegionMode.Polite` validation/effective-value notes, #438): `startup_dpi` (0 = Auto → `VideoConfig.calculateOptimalDpi`; [120, 480] override coerced via `SettingsFormat.coerceDpi`, displaying effective VD DPI / safe max DPI), bitrate (presets 2 / 2.5 / 3 / 4 / 6 Mbps, `SettingsFormat.coerceBitrate`), FPS (20 / 24 / 30 / 60, `SettingsFormat.coerceFps`, displaying `measuredFps`), and `vdAreaTier` (`AUTO` / `COMPAT_2560`).
+  - DPI, bitrate, and `vdAreaTier` are read at handshake construction time (next connect or rotation re-handshake); FPS goes through `CarConnectionService.setStartupFps` to update live `targetFps` immediately.
+  - Manual inputs commit on **Done** or **focus loss** (audit UX-02), seed from `SettingsFormat.manualSeed`, filter to 3 ASCII digits, use high-contrast selected chips (`onPrimary`), and wrap in `FlowRow`.
 - "How to connect" instructions: 4 numbered steps
 - Manual IP entry (`ManualConnectBox`)
 - Replaced by streaming mode layout when `appList` becomes non-empty and state reaches CONNECTED/STREAMING
 
 ### ConnectionStatusScreen
 
-Connection-status panel shown inside `HomeContent` when the link is not yet streaming (`ui/screen/ConnectionStatusScreen.kt`). Distinct from `CarLaunchScreen` (the full pre-streaming screen) — this composable shares `ManualConnectBox` with it. Persists the last-used IP and pre-fills with the WiFi gateway when no saved IP exists.
+Connection-status panel shown inside `HomeContent` when the link is not yet streaming (`ui/screen/ConnectionStatusScreen.kt`), with `LiveRegionMode.Polite` status/error announcements (#438). Distinct from `CarLaunchScreen` (the full pre-streaming screen) — this composable shares `ManualConnectBox` with it. Persists the last-used IP and pre-fills with the WiFi gateway when no saved IP exists.
 
-The gateway lookup itself is `adb/WifiGatewayProbe.kt` — one place that resolves `WIFI_SERVICE` and survives a device where it returns null (WiFi off, permission not granted, stubbed framework under test), returning null or a fallback. It used to be duplicated verbatim in the service's phone-IP fallback and the manual-connect box (DRY-7); it is `internal` because it is Android-framework code, not part of the protocol surface. Manual-connect persistence lives in `data/ManualConnectState`.
+The gateway lookup itself is `adb/WifiGatewayProbe.kt` — migrated from deprecated `WifiManager.dhcpInfo` to `ConnectivityManager.getLinkProperties` on the active `TRANSPORT_WIFI` network (`isDefaultIpv4Gateway`, API 26+ compatible without `RouteInfo.hasGateway`, #466). It survives devices where WiFi is unavailable, `CONNECTIVITY_SERVICE` returns null, or the framework is stubbed under test, returning null or a fallback (DRY-7). Manual-connect persistence lives in `data/ManualConnectState`.
 
-### NowPlayingBar
+### NowPlayingBar & NowPlayingOverlay
 
-Bottom bar showing the current media track and transport controls (`ui/screen/NowPlayingBar.kt`). Only composed inside `HomeContent` when `MediaMetadata` is present. Large touch targets (48dp skip, 56dp play/pause) for car use.
+Shell-level media controls (`ui/screen/NowPlayingBar.kt`), shown only when connected and `MediaMetadata` is non-null (`shouldShowNowPlaying`), with `>= 48dp` touch targets for car use (#421, #435):
 
-### InfoBar Chips and AC Control
+- **Docked slim bar on `Screen.HOME` (#435)**: `NowPlayingBar` with `showProgress = false` renders a slim 52dp bar (`HomeLayoutBudget.NOW_PLAYING_BAR_HEIGHT_DP = 52`) that can collapse to a 48dp-min-height `NowPlayingCollapsedChip` at the bottom-end to reclaim vertical space for the app grid.
+- **Persistent collapsible mini-player overlay on `Screen.APP` (#421)**: `NowPlayingOverlay` renders over `MirrorContent` at `zIndex(2f)` without resizing the VirtualDisplay or triggering a viewport re-handshake. Supports three `MiniPlayerMode` states:
+  - `COLLAPSED`: bottom-end edge tab (`CollapsedMiniPlayerTab`) maximizing map/app visibility.
+  - `COMPACT`: bottom-center floating bar with track summary, play/pause, next, expand, and collapse.
+  - `EXPANDED`: full `NowPlayingBar` with artist/album subtitle, previous/play-pause/next, interpolated playback position, and seek `Slider`.
+  - Uses `consumeOverlayPointers()` on `PointerEventPass.Main` so taps/drags on empty overlay space never bleed through to `MirrorScreen`.
 
-The streaming layout's persistent info bar (`CarShell.kt`, `infoChips`) renders chips that stay resident in the left rail (landscape) or top bar (portrait): **time**, **weather**, **phone battery** (from `PHONE_STATUS`; text via protocol-core `BatteryFormat`), and the clickable **AC chip**. The altitude chip was removed (issue #50: the car GPS reports no trustworthy vertical accuracy); `AltitudeProvider` still collects its diagnostic log only, so a trustworthy source can be restored later.
+### InfoBar Chips, Ambient Providers & AC Control
 
-- **AC chip / sheet** (`ui/screen/AcControlSheet.kt`, `service/AcControlState.kt`): the chip shows the set temperature (`24°`) or "off"; with no valid state the chip is hidden rather than showing a dead entry. Tapping it reads the full AC state once and opens the control sheet.
+The streaming layout's persistent info bar (`ui/InfoBar.kt`, hosted by `InfoChipHost` in `CarShell.kt`) renders chips wrapped in `@Immutable InfoChipList` that stay resident in the left rail (landscape, `InfoChipColumn`) or top bar (portrait / launch screen, `InfoBar`): **time** (`ClockProvider`, registered via `ContextCompat.registerReceiver(..., RECEIVER_NOT_EXPORTED)`, #468), **weather** (`WeatherProvider` + `CityResolver`), **phone battery** (from `PHONE_STATUS`; text via protocol-core `BatteryFormat`), and the clickable **AC chip**. The altitude chip was removed (issue #50: the car GPS reports no trustworthy vertical accuracy); `AltitudeProvider` still collects its diagnostic log only, so a trustworthy source can be restored later.
+
+- **Log privacy in `CityResolver` / `WeatherProvider` (#411)**: Both HTTP clients pass URLs through `CityFormat.redactUrlForLog(url)` before logging warnings and log only `e.javaClass.simpleName` (never raw exception messages), preventing Amap API keys (`amapKey`), GPS coordinates, or tokens in custom `weatherApiBaseUrl` values from leaking into logs.
+- **44dp AC chip & compact landscape dialog (#425)**: In the landscape left rail, `InfoChipColumn` renders the clickable AC chip via `ClickableInfoChip` with `minHeight = 44.dp` inside a 48dp-minimum `Role.Button` touch container (48dp in portrait `InfoBar`), showing the set temperature (`24°`) or "off" (hidden when no valid state exists). Tapping it refreshes full AC state and opens `AcControlSheet` (`ui/screen/AcControlSheet.kt`) — a compact custom `Dialog` (`usePlatformDefaultWidth = false`) that switches to a two-column layout on screens `>= 480dp` (`AcControlLayout.TWO_COLUMN_MIN_WIDTH_DP`, estimated ~257dp tall so it fits cleanly inside a 333dp landscape viewport without clipping) and a scrollable single-column layout below `480dp`. Temperature and wind readouts use `LiveRegionMode.Polite` debounced by `AC_READOUT_DEBOUNCE_MS` (400ms) to avoid TalkBack queue buildup during rapid stepping or 5s polling (#438).
 - **Reflection read/write layer** (`service/AcSettingsProvider.kt`, issue #278): full reflection (`Class.forName`, no compile-time framework dependency) for reading AC state and writing settings, with post-write read-back confirmation and failure rollback; the service owns only the `acState` flow and `start`/`stop` lifecycle. A failed write surfaces a toast through `service.acWriteFailed`.
 - **`probe/BydVehicleProbe.kt`** is a temporary diagnostic probe (issue #188): `ENABLED = BuildConfig.DEBUG || BuildConfig.PROBE_FORCE` (`-Pprobe.force=true`), off in release unless the force flag is set; it is not a shipped control surface.
 
 ### PersistentNavBar / PersistentBottomNavBar
 
-Landscape (left rail, `PersistentNavBar`) and portrait (bottom bar, `PersistentBottomNavBar`) navigation bars — **only shown in streaming mode**. Both render the same four-action set: **Eject (disconnect) / Home / Back / Recent** (`NavBarLayout.NavAction`; Recent is enabled only while connected, issue #152-PA). The notifications button, recent-apps rail, clock, and network info were removed. The action set (`NavActionButtons`) and the geometry (`rememberNavBarSize`) are each defined once and shared by both layouts, so they cannot drift as the panel rotates; the bottom bar renders the four in reverse so that rotating the device keeps each button on the same physical side. 76dp bar (`CarViewport.NAV_BAR_TARGET_DP = 76f`), 40dp icons with a 48dp minimum touch width and the label exposed as `contentDescription` only — no text composable. The width is `CarViewport.navBarWidthPx`, which rounds the 76dp offset **up** so the remaining viewport (`screenWidthPx - navBarPx`) stays even for the H.264 encoder.
+Landscape (left rail, `PersistentNavBar`) and portrait (bottom bar, `PersistentBottomNavBar`) navigation bars (`ui/nav/PersistentNavBar.kt`, `ui/nav/NavBarLayout.kt`) — **only shown in streaming mode**.
+
+- **Action order & isolated Eject (#417)**: Left rail renders `Home / Back / Recent / [Input] / Eject` top-to-bottom (`NavBarLayout.actions`); portrait bottom bar renders the exact reverse (`Eject / [Input] / Recent / Back / Home`) so rotating keeps each button on the same physical side while isolating the destructive `Eject` button at the end of the bar. `Input` appears only when the car text-input bridge is ready on `Screen.APP` (issue #341).
+- **Recent gating (#428)**: `NavBarLayout.isEnabled(NavAction.Recent, connected)` disables `Recent` during re-handshake, and `CarShell.onRecent` further gates navigation through `NavBarLayout.canNavigateToRecent(videoReady, hasPriorApp)` so tapping `Recent` when video is not ready or no app has been launched yet in the session does not trap the driver on the video-wait overlay.
+- **Adaptive quick-launch app shortcuts (#428)**: Renders up to `NavBarLayout.MAX_SHORTCUT_SLOTS` (3) `DockAppShortcut` icons selected by `NavBarLayout.selectShortcuts` (pinned apps first alphabetically, then session recent apps). `maxRailShortcutSlots` and `maxBottomBarShortcutSlots` dynamically clip visible shortcuts based on available height/width so every system button and shortcut keeps its `48dp` minimum touch target without clipping.
+- **Compact rail geometry**: 76dp bar (`CarViewport.NAV_BAR_TARGET_DP = 76f`, width rounded up via `CarViewport.navBarWidthPx` to keep the remaining encoder viewport even). When a `< 360dp` landscape screen shows 5 actions plus a clickable 44dp AC chip (`NavBarLayout.useCompactRailButtons`), rail buttons shrink to 44dp with 2dp spacing so the bottom action never clips.
 
 ### HomeScreen / HomeContent / AppGrid / AppTile
 
 The live composables formerly in `LauncherScreen.kt` now live in `HomeScreen.kt`.
 
-- `HomeContent`: main content area when streaming mode is active. Shows `AppGrid` when streaming with apps, an explanatory empty state when streaming with an empty allowlist, or `ConnectionStatus` otherwise. Renders `NowPlayingBar` when media metadata is present.
-- `AppGrid`: 64dp app icons in dynamically calculated fixed grid columns (3-12: `max(3, maxWidth / 100.dp)`), with stable `key` and `contentType` so tiles keep their identity across list updates. Search field with `imePadding()`. Alphabetical sort (lowercase sort key computed once per app), pinned apps first. `windowSoftInputMode="adjustResize"` in manifest.
-- Uninstall from the tile menu now goes through a confirmation `AlertDialog` first — the request only leaves for the phone after it is accepted (audit UX-01). A search that matches nothing shows "no apps match" plus a clear-search action instead of a blank grid that reads as a load failure (UX-09), and a caption states that tile management lives behind a long-press, which a car touchscreen gives no clue about (UX-08).
-- `AppTileData` (`@Immutable`): stable wrapper for `AppTile` inputs. `AppInfo` carries an unstable `ByteArray` (`iconPng`), which made `AppTile` non-skippable and forced full-grid recomposition on any `appList` reassignment. This wrapper excludes the byte array — `AppTile` reads the prepared icon from the cache by packageName, so the wrapper's identity is the only input that matters for recomposition.
-- `AppTile`: long-press opens a context menu with **Pin to Top / Unpin**, **Uninstall**, and **App Info**. Pin state persists through `data/PinnedAppsRepository` (`dilinkauto_pinned`); the grid holds only a local copy to drive recomposition, the repository owns the persistence. App uninstall sends `APP_UNINSTALL` via control channel; phone processes the system dialog and sends `APP_UNINSTALLED` to refresh the car's app list. `AppInfoDataMessage` displays app info in a car-side dialog (`ui/screen/AppInfoDialog.kt`).
+- **Compact 44dp utility header (#435)**: `HomeUtilityHeader` (`HomeLayoutBudget.UTILITY_HEADER_HEIGHT_DP = 44`) integrates the phone-screen-mask toggle capsule and an expandable inline search bar (all interactive controls enforce 48dp minimum touch targets). Combined with the 52dp slim `NowPlayingBar` (96dp total), this leaves 237dp on a 1280×800@2.4dpi (533×333dp) display for two full rows of app tiles.
+- `HomeContent`: main content area when streaming mode is active. Shows `AppGrid` when connected (`CONNECTED` or `STREAMING`, avoiding first-frame surface deadlock) with apps, an explanatory empty state when connected with an empty allowlist, or `ConnectionStatus` otherwise.
+- `AppGrid`: 64dp app icons in dynamically calculated fixed grid columns (3-12: `max(3, maxWidth / 100.dp)`), with stable `key` and `contentType` so tiles keep their identity across list updates. Alphabetical sort (lowercase sort key computed once per app), pinned apps first. `windowSoftInputMode="adjustResize"` in manifest.
+- Uninstall from the tile menu goes through a confirmation `AlertDialog` first (audit UX-01). A search that matches nothing shows "no apps match" with a 400ms debounced `LiveRegionMode.Polite` announcement (#438) plus a clear-search action (UX-09).
+- `AppTileData` (`@Immutable`): stable wrapper for `AppTile` inputs excluding `iconPng` so `AppTile` stays skippable.
+- `AppTile`: displays a visible top-end **pin badge** (22dp dark circle with amber `PushPin` icon, #435) on pinned apps, exposes `stateDescription` and `customActions` (Pin/Unpin, Uninstall, App Info) for TalkBack/switch-access users, and opens a lazily composed `DropdownMenu` on long-press. Pin state is hoisted to `CarShell` via `data/PinnedAppsRepository` (`dilinkauto_pinned`) so `AppGrid` and `PersistentNavBar` share one source of truth. App uninstall sends `APP_UNINSTALL` via control channel; `AppInfoDataMessage` displays app info in `ui/screen/AppInfoDialog.kt`.
 
 ### MirrorScreen
 
@@ -284,11 +311,11 @@ Touch forwarding: `ACTION_DOWN`/`ACTION_POINTER_DOWN`/`ACTION_UP`/`ACTION_POINTE
 
 ### NavBarComponents
 
-Individual nav bar widget composables (`ui/nav/NavBarComponents.kt`). `NavActionButton` (40dp icon, no label text — the label is exposed as `contentDescription` only) is the only remaining widget: it carries a 48dp `widthIn` minimum so the touch target is not a 40x60dp sliver on a control that is tapped blind while driving (audit UX-11). `ClockDisplay`, `NetworkInfo`, the recents-rail `RecentAppIcon`, and `NotificationsButton` were deleted along with the features they backed; the single previous-app **Recent** action button added in issue #152-PA is a separate control, not the old recents rail.
+Individual nav bar widget composables (`ui/nav/NavBarComponents.kt`): `NavActionButton` (40dp icon, 36dp in compact rail mode, 48dp minimum touch width, label exposed as `contentDescription` only, audit UX-11) and `DockShortcutButton` (adaptive quick-launch app shortcut icon, #428). `ClockDisplay`, `NetworkInfo`, the recents-rail `RecentAppIcon`, and `NotificationsButton` were deleted along with the features they backed; the single previous-app **Recent** action button added in issue #152-PA is a separate control, not the old recents rail.
 
 ### CarTheme
 
-Material3 dark color scheme (`CarDark`) with category-specific app tile colors: Navigation (green), Music (pink), Communication (blue), Other (gray). Colors come from protocol-core's `UiPalette` tokens (`onSurfaceVariant = 0xFFAAAAAA` replaces scattered literal grays; error red consolidated to a single `0xFFEF5350`), and the semantic state tokens (`SuccessColor` / `WarningColor` / `InfoColor` / `PinnedColor` / `NavBarBackgroundColor`) replace the raw hex literals screens used to hand-code in 20+ places. `CarTypography` (audit UX-07) is one hand-set scale — 12 / 14 / 16 / 18 / 20 / 22 / 24 / 32sp, nothing below 12sp, every bare `fontSize` in the car screens moved onto it — and it now defines the slots the screens had been relying on implicitly (`titleSmall`, `bodySmall`, `headlineSmall`, `labelMedium`), which previously fell through to the Material defaults.
+Material3 semantic day/night color schemes (`CarDark` and `CarLight`, #454) driven by `CarThemeMode` (`AUTO` / `LIGHT` / `DARK`, persisted in `CarPrefs.themeMode`) and `CarExtendedColors` (`LocalCarColors` / `MaterialTheme.carColors`), with category-specific app tile colors: Navigation (green), Music (pink), Communication (blue), Other (gray). Colors come from protocol-core's WCAG-checked `UiPalette` tokens (#437), and the semantic extended tokens (`navBarBackground`, `chipUnselected`, `cardElevated`, `outlineBorder`, `divider`, `success`, `warning`, `info`, `pinned`) adapt dynamically across light and dark modes. `CarTypography` (audit UX-07) is one hand-set scale — 12 / 14 / 16 / 18 / 20 / 22 / 24 / 32sp, nothing below 12sp — defining explicit slots (`titleSmall`, `bodySmall`, `headlineSmall`, `labelMedium`) instead of falling through to Material defaults.
 
 ### Car Display Info
 
@@ -299,16 +326,12 @@ Tested on BYD DiLink 4.0 (Qin PLUS DM-i 2023 Champion 55KM Leading trim — low-
 
 ## Unit Tests
 
-`app-server/src/test/` — JUnit 4 with no Robolectric or mocking framework: the module sets `unitTests.isReturnDefaultValues = true` and hand-writes its fakes (`ContextWrapper(null)`, injected clocks). 37 cases across 9 files; `:app-server:testDebugUnitTest` runs green offline.
+`app-server/src/test/` — 95 test files (~566 `@Test` cases) using JUnit 4 (`unitTests.isReturnDefaultValues = true`, `unitTests.isIncludeAndroidResources = true`) with hand-written fakes for pure JVM policy/state tests plus Robolectric for Compose accessibility/layout UI tests (`AccessibleLayoutUiTest`). Coverage spans:
 
-- `service/CarConnectionServicePolicyTest` (3) — `reconnectBackoffMs` doubles 500 → 1000 → … → 8000 and holds the cap across a shift-clamped sweep, plus `iconBudgetAccepts` boundary arithmetic against the real 64MB `MAX_APP_LIST_ICON_BYTES` constant (6d25390: both formulas were inline and untested, and the tests used to re-derive the arithmetic instead of calling it).
-- `service/CarConnectionValidationTest` (8) — peer viewport dimension clamping (including `Int` bounds), icon budget arithmetic, and the per-session black-screen rebuild budget.
-- `service/CarViewportTest` (6) — even-aligned viewport math and the nav-bar offset that keeps the encoder's viewport even.
-- `decoder/VideoDecoderFpsTest` (5) — `coerceFps` pulls 0 / negative / absurd values into `VideoConfig.MIN_FPS..MAX_FPS` and the divisor stays safe.
-- `CarCrashReportTest` (7) — the crash-report format contract: header, US timestamp shape, thread name, stack-frame marker, `── Process State ──`, cause chain, `Suppressed:` section, body determinism. CarCrashHandler itself is deliberately not unit-tested (its `uncaughtException` path kills the JVM).
-- `CarCrashHandlerArchiveTest` (5) — archive prune and consume-exactly-once.
-- `adb/WifiGatewayProbeTest` (1) — gateway lookup falls back to `""` / a supplied value when `WIFI_SERVICE` cannot be resolved.
-- `UsbPendingIntentTest` (1) / `MainActivityAdversarialTest` (1) — the permission `PendingIntent` flags, and the USB-intent caching lifecycle (deliver-exactly-once on bind, no re-delivery on a second connect, action filtering).
+- **Connection, ADB & VD deployment**: `CarSessionCoordinatorConnectTest`, `CarSessionWifiTrackGuardTest` (#440), `CarSessionRotationTest`, `CarSessionUserDisconnectTest`, `CarSessionAutoReconnectGuardTest`, `CarAdbTrackerTest` (#471), `CarAdbTrackerDetachTest`, `CarAdbTrackerReconnectGuardTest` (#456), `RemoteAdbControllerTransportFailureTest`, `VdJarStagingTest` (#471), `VdServerDeployerPlanTest` (#414), `VdServerDeployerSecurityTest` (#420), `WifiGatewayProbeTest` (#466), `CarConnectionServicePolicyTest`, `CarConnectionValidationTest`, `CarViewportTest`, `HandshakeFactoryTest`.
+- **Video, audio & media**: `VideoDecoder*Test`, `AudioPlayer*Test`, `AudioFocusPolicyTest` (#423), `MediaSessionPolicyTest` (#423), `CarSessionMediaDisconnectTest`, `NowPlayingUiStateTest` (#421).
+- **UI, layout, theme & accessibility**: `CarLaunchDrawerContractTest` (#453), `HomeScreenLayoutTest` (#435), `NavBarLayoutTest` (#417), `NavDockShortcutTest` (#428), `AcChipSourceContractTest` & `AcControlSheetContractTest` (#425), `CarShellRecompositionScopeTest` (#464), `LiveRegionSemanticsTest` (#438), `CarThemeModeTest` (#454), `AccessibleLayoutUiTest`, `ServerAccessibilityTest`, `ServerAccessibilityContractTest`.
+- **Crash reporting, logging & icons**: `CarCrashReportTest`, `CarCrashHandlerArchiveTest`, `CarLogWriterOfflineDrainTest`, `CarLogWriterPacedFlushTest`, `AppIconCacheTest`, `CarAppListReceiverTest`, `UsbPendingIntentTest`, `MainActivityAdversarialTest`.
 
 ## DiLink 4.0 Low-Spec Performance
 
@@ -341,12 +364,14 @@ The same layout-mounting fact was the root of the second half of that bug (35d78
 
 ```
 app-server/
-├── service/        CarConnectionService, HandshakeFactory, VdServerDeployer, CarLogWriter, CarTouchSender, CarPrefs, CarViewport, AcSettingsProvider, AcControlState
-├── decoder/        VideoDecoder
+├── service/        CarConnectionService, CarSessionCoordinator, CarAdbTracker, CarAppListReceiver, HandshakeFactory, VdServerDeployer, VdJarStaging, CarMediaSessionManager, MediaSessionPolicy, CarLogWriter, CarTouchSender, CarPrefs, CarViewport, AcSettingsProvider, AcControlState, ClockProvider, WeatherProvider, CityResolver, PhoneStatusProvider, AltitudeProvider, TcpAdbReconnectPolicy, AutoReconnectPolicy, ...
+├── decoder/        VideoDecoder, AudioPlayer, CarAudioFocusManager, AudioFocusPolicy, AudioPlayerPolicy, DecodeLiveness, StallEscalationPolicy, ResyncPolicy, ...
 ├── adb/            RemoteAdbController, WifiGatewayProbe
 ├── data/           ManualConnectState, PinnedAppsRepository
-├── ui/screen/      CarShell, CarLaunchScreen, CarLaunchSettings, HomeScreen, MirrorScreen, ConnectionStatusScreen, NowPlayingBar, AppInfoDialog, AcControlSheet
-├── ui/nav/         PersistentNavBar, NavBarComponents
+├── probe/          BydVehicleProbe
+├── ui/             InfoBar, AccessiblePrimitives, LabeledControls
+├── ui/screen/      CarShell, ShellChrome, CarLaunchScreen, CarLaunchSettings, HomeScreen, MirrorScreen, MirrorTouchGate, ConnectionStatusScreen, NowPlayingBar, AppInfoDialog, AcControlSheet, CarTextInputOverlay, CarTextInputUiState, VdDpiHintText
+├── ui/nav/         PersistentNavBar, NavBarLayout, NavBarComponents
 ├── ui/theme/       CarTheme
 ├── AppIconCache.kt
 ├── ServerApp.kt
