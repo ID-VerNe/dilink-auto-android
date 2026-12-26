@@ -16,13 +16,13 @@
 |---|---|
 | 视频 | H.264 Main profile，默认 20 fps / 4 Mbps CBR（设置页 10–60 fps、1–12 Mbps 可调）；VD 尺寸与编码尺寸解耦，编码尺寸 clamp 到 1920x1080；自适应码率（下限 1.5 Mbps）；静止画面 500 ms 保活合成 |
 | 输入 | 多点触控（含双指缩放）；车机屏与桌面鼠标走同一套注入路径 |
-| 音频 | 独立 9640 通道；AAC-LC 48 kHz 立体声 128 kbps；150 ms 抖动缓冲；46.875 fps 恒定静音补帧；`FEATURE_AUDIO` 双向能力位协商 |
-| 应用与显示 | 车机启动器（搜索 / 字母排序 / 长按卸载·应用信息·置顶）；手机端允许列表决定哪些应用推送到车机；横竖屏跟随重建 VD；动态 DPI + 车机端 DPI 覆盖（120–480，越界回退自动值） |
-| 车控 | 信息栏（时间 / 天气 / 电量）+ 空调面板：温度 17–33 ℃、风量 0–7、出风模式、内外循环、通风、压缩机；反射 BYDAUTO 写入并回读确认，轮询跟随车机原生面板 |
-| 接收端 | 车机 APK 与 Windows 桌面端说同一套协议；桌面端提供镜像窗口、鼠标触摸、应用启动器、D3D11VA 硬解（失败自动回退软解）与 `--probe` 链路探针 |
-| 稳定性 | VD 租约与建屏复用、停止哨兵优雅停机、清理幂等、持续黑屏自愈（3 s 判据）、IDR 请求闸门、无车机连接时按超时自动停服 |
-| 诊断 | 诊断日志开关（release 默认关）、Share Logs 打包 `vd-server.log`、CarLog 跨端时钟基准（回传延迟可换算） |
-| 手机端自更新 | 手机 App 自动检查最新 [Release](https://github.com/ID-VerNe/dilink-auto-android/releases/latest) 的 `update.json`（默认启动检查 + 6 小时冷却，可关），校验 SHA-256 与签名后自动下载（可关），安装走 Shizuku → 本机 dadb → 系统安装器三级降级，全程手动确认安装 |
+| 音频与媒体 | 独立 9640 通道；AAC-LC 48 kHz 立体声 128 kbps；150 ms 抖动缓冲；46.875 fps 恒定静音补帧；`FEATURE_AUDIO` 双向能力位协商；车机端 `MediaSession` 与 `AudioFocus` 管理 + 可折叠迷你播放器浮层（`NowPlayingBar`，紧凑/展开/收起三态）；手机端 `MediaActionDispatcher` 接收 `MEDIA_ACTION` 并派发媒体键事件 |
+| 应用与显示 | 车机 `CarShell` 界面刷新（日夜语义主题含跟随系统与手动切换、WCAG 对比度配色与焦点指示、启动页设置抽屉、紧凑顶栏）；常驻导航栏内嵌自适应应用快捷入口与断开二次确认；车机启动器（搜索 / 字母排序 / 长按卸载·应用信息·置顶）+ 纯内存图标缓存；手机端允许列表（支持搜索过滤与异步图标加载）决定哪些应用推送到车机；横竖屏跟随重建 VD；动态 DPI + 车机端 DPI 覆盖（120–480，越界回退自动值） |
+| 车控 | 信息栏（时间 / 天气 / 电量）+ 紧凑横屏空调面板（含激活态与 48dp 触控热区）：温度 17–33 ℃、风量 0–7、出风模式、内外循环、通风、压缩机；反射 BYDAUTO 写入并回读确认，轮询跟随车机原生面板 |
+| 接收端 | 车机 APK 与 Windows 桌面端说同一套协议；桌面端提供引导式连接设置、分阶段加载与断线恢复视图、三缓冲镜像渲染、键盘桥接与焦点环无障碍支持、应用启动器、D3D11VA 硬解（失败自动回退软解）与 `--probe` 链路探针 |
+| 稳定性与安全 | VD 租约与建屏复用、停止哨兵优雅停机、清理幂等、持续黑屏自愈（3 s 判据）、IDR 请求闸门、无车机连接时按超时自动停服；`vd-server.jar` 暂存至 shell 私有目录（`/data/local/tmp/dilink-auto/`）并做 SHA-256 校验（无 Shizuku 时车机经 ADB stdin 暂存）；9638/9639/9640 每会话 256-bit 密钥握手 + `CAR_HOST` IP 锁定；19647 回环生命周期通道每会话令牌鉴权；ADB 私钥仅限属主权限且移除 `/sdcard` 迁移；卸载请求经白名单校验后转回手机系统卸载确认框 |
+| 诊断 | 诊断日志开关（release 默认关）、Share Logs 打包 `vd-server.log`、轮转日志统一补齐 `.log` 后缀、CarLog 跨端时钟基准（回传延迟可换算）、车机崩溃报告延迟至握手后无条件回传、天气/城市日志 HTTP URL 查询参数脱敏 |
+| 手机端引导与自更新 | 手机端引导页支持返回导航、通知权限引导、枚举驱动的车机安装阶段进度与内联手动 IP；手机 App 自动检查最新 [Release](https://github.com/ID-VerNe/dilink-auto-android/releases/latest) 的 `update.json`（默认启动检查 + 6 小时冷却，可关），校验 SHA-256 与签名后自动下载（可关），安装走 Shizuku → 本机 dadb → 系统安装器三级降级，全程手动确认安装；车机端同步支持基于 `update.json` 的自动更新检查 |
 
 ## 与 upstream 的关系
 
@@ -80,7 +80,7 @@
 
 - **链路**：直连手机 9637 / 9638 / 9639 / 9640，与车机端一致，不经中继。
 - **部署分流**：手机有 Shizuku 就手机起 VD；没有则由桌面端用本机 `adb.exe` 部署，需 `config.json` 里 `"dev_mode": true` 显式同意。
-- **界面**：镜像 / 应用 / 显示三页 —— DPI 覆盖、D3D11VA 硬解开关、「应用并重连」、本机常亮、手机物理屏开关。
+- **界面与无障碍**：启动引导式连接设置 + 镜像 / 应用 / 显示三页 —— 分阶段加载与断线恢复视图、三缓冲镜像渲染、键盘桥接与焦点环、`liveRegion` 语义播报、DPI 覆盖、D3D11VA 硬解开关、「应用并重连」、本机常亮、手机物理屏开关。
 - **自愈**：持续 10 秒黑屏自动重连，每进程最多 2 次。
 - **配置与日志**：`%APPDATA%\DiLinkAuto`（`config.json` / `desktop.log`）；`DILINK_DESKTOP_HOME` 覆盖目录，`DILINK_ADB` 指定 adb 绝对路径。
 - **打包与探针**：`.\gradlew.bat :app-desktop:createDistributable` 出免安装 app-image；`app-desktop --probe` 只验链路（握手 / VD / 帧率），不解码不渲染。
@@ -128,19 +128,19 @@ DiLink-Auto/
 # 手机 APK（自动 buildVdServer + embedServerApk，把车机 APK 与 vd-server.jar 塞进 client assets；vd-server.jar 由 :vd-server:packageVdServerJar 单源生成）
 .\gradlew.bat :app-client:assembleDebug
 
-# 与 CI 对齐的最小门禁
-.\gradlew.bat :app-client:assembleDebug :app-client:testDebugUnitTest :vd-server:testDebugUnitTest
+# 与 CI 对齐的六模块构建与单测门禁（五模块 Android/JVM + Windows 桌面端）
+.\gradlew.bat :app-client:assembleDebug :app-client:testDebugUnitTest :vd-server:testDebugUnitTest :app-server:testDebugUnitTest :protocol-core:test :protocol:testDebugUnitTest :app-desktop:test
 
-# 六个模块全量单测
-.\gradlew.bat :protocol-core:test :protocol:test :vd-server:test :app-client:testDebugUnitTest :app-server:testDebugUnitTest :app-desktop:test
+# 与 CI lint job 对齐（四模块 Android Lint + 全 6 模块 Detekt + Spotless ktlint）
+.\gradlew.bat :app-client:lintDebug :app-server:lintDebug :vd-server:lintDebug :protocol:lintDebug detekt spotlessCheck
 
 # Windows 接收端免安装 app-image（自带运行时）
 .\gradlew.bat :app-desktop:createDistributable
 ```
 
-要求 JDK 17、Android SDK 34。release 构建需要 `RELEASE_KEYSTORE_PASSWORD` / `RELEASE_KEY_PASSWORD`（`RELEASE_KEYSTORE_FILE` / `RELEASE_KEY_ALIAS` 可选），缺任一必需变量会在配置阶段直接失败；keystore 与口令不入库。
+要求 JDK 17、Android SDK 34。CI（`.github/workflows/build.yml`）并行运行 `lint`（四模块 Android Lint + 全 6 模块 Detekt + Spotless ktlint）、`build-and-test`、`script-tests` 与 `test-desktop`（`windows-latest`）并由 `ci-gate` 汇总；发布流水线（`.github/workflows/build-release.yml`）按 `verify` → `build` → `publish` 分阶段执行。release 构建需要 `RELEASE_KEYSTORE_PASSWORD` / `RELEASE_KEY_PASSWORD`（`RELEASE_KEYSTORE_FILE` / `RELEASE_KEY_ALIAS` 可选），缺任一必需变量会在配置阶段直接失败；keystore 与口令不入库。
 
-单测现状：6 个模块均有 `src/test`，静态计数 **1600+ 个 `@Test` / 240+ 个文件**（未全量执行，不代表全绿）。清单与锁定的跨模块不变量见 [docs/IMPLEMENTATION_REPORT_TESTING.md](./docs/IMPLEMENTATION_REPORT_TESTING.md)。
+单测现状：6 个模块均有 `src/test`，静态计数 **2,190 个 `@Test` / 328 个文件**（未在本机全量执行，不代表全绿；以 CI 门禁为准）。清单与锁定的跨模块不变量见 [docs/IMPLEMENTATION_REPORT_TESTING.md](./docs/IMPLEMENTATION_REPORT_TESTING.md)。
 
 ## 文档
 

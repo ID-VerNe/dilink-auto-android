@@ -11,13 +11,13 @@
 | 文档 | 读者 | 内容 |
 |------|------|------|
 | [Setup Guide](./setup.md) | 用户 | 安装步骤、权限引导、故障排查、DiLink 4.0 低配车机注意事项 |
-| [Architecture](./architecture.md) | 开发者 | 模块设计、直连 VD 架构、连接流程、设计决策 |
-| [Protocol Specification](./protocol.md) | 开发者 | 线格式、消息类型(`VD_PORTS_BOUND`、`dpiOverride`)、端口分配 |
-| [Client (Phone) App](./client.md) | 开发者 | ConnectionService 编排器、VD 部署、车机自更新、应用允许列表 |
-| [Server (Car) App](./server.md) | 开发者 | 状态机、SurfaceView 解码器、四键导航栏、DPI 覆盖 |
-| [Desktop (Windows) Receiver](./app-desktop.md) | 开发者 | `app-desktop/` 模块结构、直连四端口、Shizuku / 本机 adb 部署分流、镜像/应用/显示三页、D3D11VA 硬解与软解回退、黑屏自愈重连上限、`--probe` 探针、jpackage 打包与日志格式 |
+| [Architecture](./architecture.md) | 开发者 | 模块设计、直连 VD 架构、安全边界（私有目录 JAR 暂存、每会话鉴权、ADB 私钥收紧）、性能与无障碍设计决策 |
+| [Protocol Specification](./protocol.md) | 开发者 | 线格式、传输快路径与 gathering write、每会话鉴权握手、消息类型（含 `VD_PORTS_BOUND`、`MEDIA_ACTION`、`dpiOverride`、握手尾字段）、端口分配 |
+| [Client (Phone) App](./client.md) | 开发者 | ConnectionService 编排器、VD 部署与鉴权、引导页与车机自更新、应用允许列表、手机端自更新与 `MEDIA_ACTION` 派发 |
+| [Server (Car) App](./server.md) | 开发者 | 状态机、SurfaceView 解码器、CarShell 刷新（日夜主题、迷你播放器与 `MediaSession`/`AudioFocus`、常驻导航栏应用快捷入口、设置抽屉）、纯内存图标缓存、DPI 覆盖 |
+| [Desktop (Windows) Receiver](./app-desktop.md) | 开发者 | `app-desktop/` 模块结构、直连端口、Shizuku / 本机 adb 部署分流、引导式连接设置、分阶段加载与断线恢复、三缓冲渲染、键盘桥接与焦点环无障碍、D3D11VA 硬解与软解回退、`--probe` 探针、jpackage 打包与日志格式 |
 | [Progress Tracker](./progress.md) | 贡献者 | 功能状态、里程碑、仓库演进（含 2026-11-18 之后的独立演进期） |
-| [测试覆盖补齐实施报告](./IMPLEMENTATION_REPORT_TESTING.md) | 贡献者 | 全 6 模块测试补齐与 seam 批次(24 个新文件 / 183 用例；**2026-10-09 历史快照口径**，当前静态计数见下「全模块单元测试」小节 1638/247，2026-12-05)、锁定的跨模块不变量、可测性 seam 落地记录、未修隐患清单 |
+| [测试覆盖补齐实施报告](./IMPLEMENTATION_REPORT_TESTING.md) | 贡献者 | 全 6 模块测试补齐与 seam 批次(24 个新文件 / 183 用例；**2026-10-09 历史快照口径**，当前静态计数见下「全模块单元测试」小节 2190/328)、锁定的跨模块不变量、可测性 seam 落地记录、未修隐患清单 |
 | [功能提案:双模接收端](./FEATURE_DUAL_MODE_RECEIVER.md) | 开发者 | 接收端「模式」按钮提案(车机反向控制 / 代理转发);设计 + 可测核心已落地,上层接线与真机验证待办 |
 | [Issue Guide](./ISSUE_GUIDE.md) | 贡献者 / Agent | 立单规范:标题 `type(scope)`、正文四要素、可粘贴的复现命令、`needs-repro` 与回签关闭 |
 | [PR Guide](./PR_GUIDE.md) | 贡献者 / Agent | 开 PR 规范:`Closes` / `Refs`、worktree 分支与命名、正文分段、基线验证、合并条件、对账与回签 |
@@ -34,10 +34,11 @@
 
 上游在 `62341007`(2026-11-17,日期版本号落地)之后与本仓库分道。以下方向只在本仓库有,详见各文档与 [progress.md](./progress.md) 的「独立演进期」:
 
-- **车控**:在既有信息栏上新增空调 chip,点开就地控制,覆盖温度(17–33 ℃)、风量(0–7)、出风模式、内外循环、通风、压缩机;BYDAUTO 反射写入后回读确认,失败回滚并提示。
-- **VD 生命周期**:租约收口建屏与复用判定,记录「就绪 → 首帧」时间线;收尾搬迁跳过 home 任务树、按 root task 与 display 归属过滤;空 VD 时降级启动最近白名单应用。
-- **稳定性与诊断**:无车机连接时按超时自动停服;CarLog 跨端时钟基准与回传延迟换算;首帧 / SurfaceView 归因插桩。
-- **工程门禁**:L2 推进管线(issue → plan 追评 → worktree → PR → 对账/回签)、`evidence/` 证据台账、CI lint 门禁、`app-client` lint baseline 清零。
+- **车控与 CarShell 界面刷新**:在既有信息栏上新增空调 chip（44dp/48dp 触控热区）与紧凑横屏空调面板,覆盖温度(17–33 ℃)、风量(0–7)、出风模式、内外循环、通风、压缩机,BYDAUTO 反射写入后回读确认;车机端同步完成日夜语义主题（跟随系统 + 手动切换）、WCAG 配色与焦点指示、启动页设置抽屉、常驻导航栏自适应应用快捷入口与断开二次确认、可折叠迷你播放器浮层 + `MediaSession`/`AudioFocus` 联动、三端 `liveRegion` 无障碍播报与叶节点状态读取优化。
+- **桌面端体验与手机端引导**:桌面端新增引导式连接设置、分阶段加载与断线恢复视图、三缓冲 `SwingVideoView`、键盘桥接与焦点环;手机端升级引导页（返回导航、通知权限、枚举驱动的车机安装阶段与内联手动 IP）、允许列表搜索过滤与异步图标加载,并支持手机端/车机端自更新。
+- **VD 生命周期与安全加固**:租约收口建屏与复用判定;收尾搬迁跳过 home 任务树并按 root task / display 过滤;`vd-server.jar` 暂存至 shell 私有目录(`/data/local/tmp/dilink-auto/`)并做 SHA-256 校验（无 Shizuku 时车机经 ADB stdin 暂存）;9638/9639/9640 每会话 256-bit 密钥握手 + `CAR_HOST` 锁定、19647 回环通道每会话令牌鉴权;ADB 私钥仅限属主权限且移除 `/sdcard` 迁移;卸载请求经白名单校验后转回手机系统卸载确认框;`vd-server` 阻塞控制命令下沉至有界串行执行器。
+- **稳定性与诊断**:无车机连接时按超时自动停服;CarLog 跨端时钟基准与回传延迟换算;车机崩溃报告延迟至握手后无条件回传、手机轮转日志补齐 `.log` 后缀、天气/城市日志 URL 脱敏;首帧 / SurfaceView 归因插桩。
+- **工程门禁与 CI/CD**:L2 推进管线(issue → plan 追评 → worktree → PR → 对账/回签)、`evidence/` 证据台账;CI 并行运行四模块 Android Lint + 全 6 模块 Detekt + Spotless ktlint、Ubuntu/Windows 拆分单测与离线脚本测试并由 `ci-gate` 汇总;发版流水线按 `verify` → `build` → `publish` 拆分。
 - **版本号**:`YYYYMMDD-HHMM` 日期-时间格式,`versionCode` 由它派生。分界点 `62341007` 本身即该改动;上游其后回到语义化版本,两边不可互比。
 
 ## 双方共有、本仓库先落地
@@ -53,8 +54,8 @@
 - **应用允许列表 + 应用置顶**:手机端选择推送到车机的应用,车机端长按置顶。
 - **车机端启动 DPI 覆盖**:解决 1280x800 默认 DPI 偏小。
 - **持续黑屏自愈**:判据在 `protocol-core`(`BlackScreenDetector`),车机端重握手、桌面端自动重连(有次数上限)。
-- **全模块单元测试**:6 个模块均有 `src/test`(此前 `vd-server` / `protocol` 为零覆盖),JUnit4 + kotlinx-coroutines-test。当前源码静态计数(2026-12-05):1638 个 `@Test` / 247 个测试文件,分模块 `protocol-core` 461/60、`protocol` 42/5、`vd-server` 394/60、`app-client` 174/28、`app-server` 386/70、`app-desktop` 181/24;**未全量执行,不代表全绿**。清单与锁定的跨模块不变量见 [IMPLEMENTATION_REPORT_TESTING.md](./IMPLEMENTATION_REPORT_TESTING.md)。
-- **安全加固**:协议不再无条件信任对端(畸形帧不再杀进程、payload 上限 128MB → 16MB)、VD 通道鉴权、`VdDeploy` shell 引用、桌面端部署入参校验、release keystore 移出仓库。
+- **全模块单元测试**:6 个模块均有 `src/test`(此前 `vd-server` / `protocol` 为零覆盖),JUnit4 + kotlinx-coroutines-test。当前源码静态计数:2190 个 `@Test` / 328 个测试文件,分模块 `protocol-core` 546/71、`protocol` 57/5、`vd-server` 458/68、`app-client` 318/54、`app-server` 566/95、`app-desktop` 245/35;**以 CI 门禁结果为准**。清单与锁定的跨模块不变量见 [IMPLEMENTATION_REPORT_TESTING.md](./IMPLEMENTATION_REPORT_TESTING.md)。
+- **安全加固**:协议不再无条件信任对端(畸形帧不再杀进程、payload 上限 128MB → 16MB)、VD 通道每会话 256-bit 鉴权握手与 `CAR_HOST` 锁定、回环生命周期通道 256-bit 令牌鉴权、`vd-server.jar` shell 私有目录暂存与 SHA-256 校验、`VdDeploy` shell 引用、桌面端部署入参校验、ADB 私钥属主权限收紧、release keystore 移出仓库。
 - **简体中文**:client 和 server 都加了 `values-zh-rCN` / `values-zh`。
 
 ## 已移除的功能
@@ -66,19 +67,19 @@
 
 ## 未实现
 
-- 媒体控制、导航小部件。（音频流镜像已在 1.0.3 实现闭环）
+- 导航小部件（`NAVIGATION_STATE` 保留）；手机端 `MEDIA_METADATA` / `MEDIA_PLAYBACK_STATE` 采集上报仍为保留（音频流镜像已在 1.0.3 闭环，车机 `MediaSession`/`AudioFocus` + 可折叠迷你播放器 + 手机端 `MEDIA_ACTION` 派发已落地）。
 
-## 已知隐患(测试/审计发现,尚未修复)
+## 已知隐患(测试/审计发现与已闭环项)
 
-以下条目都已用**特征化测试固定现状**(改动属产品决策,未擅自修改),源码与报告一致:
+以下条目均已由测试或修复闭环记录现状,源码与报告一致:
 
-| 编号 | 位置 | 现象 |
+| 编号 | 位置 | 现象 / 状态 |
 |------|------|------|
 | C-5 | `app-client` `Versioning` / `CarAppInstaller` | 车机未安装时 `readInstalledVersion` 返回 `"0"`;若内嵌 `versionName` 也是 `0` / `0.0` / `0.0.0` 形式,比较结果判为"已最新",**跳过本应进行的首装**。隐患仍在,但日期版本号首段是 8 位十进制,不会撞上 `"0"` 哨兵,当前不可触发 |
-| C-6 | `app-client` `InstallStatus.parse` | 状态串由 `context.getString` 本地化产出,分类却只按英文子串;中文等非英文 locale 全部落入 `IDLE`(无进度、无错误),且 `"not reachable"` / `"Invalid IP"` 也不归类为 ERROR。建议改走结构化状态枚举 |
-| S-02 | `vd-server` `CarCommandRouter.dispatch` | `LAUNCH_APP` / `APP_UNINSTALL` 的 decode 未加保护(包名已有 `shellQuote` + 解码器形状校验),恶意包名仍能让读帧线程抛异常;`APP_INFO` 分支有 try/catch |
-| B-05 | `app-client` `embedServerApk`(`app-client/build.gradle.kts:223-249`) | 曾固定内嵌 `app-server-debug.apk`。引入正式签名后会出现车机自更新签名不匹配;**已修复(issue #37)**:按客户端变体内嵌 release / debug 车机包,`build-release.yml` 另有证书摘要比对门禁 |
-| — | 解码器重启竞争 | 偶发花屏,下一个关键帧(~1s)恢复,见根 README「已知限制」 |
+| C-6 | `app-client` `InstallStatus` / `CarSetupInstallSection` | **已修复(#426)**:车机安装状态与进度已改为结构化 `InstallStatus` 枚举驱动（含粘滞错误态与内联手动 IP）,不再仅依赖英文子串分类 |
+| S-02 | `vd-server` `CarCommandRouter.dispatch` | **已修复(#330/#414)**:`LAUNCH_APP` / `APP_UNINSTALL` / `APP_INFO` 解码与包名校验均已加 `try/catch` 保护并强制校验白名单;卸载请求不再以 shell UID 执行 `pm uninstall`,改为经生命周期通道 `MSG_APP_UNINSTALL_REQUEST` 转发给手机端弹系统确认框 |
+| B-05 | `app-client` `embedServerApk`(`app-client/build.gradle.kts`) | 曾固定内嵌 `app-server-debug.apk`。引入正式签名后会出现车机自更新签名不匹配;**已修复(issue #37)**:按客户端变体内嵌 release / debug 车机包,`build-release.yml` 另有证书摘要比对门禁 |
+| — | 解码器重启竞争 | 偶发花屏,下一个关键帧(~1s)恢复 |
 
 ## 下载
 
