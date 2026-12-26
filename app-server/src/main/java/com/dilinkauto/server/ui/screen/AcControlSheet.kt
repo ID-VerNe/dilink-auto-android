@@ -142,8 +142,6 @@ internal fun AcControlSheet(
     val temperature = state?.temperatureC
     val started = state?.started
     val wind = state?.windLevel
-    val windMode = AcWindMode.from(state?.windMode)
-    val cycleMode = state?.cycleMode
     val isTwoColumn = AcControlLayout.isTwoColumn(LocalConfiguration.current.screenWidthDp)
 
     var announcedTemp by remember { mutableStateOf(temperature) }

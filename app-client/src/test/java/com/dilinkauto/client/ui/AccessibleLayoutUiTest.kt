@@ -169,9 +169,6 @@ class AccessibleLayoutUiTest {
                                 installStatus = "安装失败",
                                 installStatusKind = InstallStatus.ERROR,
                                 onInstallOnCar = {},
-                                onSkip = {},
-                                carInstallBtn = res(R.string.onboarding_car_install_btn),
-                                carSkipBtn = res(R.string.onboarding_skip_btn),
                             )
                         }
                     }

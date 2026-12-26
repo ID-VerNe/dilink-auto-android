@@ -4,9 +4,6 @@ import android.annotation.SuppressLint
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaCodec
-import android.media.MediaCodecInfo
-import android.media.MediaCodecList
-import android.media.MediaFormat
 import android.media.MediaRecorder
 import com.dilinkauto.protocol.AudioPayload
 import java.nio.ByteBuffer
@@ -55,7 +52,7 @@ internal class AudioPipeline(
     private val sessionRunning: () -> Boolean = { true },
     private val log: (String) -> Unit = { PipeLog.log(it) },
     private val logErr: (String) -> Unit = { PipeLog.err(it) },
-    private val clockNanos: () -> Long = { System.nanoTime() }
+    private val clockNanos: () -> Long = { System.nanoTime() },
 ) : AutoCloseable {
 
     /** 出帧汇：S3 在这里接 9640 socket，S6 在这里数帧。 */
@@ -183,7 +180,7 @@ internal class AudioPipeline(
         log(
             "Audio: capture started (${spec.sampleRate}Hz/${spec.channelCount}ch/" +
                 "${spec.bitrate}bps, ${spec.frameBytes}B/frame, " +
-                "%.3ffps)".format(spec.framesPerSecond)
+                "%.3ffps)".format(spec.framesPerSecond),
         )
         return true
     }
@@ -219,7 +216,7 @@ internal class AudioPipeline(
                 readZeroPad = txDiag.readZeroPadTotal,
                 realZero = txDiag.realZeroTotal,
                 readBytes = txDiag.readBytesTotal,
-            )
+            ),
         )
     }
 
@@ -238,7 +235,9 @@ internal class AudioPipeline(
             AudioFormat.CHANNEL_IN_MONO
         }
         val minBytes = AudioRecord.getMinBufferSize(
-            spec.sampleRate, channelMask, AudioFormat.ENCODING_PCM_16BIT
+            spec.sampleRate,
+            channelMask,
+            AudioFormat.ENCODING_PCM_16BIT,
         )
         if (minBytes <= 0) {
             logErr("Audio: getMinBufferSize returned $minBytes")
@@ -254,7 +253,7 @@ internal class AudioPipeline(
                     .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
                     .setSampleRate(spec.sampleRate)
                     .setChannelMask(channelMask)
-                    .build()
+                    .build(),
             )
             .setBufferSizeInBytes(bufferBytes)
             .build()
@@ -347,7 +346,7 @@ internal class AudioPipeline(
                         accLen,
                         now - lastRealNanos,
                         spec.frameDurationNanos,
-                        AUDIO_SILENCE_GRACE_FRAMES
+                        AUDIO_SILENCE_GRACE_FRAMES,
                     )
                 if ((ready != null || silenceAllowed) && pacer.tryAcquire(now)) {
                     val real = ready
@@ -398,7 +397,7 @@ internal class AudioPipeline(
         pcm: ByteArray,
         len: Int,
         frameIndex: Long,
-        pacingSilence: Boolean
+        pacingSilence: Boolean,
     ) {
         val inputId = try {
             enc.dequeueInputBuffer(0)
@@ -503,8 +502,8 @@ internal class AudioPipeline(
                         sampleRate = spec.sampleRate,
                         channelCount = spec.channelCount,
                         bitrate = spec.bitrate,
-                        csd = c
-                    )
+                        csd = c,
+                    ),
                 )
                 csdDirty = false
                 log("Audio: CONFIG sent (csd-0=${c.size}B)")
@@ -566,7 +565,7 @@ internal class AudioPipeline(
 internal fun shouldContinueCapture(
     sessionRunning: Boolean,
     pipelineRunning: Boolean,
-    sinkFailed: Boolean
+    sinkFailed: Boolean,
 ): Boolean = sessionRunning && pipelineRunning && !sinkFailed
 
 /** issue #194：发送侧诊断窗口（帧）。46.875 fps ⇒ 100 帧约 2.1 s 一行。 */

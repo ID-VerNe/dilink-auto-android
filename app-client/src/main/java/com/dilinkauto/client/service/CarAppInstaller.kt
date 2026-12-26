@@ -26,9 +26,6 @@ class CarAppInstaller(
     private val onStatus: (InstallStatus, String) -> Unit,
 ) : CarInstaller<Dadb> {
 
-    private val privKey: File = File(context.filesDir, "adbkey")
-    private val pubKey: File = File(context.filesDir, "adbkey.pub")
-
     /**
      * Connects to the car at [carIp]:5555 with the 15s timeout and returns an
      * open [Dadb]. Caller owns [Dadb.close]. Returns null on timeout — the car

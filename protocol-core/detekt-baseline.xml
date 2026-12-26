@@ -246,8 +246,6 @@
     <ID>TooManyFunctions:Messages.kt$HandshakeRequest.Companion$Builder</ID>
     <ID>TooManyFunctions:NioReader.kt$NioReader</ID>
     <ID>TooManyFunctions:VdDeploy.kt$VdDeploy</ID>
-    <ID>UnusedPrivateProperty:ConnectionBackpressureTest.kt$ConnectionBackpressureTest$i</ID>
-    <ID>UnusedPrivateProperty:ConnectionTimeoutTest.kt$ConnectionTimeoutTest$i</ID>
     <ID>UseRequire:Messages.kt$MediaActionMessage$throw IllegalArgumentException("MediaAction.SEEK positionMs must be &gt;= 0, got $pos")</ID>
     <ID>UseRequire:Messages.kt$MediaActionMessage$throw IllegalArgumentException("positionMs is only valid for MediaAction.SEEK, got $action")</ID>
     <ID>VariableNaming:ClockFormatTest.kt$ClockFormatTest$val e18_05 = epochMillis(ZonedDateTime.of(2024, 3, 10, 18, 5, 0, 0, utc))</ID>

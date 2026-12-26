@@ -60,9 +60,6 @@ internal fun CarSetupInstallSection(
     ipValidationError: String? = null,
     onDismissError: () -> Unit = {},
     onInstallOnCar: () -> Unit = {},
-    onSkip: () -> Unit = {},
-    carInstallBtn: String = "",
-    carSkipBtn: String = "",
 ) {
     // C-6：优先结构化枚举；无枚举信号时回落旧串 parse 兜底（兼容旧 producer / 历史串）。
     val status = installStatusKind ?: InstallStatus.parse(installStatus)
