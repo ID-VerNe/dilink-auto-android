@@ -2,7 +2,7 @@
 
 日期：2026-10-09　范围：全仓 6 个 Gradle 模块（`:protocol-core` / `:protocol` / `:app-client` / `:app-server` / `:app-desktop` / `:vd-server`）
 
-> **历史报告（2026-10-09 口径）**：本文件记录的用例数 / 新增文件数是当时分批补齐的快照；当前源码静态测试计数以 [README.md](./README.md) 的「全模块单元测试」一节为准（2026-12-05 静态计数：1638 个 `@Test` / 247 个测试文件，未全量执行，不代表全绿）。本报告正文不再随后续批次重写，逐条对齐属后续文档分节范围。
+> **历史报告（2026-10-09 口径）**：本文件 §1–§6 记录的用例数 / 新增文件数是当时分批补齐的快照；最新静态计数、CI 门禁与稳定性演进见文末 [§7 现状对照](#7-现状对照2026-12)（2026-12-26 HEAD 静态计数：2190 个 `@Test` / 325 个测试文件，未在单机全量执行，CI 按平台分 job 跑全量）。本报告 §1–§6 历史正文不再重写。
 
 ## 0. 执行方式
 先并行派出 6 个只读审计 subagent（每模块一个）产出覆盖缺口报告，再据此逐个模块补测试。所有新增测试均在**本机 Gradle 离线模式实测通过**（`/>module/:test`，含 Android 模块的 debug/release 两个变体）。测试栈沿用项目既有约定：**JUnit4 + kotlinx-coroutines-test**，无 Robolectric/Mockito/MockK；Android 模块靠 `isReturnDefaultValues=true` + 手写假件（`ContextWrapper(null)`、捕获式 `OutputStream`、canned lambda）。
@@ -77,9 +77,18 @@
 
 ## 7. 现状对照（2026-12）
 
-本节是 2026-12-05 的增量对照，**不改写 §1–§6 的 2026-10-09 历史正文与数字**；历史快照里的用例数（183 个新测试方法）与本节的当前静态计数是两个口径。
+本节是 2026-12 的增量对照，**不改写 §1–§6 的 2026-10-09 历史正文与数字**；历史快照里的用例数（183 个新测试方法）与本节的当前静态计数是两个口径。
 
-- **当前静态计数口径**：以 `docs/README.md` §全模块单元测试 为准（2026-12-05 采集）：1638 个 `@Test` / 247 个测试文件，分模块 `protocol-core` 461/60、`protocol` 42/5、`vd-server` 394/60、`app-client` 174/28、`app-server` 386/70、`app-desktop` 181/24。该计数为源码静态统计，**未全量执行，不代表全绿**。
+- **当前静态计数口径（2026-12-26 HEAD 采集）**：全仓 6 个 Gradle 模块共 **2190 个 `@Test` / 325 个测试文件**（较 2026-12-05 的 1638/247 继续增长），分模块：`protocol-core` 546/70、`protocol` 57/5、`vd-server` 458/68、`app-client` 318/53、`app-server` 566/95、`app-desktop` 245/34。此外，`app-client` 与 `app-server` 已引入 Robolectric 4.11.1 + Compose `ui-test-junit4` 覆盖 UI/无障碍契约；脚本层补齐了 `scripts/tests/`（stdlib 发版单测）、`scripts/test_release_scripts.py`（发版离线冒烟）与 `scripts/lib/mock-adb/run-mock-test.sh --offline-only`（bash 离线门禁）。上述数字为源码静态统计，具体执行状态以 CI 分平台 job 结果为准。
+- **CI 测试与 Lint 门禁演进（PR #404 / #405 / #465）**：
+  - `.github/workflows/build.yml` 已拆分为四条并行 job 并由 `ci-gate` 汇总单一最终状态，PR 推送新提交自动取消同 PR 旧运行（`push main` 不取消）：
+    - **`lint`**：四模块 Android Lint（`:app-client:lintDebug :app-server:lintDebug :vd-server:lintDebug :protocol:lintDebug`）+ 全 6 模块 Detekt + Spotless ktlint（`ratchetFrom("origin/main")`）。PR #465 在 `app-client` 与 `app-server` 中将 `UnusedResources` 提升为 Android Lint error（`error += "UnusedResources"`）；`app-client` 与 `protocol` 无 baseline，`app-server` 与 `vd-server` 以模块内 `lint-baseline.xml` 锁定存量，新增 error 或未使用资源直接失败。
+    - **`build-and-test`**：先跑 `python3 -m unittest discover -s scripts/tests -v`，再执行 `:app-client:assembleDebug` 与五个 Linux/Android 模块单测（`:app-client:testDebugUnitTest :vd-server:testDebugUnitTest :app-server:testDebugUnitTest :protocol-core:test :protocol:testDebugUnitTest`）。
+    - **`script-tests`**（PR #404）：独立于 Android SDK 的轻量并行 job，在 `ubuntu-latest` 运行 `bash scripts/lib/mock-adb/run-mock-test.sh --offline-only` 与 `python scripts/test_release_scripts.py -v`。
+    - **`test-desktop`**：在 `windows-latest` 并行执行 `.\gradlew.bat :app-desktop:test`。
+- **并发单测偶发竞态修复（PR #474，issue #472）**：
+  - **`CarTouchSenderTest.testTextSendersDeliverTypedFrames`**（`:app-server`）：`sendTextFrame` 先写帧后递增 `sendCount`，服务端触发 `latch` 时计数可能尚未更新；修复为 `latch.await` 后有界等待（最长 3s）直到 `sender.getSendCount() >= 3L` 再断言，与同文件 `testSendCountAndMultiBatchIncrements` 口径一致。
+  - **`ConnectionBackpressureTest.trySendDataReportsRejectionWhenWriteQueueIsSaturated`**（`:protocol-core`）：writer 协程出队后才扣减 `pendingSendCount`，生产者侧可能瞬时观察到 `QUEUE_CAPACITY + 1` 的在途窗口；修复为发送循环结束后有界等待（最长 3s）直到 `clientConn.pendingSends <= Connection.QUEUE_CAPACITY` 再断言，保留拒绝路径回滚计数的回归保护。
 - **C-5（`Versioning` 零版本哨兵）**：**已修复**（[#334](https://github.com/ID-VerNe/dilink-auto-android/pull/334)，issue #330）。`readInstalledVersion` / `parseInstalledVersion` 未安装返回 `null`，协调器仅对非空版本名做比较；真实 `versionName=0` / `0.0` 不再被当成未安装哨兵而跳过首装。`Versioning.compareVersions` 分段 coerce 语义未改，比较相等的现状用例保留在 `VersioningTest`。
 - **C-6（`InstallStatus` 英文子串分类）**：**已修复**（[#334](https://github.com/ID-VerNe/dilink-auto-android/pull/334)，issue #330）。协调器 / 安装器回调同时产出 `InstallStatus` 枚举与文案，新增 `installStatusKindFlow`；UI 优先消费结构化枚举，`parse()` 仅作旧串兜底。中 / 法 / 俄等本地化文案的转圈 / 对勾 / 错误 / 需授权分类由枚举驱动。
 - **S-02（`CarCommandRouter.dispatch` decode 未保护残留）**：**已修复**（[#334](https://github.com/ID-VerNe/dilink-auto-android/pull/334)，issue #330）。`LAUNCH_APP` / `APP_UNINSTALL` 的 `decode` 纳入 try/catch，解码异常记 `PipeLog.err` 后 `return`，不外逃读帧线程；恶意 payload 不产生 `am start` / `pm uninstall` 命令。

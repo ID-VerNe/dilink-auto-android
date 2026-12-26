@@ -85,9 +85,23 @@ What this means in practice:
 
 The `:vd-server:packageVdServerJar` task compiles `vd-server/` and packages `vd-server.jar` as the single build artifact; `app-client:buildVdServer` copies it into `app-client/src/main/assets/` and `app-server:buildVdServerJar` copies the same bytes into `app-server/src/main/assets/` (triggered by `preBuild`) so the car can stage it over ADB shell stdin when the phone has no Shizuku (issue #470). The `embedServerApk` task bundles `app-server.apk` into the client assets the same way. Only the phone APK needs to be installed manually — the car APK and VD server jar are pushed/embedded automatically.
 
+`gradle.properties` enables Gradle build caching (`org.gradle.caching=true`) and parallel execution (`org.gradle.parallel=true`). In `settings.gradle.kts`, local builds try the Aliyun Maven Central mirror first and fall back to Google/Maven Central, whereas CI (`CI=true`) connects directly to the official repositories.
+
 Release builds require the `RELEASE_KEYSTORE_PASSWORD` and `RELEASE_KEY_PASSWORD` environment variables to be set; if either is missing the build fails immediately instead of producing an unsigned APK. The keystore itself is never committed — it lives only in CI secrets. The version is single-sourced: at release time CI computes `YYYYMMDD-HHMM` (UTC+8) and injects it with `-Papp.versionName=…`; `gradle.properties`'s `app.versionName` is only the local default, and `versionCode` is derived from it — never hand-written. A one-off local build can override it without touching the file (`-Papp.versionName=20261118-0429`). See [./release.md](./release.md) for the full signing and release procedure.
 
 > Upgrading from a debug-signed build to the officially signed one requires uninstalling the old app first — the certificates differ, so the install fails with `INSTALL_FAILED_UPDATE_INCOMPATIBLE`.
+
+### CI Overview
+
+`.github/workflows/build.yml` runs on `push` (`main`) and `pull_request` (`main`) with read-only `contents: read` permissions and zero release secrets. PR runs cancel superseded runs for the same PR (`cancel-in-progress: true`), while `push main` runs never cancel. Android jobs share `.github/actions/setup-android-gradle`, which reuses the `ubuntu-latest` runner's pre-installed Android SDK (`$ANDROID_HOME`, installing only missing `platforms;android-34` or `build-tools;34.0.0` via `sdkmanager`) and configures `gradle/actions/setup-gradle@v4` with read-only Gradle cache on PRs (`cache-read-only: true`).
+
+Four jobs run in parallel and are aggregated by `ci-gate`:
+
+- **`lint`** (`ubuntu-latest`, `fetch-depth: 0`): four-module Android Lint (`:app-client:lintDebug :app-server:lintDebug :vd-server:lintDebug :protocol:lintDebug`), six-module `detekt`, and `spotlessCheck` (`ratchetFrom("origin/main")`). Both `app-client` and `app-server` elevate `UnusedResources` to an Android Lint error (`error += "UnusedResources"`); `app-client` and `protocol` have no lint baseline, while `app-server` and `vd-server` lock existing issues via `lint-baseline.xml` so any new lint error fails CI.
+- **`build-and-test`** (`ubuntu-latest`): release helper unit tests (`python3 -m unittest discover -s scripts/tests -v`), `:app-client:assembleDebug`, five Linux/Android unit-test tasks (`:app-client:testDebugUnitTest :vd-server:testDebugUnitTest :app-server:testDebugUnitTest :protocol-core:test :protocol:testDebugUnitTest`), and debug APK artifact upload.
+- **`script-tests`** (`ubuntu-latest`, lightweight — no Android SDK): offline bash/mock-adb harness (`bash scripts/lib/mock-adb/run-mock-test.sh --offline-only`) and release Python smoke tests (`python scripts/test_release_scripts.py -v`).
+- **`test-desktop`** (`windows-latest`, no Android SDK): `.\gradlew.bat :app-desktop:test`.
+- **`ci-gate`** (`ubuntu-latest`, `if: always()`): verifies all four jobs succeeded and exposes a single final status check.
 
 ## How It Works
 
