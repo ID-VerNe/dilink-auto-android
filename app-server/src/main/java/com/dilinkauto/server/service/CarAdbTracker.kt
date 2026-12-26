@@ -437,7 +437,15 @@ internal class CarAdbTracker(
             if (noWait) {
                 adbController!!.shellNoWait(command)
             } else {
-                adbController!!.shell(command)
+                // issue #470：TCP ADB（ADB v1 shell）不回传退出码，必须像 USB 分支一样解析输出 marker；
+                // 旧实现只把 `shell()` 的 transport 成功当校验成功，JAR 缺失/摘要不符时仍判 true（fail-open）。
+                val actualCommand = if (command == VdDeploy.PROBE_EXIT_CODE_COMMAND) {
+                    VdDeploy.PROBE_COMMAND
+                } else {
+                    command
+                }
+                val output = adbController!!.shellWithOutput(actualCommand)
+                evaluateSyncOutput(actualCommand, output)
             }
         }
         usbAdb?.isConnected == true -> {
@@ -447,26 +455,52 @@ internal class CarAdbTracker(
                 // ADB v1 shell 协议流并不通过数据报文回传命令退出码。
                 // 若调用方传入 PROBE_EXIT_CODE_COMMAND，映射为带回显标记的 PROBE_COMMAND，
                 // 通过输出是 "Y" 还是 "N" 判定引擎存活性（避免恒为 true 导致卡死 15 秒强杀）。
-                val isProbe = command == VdDeploy.PROBE_EXIT_CODE_COMMAND || command == VdDeploy.PROBE_COMMAND
-                val isVerify = command.contains(VdDeploy.VERIFY_OK_MARKER)
-                val isStage = command.contains(VdDeploy.STAGE_OK_MARKER)
                 val actualCommand = if (command == VdDeploy.PROBE_EXIT_CODE_COMMAND) {
                     VdDeploy.PROBE_COMMAND
                 } else {
                     command
                 }
                 val output = usbAdb!!.shell(actualCommand)
-                when {
-                    output == null -> false
-                    isProbe -> {
-                        val trimmed = output.trim()
-                        trimmed == "Y" || trimmed.equals("ALIVE", ignoreCase = true) || trimmed == "0"
-                    }
-                    isVerify -> output.trim().endsWith(VdDeploy.VERIFY_OK_MARKER)
-                    isStage -> output.trim().endsWith(VdDeploy.STAGE_OK_MARKER)
-                    else -> true
-                }
+                evaluateSyncOutput(actualCommand, output)
             }
+        }
+        else -> false
+    }
+
+    /**
+     * 按命令类型解析同步 shell 输出（USB/TCP 共用，issue #470）：
+     *  - 探针：`Y` / `ALIVE` / `0` 为存活；
+     *  - verify / stage：必须出现尾部 `VD_VERIFY_OK` / `VD_STAGE_OK` marker，缺 marker 一律 false；
+     *  - 其他：命令正常执行完（输出非 null）即 true。
+     */
+    private fun evaluateSyncOutput(command: String, output: String?): Boolean {
+        if (output == null) return false
+        val isProbe = command == VdDeploy.PROBE_EXIT_CODE_COMMAND || command == VdDeploy.PROBE_COMMAND
+        return when {
+            isProbe -> {
+                val trimmed = output.trim()
+                trimmed == "Y" || trimmed.equals("ALIVE", ignoreCase = true) || trimmed == "0"
+            }
+            command.contains(VdDeploy.VERIFY_OK_MARKER) -> output.trim().endsWith(VdDeploy.VERIFY_OK_MARKER)
+            command.contains(VdDeploy.STAGE_OK_MARKER) -> output.trim().endsWith(VdDeploy.STAGE_OK_MARKER)
+            else -> true
+        }
+    }
+
+    /**
+     * 执行一条 shell 命令并把 [data] 写入其 stdin，要求输出尾部出现 [VdDeploy.STAGE_OK_MARKER]
+     * 才算成功（issue #470，车机经 ADB 暂存 `vd-server.jar`）。
+     *
+     * USB 与 TCP 两条轨统一走 marker 判定（fail-closed）；transport 失败、超时、缺 marker 均返回 false。
+     */
+    fun executeAdbWithInput(command: String, data: ByteArray): Boolean = when {
+        adbController?.isConnected == true -> {
+            val output = adbController!!.shellWithInput(command, data)
+            output != null && output.trim().endsWith(VdDeploy.STAGE_OK_MARKER)
+        }
+        usbAdb?.isConnected == true -> {
+            val output = usbAdb!!.shellWithInput(command, data)
+            output != null && output.trim().endsWith(VdDeploy.STAGE_OK_MARKER)
         }
         else -> false
     }

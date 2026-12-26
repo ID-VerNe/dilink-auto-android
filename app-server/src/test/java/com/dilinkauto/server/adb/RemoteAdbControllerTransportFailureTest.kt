@@ -1,6 +1,7 @@
 package com.dilinkauto.server.adb
 
 import com.dilinkauto.protocol.adb.TcpAdbConnection
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -28,11 +29,34 @@ class RemoteAdbControllerTransportFailureTest {
         var shellRc: Int = 0,
         var backgroundId: Int = 1,
         var noWaitOk: Boolean = true,
+        var shellOutput: String = "",
+        var withInputRc: Int = 0,
+        var withInputOutput: String? = "",
     ) : TcpAdbConnection("127.0.0.1", 0, File(".")) {
+        var lastWithInput: ByteArray? = null
+
         override fun connect(): Boolean = true
-        override fun shell(command: String, outputSink: StringBuilder?): Int = shellRc
+
+        override fun shell(command: String, outputSink: StringBuilder?): Int {
+            if (shellRc == 0) outputSink?.append(shellOutput)
+            return shellRc
+        }
+
+        override fun shellWithInput(
+            command: String,
+            input: ByteArray,
+            outputSink: StringBuilder?,
+            timeoutMs: Long,
+        ): Int {
+            lastWithInput = input
+            if (withInputRc == 0 && withInputOutput != null) outputSink?.append(withInputOutput)
+            return withInputRc
+        }
+
         override fun shellBackground(command: String): Int = backgroundId
+
         override fun shellNoWait(command: String): Boolean = noWaitOk
+
         override fun close() {}
     }
 
@@ -59,7 +83,7 @@ class RemoteAdbControllerTransportFailureTest {
         assertFalse("传输层失败（-1）必须返回 false", c.shell("echo hi"))
         assertFalse(
             "传输层失败后必须标记断开——否则半开 socket 被永久复用（S05 实测）",
-            c.isConnected
+            c.isConnected,
         )
     }
 
@@ -100,5 +124,42 @@ class RemoteAdbControllerTransportFailureTest {
         assertFalse(c.isConnected)
         // 断开后再发命令：没有连接对象 → 直接失败且不抛
         assertFalse(c.shell("echo hi"))
+    }
+
+    // ---- issue #470：带输出的 shell 与 stdin 写入（供车机 marker 判定 / JAR 暂存）----
+
+    @Test
+    fun `shellWithOutput returns stdout on success and keeps connection`() {
+        val c = controller(FakeConnection(shellRc = 0, shellOutput = "VD_VERIFY_OK\n"))
+        assertTrue(c.connect())
+        assertEquals("VD_VERIFY_OK\n", c.shellWithOutput("verify"))
+        assertTrue(c.isConnected)
+    }
+
+    @Test
+    fun `shellWithOutput transport failure returns null and marks disconnected`() {
+        val c = controller(FakeConnection(shellRc = -1))
+        assertTrue(c.connect())
+        assertEquals(null, c.shellWithOutput("verify"))
+        assertFalse(c.isConnected)
+    }
+
+    @Test
+    fun `shellWithInput passes bytes and returns stdout on success`() {
+        val fake = FakeConnection(withInputRc = 0, withInputOutput = "VD_STAGE_OK\n")
+        val c = controller(fake)
+        assertTrue(c.connect())
+        val data = byteArrayOf(9, 8, 7)
+        assertEquals("VD_STAGE_OK\n", c.shellWithInput("head -c 3 > /tmp/x", data))
+        assertTrue("字节必须原样交给连接层", data.contentEquals(fake.lastWithInput))
+        assertTrue(c.isConnected)
+    }
+
+    @Test
+    fun `shellWithInput transport failure returns null and marks disconnected`() {
+        val c = controller(FakeConnection(withInputRc = -1, withInputOutput = null))
+        assertTrue(c.connect())
+        assertEquals(null, c.shellWithInput("head -c 3 > /tmp/x", byteArrayOf(1, 2, 3)))
+        assertFalse(c.isConnected)
     }
 }

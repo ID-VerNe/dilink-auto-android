@@ -86,4 +86,15 @@
     <string name="mirror_touch_surface_desc">Tela espelhada do celular</string>
     <string name="mirror_touch_surface_role">Tela sensível ao toque</string>
     <string name="cancel_connect_button">Cancelar conexão</string>
+    <string name="status_manual_connect_failed">Falha ao conectar a %1$s</string>
+    <string name="theme_mode_title">Tema</string>
+    <string name="theme_mode_dark">Escuro</string>
+    <string name="now_playing_seek">Progresso da reprodução</string>
+    <string name="ac_chip_a11y">Climatização, %1$s</string>
+    <string name="now_playing_restore">Mostrar player de mídia</string>
+    <string name="theme_mode_desc">Seguir modo dia/noite do sistema ou forçar Claro / Escuro</string>
+    <string name="theme_mode_auto">Automático</string>
+    <string name="theme_mode_light">Claro</string>
+    <string name="status_connect_cancelled">Conexão cancelada</string>
+    <string name="mirror_display_a11y">Tela espelhada do celular — toque ou arraste para interagir</string>
 </resources>

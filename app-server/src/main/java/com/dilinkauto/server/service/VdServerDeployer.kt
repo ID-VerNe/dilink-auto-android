@@ -49,6 +49,20 @@ internal class VdServerDeployer(
     private fun log(msg: String, level: String = "I") = logSink(msg, level)
     private fun setStatus(resId: Int, vararg args: Any) = setStatusMessage(resId, args)
 
+    /** 校验 / 内嵌暂存 / 再校验的单点编排（issue #470）；内嵌 JAR 默认从 APK assets 读取。 */
+    private val jarStaging = VdJarStaging(
+        embeddedJarProvider = {
+            try {
+                resources.assets.open(VdDeploy.JAR_NAME).use { it.readBytes() }
+            } catch (_: Exception) {
+                null
+            }
+        },
+        executeAdb = { cmd -> adbTracker.executeAdb(cmd, noWait = false) },
+        executeAdbWithInput = { cmd, data -> adbTracker.executeAdbWithInput(cmd, data) },
+        logSink = { msg, level -> log(msg, level) },
+    )
+
     /**
      * Deploy via whichever ADB transport is currently reported as ready.
      * Retries twice on transient "no ADB" then falls back to TCP-ADB using
@@ -135,11 +149,10 @@ internal class VdServerDeployer(
             return
         }
 
-        // 在特权 ADB shell 内同步核验 JAR 存在且 SHA-256 匹配（fail-closed）；
+        // 在特权 ADB shell 内同步核验 JAR 存在且 SHA-256 匹配（fail-closed）；缺失/不符时由车机
+        // 内嵌 JAR 经 ADB stdin 原子暂存后再校验（issue #470，无 Shizuku 的正常部署路径）。
         // 启动命令行内部也会在 exec app_process 前再次校验以消除 TOCTOU。
-        val verifyCmd = VdDeploy.verifyJarSha256Command(target.sha256, target.jarPath)
-        val verified = adbTracker.executeAdb(verifyCmd, noWait = false)
-        if (!verified) {
+        if (!jarStaging.ensureVerified(target.jarPath, target.sha256)) {
             log(
                 "VD server JAR SHA-256 verification failed at ${target.jarPath} — aborting deploy (fail-closed)",
                 "E",

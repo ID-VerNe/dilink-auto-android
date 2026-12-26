@@ -1,3 +1,9 @@
+import java.io.FileOutputStream
+import java.net.URLClassLoader
+import java.time.LocalDateTime
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+
 plugins {
     id("com.android.library")
     id("org.jetbrains.kotlin.android")
@@ -93,4 +99,76 @@ dependencies {
 // issue #178：确保 BuildInfo.kt 在 Kotlin 编译读取源码前已生成。
 tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
     dependsOn(generateBuildInfo)
+}
+
+// issue #470：vd-server.jar 的单点打包（d8 + zip）。
+//
+// 手机端（app-client）与车机端（app-server）都要内嵌这份 JAR：手机把摘要随握手发给车机，
+// 无 Shizuku 时车机用它内嵌的 JAR 经 ADB stdin 暂存到手机 shell 私有目录，所以**两处内嵌必须
+// 是字节完全一致的同一份产物**。统一在这里打一次、两个模块各自复制；ZipEntry 用固定时间戳，
+// 避免两次构建因 zip 时间不同产出不同 SHA-256。
+val vdsD8Dir = layout.buildDirectory.dir("tmp/vds-d8")
+val vdsJarOutput = layout.buildDirectory.file("outputs/vd-server.jar")
+tasks.register("packageVdServerJar") {
+    dependsOn("bundleLibRuntimeToJarDebug")
+    // 只依赖 :vd-server 自身时 :protocol / :protocol-core 的 jar 可能不在任务图里，D8 会以
+    // NoSuchFileException 失败；:protocol-core 漏掉时编译期正常、运行期才 NoClassDefFoundError。
+    dependsOn(":protocol:bundleLibRuntimeToJarDebug")
+    dependsOn(":protocol-core:jar")
+
+    val vdClassesJar = file("${rootDir}/vd-server/build/intermediates/runtime_library_classes_jar/debug/classes.jar")
+    val protocolJar = file("${rootDir}/protocol/build/intermediates/runtime_library_classes_jar/debug/classes.jar")
+    val protocolCoreJar = file("${rootDir}/protocol-core/build/libs/protocol-core.jar")
+    val d8Jar = file("${android.sdkDirectory}/build-tools/${android.buildToolsVersion}/lib/d8.jar")
+
+    // Kotlin stdlib + coroutines（vd-server 经 app_process 运行时需要）
+    val kotlinLibs = project.configurations.detachedConfiguration(
+        project.dependencies.create("org.jetbrains.kotlin:kotlin-stdlib:1.9.22"),
+        project.dependencies.create("org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.7.3")
+    ).resolve()
+
+    outputs.file(vdsJarOutput)
+    outputs.upToDateWhen { false }
+
+    doLast {
+        val buildDir = vdsD8Dir.get().asFile
+        buildDir.deleteRecursively()
+        buildDir.mkdirs()
+
+        // DEX vd-server + protocol + protocol-core + kotlin stdlib
+        val inputs = listOf(vdClassesJar.absolutePath, protocolJar.absolutePath, protocolCoreJar.absolutePath) +
+            kotlinLibs.map { it.absolutePath }
+        val d8Args = (listOf("--output", buildDir.absolutePath) + inputs).toTypedArray()
+
+        val d8ClassLoader = URLClassLoader(arrayOf(d8Jar.toURI().toURL()), javaClass.classLoader)
+        try {
+            val d8Class = d8ClassLoader.loadClass("com.android.tools.r8.D8")
+            val mainMethod = d8Class.getMethod("main", Array<String>::class.java)
+            mainMethod.invoke(null, d8Args)
+        } finally {
+            d8ClassLoader.close()
+        }
+
+        val classesDex = file("${buildDir}/classes.dex")
+        val serverDex = file("${buildDir}/vd-server.dex")
+        serverDex.delete()
+        if (!classesDex.renameTo(serverDex)) {
+            classesDex.copyTo(serverDex, overwrite = true)
+            classesDex.delete()
+        }
+
+        val jarFile = vdsJarOutput.get().asFile
+        jarFile.parentFile.mkdirs()
+        jarFile.delete()
+        ZipOutputStream(FileOutputStream(jarFile)).use { zos ->
+            // 固定 DOS 时间戳（1980-01-01 00:00:00）：同一份 classes.dex 必产出同一份 JAR 字节，
+            // 手机与车机内嵌摘要才能对上（issue #470）。
+            zos.putNextEntry(ZipEntry("classes.dex").apply {
+                setTimeLocal(LocalDateTime.of(1980, 1, 1, 0, 0, 0))
+            })
+            serverDex.inputStream().use { it.copyTo(zos) }
+            zos.closeEntry()
+        }
+        println("VD server JAR packaged: ${jarFile.length()} bytes -> ${jarFile.absolutePath}")
+    }
 }

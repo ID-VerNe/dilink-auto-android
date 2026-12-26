@@ -86,4 +86,15 @@
     <string name="mirror_touch_surface_desc">Люстраваны экран тэлефона</string>
     <string name="mirror_touch_surface_role">Сэнсарны экран</string>
     <string name="cancel_connect_button">Скасаваць падключэнне</string>
+    <string name="status_manual_connect_failed">Не ўдалося падключыцца да %1$s</string>
+    <string name="theme_mode_title">Тэма</string>
+    <string name="theme_mode_dark">Цёмная</string>
+    <string name="now_playing_seek">Прагрэс прайгравання</string>
+    <string name="ac_chip_a11y">Клімат-кантроль, %1$s</string>
+    <string name="now_playing_restore">Паказаць медыяпрайгравальнік</string>
+    <string name="theme_mode_desc">Следаваць за сістэмным дзённым/начным рэжымам або прымусова Светлая / Цёмная</string>
+    <string name="theme_mode_auto">Аўта</string>
+    <string name="theme_mode_light">Светлая</string>
+    <string name="status_connect_cancelled">Падключэнне скасавана</string>
+    <string name="mirror_display_a11y">Экран тэлефона ў люстэркавым рэжыме — націсніце або правядзіце для ўзаемадзеяння</string>
 </resources>

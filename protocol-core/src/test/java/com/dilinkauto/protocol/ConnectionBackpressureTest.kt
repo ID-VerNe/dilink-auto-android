@@ -6,6 +6,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.concurrent.TimeUnit
 
 class ConnectionBackpressureTest {
 
@@ -73,10 +74,15 @@ class ConnectionBackpressureTest {
 
             assertTrue("前若干帧应成功入队", accepted > 0)
             assertTrue("写队列塞满后 trySendData 必须返回 false", rejected > 0)
-            // 拒绝路径必须回滚 pendingSendCount，不能让计数越过容量继续涨。
+            // writer 在出队后才扣减 pendingSendCount（Connection.kt），生产者可能观察到
+            // QUEUE_CAPACITY + 1 的在途窗口；先有界等待计数收敛，再钉住「拒绝路径必须回滚」契约（issue #472）。
+            val settleDeadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3)
+            while (clientConn.pendingSends > Connection.QUEUE_CAPACITY && System.nanoTime() < settleDeadline) {
+                Thread.sleep(5)
+            }
             assertTrue(
                 "pendingSends 不得超过 QUEUE_CAPACITY，实际 ${clientConn.pendingSends}",
-                clientConn.pendingSends <= Connection.QUEUE_CAPACITY
+                clientConn.pendingSends <= Connection.QUEUE_CAPACITY,
             )
         } finally {
             clientScope.cancel()

@@ -281,4 +281,138 @@ class TcpAdbConnectionTest {
             }
         }
     }
+
+    // ---- shellWithInput（issue #470：车机经 ADB shell stdin 暂存 vd-server.jar）----
+
+    private fun startFakeAdbServer(
+        server: java.net.ServerSocket,
+        peerMaxPayload: Int,
+        input: ByteArray,
+        output: String,
+        closeEarlyAfterFirstChunk: Boolean,
+    ): Pair<Thread, java.util.concurrent.atomic.AtomicReference<ByteArray>> {
+        val received = java.util.concurrent.atomic.AtomicReference(ByteArray(0))
+        val thread =
+            Thread {
+                val client = server.accept()
+                val inp = client.getInputStream()
+                val out = client.getOutputStream()
+                TcpAdbConnection.readMessageFrom(inp)
+                out.write(
+                    AdbProtocol.encode(
+                        AdbProtocol.A_CNXN,
+                        0x01000000,
+                        peerMaxPayload,
+                        "device::\u0000".toByteArray(),
+                    ),
+                )
+                out.flush()
+
+                val open = TcpAdbConnection.readMessageFrom(inp)
+                assertEquals(AdbProtocol.A_OPEN, open.command)
+                val openDest = String(open.data ?: ByteArray(0), Charsets.UTF_8)
+                assertTrue("shellWithInput 必须走 shell: 流: $openDest", openDest.startsWith("shell:"))
+                val localId = open.arg0
+                val remoteId = 500
+                out.write(AdbProtocol.encode(AdbProtocol.A_OKAY, remoteId, localId, null))
+                out.flush()
+
+                val buffer = java.io.ByteArrayOutputStream()
+                var closedEarly = false
+                while (buffer.size() < input.size && !closedEarly) {
+                    val msg = TcpAdbConnection.readMessageFrom(inp)
+                    if (msg.command == AdbProtocol.A_WRTE) {
+                        assertEquals("WRTE 的 localId 必须是本流", localId, msg.arg0)
+                        assertEquals("WRTE 的 remoteId 必须是建流 A_OKAY 给的对端 id", remoteId, msg.arg1)
+                        val data = msg.data ?: ByteArray(0)
+                        assertTrue(
+                            "单块 WRTE 不得超过协议 maxPayload=${AdbProtocol.MAX_PAYLOAD}（实际 ${data.size}）",
+                            data.size <= AdbProtocol.MAX_PAYLOAD,
+                        )
+                        buffer.write(data)
+                        if (closeEarlyAfterFirstChunk) {
+                            out.write(AdbProtocol.encodeClose(remoteId, localId))
+                            out.flush()
+                            closedEarly = true
+                        } else {
+                            // 流控：每消费一块回一个 A_OKAY
+                            out.write(AdbProtocol.encode(AdbProtocol.A_OKAY, remoteId, localId, null))
+                            out.flush()
+                        }
+                    }
+                }
+                received.set(buffer.toByteArray())
+                if (!closedEarly) {
+                    out.write(AdbProtocol.encode(AdbProtocol.A_WRTE, remoteId, localId, output.toByteArray()))
+                    out.write(AdbProtocol.encodeClose(remoteId, localId))
+                    out.flush()
+                }
+            }
+        thread.start()
+        return thread to received
+    }
+
+    @Test
+    fun `shellWithInput chunks by negotiated maxPayload honors A_OKAY flow control and returns output`() {
+        java.net.ServerSocket(0).use { server ->
+            val tempDir = java.io.File(System.getProperty("java.io.tmpdir"), "adb_test_input_${System.nanoTime()}")
+            tempDir.mkdirs()
+            val conn = TcpAdbConnection("127.0.0.1", server.localPort, tempDir)
+            // 300_000 > MAX_PAYLOAD(256KiB)：强制拆成两块，覆盖分块 + 每块 A_OKAY 流控
+            val payload = ByteArray(300_000) { (it % 251).toByte() }
+            val (serverThread, received) =
+                startFakeAdbServer(
+                    server = server,
+                    peerMaxPayload = 4096,
+                    input = payload,
+                    output = "VD_STAGE_OK\n",
+                    closeEarlyAfterFirstChunk = false,
+                )
+            try {
+                assertTrue("connect must succeed", conn.connect())
+                val out = StringBuilder()
+                val rc =
+                    conn.shellWithInput(
+                        "head -c 300000 > /data/local/tmp/dilink-auto/vd-server.jar.tmp",
+                        payload,
+                        out,
+                    )
+                assertEquals("写满 stdin 且命令正常结束必须返回 0", 0, rc)
+                assertEquals("必须收集到命令输出", "VD_STAGE_OK\n", out.toString())
+                assertArrayEquals("分块写出的字节必须与输入完全一致", payload, received.get())
+            } finally {
+                conn.close()
+                serverThread.join(5000)
+                tempDir.deleteRecursively()
+            }
+        }
+    }
+
+    @Test
+    fun `shellWithInput returns minus one when peer closes stream before all bytes are written`() {
+        java.net.ServerSocket(0).use { server ->
+            val tempDir =
+                java.io.File(System.getProperty("java.io.tmpdir"), "adb_test_input_close_${System.nanoTime()}")
+            tempDir.mkdirs()
+            val conn = TcpAdbConnection("127.0.0.1", server.localPort, tempDir)
+            val payload = ByteArray(300_000) { 0x5A }
+            val (serverThread, _) =
+                startFakeAdbServer(
+                    server = server,
+                    peerMaxPayload = 4096,
+                    input = payload,
+                    output = "",
+                    closeEarlyAfterFirstChunk = true,
+                )
+            try {
+                assertTrue("connect must succeed", conn.connect())
+                val rc = conn.shellWithInput("head -c 300000 > /tmp/x", payload)
+                assertEquals("对端提前 A_CLSE 必须返回 -1（fail-closed）", -1, rc)
+            } finally {
+                conn.close()
+                serverThread.join(5000)
+                tempDir.deleteRecursively()
+            }
+        }
+    }
 }

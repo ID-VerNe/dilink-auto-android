@@ -41,6 +41,14 @@ open class TcpAdbConnection(
     private val streamOpened = java.util.concurrent.ConcurrentHashMap<Int, Boolean>()
     private val streamClosed = java.util.concurrent.ConcurrentHashMap<Int, Boolean>()
     private val streamOpenLatch = java.util.concurrent.ConcurrentHashMap<Int, java.util.concurrent.CountDownLatch>()
+
+    /**
+     * 每个流的 A_OKAY 流控信号（issue #470）。
+     *
+     * 向 shell 流写 stdin（`A_WRTE`）时，对端每消费一个包回一个 `A_OKAY`；只有拿到许可才能发下一包，
+     * 否则会把 adbd 的接收缓冲打满。普通 `shell()` 不注册信号量，`A_OKAY` 分支的 `?.release()` 为 no-op。
+     */
+    private val streamOkays = java.util.concurrent.ConcurrentHashMap<Int, java.util.concurrent.Semaphore>()
     private val writeLock = Any()
 
     @Volatile private var readerRunning = false
@@ -112,6 +120,7 @@ open class TcpAdbConnection(
                 streamPeerIds[localId] = peerRemoteId
                 streamOpened[localId] = true
                 streamOpenLatch[localId]?.countDown()
+                streamOkays[localId]?.release()
             }
             AdbProtocol.A_WRTE -> {
                 streamPeerIds[localId] = peerRemoteId
@@ -124,6 +133,8 @@ open class TcpAdbConnection(
                 streamPeerIds[localId] = peerRemoteId
                 streamOpenLatch[localId]?.countDown()
                 streamData[localId]?.offer(ByteArray(0))
+                // 唤醒可能正在等 A_OKAY 的 stdin 写入方，避免对端提前关流时白等到超时
+                streamOkays[localId]?.release()
             }
         }
     }
@@ -184,6 +195,116 @@ open class TcpAdbConnection(
             streamClosed.remove(localId)
             streamOpenLatch.remove(localId)
         }
+    }
+
+    /**
+     * 执行 shell 命令并把 [input] 写入其 stdin，同步等待命令结束并收集输出（issue #470）。
+     *
+     * 用途：车机经 TCP ADB 把内嵌 `vd-server.jar` 流式写入手机 shell 私有目录（命令侧
+     * `head -c N > tmp` / `cat > tmp`）。实现要点：
+     *  - 按协商的 `maxPayload` 分块发送 `A_WRTE`，每块等一个 `A_OKAY` 许可再发下一块（流控）；
+     *  - 建流 `A_OKAY` 也会 release 一次许可，发送前先排空；
+     *  - 任一等待超时、对端提前 `A_CLSE` 或传输异常均返回 -1（fail-closed，调用方据此判失败）；
+     *  - 返回值与 [shell] 同语义：0 = 流正常关闭，-1 = 传输/超时失败（ADB v1 shell 不回传退出码，
+     *    调用方必须校验输出里的 marker）。
+     */
+    @JvmOverloads
+    open fun shellWithInput(
+        command: String,
+        input: ByteArray,
+        outputSink: StringBuilder? = null,
+        timeoutMs: Long = DEFAULT_INPUT_TIMEOUT_MS,
+    ): Int {
+        if (!isConnected) return -1
+        val localId = nextLocalId()
+        val openLatch = java.util.concurrent.CountDownLatch(1)
+        streamData[localId] = java.util.concurrent.LinkedBlockingQueue()
+        streamOpened[localId] = false
+        streamClosed[localId] = false
+        streamOpenLatch[localId] = openLatch
+        streamOkays[localId] = java.util.concurrent.Semaphore(0)
+
+        return try {
+            val openBytes = "shell:$command".toByteArray(Charsets.UTF_8)
+            writeRaw(AdbProtocol.encode(AdbProtocol.A_OPEN, localId, 0, openBytes))
+            val opened =
+                openLatch.await(OPEN_TIMEOUT_MS, java.util.concurrent.TimeUnit.MILLISECONDS) &&
+                    streamOpened[localId] == true
+            if (!opened || !sendInputChunks(localId, input)) {
+                -1
+            } else {
+                val output = outputSink ?: StringBuilder()
+                pumpStreamOutput(localId, streamData.getValue(localId), output, System.currentTimeMillis() + timeoutMs)
+                if (streamClosed[localId] == true) 0 else -1
+            }
+        } catch (e: Exception) {
+            -1
+        } finally {
+            cleanupInputShell(localId)
+        }
+    }
+
+    /** 按协商的 `maxPayload` 分块写 stdin，每块等一个 `A_OKAY` 许可；对端提前关流或超时返回 false。 */
+    private fun sendInputChunks(localId: Int, input: ByteArray): Boolean {
+        val peerId = streamPeerIds[localId]
+        val okSignals = streamOkays[localId]
+        if (peerId == null || okSignals == null) return false
+        // 建流 A_OKAY 的许可与数据包无关，先排空
+        while (okSignals.tryAcquire()) {
+            // drain
+        }
+        var offset = 0
+        var ok = streamClosed[localId] != true
+        while (ok && offset < input.size) {
+            val chunkSize = minOf(maxPayload, input.size - offset)
+            val chunk = input.copyOfRange(offset, offset + chunkSize)
+            writeRaw(AdbProtocol.encodeWrite(localId, peerId, chunk))
+            offset += chunkSize
+            ok =
+                okSignals.tryAcquire(OKAY_TIMEOUT_MS, java.util.concurrent.TimeUnit.MILLISECONDS) &&
+                streamClosed[localId] != true
+        }
+        return ok
+    }
+
+    /** 轮询收集 shell 输出直到流关闭、连接断开或超时。 */
+    private fun pumpStreamOutput(
+        localId: Int,
+        queue: java.util.concurrent.BlockingQueue<ByteArray>,
+        output: StringBuilder,
+        deadline: Long,
+    ) {
+        while (System.currentTimeMillis() < deadline) {
+            val closedBeforePoll = streamClosed[localId] == true
+            val disconnected = !isConnected || !readerRunning
+            val chunk = pollChunk(queue, closedBeforePoll || disconnected)
+            if (chunk == null) {
+                if (closedBeforePoll || disconnected) break
+            } else if (chunk.isNotEmpty()) {
+                output.append(String(chunk, Charsets.UTF_8))
+            } else if ((streamClosed[localId] == true || !isConnected || !readerRunning) && queue.isEmpty()) {
+                break
+            }
+        }
+    }
+
+    private fun pollChunk(
+        queue: java.util.concurrent.BlockingQueue<ByteArray>,
+        immediate: Boolean,
+    ): ByteArray? =
+        if (immediate) {
+            queue.poll()
+        } else {
+            queue.poll(500, java.util.concurrent.TimeUnit.MILLISECONDS)
+        }
+
+    private fun cleanupInputShell(localId: Int) {
+        streamData.remove(localId)
+        streamPeerIds.remove(localId)
+        streamOpened.remove(localId)
+        streamClosed.remove(localId)
+        streamOpenLatch.remove(localId)
+        streamOkays.remove(localId)
     }
 
     /** Start a long-running shell command. Keeps the stream open so the process survives.
@@ -255,6 +376,7 @@ open class TcpAdbConnection(
         streamOpened.clear()
         streamClosed.clear()
         streamOpenLatch.clear()
+        streamOkays.clear()
     }
 
     // -- Message I/O --
@@ -305,6 +427,15 @@ open class TcpAdbConnection(
     companion object {
         // Use same key file name as Dadb and UsbAdbConnection for compatibility
         private const val KEY_FILE = "adbkey"
+
+        /** 建流（A_OPEN → A_OKAY）等待上限，与 [shell] 保持一致。 */
+        private const val OPEN_TIMEOUT_MS = 10_000L
+
+        /** 单个 A_WRTE 的 A_OKAY 流控等待上限（对端卡死时 fail-closed）。 */
+        private const val OKAY_TIMEOUT_MS = 10_000L
+
+        /** stdin 写完后等命令结束（读满 → sha256sum → mv）的整体预算。 */
+        private const val DEFAULT_INPUT_TIMEOUT_MS = 60_000L
 
         /** SHA-1 fingerprint of a DER-encoded public key (delegates to AdbCrypto). */
         fun fingerprint(der: ByteArray): String = AdbCrypto.fingerprint(der)

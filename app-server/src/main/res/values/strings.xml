@@ -242,6 +242,5 @@
     <string name="app_state_pinned">Pinned</string>
     <string name="mirror_touch_surface_desc">Mirrored phone screen</string>
     <string name="mirror_touch_surface_role">Touch screen</string>
-<string name="status_please_wait">Please wait</string>
     <string name="mirror_display_a11y">Mirrored phone display — tap or drag to interact</string>
 </resources>

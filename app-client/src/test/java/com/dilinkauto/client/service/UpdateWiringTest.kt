@@ -23,7 +23,7 @@ class UpdateWiringTest {
         assertTrue("init() 必须走 restorePendingPackage 判定后再决定删不删包", init.contains("restorePendingPackage("))
         assertFalse(
             "init() 不得再无条件删除 update.apk（OBS-1 的原缺陷）",
-            init.contains("try { File(app.filesDir, APK_NAME).delete() } catch (_: Exception) {}")
+            init.contains("try { File(app.filesDir, APK_NAME).delete() } catch (_: Exception) {}"),
         )
         assertTrue("下载校验通过后必须落盘待安装元数据", manager.contains("persistPendingMeta("))
         assertTrue("安装成功清理更新包时必须同步清元数据", manager.contains("clearPendingMeta("))
@@ -34,13 +34,13 @@ class UpdateWiringTest {
         // 系统安装器成功 → 重启后已装版本 == 待安装版本，必须按无效残留清理而不是恢复横幅
         assertTrue(
             "UpdateManager 必须把当前已安装版本 BuildConfig.VERSION_NAME 传给 UpdatePendingPolicy.restore",
-            manager.contains("UpdatePendingPolicy.restore(") &&
-                manager.contains("actualSha, BuildConfig.VERSION_NAME")
+            Regex("""UpdatePendingPolicy\.restore\([\s\S]*actualSha,\s*BuildConfig\.VERSION_NAME""")
+                .containsMatchIn(manager),
         )
         val state = sourceOf("app-client/src/main/java/com/dilinkauto/client/service/UpdateState.kt")
         assertTrue(
             "恢复判定必须拒绝「已装版本 >= 待安装版本」",
-            state.contains("compareVersions(installedVersion, meta.version) >= 0")
+            state.contains("compareVersions(installedVersion, meta.version) >= 0"),
         )
     }
 
@@ -48,15 +48,15 @@ class UpdateWiringTest {
     fun `OBS-2 install failure keeps version and retry dispatches to install instead of re-download`() {
         assertTrue(
             "installUpdate() 必须接受 Error(REINSTALL) 直接重试安装",
-            manager.contains("UpdateStateMachine.startRetryInstall(it)")
+            manager.contains("UpdateStateMachine.startRetryInstall(it)"),
         )
         assertTrue(
             "Error 的「重试」必须按 retry 类型分流（REINSTALL 走 installUpdate）",
-            ui.contains("UpdateRetry.REINSTALL -> UpdateManager.installUpdate()")
+            ui.contains("UpdateRetry.REINSTALL -> UpdateManager.installUpdate()"),
         )
         assertTrue(
             "检查/下载失败的 Error 仍走重新检查",
-            ui.contains("UpdateRetry.RECHECK -> UpdateManager.checkForUpdate(force = true)")
+            ui.contains("UpdateRetry.RECHECK -> UpdateManager.checkForUpdate(force = true)"),
         )
     }
 
@@ -65,15 +65,15 @@ class UpdateWiringTest {
         assertTrue("拉起系统安装器前必须查 canRequestPackageInstalls()", installer.contains("canRequestPackageInstalls()"))
         assertTrue(
             "未授权时必须跳转 ACTION_MANAGE_UNKNOWN_APP_SOURCES 授权页",
-            installer.contains("Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES")
+            installer.contains("Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES"),
         )
         assertTrue(
             "未授权分支必须与成功拉起区分（UnknownSourcesSettingsOpened）",
-            installer.contains("SystemInstallResult.UnknownSourcesSettingsOpened")
+            installer.contains("SystemInstallResult.UnknownSourcesSettingsOpened"),
         )
         assertTrue(
             "未授权时状态给出可操作文案（update_unknown_sources_required）",
-            manager.contains("R.string.update_unknown_sources_required")
+            manager.contains("R.string.update_unknown_sources_required"),
         )
     }
 
@@ -83,7 +83,7 @@ class UpdateWiringTest {
         val attempts = Regex("recordCheckAttempt\\(p\\)").findAll(check).count()
         assertTrue(
             "checkForUpdate 的成功/失败/版本为空分支都要记录检查时间戳，现有 $attempts 处（应为 4）",
-            attempts >= 4
+            attempts >= 4,
         )
     }
 

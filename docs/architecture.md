@@ -244,7 +244,7 @@ A second receiver for the same protocol, written in Kotlin/JVM with Compose Desk
 
 ### vd-server (Shell-Privileged Process, minSdk 29)
 
-Android library module (`com.android.library`), compiled via `bundleLibRuntimeToJarDebug` then D8 into a JAR by the `buildVdServer` task in `app-client/build.gradle.kts`. Depends on `:protocol` and `kotlinx-coroutines-core`. Deployed by the phone to `/sdcard/DiLinkAuto/vd-server.jar`. Runs as shell via `app_process`.
+Android library module (`com.android.library`), compiled via `bundleLibRuntimeToJarDebug` then D8 into a JAR by the `:vd-server:packageVdServerJar` task (single source, deterministic timestamps). Depends on `:protocol` and `kotlinx-coroutines-core`. The artifact is copied into both `app-client/src/main/assets/vd-server.jar` (phone `AssetDeployer`) and `app-server/src/main/assets/vd-server.jar` (car pushes it over ADB shell stdin when the phone has no Shizuku, issue #470); the phone's shell-private target is `/data/local/tmp/dilink-auto/vd-server.jar`. Runs as shell via `app_process`.
 
 | Component | File | Purpose |
 |-----------|------|---------|
@@ -416,7 +416,7 @@ These features were removed in this repository before 2026-11; upstream merged t
 | **`stopVdServer()` returns Boolean** | Callers can now check if CMD_STOP succeeded or fell back to shell kill. Was void — callers assumed graceful stop always worked. |
 | **Allowlist filters the wire payload** | Phone-side `AllowlistScreen` selects which launcher apps reach the car. `AppListBuilder.sendAppList` filters before building the wire payload; `ACTION_ALLOWLIST_UPDATED` triggers a live re-send. Pre-seeded with common map apps on first run. |
 | **Car APK embedded in phone APK** | `embedServerApk` bundles `app-server.apk` into `app-client` assets; `CarAppInstaller` pushes it to the car via `dadb`. Enables "Install on Car" from the phone. |
-| **`buildVdServer` task** | `bundleLibRuntimeToJarDebug` -> D8 -> `vd-server.dex` -> `vd-server.jar` -> copied to `app-client/src/main/assets/`. Bundles Kotlin stdlib + coroutines (needed at `app_process` runtime). |
+| **`packageVdServerJar` / `buildVdServer` tasks** | `:vd-server:packageVdServerJar` runs `bundleLibRuntimeToJarDebug` -> D8 -> `classes.dex` and zips `vd-server.jar` with a fixed 1980-01-01 entry timestamp (byte-reproducible); `app-client:buildVdServer` and `app-server:buildVdServerJar` only copy it to their own `src/main/assets/vd-server.jar` (app-server via `preBuild`). Bundles Kotlin stdlib + coroutines (needed at `app_process` runtime); the car copy is staged to the phone over ADB stdin when Shizuku is unavailable (issue #470). |
 | **Heartbeat on control only** | Video and input connections have no heartbeat overhead. Control connection watchdog detects dead peers (10s timeout). |
 | **FileLog bypasses HyperOS logcat filtering** | File-based logging with rotation on `/sdcard/DiLinkAuto/`. Defaults to ON for debug/pre-release, OFF for release; user choice persists. |
 | **Car log relay with bounded buffer** | `CarLogWriter` buffers up to 10k lines when the control connection is down, flushes on reconnect. `AtomicInteger` counter for O(1) cap check. |
