@@ -67,6 +67,7 @@ internal class VdJarStaging(
 
     companion object {
         /** 车机内嵌 JAR 摘要是否与握手期望摘要一致（64 位十六进制，忽略大小写）。 */
-        fun embeddedJarMatches(embeddedSha256: String, expectedSha256: String): Boolean = true
+        fun embeddedJarMatches(embeddedSha256: String, expectedSha256: String): Boolean =
+            embeddedSha256.trim().equals(expectedSha256.trim(), ignoreCase = true)
     }
 }
