@@ -19,3 +19,17 @@ exemptions:
   - rule: PIPE-ROLE-004
     reason: "Owner 2026-12-26 书面指示由主会话 subagent 担任回签（无独立会话入口），仅适用于 #470 的回签"
     expires: 2026-12-31
+  # issue #472（sev/P1，CI build-and-test 偶发被两例测试计数竞态卡红）：Owner 2026-12-26 在会话中
+  # 书面批准 PIPE-WIP-002 例外，允许在已有 4 个 open PR（#471/#467/#434/#427）时再开 #472 修复 PR。
+  - rule: PIPE-WIP-002
+    reason: "issue #472 sev/P1 偶发卡红所有 PR 门禁，Owner 2026-12-26 批准按 PIPE-WIP-004 临时超额开修复 PR"
+    expires: 2026-12-31
+  # Owner 2026-12-26 会话书面指示「你开个subagent作为review就行，然后根据结果进行推进」：
+  # 当前环境无另起独立会话入口，由本会话新开 subagent（parent=dd4a2f8d-...）担任评审/回签，
+  # 临时豁免评审与回签的会话独立性前置检查（#472 评审与回签）。
+  - rule: PIPE-ROLE-003
+    reason: "Owner 2026-12-26 书面指示由主会话 subagent 担任评审（无独立会话入口），仅适用于 #472 的评审"
+    expires: 2026-12-31
+  - rule: PIPE-ROLE-004
+    reason: "Owner 2026-12-26 书面指示由主会话 subagent 担任回签（无独立会话入口），仅适用于 #472 的回签"
+    expires: 2026-12-31
