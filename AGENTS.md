@@ -146,7 +146,7 @@ gh workflow run build-release.yml -R ID-VerNe/dilink-auto-android --ref main
 - `.tmp/` 等未跟踪目录会让 `BUILD_REVISION`（`build.gradle.kts:14-23`）带 `-dirty`；`/.tmp/` 已在 `.gitignore`。
 - 正式签名上线后**旧包不能覆盖安装**，手机与车机都要先卸载。
 - `app-client` 的 `embedServerApk` 现在按客户端变体内嵌车机包（issue #37）：release 客户端内嵌正式签名车机包，debug 客户端内嵌 debug 包；`build-release.yml` 有证书摘要比对门禁，别把这条门禁删了。
-- `buildVdServer` 必须同时依赖 `:protocol:bundleLibRuntimeToJarDebug` —— release-only 构建里否则会因找不到 protocol 的 debug `classes.jar` 而 D8 失败。
+- `:vd-server:packageVdServerJar` 是 `vd-server.jar` 的单一打包来源（同时依赖 `:protocol:bundleLibRuntimeToJarDebug` 与 `:protocol-core:jar`，固定 ZipEntry 时间戳保证可复现），release-only 构建里否则会因找不到 protocol 的 debug `classes.jar` 而 D8 失败；`app-client:buildVdServer` 与 `app-server:buildVdServerJar` 只负责把该产物复制到各自 `src/main/assets/vd-server.jar`（app-server 挂在 `preBuild`，供无 Shizuku 时经 ADB stdin 暂存到手机，issue #470）。
 - `environment: release` 当前**没有**人工审批保护规则（`/environments` 返回 `total_count: 0`），但 `build-release.yml` 已在 `release` 之前加入只读阻塞 `verify` job（复用 `verify-reusable.yml` 跑 `:app-client:lintDebug` + `:app-client:assembleDebug` + 单测，不注入签名 secret）；`verify` 通过后才会进入 `release` 自动发版，别以为有人工审批闸门。
 - workflow 已改为 `push main` 触发、CI 现算版本（issue #390），不再用 tag 过滤器；`workflow_dispatch` 可手动补发。
 - `Leave fork network` 不可逆且无 API；本仓库 2026-11-01 实测脱离后 issues / PR / Release / secrets 均保留（只是 `parent` 变 `null`），但操作前仍建议导出备份。
