@@ -128,3 +128,4 @@ object InputMsg {
     /** Car → Phone: 编辑器动作，payload 为 4 字节大端整数（1..7），issue #337 */
     const val TEXT_EDITOR_ACTION: Byte = 0x22
 }
+

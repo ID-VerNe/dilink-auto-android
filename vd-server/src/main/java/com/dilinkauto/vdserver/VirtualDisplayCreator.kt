@@ -404,3 +404,4 @@ internal fun applySurfaceFrameRate(
         false
     }
 }
+

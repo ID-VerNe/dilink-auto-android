@@ -256,3 +256,4 @@ class VirtualDisplayRefreshRateTest {
         error("找不到 $relativePath —— 测试工作目录：${java.io.File(".").absolutePath}")
     }
 }
+

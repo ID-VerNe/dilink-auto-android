@@ -6,6 +6,9 @@ repos:
       - id: check-yaml
       - id: check-json
       - id: end-of-file-fixer
+        # Kotlin 源码已由 Gradle Spotless（ktlint + ratchetFrom("origin/main")）统一管理，
+        # 避免 end-of-file-fixer 改动无关 .kt 文件触发 Spotless 存量报错。
+        exclude: '\.kt$'
       - id: detect-private-key
 
   - repo: https://github.com/astral-sh/ruff-pre-commit
