@@ -36,7 +36,7 @@ class CarTouchSenderTest {
         val sender = CarTouchSender(
             inputConnectionProvider = { null },
             stateProvider = { CarConnectionService.State.CONNECTED },
-            log = { _, _ -> }
+            log = { _, _ -> },
         )
 
         assertEquals(0L, sender.getDropCount())
@@ -67,16 +67,25 @@ class CarTouchSenderTest {
         val sender = CarTouchSender(
             inputConnectionProvider = { conn },
             stateProvider = { CarConnectionService.State.CONNECTED },
-            log = { _, _ -> }
+            log = { _, _ -> },
         )
 
         sender.sendTouchEvent(TouchEvent(0, 0, 100f, 100f, 1f, 1000L))
-        sender.sendTouchBatch(listOf(
-            TouchEvent(2, 0, 100f, 100f, 1f, 1000L),
-            TouchEvent(2, 1, 200f, 200f, 1f, 1000L)
-        ))
+        sender.sendTouchBatch(
+            listOf(
+                TouchEvent(2, 0, 100f, 100f, 1f, 1000L),
+                TouchEvent(2, 1, 200f, 200f, 1f, 1000L),
+            ),
+        )
 
         assertTrue("Frames received within timeout", latch.await(3, TimeUnit.SECONDS))
+        val counterDeadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3)
+        while (
+            (sender.getSendCount() < 2L || sender.getMultiBatchCount() < 1L) &&
+            System.nanoTime() < counterDeadline
+        ) {
+            Thread.sleep(10)
+        }
         assertEquals(2L, sender.getSendCount())
         assertEquals(1L, sender.getMultiBatchCount())
 
@@ -96,7 +105,7 @@ class CarTouchSenderTest {
         val sender = CarTouchSender(
             inputConnectionProvider = { null },
             stateProvider = { CarConnectionService.State.CONNECTED },
-            log = { _, _ -> }
+            log = { _, _ -> },
         )
         assertFalse(sender.sendTextCommit("你好"))
         assertFalse(sender.sendTextDelete(1))
@@ -125,7 +134,7 @@ class CarTouchSenderTest {
         val sender = CarTouchSender(
             inputConnectionProvider = { conn },
             stateProvider = { CarConnectionService.State.CONNECTED },
-            log = { _, _ -> }
+            log = { _, _ -> },
         )
 
         val text = "中文测试🎉"
@@ -162,7 +171,7 @@ class CarTouchSenderTest {
         val sender = CarTouchSender(
             inputConnectionProvider = { conn },
             stateProvider = { CarConnectionService.State.CONNECTED },
-            log = { _, _ -> }
+            log = { _, _ -> },
         )
         assertFalse(sender.sendTextCommit(""))
         assertFalse(sender.sendTextCommit("a".repeat(TextInput.MAX_TEXT_BYTES + 1)))
