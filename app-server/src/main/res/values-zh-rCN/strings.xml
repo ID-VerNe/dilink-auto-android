@@ -176,7 +176,6 @@
     <string name="no_apps_match">没有匹配“%1$s”的应用</string>
     <string name="pin_to_top">置顶</string>
     <string name="unpin_from_top">取消置顶</string>
-    <string name="app_manage_hint">长按应用可置顶、卸载或查看应用信息</string>
     <string name="searching_for_phone">正在搜索手机</string>
     <string name="phone_hint">请确保手机上正在运行 DiLink Auto\n且两台设备连接到同一网络</string>
     <string name="connecting">连接中</string>
@@ -220,9 +219,6 @@
     <string name="ime_input_not_ready">手机端输入框未就绪，请先点手机画面里的输入框</string>
 
     <!-- Phone screen black mask (issue #338) -->
-    <string name="phone_screen_title">手机屏幕</string>
-    <string name="phone_screen_hidden_desc">已用黑遮罩隐藏（投屏继续）</string>
-    <string name="phone_screen_shown_desc">手机屏幕可见 — 关闭开关可隐藏</string>
     <string name="phone_screen_status_hidden">手机屏幕 · 已隐藏</string>
     <string name="phone_screen_status_shown">手机屏幕 · 可见</string>
     <string name="pinned_badge_desc">已置顶</string>

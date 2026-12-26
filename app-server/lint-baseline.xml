@@ -956,17 +956,6 @@
 
     <issue
         id="MissingTranslation"
-        message="&quot;app_manage_hint&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
-        errorLine1="    &lt;string name=&quot;app_manage_hint&quot;>Long-press an app to pin, uninstall, or see info&lt;/string>"
-        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values/strings.xml"
-            line="178"
-            column="13"/>
-    </issue>
-
-    <issue
-        id="MissingTranslation"
         message="&quot;searching_for_phone&quot; is not translated in &quot;kk&quot; (Kazakh), &quot;be&quot; (Belarusian), &quot;ru&quot; (Russian), &quot;pt&quot; (Portuguese), &quot;uz&quot; (Uzbek), &quot;uk&quot; (Ukrainian), &quot;fr&quot; (French)"
         errorLine1="    &lt;string name=&quot;searching_for_phone&quot;>Searching for phone&lt;/string>"
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~">
@@ -1421,50 +1410,6 @@
         message="This folder configuration (`v26`) is unnecessary; `minSdkVersion` is 26. Merge all the resources in this folder into `mipmap-anydpi`.">
         <location
             file="src/main/res/mipmap-anydpi-v26"/>
-    </issue>
-
-    <issue
-        id="UnusedResources"
-        message="The resource `R.string.app_manage_hint` appears to be unused"
-        errorLine1="    &lt;string name=&quot;app_manage_hint&quot;>Long-press an app to pin, uninstall, or see info&lt;/string>"
-        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values/strings.xml"
-            line="178"
-            column="13"/>
-    </issue>
-
-    <issue
-        id="UnusedResources"
-        message="The resource `R.string.phone_screen_title` appears to be unused"
-        errorLine1="    &lt;string name=&quot;phone_screen_title&quot;>Phone screen&lt;/string>"
-        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values/strings.xml"
-            line="222"
-            column="13"/>
-    </issue>
-
-    <issue
-        id="UnusedResources"
-        message="The resource `R.string.phone_screen_hidden_desc` appears to be unused"
-        errorLine1="    &lt;string name=&quot;phone_screen_hidden_desc&quot;>Hidden by black mask (mirroring continues)&lt;/string>"
-        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values/strings.xml"
-            line="223"
-            column="13"/>
-    </issue>
-
-    <issue
-        id="UnusedResources"
-        message="The resource `R.string.phone_screen_shown_desc` appears to be unused"
-        errorLine1="    &lt;string name=&quot;phone_screen_shown_desc&quot;>Visible on phone — switch off to hide&lt;/string>"
-        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values/strings.xml"
-            line="224"
-            column="13"/>
     </issue>
 
     <issue
