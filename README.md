@@ -22,7 +22,7 @@
 | 接收端 | 车机 APK 与 Windows 桌面端说同一套协议；桌面端提供引导式连接设置、分阶段加载与断线恢复视图、三缓冲镜像渲染、键盘桥接与焦点环无障碍支持、应用启动器、D3D11VA 硬解（失败自动回退软解）与 `--probe` 链路探针 |
 | 稳定性与安全 | VD 租约与建屏复用、停止哨兵优雅停机、清理幂等、持续黑屏自愈（3 s 判据）、IDR 请求闸门、无车机连接时按超时自动停服；`vd-server.jar` 暂存至 shell 私有目录（`/data/local/tmp/dilink-auto/`）并做 SHA-256 校验（无 Shizuku 时车机经 ADB stdin 暂存）；9638/9639/9640 每会话 256-bit 密钥握手 + `CAR_HOST` IP 锁定；19647 回环生命周期通道每会话令牌鉴权；ADB 私钥仅限属主权限且移除 `/sdcard` 迁移；卸载请求经白名单校验后转回手机系统卸载确认框 |
 | 诊断 | 诊断日志开关（release 默认关）、Share Logs 打包 `vd-server.log`、轮转日志统一补齐 `.log` 后缀、CarLog 跨端时钟基准（回传延迟可换算）、车机崩溃报告延迟至握手后无条件回传、天气/城市日志 HTTP URL 查询参数脱敏 |
-| 手机端引导与自更新 | 手机端引导页支持返回导航、通知权限引导、枚举驱动的车机安装阶段进度与内联手动 IP；手机 App 自动检查最新 [Release](https://github.com/ID-VerNe/dilink-auto-android/releases/latest) 的 `update.json`（默认启动检查 + 6 小时冷却，可关），校验 SHA-256 与签名后自动下载（可关），安装走 Shizuku → 本机 dadb → 系统安装器三级降级，全程手动确认安装；车机端同步支持基于 `update.json` 的自动更新检查 |
+| 手机端引导与自更新 | 手机端引导页支持返回导航、通知权限引导、枚举驱动的车机安装阶段进度与内联手动 IP；手机 App 自动检查最新 [Release](https://github.com/ID-VerNe/dilink-auto-android/releases/latest) 的 `update.json`（默认启动检查 + 6 小时冷却，可关），校验 SHA-256 与签名后自动下载（可关），安装走 Shizuku → 本机 dadb → 系统安装器三级降级，全程手动确认安装；开启手机端 `car_auto_update` 开关（默认关）后，首次握手时对比车机 `appVersionName`，若车机版本落后则由手机自动通过 ADB 推送内嵌 `app-server.apk` 更新 |
 
 ## 与 upstream 的关系
 

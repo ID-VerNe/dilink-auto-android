@@ -75,7 +75,7 @@
 
 | 编号 | 位置 | 现象 / 状态 |
 |------|------|------|
-| C-5 | `app-client` `Versioning` / `CarAppInstaller` | 车机未安装时 `readInstalledVersion` 返回 `"0"`;若内嵌 `versionName` 也是 `0` / `0.0` / `0.0.0` 形式,比较结果判为"已最新",**跳过本应进行的首装**。隐患仍在,但日期版本号首段是 8 位十进制,不会撞上 `"0"` 哨兵,当前不可触发 |
+| C-5 | `app-client` `Versioning` / `CarAppInstaller` | **已修复(#334)**:车机未安装时 `readInstalledVersion` / `parseInstalledVersion` 已改为返回 `null` 而非 `"0"` 哨兵,`CarInstallCoordinator` 仅对非空版本名做版本比较,避免与真实 `0` / `0.0` / `0.0.0` 版本碰撞导致跳过首装 |
 | C-6 | `app-client` `InstallStatus` / `CarSetupInstallSection` | **已修复(#426)**:车机安装状态与进度已改为结构化 `InstallStatus` 枚举驱动（含粘滞错误态与内联手动 IP）,不再仅依赖英文子串分类 |
 | S-02 | `vd-server` `CarCommandRouter.dispatch` | **已修复(#330/#414)**:`LAUNCH_APP` / `APP_UNINSTALL` / `APP_INFO` 解码与包名校验均已加 `try/catch` 保护并强制校验白名单;卸载请求不再以 shell UID 执行 `pm uninstall`,改为经生命周期通道 `MSG_APP_UNINSTALL_REQUEST` 转发给手机端弹系统确认框 |
 | B-05 | `app-client` `embedServerApk`(`app-client/build.gradle.kts`) | 曾固定内嵌 `app-server-debug.apk`。引入正式签名后会出现车机自更新签名不匹配;**已修复(issue #37)**:按客户端变体内嵌 release / debug 车机包,`build-release.yml` 另有证书摘要比对门禁 |
