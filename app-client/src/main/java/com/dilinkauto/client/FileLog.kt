@@ -34,11 +34,14 @@ object FileLog {
      * drops the newest line — for a debug log that is always the right trade.
      */
     private val queue = AsyncLogQueue<String>(capacity = LOG_QUEUE_CAPACITY)
+
     @Volatile private var writer: FileWriter? = null
+
     // SimpleDateFormat is NOT thread-safe — the writer thread formats all
     // timestamps, so a single shared instance is safe here. Callers only ever
     // queue raw message strings (no formatting on the calling thread).
     private val dateFormat = SimpleDateFormat("HH:mm:ss.SSS", Locale.US)
+
     // Same literal path the vd-server engine writes to (VdDeploy.DIR_PATH —
     // audit A-L23). Environment.getExternalStorageDirectory() resolved to a
     // *different* directory on this ROM (the code's own comments recorded the
@@ -75,7 +78,10 @@ object FileLog {
                     } catch (_: Exception) {}
                 }
             }
-        }, "FileLog").apply { isDaemon = true; start() }
+        }, "FileLog").apply {
+            isDaemon = true
+            start()
+        }
     }
 
     /**
@@ -104,7 +110,7 @@ object FileLog {
         resolveLogEnabled(
             userSet = prefs.getBoolean(AppPrefs.LOG_ENABLED_USER_SET, false),
             userValue = prefs.getBoolean(AppPrefs.LOG_ENABLED, false),
-            debugBuild = com.dilinkauto.client.BuildConfig.DEBUG
+            debugBuild = com.dilinkauto.client.BuildConfig.DEBUG,
         )
 
     fun rotate() {
@@ -120,9 +126,24 @@ object FileLog {
         }
     }
 
-    fun i(tag: String, msg: String) { if (enabled) { Log.i(tag, msg); write("I", tag, msg) } }
-    fun d(tag: String, msg: String) { if (enabled) { Log.d(tag, msg); write("D", tag, msg) } }
-    fun w(tag: String, msg: String) { if (enabled) { Log.w(tag, msg); write("W", tag, msg) } }
+    fun i(tag: String, msg: String) {
+        if (enabled) {
+            Log.i(tag, msg)
+            write("I", tag, msg)
+        }
+    }
+    fun d(tag: String, msg: String) {
+        if (enabled) {
+            Log.d(tag, msg)
+            write("D", tag, msg)
+        }
+    }
+    fun w(tag: String, msg: String) {
+        if (enabled) {
+            Log.w(tag, msg)
+            write("W", tag, msg)
+        }
+    }
     fun e(tag: String, msg: String, t: Throwable? = null) {
         if (!enabled) return
         if (t != null) Log.e(tag, msg, t) else Log.e(tag, msg)
@@ -130,8 +151,6 @@ object FileLog {
     }
 
     fun zipLogs(): File? = archiver.zip(extraFiles = listOf(LogArchiver.VD_SERVER_LOG))
-
-    fun logDirectory(): File = logDir
 
     private fun write(level: String, tag: String, msg: String) {
         // No timestamp formatting on the calling thread — queue the raw pieces and

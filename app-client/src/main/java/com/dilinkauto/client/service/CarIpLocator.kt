@@ -1,18 +1,25 @@
 package com.dilinkauto.client.service
 
-import android.net.wifi.WifiManager
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import com.dilinkauto.client.FileLog
 import com.dilinkauto.protocol.Ipv4Validator
 import com.dilinkauto.protocol.Ports
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import java.io.IOException
+import java.net.Inet4Address
 import java.net.InetSocketAddress
 import java.net.Socket
+import kotlin.coroutines.resume
 
 /**
  * Locates the car's ADB-over-WiFi service (port 5555) on the local network.
@@ -33,6 +40,9 @@ object CarIpLocator {
 
     private const val TAG = "CarIpLocator"
     private const val CAR_ADB_PORT = Ports.ADB_PORT
+    private const val DEFAULT_PROBE_TIMEOUT_MS = 500L
+    private const val SUBNET_PROBE_TIMEOUT_MS = 150L
+    private const val MAX_CONCURRENT_PROBES = 32
 
     /**
      * Test seam for the port probe.
@@ -51,8 +61,29 @@ object CarIpLocator {
     @Volatile
     var portProbeOverride: ((String, Int) -> Boolean)? = null
 
-    private fun probe(ip: String, port: Int): Boolean =
-        portProbeOverride?.invoke(ip, port) ?: probePortBlocking(ip, port, 500)
+    /** 单测注入点：覆盖 `/proc/net/arp` 行读取；生产环境保持 null。 */
+    @Volatile
+    internal var arpLinesOverride: (() -> List<String>)? = null
+
+    /** 单测注入点：覆盖 `ip neigh` 输出；生产环境保持 null。 */
+    @Volatile
+    internal var neighOutputOverride: (() -> String?)? = null
+
+    /** 单测注入点：覆盖 WiFi 网关 IP；生产环境保持 null。 */
+    @Volatile
+    internal var gatewayIpOverride: (() -> String?)? = null
+
+    private suspend fun probe(
+        ip: String,
+        port: Int,
+        timeoutMs: Long = DEFAULT_PROBE_TIMEOUT_MS,
+    ): Boolean {
+        val override = portProbeOverride
+        if (override != null) {
+            return withContext(Dispatchers.IO) { override(ip, port) }
+        }
+        return probePortCancellable(ip, port, timeoutMs)
+    }
 
     /**
      * Serializes [findCarAdb] (audit A-M8): two concurrent car-app installs
@@ -66,9 +97,12 @@ object CarIpLocator {
 
     /** Returns the car's IPv4 address, or null if no ADB endpoint was found. */
     suspend fun findCarAdb(controlConnectionRemoteIp: String?): String? = scanMutex.withLock {
+        // 跨策略记录已探测及本机 IP，避免 ARP / ip neigh / /24 / 网关重复探测同一地址
+        val visitedIps = mutableSetOf<String>()
+
         // 1. Check the control connection's remote address (car is already connected)
         controlConnectionRemoteIp?.let { ip ->
-            if (probe(ip, CAR_ADB_PORT)) {
+            if (visitedIps.add(ip) && probe(ip, CAR_ADB_PORT, DEFAULT_PROBE_TIMEOUT_MS)) {
                 FileLog.i(TAG, "Found car ADB at $ip (control connection)")
                 return@withLock ip
             }
@@ -79,55 +113,77 @@ object CarIpLocator {
         // the own-IP filter share one immutable view; fall back to a live walk
         // until the network-change owner publishes one.
         val subnetIps = subnetSnapshot ?: getLocalSubnetIps()
+        visitedIps.addAll(subnetIps)
         val prefixes = subnetIps.map { it.substringBeforeLast(".") }.distinct()
         FileLog.d(TAG, "Local subnets: $subnetIps (prefixes: $prefixes)")
 
         // 3. ARP table (may be blocked on Android 14+)
-        try {
-            for (line in java.io.File("/proc/net/arp").readLines().drop(1)) {
-                val ip = line.split("\\s+".toRegex()).firstOrNull() ?: continue
-                if (ip == "0.0.0.0") continue
-                if (subnetIps.contains(ip)) continue
-                if (probe(ip, CAR_ADB_PORT)) {
-                    FileLog.i(TAG, "Found car ADB at $ip (ARP)")
-                    return@withLock ip
-                }
+        val arpCandidates = try {
+            val lines = arpLinesOverride?.invoke()
+                ?: java.io.File("/proc/net/arp").readLines().drop(1)
+            lines.mapNotNull { line ->
+                val ip = line.trim().split("\\s+".toRegex()).firstOrNull() ?: return@mapNotNull null
+                if (ip.isEmpty() || ip == "0.0.0.0") return@mapNotNull null
+                if (!visitedIps.add(ip)) return@mapNotNull null
+                ip
             }
         } catch (e: Exception) {
             FileLog.d(TAG, "ARP not available: ${e.message}")
+            emptyList()
+        }
+        probeCandidatesConcurrent(arpCandidates, timeoutMs = DEFAULT_PROBE_TIMEOUT_MS)?.let { ip ->
+            FileLog.i(TAG, "Found car ADB at $ip (ARP)")
+            return@withLock ip
         }
 
         // 4. Neighbor cache
-        val neighProcess = try {
-            Runtime.getRuntime().exec(arrayOf("ip", "neigh"))
-        } catch (_: Exception) { null }
-        if (neighProcess != null) {
-            try {
-                val out = neighProcess.inputStream.bufferedReader().readText()
-                for (line in out.lines()) {
-                    val ip = line.split("\\s+".toRegex()).firstOrNull() ?: continue
-                    if (!Ipv4Validator.isLoose(ip)) continue
-                    if (subnetIps.contains(ip)) continue
-                    if (probe(ip, CAR_ADB_PORT)) {
-                        FileLog.i(TAG, "Found car ADB at $ip (neighbor)")
-                        return@withLock ip
-                    }
-                }
-            } catch (_: Exception) {} finally {
-                // Always reap the process — a leaked `ip` child pins a PID and an
-                // FD pair until GC, and on a reconnect loop we'd accumulate dozens.
-                neighProcess.inputStream.close()
-                neighProcess.errorStream.close()
-                neighProcess.outputStream.close()
-                neighProcess.destroy()
+        val neighOutput = neighOutputOverride?.invoke() ?: run {
+            val neighProcess = try {
+                Runtime.getRuntime().exec(arrayOf("ip", "neigh"))
+            } catch (_: Exception) {
+                null
             }
+            if (neighProcess != null) {
+                try {
+                    neighProcess.inputStream.bufferedReader().readText()
+                } catch (_: Exception) {
+                    null
+                } finally {
+                    // Always reap the process — a leaked `ip` child pins a PID and an
+                    // FD pair until GC, and on a reconnect loop we'd accumulate dozens.
+                    neighProcess.inputStream.close()
+                    neighProcess.errorStream.close()
+                    neighProcess.outputStream.close()
+                    neighProcess.destroy()
+                }
+            } else {
+                null
+            }
+        }
+        val neighCandidates = if (neighOutput != null) {
+            neighOutput.lines().mapNotNull { line ->
+                val ip = line.trim().split("\\s+".toRegex()).firstOrNull() ?: return@mapNotNull null
+                if (!Ipv4Validator.isLoose(ip)) return@mapNotNull null
+                if (!visitedIps.add(ip)) return@mapNotNull null
+                ip
+            }
+        } else {
+            emptyList()
+        }
+        probeCandidatesConcurrent(neighCandidates, timeoutMs = DEFAULT_PROBE_TIMEOUT_MS)?.let { ip ->
+            FileLog.i(TAG, "Found car ADB at $ip (neighbor)")
+            return@withLock ip
         }
 
         // 5. Parallel scan on ALL subnets
         for (prefix in prefixes) {
             FileLog.i(TAG, "Scanning $prefix.0/24 for ADB...")
             val startMs = System.currentTimeMillis()
-            val result = probeSubnetConcurrent(prefix, ownIps = subnetIps, maxConcurrent = 32)
+            val result = probeSubnetConcurrent(
+                prefix = prefix,
+                visitedIps = visitedIps,
+                maxConcurrent = MAX_CONCURRENT_PROBES,
+            )
             val elapsed = System.currentTimeMillis() - startMs
             if (result != null) {
                 FileLog.i(TAG, "Found car ADB at $result ($prefix.0/24, ${elapsed}ms)")
@@ -138,10 +194,8 @@ object CarIpLocator {
 
         // 6. Gateway
         try {
-            @Suppress("DEPRECATION")
-            val wm = wifiManager ?: return@withLock null
-            val ip = com.dilinkauto.protocol.WifiGatewayIp.format(wm.dhcpInfo.gateway)
-            if (ip != null && !subnetIps.contains(ip) && probePort(ip, CAR_ADB_PORT)) {
+            val ip = gatewayIpOverride?.invoke() ?: resolveWifiGatewayIp(connectivityManager)
+            if (ip != null && visitedIps.add(ip) && probe(ip, CAR_ADB_PORT, DEFAULT_PROBE_TIMEOUT_MS)) {
                 FileLog.i(TAG, "Found car ADB at $ip (gateway)")
                 return@withLock ip
             }
@@ -151,15 +205,30 @@ object CarIpLocator {
     }
 
     /**
-     * WiFi manager — set by [ConnectionService] at startup (avoids a static
-     * Service reference).
+     * Connectivity manager — set by [ConnectionService] at startup (avoids a
+     * static Service reference).
      *
      * `@Volatile` is enough for the assignment itself (audit A-M8): the race
      * the audit flagged was not this publication but two concurrent
      * [findCarAdb] sweeps — see [scanMutex].
      */
     @Volatile
-    var wifiManager: WifiManager? = null
+    var connectivityManager: ConnectivityManager? = null
+
+    private fun resolveWifiGatewayIp(cm: ConnectivityManager?): String? {
+        if (cm == null) return null
+        val network = cm.activeNetwork ?: return null
+        val caps = cm.getNetworkCapabilities(network) ?: return null
+        if (!caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) return null
+        val linkProps = cm.getLinkProperties(network) ?: return null
+        return linkProps.routes
+            .firstOrNull { route ->
+                val gw = route.gateway
+                route.isDefaultRoute && gw is Inet4Address && !gw.isAnyLocalAddress
+            }
+            ?.gateway
+            ?.hostAddress
+    }
 
     /**
      * Last-published snapshot of this device's local IPv4 addresses.
@@ -193,28 +262,96 @@ object CarIpLocator {
     private fun getLocalSubnetIps(): List<String> = NetUtil.localIpv4Addresses()
 
     /**
-     * Scans a /24 subnet for the ADB port using parallel concurrent probes.
-     * Probes the full 1-254 range in batches of [maxConcurrent], 150ms timeout each.
+     * 有界滑动窗口并发探测：最多同时运行 [maxConcurrent] 个探测协程，
+     * 任一目标命中后立即返回并取消其余兄弟协程。
      */
-    private suspend fun probeSubnetConcurrent(
-        prefix: String, ownIps: List<String>, maxConcurrent: Int = 32
-    ): String? = coroutineScope {
-        // Skip .0 (network) and .255 (broadcast), and own IPs
-        val ownIpSet = ownIps.toSet()
-        val ips = (1..254).map { "$prefix.$it" }.filter { it !in ownIpSet }
-        ips.chunked(maxConcurrent).forEach { batch ->
-            val results = batch.map { ip ->
-                async(Dispatchers.IO) { if (probe(ip, CAR_ADB_PORT)) ip else null }
-            }
-            results.forEach { deferred ->
-                val found = deferred.await()
-                if (found != null) {
-                    coroutineContext.cancelChildren() // cancel remaining probes
-                    return@coroutineScope found
+    private suspend fun probeCandidatesConcurrent(
+        candidates: List<String>,
+        timeoutMs: Long,
+        maxConcurrent: Int = MAX_CONCURRENT_PROBES,
+    ): String? {
+        if (candidates.isEmpty()) return null
+        return coroutineScope {
+            val semaphore = Semaphore(maxConcurrent)
+            val winner = CompletableDeferred<String?>()
+            val jobs = candidates.map { ip ->
+                launch(Dispatchers.IO) {
+                    if (winner.isCompleted) return@launch
+                    semaphore.withPermit {
+                        if (winner.isCompleted) return@withPermit
+                        if (probe(ip, CAR_ADB_PORT, timeoutMs)) {
+                            winner.complete(ip)
+                        }
+                    }
                 }
             }
+            val allDoneJob = launch {
+                jobs.forEach { it.join() }
+                winner.complete(null)
+            }
+            try {
+                winner.await()
+            } finally {
+                allDoneJob.cancel()
+                jobs.forEach { it.cancel() }
+            }
         }
-        null
+    }
+
+    /**
+     * Scans a /24 subnet for the ADB port using bounded sliding-window concurrent probes.
+     * Probes unvisited hosts in the 1-254 range with at most [maxConcurrent] in-flight
+     * probes and a 150ms timeout each.
+     */
+    private suspend fun probeSubnetConcurrent(
+        prefix: String,
+        visitedIps: MutableSet<String>,
+        maxConcurrent: Int = MAX_CONCURRENT_PROBES,
+    ): String? {
+        // 跳过 .0（网络地址）、.255（广播地址）以及所有已探测或本机 IP
+        val ips = (1..254).map { "$prefix.$it" }.filter { visitedIps.add(it) }
+        return probeCandidatesConcurrent(
+            candidates = ips,
+            timeoutMs = SUBNET_PROBE_TIMEOUT_MS,
+            maxConcurrent = maxConcurrent,
+        )
+    }
+
+    /**
+     * 可取消的端口探测：在协程取消时立即关闭底层 [Socket] 以打断阻塞中的 `connect`，
+     * 避免命中后残余 IO 线程继续卡到超时结束。
+     */
+    internal suspend fun probePortCancellable(
+        ip: String,
+        port: Int,
+        timeoutMs: Long,
+        socketFactory: () -> Socket = ::Socket,
+    ): Boolean = withContext(Dispatchers.IO) {
+        suspendCancellableCoroutine { cont ->
+            val socket = socketFactory()
+            cont.invokeOnCancellation {
+                try {
+                    socket.close()
+                } catch (_: IOException) {
+                }
+            }
+            val reachable = try {
+                socket.use {
+                    it.connect(InetSocketAddress(ip, port), timeoutMs.toInt())
+                }
+                true
+            } catch (_: Exception) {
+                false
+            } finally {
+                try {
+                    socket.close()
+                } catch (_: IOException) {
+                }
+            }
+            if (cont.isActive) {
+                cont.resume(reachable)
+            }
+        }
     }
 
     /**
@@ -229,20 +366,15 @@ object CarIpLocator {
      * dispatcher. `connect` gives the same deadline with zero polling, and
      * correctness is unchanged: a refused/silent host still times out to
      * false within [timeoutMs].
-     *
-     * All probes (the suspend [probe], [probePortSync], the gateway step)
-     * route through this single body.
      */
-    private fun probePortBlocking(ip: String, port: Int, timeoutMs: Long): Boolean {
-        return try {
-            Socket().use { it.connect(InetSocketAddress(ip, port), timeoutMs.toInt()) }
-            true
-        } catch (_: Exception) { false }
+    private fun probePortBlocking(ip: String, port: Int, timeoutMs: Long): Boolean = try {
+        Socket().use { it.connect(InetSocketAddress(ip, port), timeoutMs.toInt()) }
+        true
+    } catch (_: Exception) {
+        false
     }
 
     /** Synchronous port probe with a 500ms timeout — used by the manual install path. */
-    fun probePortSync(ip: String, port: Int): Boolean = probePortBlocking(ip, port, 500)
-
-    private suspend fun probePort(ip: String, port: Int): Boolean =
-        withContext(Dispatchers.IO) { probePortBlocking(ip, port, 500) }
+    fun probePortSync(ip: String, port: Int): Boolean =
+        probePortBlocking(ip, port, DEFAULT_PROBE_TIMEOUT_MS)
 }

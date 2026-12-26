@@ -19,11 +19,11 @@ import java.io.File
  *
  * @param context service context — used for `filesDir` (key storage)
  * @param onStatus invoked with a structured [InstallStatus] kind and the user-facing
- *   status string; caller routes them to `_installStatusStatic` / `installStatusKindFlow`
+ *   status string; caller routes them to `_installStatusFlow` / `installStatusKindFlow`
  */
 class CarAppInstaller(
     private val context: Context,
-    private val onStatus: (InstallStatus, String) -> Unit
+    private val onStatus: (InstallStatus, String) -> Unit,
 ) : CarInstaller<Dadb> {
 
     private val privKey: File = File(context.filesDir, "adbkey")
@@ -45,7 +45,7 @@ class CarAppInstaller(
      */
     override fun readInstalledVersion(dadb: Dadb): String? {
         val output = dadb.shell(
-            "dumpsys package com.dilinkauto.server 2>/dev/null | grep versionName"
+            "dumpsys package com.dilinkauto.server 2>/dev/null | grep versionName",
         ).allOutput
         return parseInstalledVersion(output)
     }

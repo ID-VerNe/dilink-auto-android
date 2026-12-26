@@ -19,6 +19,8 @@ class AcChipSourceContractTest {
 
     private val shellSrc = sourceOf("app-server/src/main/java/com/dilinkauto/server/ui/screen/CarShell.kt")
     private val infoBarSrc = sourceOf("app-server/src/main/java/com/dilinkauto/server/ui/InfoBar.kt")
+    private val navBarSrc = sourceOf("app-server/src/main/java/com/dilinkauto/server/ui/nav/PersistentNavBar.kt")
+    private val launchSettingsSrc = sourceOf("app-server/src/main/java/com/dilinkauto/server/ui/screen/CarLaunchSettings.kt")
     private val serviceSrc = sourceOf("app-server/src/main/java/com/dilinkauto/server/service/CarConnectionService.kt")
     private val providerSrc = sourceOf("app-server/src/main/java/com/dilinkauto/server/service/AcSettingsProvider.kt")
 
@@ -90,6 +92,45 @@ class AcChipSourceContractTest {
         assertTrue(
             "设备类名必须与 SDK 一致（android.hardware.bydauto.ac.BYDAutoAcDevice）",
             providerSrc.contains("android.hardware.bydauto.ac.BYDAutoAcDevice"),
+        )
+    }
+
+    @Test
+    fun `ClickableInfoChip enforces 48dp minimum touch target with button role`() {
+        val chipBlock = infoBarSrc.substringAfter("private fun ClickableInfoChip")
+            .substringBefore("@Composable")
+        assertTrue(
+            "ClickableInfoChip 外层容器必须设置至少 48dp x 48dp 触控下限（WCAG 2.2 SC 2.5.8）",
+            chipBlock.contains("sizeIn(minWidth = 48.dp, minHeight = 48.dp)"),
+        )
+        assertTrue(
+            "ClickableInfoChip 的 clickable 必须声明 Role.Button 语义",
+            chipBlock.contains("role = Role.Button"),
+        )
+    }
+
+    @Test
+    fun `PersistentNavBar provides vertical scroll fallback for short screens`() {
+        val railBlock = navBarSrc.substringAfter("fun PersistentNavBar(")
+            .substringBefore("fun PersistentBottomNavBar(")
+        assertTrue(
+            "PersistentNavBar 左侧栏必须挂 verticalScroll(rememberScrollState()) 防止 333dp 矮屏裁切第 5 键",
+            railBlock.contains("verticalScroll(rememberScrollState())"),
+        )
+    }
+
+    @Test
+    fun `SettingSection preset buttons enforce 48dp minimum touch target`() {
+        val sectionBlock = launchSettingsSrc.substringAfter("internal fun SettingSection(")
+            .substringBefore("internal fun WifiAdbSetupCard(")
+        assertFalse(
+            "SettingSection 预设按钮不得锁死在 30dp 固定高度",
+            sectionBlock.contains("height(30.dp)"),
+        )
+        assertTrue(
+            "SettingSection 预设按钮必须设置至少 48dp x 48dp 触控下限",
+            sectionBlock.contains("sizeIn(minWidth = 48.dp, minHeight = 48.dp)") ||
+                sectionBlock.contains("defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)"),
         )
     }
 

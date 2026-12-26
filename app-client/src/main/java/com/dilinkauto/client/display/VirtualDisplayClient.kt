@@ -5,7 +5,18 @@ import com.dilinkauto.protocol.FrameCodec
 import com.dilinkauto.protocol.NioReader
 import com.dilinkauto.protocol.TextInput
 import com.dilinkauto.protocol.VdLifecycle
-import kotlinx.coroutines.*
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import java.io.EOFException
 import java.io.IOException
 import java.net.InetSocketAddress
@@ -29,9 +40,33 @@ import java.util.concurrent.TimeUnit
  */
 class VirtualDisplayClient(
     private val scope: CoroutineScope,
-    private val appContext: android.content.Context
+    private val appContext: android.content.Context,
+    expectedAuthToken: ByteArray = VdLifecycle.generateAuthToken(),
+    private val candidateHandshakeTimeoutMs: Long = DEFAULT_CANDIDATE_HANDSHAKE_TIMEOUT_MS,
 ) {
+    private var log: RelayLog = fileRelayLog
+
+    internal constructor(
+        scope: CoroutineScope,
+        appContext: android.content.Context,
+        expectedAuthToken: ByteArray,
+        candidateHandshakeTimeoutMs: Long,
+        log: RelayLog,
+    ) : this(scope, appContext, expectedAuthToken, candidateHandshakeTimeoutMs) {
+        this.log = log
+    }
+
+    private val expectedAuthToken: ByteArray = expectedAuthToken.copyOf().also {
+        require(it.size == VdLifecycle.AUTH_TOKEN_BYTES) {
+            "expectedAuthToken must be ${VdLifecycle.AUTH_TOKEN_BYTES} bytes, got ${it.size}"
+        }
+    }
+
+    internal val expectedAuthTokenHex: String
+        get() = VdLifecycle.encodeAuthTokenHex(expectedAuthToken)
+
     @Volatile private var channel: SocketChannel? = null
+
     @Volatile private var reader: NioReader? = null
     private val writeBuf = ByteBuffer.allocate(64)
     private val writeLock = Any()
@@ -51,11 +86,18 @@ class VirtualDisplayClient(
     // Callbacks for relaying VD signals to ConnectionService
     var onStackEmpty: (() -> Unit)? = null
     var onDisplayReady: (() -> Unit)? = null
+
     /**
      * issue #338：vd-server 下发的手机屏显示/隐藏指令。`true` = 显示手机屏幕（撤罩），
      * `false` = 隐藏手机屏幕（黑屏遮罩）。回调在 IO relay 线程执行。
      */
     var onDisplayPower: ((Boolean) -> Unit)? = null
+
+    /**
+     * 安全加固：vd-server 转发的应用卸载请求（已校验白名单）。回调在 IO relay 线程执行，
+     * 由 ConnectionService 切到主线程调起系统卸载确认框。
+     */
+    var onAppUninstallRequest: ((String) -> Unit)? = null
 
     /**
      * issue #337：19647 文本中继回调。返回 true 表示文本已交给手机端无 UI IME
@@ -65,8 +107,10 @@ class VirtualDisplayClient(
     var onTextCommit: ((String) -> Boolean)? = null
     var onTextDelete: ((Int) -> Boolean)? = null
     var onTextEditorAction: ((Int) -> Boolean)? = null
+
     /** 每次文本操作回调的结果（true/false），由 ConnectionService 上行给车机（1/2）。 */
     var onTextOperationResult: ((Boolean) -> Unit)? = null
+
     /** vd-server 汇报的无 UI IME 切换状态（0/1/2）。 */
     var onTextImeState: ((Int) -> Unit)? = null
 
@@ -82,18 +126,29 @@ class VirtualDisplayClient(
      * could redirect that (audit A-M10).
      */
     fun startListening(port: Int = SERVER_PORT) {
-        try { serverChannel?.close() } catch (_: Exception) {}
+        try {
+            serverChannel?.close()
+        } catch (_: Exception) {}
         val ch = ServerSocketChannel.open()
         ch.configureBlocking(false)
         ch.socket().reuseAddress = true
         ch.socket().bind(InetSocketAddress("127.0.0.1", port))
         serverChannel = ch
-        FileLog.i(TAG, "Listening for VD server lifecycle on 127.0.0.1:$port")
+        val actualPort = ch.socket().localPort
+        log.info("Listening for VD server lifecycle on 127.0.0.1:$actualPort")
     }
+
+    /** 返回当前已绑定的本地监听端口（未监听返回 -1），便于单测绑定临时端口 0。 */
+    internal fun boundPort(): Int = serverChannel?.socket()?.localPort ?: -1
 
     /**
      * Waits for the VD server to connect on the already-open ServerSocket.
      * Call startListening() first.
+     *
+     * 每个接入的回环候选连接必须在短超时（[candidateHandshakeTimeoutMs]）内先发送
+     * `MSG_AUTH` + 32 字节会话令牌并通过常量时间校验，随后发送 `MSG_DISPLAY_READY`。
+     * 鉴权失败、协议不符或超时的候选连接只关闭该候选 socket 并记 W 级日志，
+     * accept 循环继续等待真正的 `vd-server`，直至总超时 [timeoutMs] 到期。
      */
     suspend fun acceptConnection(port: Int = SERVER_PORT, timeoutMs: Int = 60000): Boolean {
         return withContext(Dispatchers.IO) {
@@ -103,67 +158,135 @@ class VirtualDisplayClient(
                 ch = serverChannel
             }
             if (ch == null || !ch.isOpen) {
-                FileLog.e(TAG, "acceptConnection: Failed to open ServerSocket on port $port")
+                log.error("acceptConnection: Failed to open ServerSocket on port $port", IOException("ServerSocket not open"))
                 return@withContext false
             }
             try {
-                FileLog.i(TAG, "Waiting for VD server lifecycle connection...")
+                log.info("Waiting for VD server lifecycle connection...")
 
                 val deadline = System.currentTimeMillis() + timeoutMs
-                var accepted: SocketChannel? = null
                 while (isActive && System.currentTimeMillis() < deadline) {
                     val candidate = ch.accept()
-                    if (candidate != null) {
-                        // Loopback listener: refuse anything that is not from
-                        // 127.0.0.1 and keep waiting for the real engine.
-                        val remote = candidate.remoteAddress
-                        val isLoopback = remote is InetSocketAddress && remote.address.isLoopbackAddress
-                        if (!isLoopback) {
-                            FileLog.w(TAG, "Refused non-loopback lifecycle connection from $remote")
-                            try { candidate.close() } catch (_: Exception) {}
-                        } else {
-                            accepted = candidate
-                            break
-                        }
+                    if (candidate == null) {
+                        delay(50)
+                        continue
                     }
-                    delay(50)
+
+                    // 仅允许回环地址接入，非回环连接拒绝并继续等待。
+                    val remote = candidate.remoteAddress
+                    val isLoopback = remote is InetSocketAddress && remote.address.isLoopbackAddress
+                    if (!isLoopback) {
+                        log.warn("Refused non-loopback lifecycle connection from $remote")
+                        try {
+                            candidate.close()
+                        } catch (_: Exception) {}
+                        continue
+                    }
+
+                    val remainingMs = (deadline - System.currentTimeMillis()).coerceAtLeast(1L)
+                    val handshakeTimeoutMs = minOf(candidateHandshakeTimeoutMs, remainingMs)
+                    val authenticated = tryAuthenticateCandidate(candidate, remote, handshakeTimeoutMs)
+                    if (authenticated != null) {
+                        channel = authenticated.channel
+                        reader = authenticated.reader
+                        displayId = authenticated.displayId
+                        hasDirectInjection = authenticated.hasDirectInjection
+                        isConnected = true
+                        log.info("VD server connected (authenticated), displayId=$displayId directInjection=$hasDirectInjection")
+                        onDisplayReady?.invoke()
+                        startCommandRelay()
+                        return@withContext true
+                    }
                 }
 
-                if (accepted == null) {
-                    FileLog.w(TAG, "VD server did not connect within ${timeoutMs}ms")
-                    return@withContext false
-                }
-
-                accepted.configureBlocking(false)
-                accepted.socket().tcpNoDelay = true
-                channel = accepted
-                val rdr = NioReader(accepted, 65536)
-                reader = rdr
-
-                // Read MSG_DISPLAY_READY from VD
-                val msgType = rdr.readByte()
-                if (msgType == VdLifecycle.MSG_DISPLAY_READY) {
-                    displayId = rdr.readInt()
-                    val flags = rdr.readByte()
-                    hasDirectInjection = (flags.toInt() and 1) != 0
-                    isConnected = true
-                    FileLog.i(TAG, "VD server connected, displayId=$displayId directInjection=$hasDirectInjection")
-                    onDisplayReady?.invoke()
-                    startCommandRelay()
-                    true
-                } else {
-                    FileLog.w(TAG, "Unexpected first message from VD server: $msgType")
-                    accepted.close()
-                    false
-                }
+                log.warn("VD server did not connect within ${timeoutMs}ms")
+                false
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                FileLog.e(TAG, "VD accept failed: ${e.message}")
+                log.error("VD accept failed: ${e.message}", e)
                 false
             } finally {
-                try { serverChannel?.close() } catch (_: Exception) {}
+                try {
+                    serverChannel?.close()
+                } catch (_: Exception) {}
                 serverChannel = null
+            }
+        }
+    }
+
+    private data class AuthenticatedCandidate(
+        val channel: SocketChannel,
+        val reader: NioReader,
+        val displayId: Int,
+        val hasDirectInjection: Boolean,
+    )
+
+    /**
+     * 对单个回环候选连接执行带短超时的首帧鉴权 + `MSG_DISPLAY_READY` 握手。
+     * 校验失败或超时时关闭候选 reader 与 socket 并返回 null（绝不打印令牌明文）。
+     */
+    private suspend fun tryAuthenticateCandidate(
+        candidate: SocketChannel,
+        remote: java.net.SocketAddress?,
+        handshakeTimeoutMs: Long,
+    ): AuthenticatedCandidate? {
+        var candidateReader: NioReader? = null
+        var accepted = false
+        try {
+            candidate.configureBlocking(false)
+            candidate.socket().tcpNoDelay = true
+            val rdr = NioReader(candidate, 65536, selectTimeoutMs = CANDIDATE_SELECT_TIMEOUT_MS)
+            candidateReader = rdr
+
+            return withTimeout(handshakeTimeoutMs) {
+                val firstByte = rdr.readByte()
+                if (firstByte != VdLifecycle.MSG_AUTH) {
+                    log.warn(
+                        "Rejected unauthenticated lifecycle connection from $remote: " +
+                            "expected MSG_AUTH, got 0x${(firstByte.toInt() and 0xFF).toString(16)}",
+                    )
+                    return@withTimeout null
+                }
+
+                val receivedToken = ByteArray(VdLifecycle.AUTH_TOKEN_BYTES)
+                rdr.readFully(receivedToken)
+                if (!VdLifecycle.verifyAuthToken(expectedAuthToken, receivedToken)) {
+                    log.warn("Rejected lifecycle connection from $remote: invalid session token")
+                    return@withTimeout null
+                }
+
+                val msgType = rdr.readByte()
+                if (msgType != VdLifecycle.MSG_DISPLAY_READY) {
+                    log.warn(
+                        "Unexpected post-auth message from $remote: 0x${(msgType.toInt() and 0xFF).toString(16)}",
+                    )
+                    return@withTimeout null
+                }
+
+                val readyDisplayId = rdr.readInt()
+                val flags = rdr.readByte()
+                val directInjection = (flags.toInt() and 1) != 0
+                accepted = true
+                AuthenticatedCandidate(candidate, rdr, readyDisplayId, directInjection)
+            }
+        } catch (e: TimeoutCancellationException) {
+            if (!currentCoroutineContext().isActive) throw e
+            log.warn("Timed out (${handshakeTimeoutMs}ms) waiting for lifecycle auth from $remote")
+            return null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            log.warn("Lifecycle auth failed from $remote: ${e.javaClass.simpleName}: ${e.message}")
+            return null
+        } finally {
+            if (!accepted) {
+                try {
+                    candidateReader?.close()
+                } catch (_: Exception) {}
+                try {
+                    candidate.close()
+                } catch (_: Exception) {}
             }
         }
     }
@@ -181,7 +304,7 @@ class VirtualDisplayClient(
                 readType = { rdr.readByteOrNull() },
                 shouldContinue = { isConnected },
                 onMessage = { msgType -> handleRelayMessage(msgType) },
-                log = fileRelayLog
+                log = fileRelayLog,
             )
             // 循环因对端关闭或故障退出时对外仍标记为未连接（原异常路径的语义）。
             if (end != RelayEnd.STOPPED) isConnected = false
@@ -197,8 +320,10 @@ class VirtualDisplayClient(
             VdLifecycle.MSG_TEXT_COMMIT,
             VdLifecycle.MSG_TEXT_DELETE,
             VdLifecycle.MSG_TEXT_EDITOR_ACTION,
-            VdLifecycle.MSG_TEXT_IME_STATE -> handleTextRelay(msgType)
+            VdLifecycle.MSG_TEXT_IME_STATE,
+            -> handleTextRelay(msgType)
             VdLifecycle.MSG_DISPLAY_POWER -> handleDisplayPowerRelay()
+            VdLifecycle.MSG_APP_UNINSTALL_REQUEST -> handleAppUninstallRelay()
             else -> {
                 FileLog.w(TAG, "Unknown VD msg type: 0x${msgType.toString(16)}")
             }
@@ -218,6 +343,22 @@ class VirtualDisplayClient(
             onDisplayPower?.invoke(visible)
         } catch (e: Exception) {
             FileLog.w(TAG, "onDisplayPower failed: ${e.javaClass.simpleName}: ${e.message}")
+        }
+    }
+
+    /** 安全加固：处理 vd-server 转发的应用卸载请求（UTF-8 包名），交由手机端弹出系统确认框。 */
+    private suspend fun handleAppUninstallRelay() {
+        val payload = readRelayPayload(VdLifecycle.MSG_APP_UNINSTALL_REQUEST)
+        val pkg = VdLifecycle.decodeAppUninstallRequest(payload)
+        if (pkg == null) {
+            FileLog.w(TAG, "Invalid app uninstall request payload: len=${payload.size}")
+            return
+        }
+        FileLog.i(TAG, "App uninstall request from VD server: $pkg")
+        try {
+            onAppUninstallRequest?.invoke(pkg)
+        } catch (e: Exception) {
+            FileLog.w(TAG, "onAppUninstallRequest failed: ${e.javaClass.simpleName}: ${e.message}")
         }
     }
 
@@ -266,7 +407,9 @@ class VirtualDisplayClient(
             }
             is TextRelayEvent.ImeState -> {
                 FileLog.i(TAG, "Text IME state=${event.state}")
-                try { onTextImeState?.invoke(event.state) } catch (e: Exception) {
+                try {
+                    onTextImeState?.invoke(event.state)
+                } catch (e: Exception) {
                     FileLog.w(TAG, "onTextImeState failed: ${e.javaClass.simpleName}: ${e.message}")
                 }
             }
@@ -281,7 +424,9 @@ class VirtualDisplayClient(
     }
 
     private fun reportTextResult(ok: Boolean) {
-        try { onTextOperationResult?.invoke(ok) } catch (e: Exception) {
+        try {
+            onTextOperationResult?.invoke(ok)
+        } catch (e: Exception) {
             FileLog.w(TAG, "onTextOperationResult failed: ${e.javaClass.simpleName}: ${e.message}")
         }
     }
@@ -306,49 +451,24 @@ class VirtualDisplayClient(
      * bind），投递到异步 scope 会引入端口占用竞态。写线程用 `Future.get(timeout)`
      * 同步汇合，对调用方保持"返回即已发出（或已失败）"的原语义。
      */
-    fun stopVdServer(): Boolean {
-        val ch = channel
-        if (ch == null || !ch.isOpen) {
-            FileLog.d(TAG, "stopVdServer: no lifecycle channel (displayId=$displayId) — engine will be stopped by the shell kill instead")
-            return false
-        }
-        val write = FutureTask(Callable {
-            try {
-                synchronized(writeLock) {
-                    writeBuf.clear()
-                    writeBuf.put(VdLifecycle.CMD_STOP.toByte())
-                    writeBuf.flip()
-                    FrameCodec.writeAll(ch, writeBuf)
-                }
-                FileLog.i(TAG, "Sent CMD_STOP to VD server")
-                true
-            } catch (e: Exception) {
-                // Was `Failed to send CMD_STOP: null` in every teardown: writeAll's
-                // exception message is null on a closed socket, so the log looked
-                // like a no-op even though the graceful stop had already failed and
-                // the caller was about to escalate to pkill.
-                FileLog.w(TAG, "Failed to send CMD_STOP (${ch.isOpen}), falling back to shell kill: ${e.javaClass.simpleName}: ${e.message}")
-                false
-            }
-        })
-        val worker = Thread(write, "vd-cmd-stop").apply { isDaemon = true }
-        worker.start()
-        return try {
-            // 正常 1 字节写 <1ms；上限只兜底"对端 TCP 缓冲满"的病态场景
-            // （writeAll 自身有 5s deadline，超时后它自己收敛，不取消它）。
-            write.get(STOP_WRITE_JOIN_MS, TimeUnit.MILLISECONDS)
-        } catch (e: java.util.concurrent.TimeoutException) {
-            FileLog.w(TAG, "CMD_STOP write still blocked after ${STOP_WRITE_JOIN_MS}ms (send buffer full?) — channel close will unblock it")
-            false
-        } catch (e: java.util.concurrent.ExecutionException) {
-            // Callable 全路径自带 catch，这里只防御 JVM 级异常（OOM 等）。
-            FileLog.w(TAG, "CMD_STOP write task aborted: ${e.cause?.javaClass?.simpleName}")
-            false
-        } catch (e: InterruptedException) {
-            Thread.currentThread().interrupt()
-            false
-        }
-    }
+    fun stopVdServer(): Boolean = sendLifecycleCommand(
+        command = VdLifecycle.CMD_STOP.toByte(),
+        commandName = "CMD_STOP",
+        threadName = "vd-cmd-stop",
+        noChannelMessage = {
+            "stopVdServer: no lifecycle channel (displayId=$displayId) — engine will be stopped by the shell kill instead"
+        },
+        writeFailureMessage = { ch, e ->
+            // Was `Failed to send CMD_STOP: null` in every teardown: writeAll's
+            // exception message is null on a closed socket, so the log looked
+            // like a no-op even though the graceful stop had already failed and
+            // the caller was about to escalate to pkill.
+            "Failed to send CMD_STOP (${ch.isOpen}), falling back to shell kill: ${e.javaClass.simpleName}: ${e.message}"
+        },
+        timeoutMessage = { timeoutMs ->
+            "CMD_STOP write still blocked after ${timeoutMs}ms (send buffer full?) — channel close will unblock it"
+        },
+    )
 
     /**
      * issue #337：请求 vd-server 把手机默认输入法切到无 UI IME（`CMD_ENABLE_TEXT_IME`）。
@@ -357,36 +477,67 @@ class VirtualDisplayClient(
      * 结果是异步的：vd-server 完成后经 19647 回 `MSG_TEXT_IME_STATE` → [onTextImeState]。
      * 返回 true 只代表字节已写出，不代表切换成功。
      */
-    fun sendEnableTextIme(): Boolean {
+    fun sendEnableTextIme(): Boolean = sendLifecycleCommand(
+        command = VdLifecycle.CMD_ENABLE_TEXT_IME.toByte(),
+        commandName = "CMD_ENABLE_TEXT_IME",
+        threadName = "vd-cmd-ime",
+        noChannelMessage = {
+            "sendEnableTextIme: no lifecycle channel (displayId=$displayId)"
+        },
+        writeFailureMessage = { _, e ->
+            "Failed to send CMD_ENABLE_TEXT_IME: ${e.javaClass.simpleName}: ${e.message}"
+        },
+        timeoutMessage = { timeoutMs ->
+            "CMD_ENABLE_TEXT_IME write still blocked after ${timeoutMs}ms"
+        },
+    )
+
+    /**
+     * 经后台 daemon 线程向 19647 生命周期通道写入单字节控制命令，并在 [timeoutMs] 内同步汇合。
+     */
+    private fun sendLifecycleCommand(
+        command: Byte,
+        commandName: String,
+        threadName: String,
+        noChannelMessage: () -> String,
+        writeFailureMessage: (SocketChannel, Exception) -> String,
+        timeoutMessage: (Long) -> String,
+        timeoutMs: Long = COMMAND_WRITE_JOIN_MS,
+    ): Boolean {
         val ch = channel
         if (ch == null || !ch.isOpen) {
-            FileLog.d(TAG, "sendEnableTextIme: no lifecycle channel (displayId=$displayId)")
+            FileLog.d(TAG, noChannelMessage())
             return false
         }
-        val write = FutureTask(Callable {
-            try {
-                synchronized(writeLock) {
-                    writeBuf.clear()
-                    writeBuf.put(VdLifecycle.CMD_ENABLE_TEXT_IME.toByte())
-                    writeBuf.flip()
-                    FrameCodec.writeAll(ch, writeBuf)
+        val write = FutureTask(
+            Callable {
+                try {
+                    synchronized(writeLock) {
+                        writeBuf.clear()
+                        writeBuf.put(command)
+                        writeBuf.flip()
+                        FrameCodec.writeAll(ch, writeBuf)
+                    }
+                    FileLog.i(TAG, "Sent $commandName to VD server")
+                    true
+                } catch (e: Exception) {
+                    FileLog.w(TAG, writeFailureMessage(ch, e))
+                    false
                 }
-                FileLog.i(TAG, "Sent CMD_ENABLE_TEXT_IME to VD server")
-                true
-            } catch (e: Exception) {
-                FileLog.w(TAG, "Failed to send CMD_ENABLE_TEXT_IME: ${e.javaClass.simpleName}: ${e.message}")
-                false
-            }
-        })
-        val worker = Thread(write, "vd-cmd-ime").apply { isDaemon = true }
+            },
+        )
+        val worker = Thread(write, threadName).apply { isDaemon = true }
         worker.start()
         return try {
-            write.get(TEXT_IME_WRITE_JOIN_MS, TimeUnit.MILLISECONDS)
+            // 正常 1 字节写 <1ms；上限只兜底"对端 TCP 缓冲满"的病态场景
+            // （writeAll 自身有 5s deadline，超时后它自己收敛，不取消它）。
+            write.get(timeoutMs, TimeUnit.MILLISECONDS)
         } catch (e: java.util.concurrent.TimeoutException) {
-            FileLog.w(TAG, "CMD_ENABLE_TEXT_IME write still blocked after ${TEXT_IME_WRITE_JOIN_MS}ms")
+            FileLog.w(TAG, timeoutMessage(timeoutMs))
             false
         } catch (e: java.util.concurrent.ExecutionException) {
-            FileLog.w(TAG, "CMD_ENABLE_TEXT_IME write task aborted: ${e.cause?.javaClass?.simpleName}")
+            // Callable 全路径自带 catch，这里只防御 JVM 级异常（OOM 等）。
+            FileLog.w(TAG, "$commandName write task aborted: ${e.cause?.javaClass?.simpleName}")
             false
         } catch (e: InterruptedException) {
             Thread.currentThread().interrupt()
@@ -398,8 +549,12 @@ class VirtualDisplayClient(
         isConnected = false
         commandRelayJob?.cancel()
         reader?.close()
-        try { serverChannel?.close() } catch (_: Exception) {}
-        try { channel?.close() } catch (_: Exception) {}
+        try {
+            serverChannel?.close()
+        } catch (_: Exception) {}
+        try {
+            channel?.close()
+        } catch (_: Exception) {}
         serverChannel = null
         channel = null
         reader = null
@@ -409,20 +564,24 @@ class VirtualDisplayClient(
 
     companion object {
         internal const val TAG = "VirtualDisplayClient"
+
         // Port the VD server reverse-connects to. Matches Ports.LIFECYCLE_PORT.
         const val SERVER_PORT = com.dilinkauto.protocol.Ports.LIFECYCLE_PORT
         // Lifecycle wire constants (MSG_DISPLAY_READY / MSG_STACK_EMPTY / CMD_STOP)
         // live in com.dilinkauto.protocol.VdLifecycle — shared with vd-server.
 
         /**
-         * [stopVdServer] 等待写线程汇合的毫秒上限。见该方法的线程说明：
+         * 单字节生命周期控制命令（[stopVdServer] / [sendEnableTextIme]）等待写线程汇合的毫秒上限。
          * 等待只为把"写失败/缓冲满"与"写成功"区分开，超时后放行调用方
          * （随之而来的 `disconnect()` 关 channel 会让写线程立即收敛）。
          */
-        private const val STOP_WRITE_JOIN_MS = 1000L
+        private const val COMMAND_WRITE_JOIN_MS = 1000L
 
-        /** issue #337：`CMD_ENABLE_TEXT_IME` 写线程汇合上限（1 字节写，与 CMD_STOP 同量级）。 */
-        private const val TEXT_IME_WRITE_JOIN_MS = 1000L
+        /** 单个回环候选连接完成首帧鉴权 + `MSG_DISPLAY_READY` 的默认超时（防恶意进程建连不发字节阻塞 accept）。 */
+        internal const val DEFAULT_CANDIDATE_HANDSHAKE_TIMEOUT_MS = 2000L
+
+        /** 候选鉴权期间 NioReader Selector 单次唤醒上限，确保超时后迅速收敛。 */
+        private const val CANDIDATE_SELECT_TIMEOUT_MS = 100L
     }
 }
 
@@ -461,7 +620,7 @@ internal suspend fun commandRelayLoop(
     readType: suspend () -> Byte?,
     shouldContinue: () -> Boolean,
     onMessage: suspend (Byte) -> Unit,
-    log: RelayLog
+    log: RelayLog,
 ): RelayEnd {
     return try {
         while (currentCoroutineContext().isActive && shouldContinue()) {
@@ -502,4 +661,3 @@ private val fileRelayLog = object : RelayLog {
     override fun warn(msg: String) = FileLog.w(VirtualDisplayClient.TAG, msg)
     override fun error(msg: String, err: Throwable) = FileLog.e(VirtualDisplayClient.TAG, msg, err)
 }
-

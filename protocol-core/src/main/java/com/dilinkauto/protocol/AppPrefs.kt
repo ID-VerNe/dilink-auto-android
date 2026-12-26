@@ -31,6 +31,10 @@ object AppPrefs {
     const val UPDATE_AUTO_CHECK = "update_auto_check"
     const val UPDATE_AUTO_DOWNLOAD = "update_auto_download"
 
+    // 手机端握手发现车机版本落后时自动推送内嵌车机包（issue #392）。
+    // 真开关，默认关（PIPE-FLAG-001），登记在 docs/FLAGS.md，真机证据后再转正。
+    const val CAR_AUTO_UPDATE = "car_auto_update"
+
     // Car-side session/settings state (CarConnectionService reads+writes).
     // The desktop app mirrors these same key names in DesktopSettings for
     // config parity — keep both ends resolving to these constants.
@@ -54,4 +58,7 @@ object AppPrefs {
     // Car-side text input bridge (issue #337): 默认 ON；关闭时不向手机宣告
     // FEATURE_TEXT_INPUT，也不显示车机输入条。
     const val TEXT_INPUT_ENABLED = "text_input_enabled"
+
+    // 车机端昼夜主题模式：AUTO（跟随系统）/ LIGHT（浅色）/ DARK（深色），默认 AUTO。
+    const val THEME_MODE = "theme_mode"
 }

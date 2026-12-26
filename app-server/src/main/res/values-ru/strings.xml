@@ -9,24 +9,16 @@
     <string name="notification_connected">Подключено к телефону</string>
 
     <!-- Лаунчер -->
-    <string name="search_hint">Поиск приложений…</string>
-    <string name="not_connected">Не подключено</string>
     <string name="plug_phone_usb">Подключите телефон к USB авто</string>
-    <string name="phone_ip_label">IP-адрес телефона</string>
-    <string name="connect_button">Подключить</string>
 
     <!-- Панель навигации -->
-    <string name="nav_launcher">Лаунчер</string>
     <string name="nav_recent">Недавние</string>
-    <string name="nav_notifications">Уведомления</string>
     <string name="nav_back">Назад</string>
     <string name="nav_home">Домой</string>
 
     <!-- Зеркало -->
-    <string name="status_please_wait">Пожалуйста, подождите</string>
 
     <!-- Ориентация -->
-    <string name="landscape_app_note">Приложения сами управляют ориентацией. Приложения только с портретным режимом могут отображаться с полосами.</string>
 
     <!-- How to Connect -->
     <string name="how_to_connect_title">Как подключиться</string>
@@ -61,23 +53,14 @@
 
     <!-- Nav Bar -->
     <string name="nav_eject">Извлечь</string>
-    <string name="nav_alerts">Оповещения</string>
 
     <!-- Network -->
-    <string name="network_connected">Подключено</string>
-    <string name="network_offline">Офлайн</string>
 
     <!-- Recent Apps -->
-    <string name="recent_app_fallback">Приложение</string>
 
     <!-- Notifications -->
-    <string name="no_notifications">Нет уведомлений</string>
-    <string name="notifications_count">Уведомления (%d)</string>
-    <string name="clear_all">Очистить все</string>
-    <string name="clear_notification">Очистить уведомление</string>
 
     <!-- Connection Status Messages -->
-    <string name="status_deploying_vd">Развёртывание виртуального дисплея…</string>
     <string name="status_waiting_usb">Ожидание USB…</string>
     <string name="status_waiting_wifi">Ожидание WiFi…</string>
     <string name="status_tcp_adb_failed">Ошибка TCP ADB подключения</string>
@@ -97,4 +80,21 @@
     <string name="phone_screen_title">Экран телефона</string>
     <string name="phone_screen_hidden_desc">Скрыт чёрной маской (трансляция продолжается)</string>
     <string name="phone_screen_shown_desc">Виден на телефоне — отключите, чтобы скрыть</string>
+
+    <!-- Accessibility semantics -->
+    <string name="app_state_pinned">Закреплено</string>
+    <string name="mirror_touch_surface_desc">Зеркальный экран телефона</string>
+    <string name="mirror_touch_surface_role">Сенсорный экран</string>
+    <string name="cancel_connect_button">Отменить подключение</string>
+    <string name="status_manual_connect_failed">Не удалось подключиться к %1$s</string>
+    <string name="theme_mode_title">Тема</string>
+    <string name="theme_mode_dark">Тёмная</string>
+    <string name="now_playing_seek">Ход воспроизведения</string>
+    <string name="ac_chip_a11y">Климат-контроль, %1$s</string>
+    <string name="now_playing_restore">Показать медиаплеер</string>
+    <string name="theme_mode_desc">Следовать системному дневному/ночному режиму или принудительно Светлая / Тёмная</string>
+    <string name="theme_mode_auto">Авто</string>
+    <string name="theme_mode_light">Светлая</string>
+    <string name="status_connect_cancelled">Подключение отменено</string>
+    <string name="mirror_display_a11y">Зеркальный экран телефона — нажмите или проведите для взаимодействия</string>
 </resources>

@@ -154,7 +154,7 @@ class DesktopSettingsTest {
               "startup_bitrate": 6000000,
               "log_enabled": false
             }
-            """.trimIndent()
+            """.trimIndent(),
         )
 
         val s = DesktopSettingsStore(file).load()
@@ -174,7 +174,7 @@ class DesktopSettingsTest {
                 DesktopSettings.KEY_STARTUP_DPI to 9999L,
                 DesktopSettings.KEY_STARTUP_FPS to 500L,
                 DesktopSettings.KEY_STARTUP_BITRATE to 1L,
-            )
+            ),
         )
         // DPI 按协议区间夹紧（WIN-08）：上限是 VdDeployArgs.DPI_OVERRIDE_MAX，不是本端自定的 640
         assertEquals(VdDeployArgs.DPI_OVERRIDE_MAX, s.startupDpi)
@@ -190,7 +190,7 @@ class DesktopSettingsTest {
                 DesktopSettings.KEY_DEV_MODE to "true", // 字符串不是布尔
                 DesktopSettings.KEY_LOG_ENABLED to "yes",
                 DesktopSettings.KEY_STARTUP_FPS to "abc",
-            )
+            ),
         )
         val defaults = DesktopSettings()
         assertEquals(defaults.devPhoneIp, s.devPhoneIp)
@@ -243,7 +243,7 @@ class DesktopSettingsTest {
             mapOf(
                 DesktopSettings.KEY_STARTUP_HWACCEL to true,
                 DesktopSettings.KEY_KEEP_AWAKE to false,
-            )
+            ),
         )
         assertTrue(s.startupHwaccel)
         assertFalse(s.keepAwake)
@@ -256,10 +256,46 @@ class DesktopSettingsTest {
             mapOf(
                 DesktopSettings.KEY_STARTUP_HWACCEL to "true",
                 DesktopSettings.KEY_KEEP_AWAKE to "no",
-            )
+            ),
         )
         val defaults = DesktopSettings()
         assertEquals(defaults.startupHwaccel, s.startupHwaccel)
         assertEquals(defaults.keepAwake, s.keepAwake)
+    }
+
+    @Test
+    fun recentHosts_roundTripsAsFlatString() {
+        val file = temp.newFile("config.json")
+        val original = DesktopSettings(
+            devPhoneIp = "192.168.43.1",
+            recentHosts = listOf("192.168.43.1", "192.168.1.104"),
+        )
+
+        assertTrue(DesktopSettingsStore(file).save(original))
+        val rawJson = file.readText()
+        assertTrue("recent_hosts 应存为扁平字符串", rawJson.contains("\"recent_hosts\": \"192.168.43.1,192.168.1.104\""))
+        assertEquals(original, DesktopSettingsStore(file).load())
+    }
+
+    @Test
+    fun withRecentHost_deduplicatesPromotesAndCaps() {
+        var s = DesktopSettings()
+        for (i in 1..7) {
+            s = s.withRecentHost("192.168.1.$i")
+        }
+        assertEquals(DesktopSettings.MAX_RECENT_HOSTS, s.recentHosts.size)
+        assertEquals(listOf("192.168.1.7", "192.168.1.6", "192.168.1.5", "192.168.1.4", "192.168.1.3"), s.recentHosts)
+
+        // 已有主机再次连接应置顶且不重复
+        val promoted = s.withRecentHost(" 192.168.1.4 ")
+        assertEquals(listOf("192.168.1.4", "192.168.1.7", "192.168.1.6", "192.168.1.5", "192.168.1.3"), promoted.recentHosts)
+        // 空白不污染列表
+        assertEquals(promoted, promoted.withRecentHost("   "))
+    }
+
+    @Test
+    fun from_recentHostsWrongTypeFallsBackToEmptyList() {
+        val s = DesktopSettings.from(mapOf(DesktopSettings.KEY_RECENT_HOSTS to 12345L))
+        assertTrue(s.recentHosts.isEmpty())
     }
 }

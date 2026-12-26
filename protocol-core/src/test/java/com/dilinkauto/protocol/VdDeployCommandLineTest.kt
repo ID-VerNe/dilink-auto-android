@@ -2,6 +2,7 @@ package com.dilinkauto.protocol
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Test
 
 /**
@@ -16,7 +17,7 @@ import org.junit.Test
  */
 class VdDeployCommandLineTest {
 
-    private val jar = "/sdcard/DiLinkAuto/vd-server.jar"
+    private val jar = VdDeploy.JAR_PATH
     private val log = "/sdcard/DiLinkAuto/vd-server.log"
     private val args = "2990 1640 400 127.0.0.1 1204 660 20 2000000"
 
@@ -26,19 +27,19 @@ class VdDeployCommandLineTest {
 
         assertTrue(
             "background path must start with setsid so the engine detaches from the parent sh",
-            cmd.startsWith("CLASSPATH='$jar' setsid app_process ")
+            cmd.startsWith("CLASSPATH='$jar' setsid app_process "),
         )
         assertTrue(
             "background path must end with ' &' to actually background",
-            cmd.endsWith(" &")
+            cmd.endsWith(" &"),
         )
         assertTrue(
             "background path must append (>>) so reconnect storms do not erase prior output",
-            " >>'$log' 2>&1" in cmd
+            " >>'$log' 2>&1" in cmd,
         )
         assertTrue(
             "background path must NOT use exec (exec + & lets the parent sh exit and Shizuku reap the group)",
-            !cmd.contains(" exec ")
+            !cmd.contains(" exec "),
         )
     }
 
@@ -48,15 +49,16 @@ class VdDeployCommandLineTest {
 
         assertTrue(
             "foreground path must start with exec so app_process replaces the ADB shell",
-            cmd.startsWith("CLASSPATH='$jar' exec app_process ")
+            cmd.startsWith("CLASSPATH='$jar' exec app_process "),
         )
         assertEquals(
             "foreground path must not background with &",
-            false, cmd.endsWith(" &")
+            false,
+            cmd.endsWith(" &"),
         )
         assertTrue(
             "foreground path must append (>>) too",
-            " >>'$log' 2>&1" in cmd
+            " >>'$log' 2>&1" in cmd,
         )
     }
 
@@ -80,7 +82,7 @@ class VdDeployCommandLineTest {
         assertEquals("''", VdDeploy.shellQuote(""))
         assertEquals(
             "'/sdcard/it'\\''s.jar'",
-            VdDeploy.shellQuote("/sdcard/it's.jar")
+            VdDeploy.shellQuote("/sdcard/it's.jar"),
         )
     }
 
@@ -91,17 +93,73 @@ class VdDeployCommandLineTest {
             vdWidth = 2990, vdHeight = 1640, dpi = 400,
             encodeWidth = 1204, encodeHeight = 660,
             phoneHost = "127.0.0.1", fps = 20,
-            background = true
+            background = true,
         )
         val fg = VdDeploy.buildDeployPlan(
             jarPath = jar, logPath = log,
             vdWidth = 2990, vdHeight = 1640, dpi = 400,
             encodeWidth = 1204, encodeHeight = 660,
             phoneHost = "127.0.0.1", fps = 20,
-            background = false
+            background = false,
         )
         assertTrue(bg.launchCommand.contains(" setsid "))
         assertTrue(!fg.launchCommand.contains(" setsid "))
         assertTrue(fg.launchCommand.contains(" exec "))
+    }
+
+    @Test
+    fun commandLine_rejectsClasspathSeparatorTraversalAndControlCharacters() {
+        val badJarPaths = listOf(
+            "",
+            "   ",
+            "/sdcard/DiLinkAuto/vd-server.jar:/data/local/tmp/canary.jar",
+            "/sdcard/DiLinkAuto/../data/local/tmp/evil.jar",
+            "/sdcard/DiLinkAuto/vd-server.jar\n/data/local/tmp/evil.jar",
+            "/sdcard/DiLinkAuto/vd-server.jar\r/data/local/tmp/evil.jar",
+            "/sdcard/DiLinkAuto/vd-server.jar\u0000",
+            "/sdcard/DiLinkAuto/vd-server.jar\t",
+        )
+        for (bad in badJarPaths) {
+            try {
+                VdDeploy.commandLine(bad, log, args, background = false)
+                fail("非法 jarPath 应抛出 IllegalArgumentException: $bad")
+            } catch (_: IllegalArgumentException) {
+                // 预期拒绝
+            }
+        }
+    }
+
+    @Test
+    fun commandLine_withExpectedSha256_verifiesBeforeLaunch() {
+        val sha = "0123456789abcdef".repeat(4)
+        val cmd = VdDeploy.commandLine(jar, log, args, background = false, expectedSha256 = sha)
+        val guardIdx = cmd.indexOf("sha256sum '$jar'")
+        val launchIdx = cmd.indexOf("CLASSPATH='$jar' exec app_process")
+        assertTrue("必须在启动前校验 sha256sum: $cmd", guardIdx >= 0)
+        assertTrue("必须包含期望摘要: $cmd", cmd.contains("'$sha'"))
+        assertTrue("校验不通过必须 fail-closed exit 1: $cmd", cmd.contains("|| exit 1; "))
+        assertTrue("sha256sum 校验必须先于 app_process: $cmd", guardIdx < launchIdx)
+    }
+
+    @Test
+    fun buildDeployPlan_rejectsSdcardJarPath() {
+        var threw = false
+        try {
+            VdDeploy.buildDeployPlan(
+                jarPath = "/sdcard/DiLinkAuto/vd-server.jar",
+                logPath = log,
+                vdWidth = 1920,
+                vdHeight = 1080,
+                dpi = 240,
+                encodeWidth = 1280,
+                encodeHeight = 720,
+                phoneHost = "127.0.0.1",
+                fps = 30,
+                background = false,
+            )
+        } catch (_: IllegalArgumentException) {
+            threw = true
+        }
+        assertTrue("buildDeployPlan 必须拒绝 /sdcard/DiLinkAuto/vd-server.jar", threw)
     }
 }

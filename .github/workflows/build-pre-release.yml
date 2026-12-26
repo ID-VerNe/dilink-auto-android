@@ -11,15 +11,14 @@ on:
     tags: ['v[0-9]+.[0-9]+.[0-9]+-dev*']
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  pre-release:
+  build:
     # 本仓库没有 self-hosted runner，与 build-release.yml 一样统一 ubuntu-latest。
     runs-on: ubuntu-latest
-    # Audit B-07: gate publishing behind the protected `release` environment so
-    # a tag push cannot auto-publish without the reviewers configured on it.
-    environment: release
+    outputs:
+      tag: ${{ steps.notes.outputs.tag }}
 
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -37,20 +36,20 @@ jobs:
 
       - name: Set up Android SDK
         run: |
-          export ANDROID_HOME=$HOME/android-sdk
-          export ANDROID_SDK_ROOT=$ANDROID_HOME
-          echo "ANDROID_HOME=$ANDROID_HOME" >> $GITHUB_ENV
-          echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT" >> $GITHUB_ENV
+          MISSING=()
           if [ ! -f "$ANDROID_HOME/platforms/android-34/build.prop" ]; then
-            wget -q https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -O /tmp/cmdline-tools.zip
-            mkdir -p $ANDROID_HOME/cmdline-tools/latest
-            unzip -q /tmp/cmdline-tools.zip -d $ANDROID_HOME/cmdline-tools/latest
-            mv $ANDROID_HOME/cmdline-tools/latest/cmdline-tools/* $ANDROID_HOME/cmdline-tools/latest/ 2>/dev/null || true
-            yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null
-            $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager \
-              "platforms;android-34" \
-              "build-tools;34.0.0" \
-              > /dev/null
+            MISSING+=("platforms;android-34")
+          fi
+          if [ ! -d "$ANDROID_HOME/build-tools/34.0.0" ]; then
+            MISSING+=("build-tools;34.0.0")
+          fi
+          if [ "${#MISSING[@]}" -gt 0 ]; then
+            SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+            if [ ! -x "$SDKMANAGER" ]; then
+              SDKMANAGER="$(command -v sdkmanager)"
+            fi
+            (yes || true) | "$SDKMANAGER" --licenses > /dev/null
+            "$SDKMANAGER" "${MISSING[@]}" > /dev/null
           fi
 
       # 主模块在 RELEASE_* 口令齐全时会把正式签名同样应用到 debug 变体
@@ -78,8 +77,9 @@ jobs:
 
       - name: Rename APKs
         run: |
-          cp app-client/build/outputs/apk/debug/app-client-debug.apk DiLinkAuto-Phone.apk
-          cp app-server/build/outputs/apk/debug/app-server-debug.apk DiLinkAuto-Car.apk
+          mkdir -p dist
+          cp app-client/build/outputs/apk/debug/app-client-debug.apk dist/DiLinkAuto-Phone.apk
+          cp app-server/build/outputs/apk/debug/app-server-debug.apk dist/DiLinkAuto-Car.apk
 
       - name: Generate Release Notes
         id: notes
@@ -113,31 +113,58 @@ jobs:
           fi
           git fetch --tags origin 2>/dev/null || true
           PREV_TAG=$(git tag --sort=-creatordate | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+' | head -2 | tail -1)
+          mkdir -p dist
           if [ -n "$PREV_TAG" ]; then
-            echo "## Commits since $PREV_TAG" > /tmp/release-notes.md
-            echo "" >> /tmp/release-notes.md
-            git log "$PREV_TAG..HEAD" --pretty=format:"* %s (%h)" --no-merges >> /tmp/release-notes.md
-            echo "" >> /tmp/release-notes.md
-            echo "---" >> /tmp/release-notes.md
-            echo "**versionCode:** $VERSION_CODE | **versionName:** $VERSION_NAME" >> /tmp/release-notes.md
+            echo "## Commits since $PREV_TAG" > dist/release-notes.md
+            echo "" >> dist/release-notes.md
+            git log "$PREV_TAG..HEAD" --pretty=format:"* %s (%h)" --no-merges >> dist/release-notes.md
+            echo "" >> dist/release-notes.md
+            echo "---" >> dist/release-notes.md
+            echo "**versionCode:** $VERSION_CODE | **versionName:** $VERSION_NAME" >> dist/release-notes.md
           else
-            echo "## Initial development build" > /tmp/release-notes.md
-            echo "" >> /tmp/release-notes.md
-            echo "**versionCode:** $VERSION_CODE | **versionName:** $VERSION_NAME" >> /tmp/release-notes.md
+            echo "## Initial development build" > dist/release-notes.md
+            echo "" >> dist/release-notes.md
+            echo "**versionCode:** $VERSION_CODE | **versionName:** $VERSION_NAME" >> dist/release-notes.md
           fi
 
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-          cat /tmp/release-notes.md
+          cat dist/release-notes.md
+
+      - name: Upload pre-release artifacts
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: dilink-auto-pre-release-${{ steps.notes.outputs.tag }}
+          path: |
+            dist/DiLinkAuto-Phone.apk
+            dist/DiLinkAuto-Car.apk
+            dist/release-notes.md
+
+  publish:
+    runs-on: ubuntu-latest
+    needs: build
+    # Audit B-07: gate publishing behind the protected `release` environment so
+    # a tag push cannot auto-publish without the reviewers configured on it.
+    environment: release
+    permissions:
+      contents: write
+
+    steps:
+      - name: Download pre-release artifacts
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: dilink-auto-pre-release-${{ needs.build.outputs.tag }}
+          path: dist
 
       - name: Create Pre-Release
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         with:
-          tag_name: ${{ steps.notes.outputs.tag }}
-          name: ${{ steps.notes.outputs.tag }} — Development Build
-          body_path: /tmp/release-notes.md
+          tag_name: ${{ needs.build.outputs.tag }}
+          name: ${{ needs.build.outputs.tag }} — Development Build
+          body_path: dist/release-notes.md
           files: |
-            DiLinkAuto-Phone.apk
-            DiLinkAuto-Car.apk
+            dist/DiLinkAuto-Phone.apk
+            dist/DiLinkAuto-Car.apk
+          fail_on_unmatched_files: true
           prerelease: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

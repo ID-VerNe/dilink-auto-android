@@ -30,8 +30,59 @@ class VdDeployConstantsTest {
 
     @Test
     fun `paths are the documented constants`() {
-        assertEquals("/sdcard/DiLinkAuto/vd-server.jar", VdDeploy.JAR_PATH)
+        assertEquals("/data/local/tmp/dilink-auto", VdDeploy.JAR_DIR_PATH)
+        assertEquals("/data/local/tmp/dilink-auto/vd-server.jar", VdDeploy.JAR_PATH)
+        assertFalse("可执行 JAR 不得位于 /sdcard/ 共享存储", VdDeploy.JAR_PATH.startsWith("/sdcard/"))
         assertEquals("/sdcard/DiLinkAuto/vd-server.log", VdDeploy.LOG_PATH)
+    }
+
+    @Test
+    fun `jar path validation accepts only shell-private directory and rejects sdcard`() {
+        assertTrue(VdDeploy.isValidJarPath(VdDeploy.JAR_PATH))
+        assertTrue(VdDeploy.isValidJarPath("/data/local/tmp/dilink-auto/vd-server-v2.jar"))
+        assertEquals(VdDeploy.JAR_PATH, VdDeploy.sanitizeJarPath(""))
+        assertEquals(VdDeploy.JAR_PATH, VdDeploy.sanitizeJarPath("   "))
+        assertEquals(VdDeploy.JAR_PATH, VdDeploy.sanitizeJarPath("  ${VdDeploy.JAR_PATH}\n"))
+
+        val rejected = listOf(
+            "/sdcard/DiLinkAuto/vd-server.jar",
+            "/sdcard/evil.jar",
+            "/storage/emulated/0/DiLinkAuto/vd-server.jar",
+            "/data/local/tmp/evil.jar",
+            "/data/local/tmp/dilink-auto/../evil.jar",
+            "/data/local/tmp/dilink-auto/sub/vd-server.jar",
+            "/data/local/tmp/dilink-autoX/vd-server.jar",
+            "/data/local/tmp/dilink-auto/not-a-jar.txt",
+            "vd-server.jar",
+        )
+        for (bad in rejected) {
+            assertFalse("应拒绝非法 JAR 路径: $bad", VdDeploy.isValidJarPath(bad))
+            var threw = false
+            try {
+                VdDeploy.sanitizeJarPath(bad)
+            } catch (_: IllegalArgumentException) {
+                threw = true
+            }
+            assertTrue("sanitizeJarPath 应抛异常拒绝: $bad", threw)
+        }
+    }
+
+    @Test
+    fun `staging and verification commands enforce 0700 0600 sha256sum and atomic mv`() {
+        val sha = "a".repeat(64)
+        val stageCmd = VdDeploy.stageJarFromStdinCommand(sha)
+        assertTrue("应设置 umask 077: $stageCmd", stageCmd.contains("umask 077"))
+        assertTrue("目录必须 0700: $stageCmd", stageCmd.contains("chmod 0700 '${VdDeploy.JAR_DIR_PATH}'"))
+        assertTrue("文件必须 0600: $stageCmd", stageCmd.contains("chmod 0600"))
+        assertTrue("必须在 shell 内核验 sha256sum: $stageCmd", stageCmd.contains("sha256sum"))
+        assertTrue("必须比对期望摘要: $stageCmd", stageCmd.contains("'$sha'"))
+        assertTrue("必须原子 mv 替换: $stageCmd", stageCmd.contains("mv -f"))
+        assertTrue("失败必须 fail-closed exit 1: $stageCmd", stageCmd.contains("exit 1"))
+
+        val verifyCmd = VdDeploy.verifyJarSha256Command(sha)
+        assertTrue(verifyCmd.contains("sha256sum '${VdDeploy.JAR_PATH}'"))
+        assertTrue(verifyCmd.contains("'$sha'"))
+        assertTrue(verifyCmd.contains("|| exit 1"))
     }
 
     @Test
@@ -88,7 +139,7 @@ class VdDeployConstantsTest {
         assertTrue("必须用同目录 temp + mv 原子替换: $cmd", cmd.contains("mv -f \"\$tmp\" \"\$p\""))
         assertFalse(
             "不得直接重定向进哨兵（会让并发读者读到空半成品）: $cmd",
-            cmd.contains("> ${VdDeploy.stopRequestPath("AbC123")}")
+            cmd.contains("> ${VdDeploy.stopRequestPath("AbC123")}"),
         )
         assertTrue(cmd.endsWith("exit 0"))
         // 瞬时契约：不得含任何等待——transport 的 shell 超时最紧只有 5s，
@@ -105,7 +156,7 @@ class VdDeployConstantsTest {
         assertEquals("/sdcard/DiLinkAuto/vd-server.pid", VdDeploy.PID_PATH)
         assertTrue(
             "必须把 pid 文件内容抄进哨兵（旧格式内容寻址）: $cmd",
-            cmd.contains("cat ${VdDeploy.PID_PATH} > \"\$tmp\"")
+            cmd.contains("cat ${VdDeploy.PID_PATH} > \"\$tmp\""),
         )
         assertFalse("不得再出现 `cat pid > 哨兵`（非原子）", cmd.contains("cat ${VdDeploy.PID_PATH} > ${VdDeploy.STOP_REQUEST_PATH}"))
     }
@@ -121,7 +172,7 @@ class VdDeployConstantsTest {
         assertTrue("token 必须做字符集校验（会拼进文件名）: $cmd", cmd.contains("*[!A-Za-z0-9_-]*"))
         assertTrue(
             "token 合法时写会话哨兵: $cmd",
-            cmd.contains("p=${VdDeploy.DIR_PATH}/${VdDeploy.STOP_REQUEST_PREFIX}-\$t")
+            cmd.contains("p=${VdDeploy.DIR_PATH}/${VdDeploy.STOP_REQUEST_PREFIX}-\$t"),
         )
         assertTrue("token 缺失时回退固定名: $cmd", cmd.contains("p=${VdDeploy.STOP_REQUEST_PATH}"))
         assertTrue("同样是原子替换: $cmd", cmd.contains("mv -f \"\$tmp\" \"\$p\""))
@@ -131,20 +182,20 @@ class VdDeployConstantsTest {
 
     @Test
     fun `probe command prints Y and N not exit codes`() {
-        assertTrue(VdDeploy.probeCommand.contains("echo Y"))
-        assertTrue(VdDeploy.probeCommand.contains("echo N"))
-        assertTrue(VdDeploy.probeCommand.contains("pgrep -f"))
+        assertTrue(VdDeploy.PROBE_COMMAND.contains("echo Y"))
+        assertTrue(VdDeploy.PROBE_COMMAND.contains("echo N"))
+        assertTrue(VdDeploy.PROBE_COMMAND.contains("pgrep -f"))
         // toybox 0.8.11 拒收 `pkill -0`（bad -L '0'，恒 rc=1）→ 探针恒 GONE、
         // 退出等待空转。这条护栏防止任何人"顺手改回"。
-        assertFalse(VdDeploy.probeCommand.contains("pkill -0"))
+        assertFalse(VdDeploy.PROBE_COMMAND.contains("pkill -0"))
     }
 
     @Test
     fun `probe exit code command uses exit zero one and no echo`() {
-        assertTrue(VdDeploy.probeExitCodeCommand.contains("exit 0"))
-        assertTrue(VdDeploy.probeExitCodeCommand.contains("exit 1"))
-        assertFalse(VdDeploy.probeExitCodeCommand.contains("echo"))
-        assertTrue(VdDeploy.probeExitCodeCommand.contains("pgrep -f"))
-        assertFalse(VdDeploy.probeExitCodeCommand.contains("pkill -0"))
+        assertTrue(VdDeploy.PROBE_EXIT_CODE_COMMAND.contains("exit 0"))
+        assertTrue(VdDeploy.PROBE_EXIT_CODE_COMMAND.contains("exit 1"))
+        assertFalse(VdDeploy.PROBE_EXIT_CODE_COMMAND.contains("echo"))
+        assertTrue(VdDeploy.PROBE_EXIT_CODE_COMMAND.contains("pgrep -f"))
+        assertFalse(VdDeploy.PROBE_EXIT_CODE_COMMAND.contains("pkill -0"))
     }
 }

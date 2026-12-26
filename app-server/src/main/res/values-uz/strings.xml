@@ -9,24 +9,16 @@
     <string name="notification_connected">Telefonga ulandi</string>
 
     <!-- Launcher -->
-    <string name="search_hint">Ilovalarni qidirish…</string>
-    <string name="not_connected">Ulanmagan</string>
     <string name="plug_phone_usb">Telefonni avtomobil USB portiga ulang</string>
-    <string name="phone_ip_label">Telefon IP manzili</string>
-    <string name="connect_button">Ulanish</string>
 
     <!-- Navigatsiya paneli -->
-    <string name="nav_launcher">Launcher</string>
     <string name="nav_recent">So\'nggi</string>
-    <string name="nav_notifications">Bildirishnomalar</string>
     <string name="nav_back">Orqaga</string>
     <string name="nav_home">Bosh sahifa</string>
 
     <!-- Aks ettirish -->
-    <string name="status_please_wait">Iltimos, kuting</string>
 
     <!-- Yo\'nalish -->
-    <string name="landscape_app_note">Ilovalar o\'z yo\'nalishini o\'zi boshqaradi. Faqat portret ilovalar chiziqlar bilan ko\'rsatilishi mumkin.</string>
 
     <!-- How to Connect -->
     <string name="how_to_connect_title">Qanday ulanish kerak</string>
@@ -61,23 +53,14 @@
 
     <!-- Nav Bar -->
     <string name="nav_eject">Chiqarish</string>
-    <string name="nav_alerts">Ogohlantirishlar</string>
 
     <!-- Network -->
-    <string name="network_connected">Ulandi</string>
-    <string name="network_offline">Oflayn</string>
 
     <!-- Recent Apps -->
-    <string name="recent_app_fallback">Ilova</string>
 
     <!-- Notifications -->
-    <string name="no_notifications">Bildirishnomalar yo\'q</string>
-    <string name="notifications_count">Bildirishnomalar (%d)</string>
-    <string name="clear_all">Hammasini tozalash</string>
-    <string name="clear_notification">Bildirishnomani tozalash</string>
 
     <!-- Connection Status Messages -->
-    <string name="status_deploying_vd">Virtual displey joylashtirilmoqda…</string>
     <string name="status_waiting_usb">USB kutilmoqda…</string>
     <string name="status_waiting_wifi">WiFi kutilmoqda…</string>
     <string name="status_tcp_adb_failed">TCP ADB ulanishi muvaffaqiyatsiz tugadi</string>
@@ -97,4 +80,21 @@
     <string name="phone_screen_title">Telefon ekrani</string>
     <string name="phone_screen_hidden_desc">Qora niqob bilan yashirilgan (translyatsiya davom etmoqda)</string>
     <string name="phone_screen_shown_desc">Telefonda ko‘rinadi — yashirish uchun o‘chiring</string>
+
+    <!-- Accessibility semantics -->
+    <string name="app_state_pinned">Qadalgan</string>
+    <string name="mirror_touch_surface_desc">Aks ettirilgan telefon ekrani</string>
+    <string name="mirror_touch_surface_role">Sensorli ekran</string>
+    <string name="cancel_connect_button">Ulanishni bekor qilish</string>
+    <string name="status_manual_connect_failed">%1$s ga ulanib bolmadi</string>
+    <string name="theme_mode_title">Mavzu</string>
+    <string name="theme_mode_dark">Qorongi</string>
+    <string name="now_playing_seek">Ijro jarayoni</string>
+    <string name="ac_chip_a11y">Iqlim nazorati, %1$s</string>
+    <string name="now_playing_restore">Media pleerni korsatish</string>
+    <string name="theme_mode_desc">Tizimning kunduzgi/tungi rejimiga amal qilish yoki Yorug / Qorongini majburan tanlash</string>
+    <string name="theme_mode_auto">Avtomatik</string>
+    <string name="theme_mode_light">Yorug</string>
+    <string name="status_connect_cancelled">Ulanish bekor qilindi</string>
+    <string name="mirror_display_a11y">Kozgu qilingan telefon ekrani — ozaro ishlash uchun bosing yoki torting</string>
 </resources>

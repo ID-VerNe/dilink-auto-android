@@ -3,8 +3,10 @@ package com.dilinkauto.server.service
 import android.content.res.Resources
 import com.dilinkauto.protocol.Ports
 import com.dilinkauto.protocol.VdDeploy
+import com.dilinkauto.protocol.VdDeployArgs
 import com.dilinkauto.protocol.VdDeployExecutor
 import com.dilinkauto.protocol.VdProbeResult
+import com.dilinkauto.protocol.VdSessionAuth
 import com.dilinkauto.protocol.vdRunDeploySequence
 import com.dilinkauto.server.R
 import com.dilinkauto.server.adb.RemoteAdbController
@@ -87,9 +89,13 @@ internal class VdServerDeployer(
             }
             return
         }
-        sessionCoordinator.vdServerStarted = true  // Set early to prevent duplicate deploys
+        sessionCoordinator.vdServerStarted = true // Set early to prevent duplicate deploys
         scope.launch(Dispatchers.IO) {
-            runSequence(adbExecutor(), sessionCoordinator.vdServerJarPath)
+            runSequence(
+                adbExecutor(),
+                sessionCoordinator.vdServerJarPath,
+                sessionCoordinator.vdServerJarSha256,
+            )
         }
     }
 
@@ -100,25 +106,64 @@ internal class VdServerDeployer(
      */
     suspend fun deployDirect(controller: RemoteAdbController) {
         if (sessionCoordinator.vdServerStarted) return
-        sessionCoordinator.vdServerStarted = true  // Set early to prevent duplicate deploys
-        runSequence(controllerExecutor(controller), VdDeploy.JAR_PATH)
+        sessionCoordinator.vdServerStarted = true // Set early to prevent duplicate deploys
+        runSequence(
+            controllerExecutor(controller),
+            VdDeploy.JAR_PATH,
+            sessionCoordinator.vdServerJarSha256,
+        )
     }
 
     /**
-     * Shared body of both entry points: build the plan, run the standardized
+     * Shared body of both entry points: validate shell-private JAR path & SHA-256,
+     * verify SHA-256 inside the privileged ADB shell, run the standardized
      * kill → wait → force-kill-if-needed → launch sequence, and drive the
      * status messages. Failure re-opens [sessionCoordinator.vdServerStarted]
      * so a later state-machine pass may retry.
      */
-    private suspend fun runSequence(executor: VdDeployExecutor, jarPath: String) {
-        val plan = buildPlan(jarPath)
+    private suspend fun runSequence(
+        executor: VdDeployExecutor,
+        jarPath: String,
+        expectedSha256: String,
+    ) {
+        val target = try {
+            resolveDeployTarget(jarPath, expectedSha256)
+        } catch (e: IllegalArgumentException) {
+            log("VD server deploy aborted (fail-closed): ${e.message}", "E")
+            setStatus(R.string.status_vd_failed)
+            sessionCoordinator.vdServerStarted = false
+            return
+        }
+
+        // 在特权 ADB shell 内同步核验 JAR 存在且 SHA-256 匹配（fail-closed）；
+        // 启动命令行内部也会在 exec app_process 前再次校验以消除 TOCTOU。
+        val verifyCmd = VdDeploy.verifyJarSha256Command(target.sha256, target.jarPath)
+        val verified = adbTracker.executeAdb(verifyCmd, noWait = false)
+        if (!verified) {
+            log(
+                "VD server JAR SHA-256 verification failed at ${target.jarPath} — aborting deploy (fail-closed)",
+                "E",
+            )
+            setStatus(R.string.status_vd_failed)
+            sessionCoordinator.vdServerStarted = false
+            return
+        }
+
+        val plan = try {
+            buildPlan(target.jarPath, target.sha256)
+        } catch (e: IllegalStateException) {
+            log("VD server deploy aborted (fail-closed): ${e.message}", "E")
+            setStatus(R.string.status_vd_failed)
+            sessionCoordinator.vdServerStarted = false
+            return
+        }
         setStatus(R.string.status_preparing_vd)
         val outcome = vdRunDeploySequence(plan, executor)
         setStatus(R.string.status_starting_vd)
         if (!outcome.launched) {
             log("VD server failed to start", "E")
             setStatus(R.string.status_vd_failed)
-            sessionCoordinator.vdServerStarted = false  // Allow retry
+            sessionCoordinator.vdServerStarted = false // Allow retry
             // The launch command failed at the transport layer (half-open TCP ADB
             // socket after a phone-side WiFi flap — see RemoteAdbController's class
             // doc). Drop the controller so the next state pass rebuilds it instead
@@ -131,10 +176,16 @@ internal class VdServerDeployer(
     }
 
     /** Viewport + DPI resolution, shared by both entry points. */
-    private fun buildPlan(jarPath: String): VdDeploy.DeployPlan {
+    internal fun buildPlan(jarPath: String, expectedSha256: String): VdDeploy.DeployPlan {
+        val authToken = sessionCoordinator.sessionAuthToken
+        check(VdSessionAuth.isValidAuthToken(authToken)) {
+            "Session auth token is missing or invalid — refusing to deploy vd-server (fail-closed)"
+        }
         val displayMetrics = resources.displayMetrics
         val vp = CarViewport.size(
-            displayMetrics.widthPixels, displayMetrics.heightPixels, displayMetrics.density
+            displayMetrics.widthPixels,
+            displayMetrics.heightPixels,
+            displayMetrics.density,
         )
         val vdW = vp.first
         val vdH = vp.second
@@ -144,7 +195,7 @@ internal class VdServerDeployer(
             handshakeVdDpi = sessionCoordinator.handshakeVdDpi,
             vdWidth = vdW,
             vdHeight = vdH,
-            carReportedDpi = displayMetrics.densityDpi
+            carReportedDpi = displayMetrics.densityDpi,
         )
         val phoneDpi = resolvedDpi.dpi
         val dpiSource = resolvedDpi.source
@@ -152,10 +203,11 @@ internal class VdServerDeployer(
         // 启动之后才到，部署时拿不到，所以这里只能用它。空集合 = 手机从未配置
         // 白名单 / 老版本手机未下传 → 引擎不做白名单过滤（行为与引入前一致）。
         val allowedPackages = sessionCoordinator.handshakeAllowedPackages
+        val carHost = sessionCoordinator.localHost?.takeIf { it.isNotBlank() } ?: VdDeployArgs.CAR_HOST_ANY
         log(
-            "VD server: ${vdW}x${vdH}@${phoneDpi}dpi (car-native, no downscale), allowlist=" +
+            "VD server: ${vdW}x$vdH@${phoneDpi}dpi (car-native, no downscale), carHost=$carHost, allowlist=" +
                 (allowedPackages.size.takeIf { it > 0 }?.toString() ?: "<not handed down>") +
-                ", dpiSource=$dpiSource"
+                ", dpiSource=$dpiSource",
         )
         return VdDeploy.buildDeployPlan(
             jarPath = jarPath,
@@ -164,13 +216,17 @@ internal class VdServerDeployer(
             encodeWidth = vdW, encodeHeight = vdH,
             phoneHost = "127.0.0.1", fps = sessionCoordinator.targetFps,
             bitrate = carPrefs.startupBitrate,
+            carHost = carHost,
             allowedPackages = allowedPackages,
             // background=false → exec app_process，shell 流保持附着：
             // 带 & 后台化会让 shell 立即退出、ADB 流立刻关闭，而车机端
             // TcpAdbConnection 没有按流分发的读线程，残留消息会连带
             // 干掉刚启动的引擎（表现为日志 0 字节、进程秒死）。
             background = false,
-            dpiSource = dpiSource
+            dpiSource = dpiSource,
+            expectedSha256 = expectedSha256,
+            authToken = authToken,
+            lifecycleTokenHex = sessionCoordinator.handshakeLifecycleToken.ifEmpty { null },
         )
     }
 
@@ -214,7 +270,7 @@ internal class VdServerDeployer(
      * the exit instead of stalling the deploy.
      */
     private fun probeViaHost(): VdProbeResult {
-        val alive = adbTracker.executeAdb(VdDeploy.probeExitCodeCommand, noWait = false)
+        val alive = adbTracker.executeAdb(VdDeploy.PROBE_EXIT_CODE_COMMAND, noWait = false)
         return when {
             alive -> VdProbeResult.ALIVE
             !adbTracker.isAdbAvailable() -> VdProbeResult.UNKNOWN
@@ -225,5 +281,23 @@ internal class VdServerDeployer(
     /** Reset retry/state on a fresh connect cycle. */
     fun reset() {
         deployRetries = 0
+    }
+
+    internal data class VerifiedDeployTarget(
+        val jarPath: String,
+        val sha256: String,
+    )
+
+    companion object {
+        /**
+         * 校验并归一化车机 ADB 部署目标（纯逻辑，供单元测试直接覆盖）：
+         * 仅允许 [VdDeploy.JAR_DIR_PATH] 下的 `.jar` 文件及合法的 64 位十六进制 SHA-256，
+         * 明确拒绝 `/sdcard/` 路径及空/非法摘要（fail-closed）。
+         */
+        internal fun resolveDeployTarget(rawJarPath: String, rawSha256: String): VerifiedDeployTarget {
+            val safeJarPath = VdDeploy.sanitizeJarPath(rawJarPath)
+            val normalizedSha256 = VdDeploy.normalizeSha256(rawSha256)
+            return VerifiedDeployTarget(jarPath = safeJarPath, sha256 = normalizedSha256)
+        }
     }
 }

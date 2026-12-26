@@ -1,24 +1,23 @@
 package com.dilinkauto.client.service
 
 import android.app.Notification
-import android.app.PendingIntent
 import android.app.Service
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.content.pm.PackageManager
+import android.media.AudioManager
 import android.net.ConnectivityManager
 import android.net.Network
-import android.net.NetworkCapabilities
-import android.net.NetworkRequest
+import android.net.Uri
 import android.os.Build
 import android.os.IBinder
-import android.os.PowerManager
 import android.os.SystemClock
 import android.util.DisplayMetrics
+import android.view.KeyEvent
 import android.view.WindowManager
-import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
+import com.dilinkauto.client.BuildConfig
 import com.dilinkauto.client.ClientApp
 import com.dilinkauto.client.FileLog
 import com.dilinkauto.client.MainActivity
@@ -26,21 +25,66 @@ import com.dilinkauto.client.R
 import com.dilinkauto.client.ShizukuManager
 import com.dilinkauto.client.display.VirtualDisplayClient
 import com.dilinkauto.client.ime.TextInputBridge
-import com.dilinkauto.protocol.*
-import kotlinx.coroutines.*
+import com.dilinkauto.protocol.AppPrefs
+import com.dilinkauto.protocol.CONNECTION_METHOD_SHIZUKU
+import com.dilinkauto.protocol.CONNECTION_METHOD_USB_ADB
+import com.dilinkauto.protocol.CarLogClockBridge
+import com.dilinkauto.protocol.Channel
+import com.dilinkauto.protocol.Connection
+import com.dilinkauto.protocol.ControlMsg
+import com.dilinkauto.protocol.DataMsg
+import com.dilinkauto.protocol.DeviceInfo
+import com.dilinkauto.protocol.Discovery
+import com.dilinkauto.protocol.FEATURE_TEXT_INPUT
+import com.dilinkauto.protocol.ForegroundNotifier
+import com.dilinkauto.protocol.FrameCodec
+import com.dilinkauto.protocol.HandshakeRequest
+import com.dilinkauto.protocol.HandshakeResponse
+import com.dilinkauto.protocol.ImeRestore
+import com.dilinkauto.protocol.PhoneScreenState
+import com.dilinkauto.protocol.Ports
+import com.dilinkauto.protocol.TextInput
+import com.dilinkauto.protocol.VdAreaTier
+import com.dilinkauto.protocol.VdDeploy
+import com.dilinkauto.protocol.VdDeployArgs
+import com.dilinkauto.protocol.VdDimensions
+import com.dilinkauto.protocol.VdLifecycle
+import com.dilinkauto.protocol.VdSessionAuth
+import com.dilinkauto.protocol.VideoConfig
+import com.dilinkauto.protocol.requirePackageName
+import com.dilinkauto.protocol.requireSupportedProtocolVersion
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 typealias State = SessionState
 
 class ConnectionService : Service() {
 
     private var serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+
     @Volatile private var controlConnection: Connection? = null
+
     @Volatile private var vdClient: VirtualDisplayClient? = null
-    private var pendingAppLaunch: String? = null
     private var handshakeJob: Job? = null
+
+    /**
+     * issue #392：最近一次自动推送车机包的尝试时刻（墙钟毫秒；0 = 本进程尚未尝试）。
+     * 冷却窗口见 [CarAutoUpdatePolicy.FAILURE_COOLDOWN_MS]，成功/失败都计入，避免重试死循环。
+     */
+    @Volatile private var carAutoUpdateLastAttemptAtMs = 0L
 
     /**
      * issue #76：本会话是否收到过 `HANDSHAKE_REQUEST`。
@@ -97,6 +141,7 @@ class ConnectionService : Service() {
     // it captured is still the active one, so a stale finally block is a no-op
     // and the new session's teardown always gets its own guard.
     private val sessionSeq = java.util.concurrent.atomic.AtomicInteger(0)
+
     @Volatile private var activeSessionId = 0
 
     /** Serialises the vdClient read-modify-write in handleHandshake (audit A-03). */
@@ -148,7 +193,7 @@ class ConnectionService : Service() {
                 iconRes = android.R.drawable.ic_media_pause,
                 label = getString(R.string.notification_action_stop),
                 serviceClass = ConnectionService::class.java,
-                action = ACTION_STOP
+                action = ACTION_STOP,
             ),
             // issue #338：随遮罩状态切换「Show / Hide phone screen」；点击直接打开
             // MainActivity（用户触发的通知 PendingIntent，可绕过 Android 14 后台启动限制）。
@@ -157,14 +202,20 @@ class ConnectionService : Service() {
                 ForegroundNotifier.activityAction(
                     iconRes = android.R.drawable.ic_menu_view,
                     label = ctx.getString(
-                        if (hidden) R.string.notification_action_show_screen
-                        else R.string.notification_action_hide_screen
+                        if (hidden) {
+                            R.string.notification_action_show_screen
+                        } else {
+                            R.string.notification_action_hide_screen
+                        },
                     ),
                     activityClass = MainActivity::class.java,
-                    action = if (hidden) MainActivity.ACTION_SHOW_PHONE_SCREEN
-                    else MainActivity.ACTION_HIDE_PHONE_SCREEN
+                    action = if (hidden) {
+                        MainActivity.ACTION_SHOW_PHONE_SCREEN
+                    } else {
+                        MainActivity.ACTION_HIDE_PHONE_SCREEN
+                    },
                 )(ctx)
-            })
+            }),
         )
     }
 
@@ -179,6 +230,7 @@ class ConnectionService : Service() {
      * 以免把新消息推给尚未完成握手的对端（老车机对它也是静默忽略，这里只是双保险）。
      */
     private var phoneBatteryReporter: PhoneBatteryReporter? = null
+
     @Volatile private var savedDefaultIme: String? = null
 
     /**
@@ -218,7 +270,7 @@ class ConnectionService : Service() {
             // issue #245-A：`sendData` 只把入队动作交给派发器就返回 true，队列满/已关闭
             // 的丢弃拿不到结果；这里用同步返回真实入队结果的 `trySendData`，
             // 连接为空（判定后被断开）也按 false 处理，由 reporter 决定是否重试。
-            send = { type, payload -> controlConnection?.trySendData(type, payload) == true }
+            send = { type, payload -> controlConnection?.trySendData(type, payload) == true },
         ).also {
             phoneBatteryReporter = it
             it.start()
@@ -226,10 +278,10 @@ class ConnectionService : Service() {
         deployAssets()
         logDeviceInfo()
         cacheDefaultIme()
-        // Wire the extracted locator's WiFi dependency (avoids passing the Service
+        // Wire the extracted locator's connectivity dependency (avoids passing the Service
         // into CarIpLocator; the locator is a plain object for unit-testability).
-        @Suppress("DEPRECATION")
-        CarIpLocator.wifiManager = applicationContext.getSystemService(WIFI_SERVICE) as? android.net.wifi.WifiManager
+        CarIpLocator.connectivityManager =
+            applicationContext.getSystemService(CONNECTIVITY_SERVICE) as? ConnectivityManager
         // A-M8: publish the subnet snapshot once here instead of enumerating
         // interfaces per scan; findCarAdb is additionally serialized (Mutex).
         refreshSubnetSnapshot()
@@ -240,13 +292,18 @@ class ConnectionService : Service() {
         restoreStaleHeadlessIme()
     }
 
-    /** Snapshot the device's local IPv4 addresses for CarIpLocator's sweep (audit A-M8). */
+    /** Snapshot the device's local IPv4 addresses for CarIpLocator's sweep and UI display (audit A-M8). */
     private fun refreshSubnetSnapshot() {
         val localIps = NetUtil.localIpv4Addresses()
-        CarIpLocator.setLocalSubnetSnapshot(localIps)
+        updateLocalIpSnapshot(localIps)
         if (localIps.isNotEmpty()) {
             FileLog.i(TAG, "Local IPv4 snapshot for car scan: ${localIps.joinToString(", ")}")
         }
+    }
+
+    internal fun updateLocalIpSnapshot(localIps: List<String>) {
+        CarIpLocator.setLocalSubnetSnapshot(localIps)
+        _localIpAddresses.value = localIps
     }
 
     /**
@@ -258,7 +315,8 @@ class ConnectionService : Service() {
         val persisted = savedDefaultIme ?: return
         val current = try {
             android.provider.Settings.Secure.getString(
-                contentResolver, android.provider.Settings.Secure.DEFAULT_INPUT_METHOD
+                contentResolver,
+                android.provider.Settings.Secure.DEFAULT_INPUT_METHOD,
             )
         } catch (_: Exception) {
             null
@@ -359,7 +417,12 @@ class ConnectionService : Service() {
             addAction(Intent.ACTION_PACKAGE_REMOVED)
             addDataScheme("package")
         }
-        registerReceiver(receiver, filter)
+        ContextCompat.registerReceiver(
+            this,
+            receiver,
+            filter,
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
         packageRemovedReceiver = receiver
     }
 
@@ -368,12 +431,9 @@ class ConnectionService : Service() {
 
     private fun deployAssets() {
         serviceScope.launch(Dispatchers.IO) {
-            // DIR_PATH 已是绝对路径（/sdcard/DiLinkAuto），直接使用。
-            // 不要再与 getExternalStorageDirectory() 拼接，否则 child 的前导斜杠
-            // 不会重置路径，会拼出 /storage/emulated/0/sdcard/DiLinkAuto 影子目录。
-            val dir = java.io.File(VdDeploy.DIR_PATH)
-            dir.mkdirs()
-            assetDeployer.extract(VdDeploy.JAR_NAME, java.io.File(dir, VdDeploy.JAR_NAME))
+            // vd-server.jar 与 app-server.apk 均解包到应用私有 filesDir，不再写入
+            // 外部共享存储 /sdcard/DiLinkAuto，因此 JAR 提取不再依赖 MANAGE_EXTERNAL_STORAGE。
+            assetDeployer.extract(VdDeploy.JAR_NAME, java.io.File(filesDir, VdDeploy.JAR_NAME))
             assetDeployer.extract("app-server.apk", java.io.File(filesDir, "app-server.apk"))
             assetsReady = true
         }
@@ -389,25 +449,18 @@ class ConnectionService : Service() {
     }
 
     /**
-     * 确保磁盘上的 vd-server.jar 与当前 APK 内嵌的版本一致，返回该 jar 的 CRC。
+     * 确保应用私有目录（`filesDir`）中的 `vd-server.jar` 与当前 APK 内嵌资产的
+     * SHA-256 一致，并返回其小写十六进制 SHA-256 摘要。
      *
-     * 为什么必须在每次握手前调用：磁盘上的 jar 会跨进程存活，而
-     * [deployAssets] 只在 [onCreate] 跑一次。若这里不校验，Service 未被系统
-     * 回收、只是重连车机或强杀重启 vd-server 时，`CLASSPATH=... app_process`
-     * 会静默加载上一次的旧引擎 —— 应用能跑、日志正常，但跑的是旧代码。
-     *
-     * CRC 相同则直接返回，代价仅一次内存读，不写盘、不需要 Shizuku；
-     * 因此 Shizuku 与车机 ADB 两条部署路径都可以无条件调用。
+     * 读取或写入失败时 fail-closed 返回 `null`，绝不回退到外部共享存储或未校验的旧文件。
      */
-    private fun ensureVdServerJarCurrent(): Long {
-        val target = java.io.File(VdDeploy.JAR_PATH)
-        val crc = assetDeployer.ensureCurrent(VdDeploy.JAR_NAME, target)
-        if (crc < 0L) {
-            // CRC state unknown (asset unreadable / write failed). The old jar on
-            // disk may be stale, so report -1 rather than guessing.
-            FileLog.w(TAG, "VD jar CRC unknown; on-disk jar at ${target.absolutePath} may be stale")
+    private fun ensureVdServerJarCurrent(): String? {
+        val target = java.io.File(filesDir, VdDeploy.JAR_NAME)
+        val sha256 = assetDeployer.ensureCurrent(VdDeploy.JAR_NAME, target)
+        if (sha256 == null) {
+            FileLog.e(TAG, "VD jar SHA-256 unavailable for ${target.absolutePath} — failing closed")
         }
-        return crc
+        return sha256
     }
 
     private fun setupNetworkMonitor() {
@@ -447,6 +500,7 @@ class ConnectionService : Service() {
                 }
 
                 override fun onNetworkLostConfirmed(network: Network) {
+                    refreshSubnetSnapshot()
                     resetConnectionForNetworkChange()
                 }
 
@@ -454,7 +508,7 @@ class ConnectionService : Service() {
                     val conn = controlConnection
                     return conn != null && conn.isConnected
                 }
-            }
+            },
         ).apply { start() }
     }
 
@@ -539,7 +593,7 @@ class ConnectionService : Service() {
                             Discovery.registerService(
                                 this@ConnectionService,
                                 port = Ports.DEFAULT_PORT,
-                                deviceName = android.os.Build.MODEL
+                                deviceName = android.os.Build.MODEL,
                             )
                         }
                         if (serviceRegistration == null) {
@@ -569,13 +623,14 @@ class ConnectionService : Service() {
         val prefs = getSharedPreferences(AppPrefs.FILE_NAME, MODE_PRIVATE)
         val manualMin = prefs.getInt(
             AppPrefs.MANUAL_IDLE_TIMEOUT_MIN,
-            IdleExitPolicy.DEFAULT_MANUAL_TIMEOUT_MIN
+            IdleExitPolicy.DEFAULT_MANUAL_TIMEOUT_MIN,
         )
         return IdleExitPolicy.timeoutMs(manualStart, manualMin)
     }
 
     private suspend fun listenAndHandleOneConnection() {
         _serviceState.value = State.WAITING
+        withContext(Dispatchers.IO) { refreshSubnetSnapshot() }
         updateNotification(R.string.notification_waiting)
         FileLog.i(TAG, "Listening for car connection on port ${Ports.DEFAULT_PORT}...")
 
@@ -595,7 +650,7 @@ class ConnectionService : Service() {
                 FileLog.i(
                     TAG,
                     "No car connected within ${idleTimeoutMs / 1000}s " +
-                        "(manualStart=$manualStart) — stopping service (issue #306)"
+                        "(manualStart=$manualStart) — stopping service (issue #306)",
                 )
                 // 与 ACTION_STOP 同款退出：拆会话 → 撤前台通知 → 自杀，状态回 IDLE。
                 stopEverything()
@@ -619,7 +674,7 @@ class ConnectionService : Service() {
             updateNotification(R.string.notification_connected)
             FileLog.i(TAG, "Car connected (control, session #$sessionId), waiting for handshake")
 
-            ctrl.onFrames(Channel.CONTROL) { frame -> handleControlFrame(frame) }
+            ctrl.onFrames(Channel.CONTROL) { frame -> handleControlFrame(frame, ctrl, sessionId) }
             ctrl.onFrames(Channel.DATA) { frame -> handleDataFrame(frame) }
 
             val disconnected = CompletableDeferred<Unit>()
@@ -664,17 +719,22 @@ class ConnectionService : Service() {
         }
     }
 
-
     // ─── Frame Handlers ───
 
-    private fun handleControlFrame(frame: FrameCodec.Frame) {
+    private fun handleControlFrame(frame: FrameCodec.Frame, conn: Connection, sessionId: Int) {
         FileLog.d(TAG, "Control frame: type=0x${frame.messageType.toString(16)}")
         when (frame.messageType) {
             ControlMsg.HANDSHAKE_REQUEST -> {
                 // issue #76：先置位再解码；即使 payload 损坏，也能在超时日志里
                 // 区分「对端发了但本端没处理完」与「对端一直没发」。
                 handshakeReceived = true
-                val req = HandshakeRequest.decode(frame.payload)
+                val req = try {
+                    HandshakeRequest.decode(frame.payload)
+                } catch (e: Exception) {
+                    FileLog.e(TAG, "Handshake decode failed (session #$sessionId)", e)
+                    teardownFailedHandshake(conn, sessionId)
+                    return
+                }
                 // issue #276：在读到握手的同一刻采样手机时钟，建立 CarLog 跨端基准。
                 // 首连与旋转重握手都走这里；老车机不带时钟尾字段 → 返回 null，原样透传。
                 carLogClock = CarLogClockBridge.fromHandshake(
@@ -700,12 +760,31 @@ class ConnectionService : Service() {
                         // Connection's reader also guards its listener, but this
                         // coroutine must not die silently: a failed handshake
                         // has to tear the session down, not just kill the job.
-                        FileLog.e(TAG, "Handshake failed", e)
+                        FileLog.e(TAG, "Handshake failed (session #$sessionId)", e)
+                        teardownFailedHandshake(conn, sessionId)
                     }
                 }
             }
             // LAUNCH_APP, GO_BACK, GO_HOME, APP_UNINSTALL, APP_INFO
             // now go directly Car → VD via port 9639 Channel.CONTROL
+        }
+    }
+
+    /**
+     * 握手异常时主动断开当前会话的控制连接，解除 `disconnected.await()` 阻塞并触发
+     * `cleanupSession(sessionId)`。用 `sessionId` 与连接引用双守卫，防止迟到失败误断新会话。
+     */
+    internal fun teardownFailedHandshake(conn: Connection?, sessionId: Int) {
+        if (sessionId != activeSessionId) {
+            FileLog.d(TAG, "teardownFailedHandshake: stale session #$sessionId (active #$activeSessionId) — skipping")
+            return
+        }
+        if (conn != null && controlConnection === conn) {
+            try {
+                conn.disconnect()
+            } catch (e: Exception) {
+                FileLog.w(TAG, "teardownFailedHandshake: disconnect failed: ${e.message}")
+            }
         }
     }
 
@@ -748,6 +827,9 @@ class ConnectionService : Service() {
         // trailing fields read at the wrong offsets. Reject at the boundary.
         requireSupportedProtocolVersion(request.protocolVersion)
         val conn = controlConnection ?: return
+        // issue #392：初始握手阶段若发现车机 App 版本落后，触发自动推送并断开当前会话让车机重连。
+        // 返回 true 表示本次握手已被接管（不发握手响应、不建 VD、不部署），必须直接结束。
+        if (handleCarAutoUpdate(request, conn)) return
         peerTextInputRequested = (request.supportedFeatures and FEATURE_TEXT_INPUT) != 0
         FileLog.i(TAG, "Text input bridge requested by car=$peerTextInputRequested")
         FileLog.i(TAG, "Car display: ${request.screenWidth}x${request.screenHeight} @${request.screenDpi}dpi fps=${request.targetFps} bitrate=${request.bitrate}")
@@ -791,18 +873,25 @@ class ConnectionService : Service() {
         val vdWidth = vd.width
         val vdHeight = vd.height
         val displayDpi = vd.dpi
-        FileLog.i(TAG, "VD: ${vdWidth}x${vdHeight} @${displayDpi}dpi (car ${request.screenWidth}x${request.screenHeight} @${request.screenDpi}dpi, phone real ${phoneRealW}x${phoneRealH}, override=${request.dpiOverride}, areaTier=$areaTier, dpiSource=${vd.token})")
+        FileLog.i(TAG, "VD: ${vdWidth}x$vdHeight @${displayDpi}dpi (car ${request.screenWidth}x${request.screenHeight} @${request.screenDpi}dpi, phone real ${phoneRealW}x$phoneRealH, override=${request.dpiOverride}, areaTier=$areaTier, dpiSource=${vd.token})")
         // 非法/越界 override 已回落到自动标定值：这里必须是 W 级，现场才能解释"为什么不是 480"。
         vd.warning?.let { FileLog.w(TAG, it) }
 
         // Open lifecycle channel if not already open (survives re-handshakes).
         // A-03: created under vdLock so a concurrent handshake cannot double-bind.
-        synchronized(vdLock) {
-            vdClient ?: VirtualDisplayClient(serviceScope, this@ConnectionService).also {
+        // 每次会话生成新的 256-bit 生命周期鉴权令牌，绝不写入日志或共享存储。
+        val lifecycleTokenHex = synchronized(vdLock) {
+            val client = vdClient ?: VirtualDisplayClient(
+                scope = serviceScope,
+                appContext = this@ConnectionService,
+                expectedAuthToken = VdLifecycle.generateAuthToken(),
+            ).also {
                 it.onStackEmpty = {
                     val c = controlConnection
                     if (c?.isConnected == true) {
-                        try { c.sendControl(ControlMsg.VD_STACK_EMPTY) } catch (_: Exception) {}
+                        try {
+                            c.sendControl(ControlMsg.VD_STACK_EMPTY)
+                        } catch (_: Exception) {}
                     }
                 }
                 it.onDisplayReady = {
@@ -834,19 +923,25 @@ class ConnectionService : Service() {
                         applyServerDisplayPower(visible)
                     }
                 }
+                it.onAppUninstallRequest = { pkg ->
+                    serviceScope.launch(Dispatchers.Main) {
+                        launchUserUninstallPrompt(pkg)
+                    }
+                }
                 it.startListening(VirtualDisplayClient.SERVER_PORT)
                 vdClient = it
                 FileLog.i(TAG, "VD lifecycle channel open on 127.0.0.1:${VirtualDisplayClient.SERVER_PORT}")
             }
+            client.expectedAuthTokenHex
         }
 
-        // 握手响应里告知车机端 jar 路径前，先确保磁盘上的 jar 就是当前 APK
-        // 内嵌的那一份。放在此处可覆盖 Shizuku 与车机 ADB 两条部署路径，
-        // 且早于响应发送 —— 车机端拿到路径后不会启动到旧 jar。
-        val vdJarCrc = ensureVdServerJarCurrent()
-        // 直接用 VdDeploy.JAR_PATH，不再与 getExternalStorageDirectory() 拼接：
-        // child 的前导斜杠不重置父路径，拼接会得到 /storage/emulated/0/sdcard/DiLinkAuto
-        // 这类影子目录，与实际写入位置不一致。
+        // 握手响应前校验应用私有目录中的 vd-server.jar SHA-256；失败时 fail-closed 中止部署，
+        // 不再向对端通告未校验的 JAR 或继续启动引擎。
+        val vdJarSha256 = ensureVdServerJarCurrent()
+        if (vdJarSha256 == null) {
+            FileLog.e(TAG, "VD jar verification failed — aborting handshake response & deployment (fail-closed)")
+            return
+        }
         val vdJarPath = VdDeploy.JAR_PATH
         // A-L18: snapshot the Shizuku decision ONCE and thread it through both
         // the response and the deploy path. Reading checkPermission() for the
@@ -860,6 +955,9 @@ class ConnectionService : Service() {
         // `Allowlist: not handed down`，建屏恢复会把隐私应用拉到车机屏。
         // 与 Shizuku 部署路径同一份来源（AppListBuilder.allowedPackages）。
         val allowedPackages = appListBuilder.allowedPackages().orEmpty()
+        // 安全加固：每次握手生成全新的 256-bit 随机密钥，仅在内存中经控制通道发给对端并注入
+        // vd-server 进程环境变量（绝不落盘、绝不打入任何日志）。
+        val sessionAuthToken = VdSessionAuth.newAuthToken()
         val resp = HandshakeResponse(
             accepted = true,
             deviceName = android.os.Build.MODEL,
@@ -880,7 +978,10 @@ class ConnectionService : Service() {
             // REMOTE_SUBMIX 结果（响应构造早于 vd-server 部署），不假装精确。
             // issue #337：同时上报文本输入桥位（FEATURE_TEXT_INPUT）。
             supportedFeatures = phoneFeatures(Build.VERSION.SDK_INT),
-            allowedPackages = allowedPackages
+            allowedPackages = allowedPackages,
+            vdServerJarSha256 = vdJarSha256,
+            sessionAuthToken = sessionAuthToken,
+            lifecycleToken = lifecycleTokenHex,
         )
         handshakeJob?.cancel()
         handshakeJob = serviceScope.launch(Dispatchers.IO) {
@@ -889,7 +990,7 @@ class ConnectionService : Service() {
                 FileLog.i(
                     TAG,
                     "Handshake response sent (allowlist=" +
-                        (allowedPackages.size.takeIf { it > 0 }?.toString() ?: "<not handed down>") + ")"
+                        (allowedPackages.size.takeIf { it > 0 }?.toString() ?: "<not handed down>") + ")",
                 )
                 // issue #204：握手成功是「链路真的通」的最硬证据。系统回调可能再也不来
                 // （现场 16:36:37 lost 之后再无 available，而 16:36:42 会话照常建立），
@@ -909,7 +1010,17 @@ class ConnectionService : Service() {
 
             // If Shizuku is available, deploy VD server directly BEFORE waiting for lifecycle connection
             if (useShizuku) {
-                startVdServerViaShizuku(request.screenWidth, request.screenHeight, vdWidth, vdHeight, displayDpi, vdJarCrc, vd.token)
+                startVdServerViaShizuku(
+                    request.screenWidth,
+                    request.screenHeight,
+                    vdWidth,
+                    vdHeight,
+                    displayDpi,
+                    vdJarSha256,
+                    vd.token,
+                    sessionAuthToken,
+                    lifecycleTokenHex,
+                )
             }
 
             // Wait for VD to connect on the lifecycle channel already opened.
@@ -934,6 +1045,46 @@ class ConnectionService : Service() {
                 }
             }
         }
+    }
+
+    /**
+     * issue #392：握手阶段比对车机版本，发现车机 App 落后时自动推送内嵌车机包。
+     *
+     * 判定全部在纯函数 [CarAutoUpdatePolicy.decide]；这里只负责读开关/prefs 与接线：
+     * 开关 `car_auto_update`（[AppPrefs.CAR_AUTO_UPDATE]，默认关，登记 `docs/FLAGS.md`）。
+     * 仅在初始握手（非 STREAMING）触发；触发后立刻记冷却时间戳、以控制连接对端 IP
+     * 调 [CarAppInstallHost.installCarApp]（复用 `CarInstallCoordinator` 的 ADB 推装与版本复查，
+     * 受 `installInFlight` 单飞护栏约束），再在 Main 上 `cleanupSession()` 断开当前会话让车机重连。
+     *
+     * @return true 表示已触发自动推送并安排断开会话，调用方必须直接结束本次握手。
+     */
+    private fun handleCarAutoUpdate(request: HandshakeRequest, conn: Connection): Boolean {
+        val now = System.currentTimeMillis()
+        val decision = CarAutoUpdatePolicy.decide(
+            enabled = getSharedPreferences(AppPrefs.FILE_NAME, MODE_PRIVATE)
+                .getBoolean(AppPrefs.CAR_AUTO_UPDATE, false),
+            streaming = _serviceState.value == State.STREAMING,
+            phoneVersionName = BuildConfig.VERSION_NAME,
+            carVersionName = request.appVersionName,
+            embeddedApkExists = java.io.File(filesDir, "app-server.apk").exists(),
+            installInFlight = carAppInstallHost.installInFlight.get(),
+            nowMs = now,
+            lastAttemptAtMs = carAutoUpdateLastAttemptAtMs,
+        )
+        if (decision != CarAutoUpdateDecision.TRIGGER) {
+            if (decision != CarAutoUpdateDecision.DISABLED) {
+                FileLog.d(TAG, "Car auto update skipped: $decision (car=${request.appVersionName}, phone=${BuildConfig.VERSION_NAME})")
+            }
+            return false
+        }
+        // 先记冷却时间戳再触发：成功/失败都计入，车机重连或安装未生效时不会紧循环重试。
+        carAutoUpdateLastAttemptAtMs = now
+        val carIp = conn.remoteAddress
+        FileLog.i(TAG, "Car app outdated (car=${request.appVersionName}, phone=${BuildConfig.VERSION_NAME}) — auto push to $carIp via ADB")
+        carAppInstallHost.installCarApp(carIp)
+        // 断开当前控制连接让车机重连（不改协议、不恢复旧车机更新控制帧；安装成功后 CarAppInstaller 会 am start 重启车机 App）。
+        serviceScope.launch(Dispatchers.Main) { cleanupSession() }
+        return true
     }
 
     /**
@@ -964,9 +1115,20 @@ class ConnectionService : Service() {
      * without waiting for the car's USB ADB connection. The VD server will
      * reverse-connect to localhost:19647 as usual.
      */
-    private suspend fun startVdServerViaShizuku(carWidth: Int, carHeight: Int, vdWidth: Int, vdHeight: Int, dpi: Int = VideoConfig.DEFAULT_FALLBACK_DPI, jarCrc: Long = -1L, dpiSource: String = "-") {
+    private suspend fun startVdServerViaShizuku(
+        carWidth: Int,
+        carHeight: Int,
+        vdWidth: Int,
+        vdHeight: Int,
+        dpi: Int = VideoConfig.DEFAULT_FALLBACK_DPI,
+        jarSha256: String,
+        dpiSource: String = "-",
+        authToken: String = "",
+        lifecycleTokenHex: String? = null,
+    ) {
         try {
             val allowedPackages = appListBuilder.allowedPackages().orEmpty()
+            val localJarFile = java.io.File(filesDir, VdDeploy.JAR_NAME)
             val outcome = ShizukuVdDeployer.deploy(
                 carWidth = carWidth,
                 carHeight = carHeight,
@@ -977,8 +1139,17 @@ class ConnectionService : Service() {
                 targetBitrate = targetBitrate,
                 carHost = controlConnection?.remoteAddress ?: VdDeployArgs.CAR_HOST_ANY,
                 allowedPackages = allowedPackages,
-                dpiSource = dpiSource
-            ) ?: return
+                dpiSource = dpiSource,
+                expectedSha256 = jarSha256,
+                localJarFile = localJarFile,
+                authToken = authToken,
+                lifecycleTokenHex = lifecycleTokenHex,
+            )
+            if (outcome == null) {
+                FileLog.e(TAG, "Shizuku VD server staging/verification/auth failed — tearing down (fail-closed)")
+                cleanupSession()
+                return
+            }
 
             if (outcome.forcedKill) {
                 FileLog.w(TAG, "Previous VD server did not exit in time — forced kill used")
@@ -993,9 +1164,9 @@ class ConnectionService : Service() {
                 cleanupSession()
                 return
             }
-            // 打出 jar CRC：测试时可直接从日志确认这次跑的是哪一版引擎，
+            // 打出 jar SHA-256：测试时可直接从日志确认这次跑的是哪一版引擎，
             // 避免"装了新 APK 却跑旧代码"无从查证。
-            FileLog.i(TAG, "VD server started via Shizuku: ${vdWidth}x$vdHeight @${dpi}dpi jarCrc=$jarCrc")
+            FileLog.i(TAG, "VD server started via Shizuku: ${vdWidth}x$vdHeight @${dpi}dpi jarSha256=$jarSha256")
         } catch (e: Exception) {
             FileLog.e(TAG, "Shizuku VD server start failed", e)
         }
@@ -1023,9 +1194,25 @@ class ConnectionService : Service() {
                 val bridge = carLogClock
                 FileLog.i("CarLog", bridge?.annotate(line, SystemClock.elapsedRealtime()) ?: line)
             }
+            DataMsg.MEDIA_ACTION -> {
+                val audioManager = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+                if (audioManager == null) {
+                    FileLog.w(TAG, "MEDIA_ACTION dropped: AudioManager unavailable")
+                } else {
+                    val downTime = SystemClock.uptimeMillis()
+                    handleMediaActionPayload(
+                        payload = frame.payload,
+                        dispatchKeyEvent = { keyAction, keyCode ->
+                            audioManager.dispatchMediaKeyEvent(
+                                KeyEvent(downTime, downTime, keyAction, keyCode, 0),
+                            )
+                        },
+                        logWarn = { msg -> FileLog.w(TAG, msg) },
+                    )
+                }
+            }
         }
     }
-
 
     // ─── Car App Install via ADB ───
 
@@ -1037,16 +1224,15 @@ class ConnectionService : Service() {
             onReinstalled = { appListBuilder.resetIconHashes() },
             ensureAssetsReady = { ensureAssetsReady() },
             onStatus = { kind, msg ->
-                _installStatusStatic.value = msg
-                _installStatusKind.value = kind
-            }
+                _installStatusFlow.value = msg
+                _installStatusKindFlow.value = kind
+            },
         )
     }
 
     fun installCarApp(explicitIp: String? = null) {
         carAppInstallHost.installCarApp(explicitIp)
     }
-
 
     // ─── Cleanup ───
 
@@ -1141,9 +1327,21 @@ class ConnectionService : Service() {
             // VD, restores IME + letterbox + screen settings, re-powers the panel).
             // Only if that does not take effect do we fall through to the shell kill
             // inside PhoneDisplayRestorer.
-            try { client?.stopVdServer() } catch (e: Exception) { FileLog.w(TAG, "stopVdServer: ${e.message}") }
-            try { client?.disconnect() } catch (e: Exception) { FileLog.w(TAG, "vdClient disconnect: ${e.message}") }
-            try { conn?.disconnect() } catch (e: Exception) { FileLog.w(TAG, "control disconnect: ${e.message}") }
+            try {
+                client?.stopVdServer()
+            } catch (e: Exception) {
+                FileLog.w(TAG, "stopVdServer: ${e.message}")
+            }
+            try {
+                client?.disconnect()
+            } catch (e: Exception) {
+                FileLog.w(TAG, "vdClient disconnect: ${e.message}")
+            }
+            try {
+                conn?.disconnect()
+            } catch (e: Exception) {
+                FileLog.w(TAG, "control disconnect: ${e.message}")
+            }
             // Runs on PhoneDisplayRestorer's own process-lifetime scope: the two-stage
             // stop + `cmd display power-reset` cannot be cancelled by onDestroy().
             if (hadVd) {
@@ -1175,6 +1373,33 @@ class ConnectionService : Service() {
     // ─── System ───
 
     /**
+     * 安全加固：收到 vd-server 转发的卸载请求后，二次校验包名格式与车机白名单，
+     * 再调起 Android 系统卸载确认框（由用户确认，而非 shell UID 静默卸载）。
+     */
+    private fun launchUserUninstallPrompt(packageName: String) {
+        val safePkg = try {
+            requirePackageName(packageName)
+        } catch (e: Exception) {
+            FileLog.w(TAG, "Ignoring invalid uninstall request: ${e.message}")
+            return
+        }
+        val allowed = appListBuilder.allowedPackages().orEmpty()
+        if (allowed.isNotEmpty() && safePkg !in allowed) {
+            FileLog.w(TAG, "Rejected uninstall prompt for non-allowlisted package: $safePkg")
+            return
+        }
+        try {
+            val intent = Intent(Intent.ACTION_DELETE, Uri.fromParts("package", safePkg, null)).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            startActivity(intent)
+            FileLog.i(TAG, "Launched system uninstall confirmation for $safePkg")
+        } catch (e: Exception) {
+            FileLog.w(TAG, "Failed to launch uninstall confirmation for $safePkg: ${e.message}")
+        }
+    }
+
+    /**
      * issue #338：vd-server 经 lifecycle 通道下发的手机屏显示/隐藏指令。
      * 在 STREAMING 之外（例如握手中/已收尾）只记 pending，避免迟到帧把遮罩盖回来。
      */
@@ -1199,8 +1424,11 @@ class ConnectionService : Service() {
         }
         if (_serviceState.value == State.STREAMING) {
             updateNotification(
-                if (hidden) R.string.notification_streaming_hidden
-                else R.string.notification_streaming_shown
+                if (hidden) {
+                    R.string.notification_streaming_hidden
+                } else {
+                    R.string.notification_streaming_shown
+                },
             )
         }
     }
@@ -1219,7 +1447,9 @@ class ConnectionService : Service() {
         phoneBatteryReporter?.stop()
         phoneBatteryReporter = null
         packageRemovedReceiver?.let {
-            try { unregisterReceiver(it) } catch (_: Exception) {}
+            try {
+                unregisterReceiver(it)
+            } catch (_: Exception) {}
         }
         packageRemovedReceiver = null
         notifier.releaseWakeLock()
@@ -1253,12 +1483,10 @@ class ConnectionService : Service() {
         const val ACTION_STOP = "com.dilinkauto.client.STOP"
         const val ACTION_INSTALL_CAR = "com.dilinkauto.client.INSTALL_CAR"
         const val ACTION_ALLOWLIST_UPDATED = AllowlistRepository.ACTION_ALLOWLIST_UPDATED
+
         /** issue #338：手机本地切换黑屏遮罩（来自 MainActivity 双击显示、通知动作、页面按钮）。 */
         const val ACTION_SET_PHONE_SCREEN = "com.dilinkauto.client.SET_PHONE_SCREEN"
         const val EXTRA_PHONE_SCREEN_HIDDEN = "com.dilinkauto.client.extra.PHONE_SCREEN_HIDDEN"
-        const val ALLOWLIST_PREFS = AllowlistRepository.PREFS_NAME
-        const val ALLOWLIST_PACKAGES_KEY = AllowlistRepository.KEY_PACKAGES
-        const val ALLOWLIST_CONFIGURED_KEY = AllowlistRepository.KEY_CONFIGURED
         const val NOTIFICATION_ID = 1001
 
         /** Propagate log toggle to car. Called from settings UI and onCreate. */
@@ -1270,13 +1498,18 @@ class ConnectionService : Service() {
                 .putBoolean(AppPrefs.LOG_ENABLED_USER_SET, true).apply()
             val conn = activeConnection
             if (conn != null && conn.isConnected) {
-                try { conn.sendData(DataMsg.LOG_TOGGLE, byteArrayOf(if (enabled) 1 else 0)) }
-                catch (_: Exception) {}
+                try {
+                    conn.sendData(DataMsg.LOG_TOGGLE, byteArrayOf(if (enabled) 1 else 0))
+                } catch (_: Exception) {}
             }
         }
 
         private val _serviceState = MutableStateFlow(State.IDLE)
         val serviceState: StateFlow<State> = _serviceState.asStateFlow()
+
+        /** 本机最新 IPv4 地址快照（由 refreshSubnetSnapshot 随网络事件与 WAITING 进入刷新）。 */
+        private val _localIpAddresses = MutableStateFlow<List<String>>(emptyList())
+        val localIpAddresses: StateFlow<List<String>> = _localIpAddresses.asStateFlow()
 
         /** issue #338：STREAMING 期间是否处于全屏黑遮罩（默认隐藏；仅本会话内存态）。 */
         private val _phoneScreenHidden = MutableStateFlow(false)
@@ -1291,18 +1524,24 @@ class ConnectionService : Service() {
             context.startService(intent)
         }
 
-        private val _installStatusStatic = MutableStateFlow("")
-        val installStatusFlow: StateFlow<String> = _installStatusStatic.asStateFlow()
+        private val _installStatusFlow = MutableStateFlow("")
+        val installStatusFlow: StateFlow<String> = _installStatusFlow.asStateFlow()
 
         /**
          * 结构化安装状态枚举（C-6，issue #330）。`null` = 尚无结构化信号（旧 producer /
          * 历史串），UI 回落 [InstallStatus.parse] 对文案做兜底分类。
          */
-        private val _installStatusKind = MutableStateFlow<InstallStatus?>(null)
-        val installStatusKindFlow: StateFlow<InstallStatus?> = _installStatusKind.asStateFlow()
+        private val _installStatusKindFlow = MutableStateFlow<InstallStatus?>(null)
+        val installStatusKindFlow: StateFlow<InstallStatus?> = _installStatusKindFlow.asStateFlow()
+
+        /** 清除已结束（错误/需授权/完成）的车机安装状态；进行中时不误清。 */
+        fun clearInstallStatus() {
+            if (_installStatusKindFlow.value?.isInProgress == true) return
+            _installStatusFlow.value = ""
+            _installStatusKindFlow.value = InstallStatus.IDLE
+        }
 
         var activeConnection: Connection? = null
             private set
     }
 }
-

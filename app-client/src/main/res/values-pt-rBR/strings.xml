@@ -8,26 +8,14 @@
     <string name="notification_title">DiLink Auto</string>
     <string name="notification_connected">Conectado ao carro</string>
     <string name="notification_waiting">Aguardando conexão do carro…</string>
-    <string name="notification_streaming">Transmitindo para o carro</string>
     <string name="accessibility_description">O DiLink Auto usa acessibilidade para encaminhar eventos de toque do carro para seu telefone.</string>
 
     <!-- Main Screen -->
     <string name="main_title">DiLink Auto</string>
     <string name="main_subtitle">Cliente do Telefone</string>
-    <string name="how_to_connect_title">Como Conectar</string>
-    <string name="how_to_step_1">1.  Ative o hotspot WiFi do seu telefone</string>
-    <string name="how_to_step_2">2.  Conecte o carro ao WiFi do hotspot do telefone</string>
-    <string name="how_to_step_3">3.  Conecte o telefone na porta USB do carro</string>
-    <string name="how_to_step_4">4.  Toque em Iniciar Serviço abaixo</string>
-    <string name="how_to_footer">O carro instalará automaticamente no primeiro uso e conectará via WiFi.</string>
     <string name="start_service">Iniciar Serviço</string>
     <string name="stop_service">Parar Serviço</string>
-    <string name="manual_ip">IP Manual</string>
-    <string name="install_btn">Instalar</string>
-    <string name="auto_detect_install">Auto-detectar e Instalar</string>
     <string name="install_on_car">Instalar no Carro</string>
-    <string name="car_ip_hint">ex: 192.168.43.100</string>
-    <string name="car_ip_label">IP do Carro</string>
 
     <!-- Status -->
     <string name="status_stopped">Serviço Parado</string>
@@ -80,6 +68,8 @@
     <string name="onboarding_battery_desc">Mantém a conexão ativa com a tela desligada. Sem isso, a transmissão para quando o telefone dorme.</string>
     <string name="onboarding_accessibility_title">Serviço de Acessibilidade</string>
     <string name="onboarding_accessibility_desc">Permite que a tela do carro controle seu telefone. Sem isso, você verá a tela mas não poderá tocar.</string>
+    <string name="onboarding_notifications_title">Notificações</string>
+    <string name="onboarding_notifications_desc">Exibe os controles em primeiro plano para Parar e Mostrar/Ocultar a tela do telefone durante a transmissão.</string>
     <string name="onboarding_car_setup_title">Antes de Conectar</string>
     <string name="onboarding_car_setup_desc">Certifique-se de que tudo está pronto antes de conectar:</string>
     <string name="onboarding_car_prereq_wifi_adb">ADB Wi-Fi ativado no carro</string>
@@ -87,12 +77,9 @@
     <string name="onboarding_car_prereq_connected">Carro conectado ao hotspot</string>
     <string name="onboarding_car_prereq_installed">App do carro instalado</string>
     <string name="onboarding_car_install_btn">Instalar no Carro</string>
-    <string name="onboarding_car_installing">Instalando app do carro…</string>
-    <string name="onboarding_car_installed">App do carro instalado!</string>
     <string name="onboarding_done_title">Tudo Pronto</string>
     <string name="onboarding_done_desc">Tudo configurado. Toque abaixo para começar.</string>
     <string name="onboarding_grant">Conceder</string>
-    <string name="onboarding_skip">Pular</string>
     <string name="onboarding_continue">Continuar</string>
     <string name="onboarding_start">Começar a Usar o DiLink-Auto</string>
     <string name="onboarding_skip_btn">Pular por enquanto</string>
@@ -102,22 +89,14 @@
     <string name="share_logs_title">Compartilhar Logs</string>
     <string name="share_logs_desc">Compactar logs e abrir uma issue no GitHub para relatar problemas</string>
     <string name="share_logs_button">Compartilhar</string>
-    <string name="share_logs_zipped">Logs compactados em %s</string>
     <string name="share_logs_no_logs">Nenhum arquivo de log encontrado</string>
 
     <!-- Install on Car (Settings) -->
-    <string name="car_install_title">Instalar no Carro</string>
-    <string name="car_install_desc">O ADB do carro deve estar ativado (porta 5555)</string>
-    <string name="car_install_ip_label">Endereço IP do carro</string>
-    <string name="car_install_ip_hint">Deixe em branco para auto-detectar</string>
-    <string name="car_install_button">Instalar no Carro</string>
 
     <!-- Car App -->
     <string name="car_app_title">App do Carro</string>
     <string name="car_app_desc">Instalar ou atualizar o app do carro via WiFi ADB</string>
-    <string name="car_app_install">Instalar</string>
     <string name="car_app_retry">Tentar Novamente</string>
-    <string name="car_app_installed">App do Carro Instalado</string>
 
     <!-- Samsung-Specific Warnings -->
     <string name="samsung_warning_title">Dispositivo Samsung Detectado</string>
@@ -140,9 +119,6 @@
     <string name="car_install_status_pushing">Enviando APK</string>
     <string name="car_install_status_installing_stage">Instalando</string>
     <string name="car_install_status_launching">Iniciando</string>
-    <string name="car_install_title_installed">App do Carro Instalado</string>
-    <string name="car_install_title_failed">Falha na Instalação</string>
-    <string name="car_install_title_installing">Instalando no Carro</string>
     <string name="car_install_status_connecting_to">Conectando a %s…</string>
     <string name="car_install_status_not_reachable">%s não está acessível na porta 5555</string>
     <string name="car_install_status_car_not_found">Carro não encontrado. Conecte via USB ou verifique o WiFi ADB.</string>
@@ -155,6 +131,8 @@
     <string name="car_install_status_error">Erro: %s</string>
     <string name="car_install_status_car_apk_not_found">APK do carro não encontrado</string>
     <string name="car_install_status_auth_needed">Autorização necessária — Aceite o diálogo de depuração USB na tela do carro e toque em Continuar para tentar novamente</string>
+    <string name="car_install_status_invalid_ip">Endereço IP inválido: %1$s</string>
+    <string name="car_install_status_already_in_progress">Instalação já em andamento</string>
 
     <!-- Auto-Update Status -->
 
@@ -162,7 +140,6 @@
     <string name="notification_action_stop">Parar</string>
 
     <!-- Update Manager Errors -->
-    <string name="update_no_release">Nenhum release encontrado</string>
     <string name="update_no_version">Não foi possível determinar a versão atual</string>
     <string name="update_download_http_error">Falha no download: HTTP %d</string>
     <string name="update_invalid_apk">APK baixado é inválido</string>
@@ -225,4 +202,9 @@
     <string name="update_check_failed">Falha ao verificar atualizações: %1$s</string>
     <string name="update_install_failed">Falha na instalação: %1$s</string>
     <string name="update_unknown_sources_required">Permita primeiro a instalação de apps desconhecidos — a página de permissão está aberta; toque em «Repetir» ao concluir</string>
+    <string name="onboarding_car_installing">Instalando app do carro…</string>
+    <string name="manual_ip">IP Manual</string>
+    <string name="car_install_ip_label">Endereço IP do carro</string>
+    <string name="car_install_ip_hint">Deixe em branco para auto-detectar</string>
+    <string name="car_ip_hint">ex: 192.168.43.100</string>
 </resources>

@@ -1,6 +1,7 @@
 package com.dilinkauto.client.service
 
 import android.content.Context
+import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 
 /**
@@ -10,8 +11,7 @@ import android.content.pm.PackageManager
  * Extracted from [ConnectionService] (which built this string at multiple
  * sites: car-install version check and app-info data) and from
  * [com.dilinkauto.client.ui.SettingsScreen]'s about card. The
- * `versionName ?: versionCode.toString()` shape with the deprecation
- * suppression was duplicated at each site.
+ * `versionName ?: longVersionCode.toString()` shape was duplicated at each site.
  *
  * @param preferCode when true, return versionCode as a string (used when the
  *                   peer only speaks versionCode integers — pre-0.17.0 cars).
@@ -23,15 +23,16 @@ object AppVersion {
      * Defaults to the calling app's own package; pass [packageName] to read
      * another app (e.g. when the car reports its package in a handshake).
      */
-    fun label(context: Context, preferCode: Boolean = false, packageName: String = context.packageName): String {
-        val pi = context.packageManager.getPackageInfo(packageName, 0)
-        return if (preferCode) {
-            @Suppress("DEPRECATION")
-            pi.versionCode.toString()
+    fun label(context: Context, preferCode: Boolean = false, packageName: String = context.packageName): String =
+        label(context.packageManager.getPackageInfo(packageName, 0), preferCode)
+
+    /** 供 JVM 单测直接验证版本格式化逻辑，避免引入 Robolectric/Mockito。 */
+    internal fun label(pi: PackageInfo, preferCode: Boolean = false): String =
+        if (preferCode) {
+            pi.longVersionCode.toString()
         } else {
-            pi.versionName ?: @Suppress("DEPRECATION") pi.versionCode.toString()
+            pi.versionName ?: pi.longVersionCode.toString()
         }
-    }
 
     /** versionName or empty string — used by AppInfoDataMessage and the about card. */
     fun nameOrEmpty(context: Context, packageName: String = context.packageName): String =
@@ -41,4 +42,3 @@ object AppVersion {
             ""
         }
 }
-

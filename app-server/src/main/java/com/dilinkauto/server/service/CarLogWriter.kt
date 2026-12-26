@@ -2,13 +2,17 @@ package com.dilinkauto.server.service
 
 import android.util.Log
 import com.dilinkauto.protocol.AsyncLogQueue
+import com.dilinkauto.protocol.Channel
 import com.dilinkauto.protocol.Connection
 import com.dilinkauto.protocol.DataMsg
+import com.dilinkauto.protocol.FrameCodec
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.yield
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.util.concurrent.ConcurrentLinkedQueue
@@ -51,6 +55,7 @@ internal class CarLogWriter(
     // Buffer used when the control connection is down. ConcurrentLinkedQueue for
     // multi-thread puts (touch-sender, video decoder, USB receiver all log).
     private val buffer = ConcurrentLinkedQueue<BufferedLine>()
+
     // O(1) counter for the cap check — ConcurrentLinkedQueue.size() is O(n) and
     // was called per log line on the disconnected path.
     private val bufferCount = AtomicInteger(0)
@@ -63,13 +68,28 @@ internal class CarLogWriter(
     private companion object {
         /** 离线缓冲上限（行）：车机内存有限，断线期间只留最近的上下文。 */
         const val MAX_BUFFER_LINES = 10000
+
+        /**
+         * 写队列高水位阈值：保留至少一半写队列余量给控制帧（HANDSHAKE_REQUEST /
+         * DISCONNECT）与 HEARTBEAT_ACK，避免离线日志回放把 64 槽写队列打满。
+         */
+        const val FLUSH_QUEUE_HIGH_WATER = Connection.QUEUE_CAPACITY / 2
+
+        /** 写队列达到高水位时的让出等待间隔（毫秒）。 */
+        const val FLUSH_PACE_DELAY_MS = 2L
+
+        /** 离线回放每发送一个小批次主动让出一次调度，减少弱核 CPU 饥饿。 */
+        const val FLUSH_CHUNK_SIZE = 16
     }
 
     @Volatile private var enabled: Boolean = false
+
     @Volatile private var started: Boolean = false
 
     /** Release builds default to off; the phone toggles via LOG_TOGGLE. */
-    fun setEnabled(value: Boolean) { enabled = value }
+    fun setEnabled(value: Boolean) {
+        enabled = value
+    }
 
     /**
      * Start of a new session: drop anything buffered from the previous one.
@@ -124,17 +144,30 @@ internal class CarLogWriter(
                         )
                         val conn = controlConnectionProvider()
                         if (conn != null && conn.isConnected) {
-                            // Flush any buffered messages first.
+                            // 先按节拍回放离线缓冲，再发当前在线行，保持严格 FIFO。
                             flushBuffer(conn)
-                            try { conn.sendData(DataMsg.CAR_LOG, line.toByteArray(Charsets.UTF_8)) }
-                            catch (_: Exception) {}
-                        } else {
-                            // Buffer for later — cap at [MAX_BUFFER_LINES].
-                            if (bufferCount.get() < MAX_BUFFER_LINES) {
-                                buffer.add(BufferedLine(line, entry.enqueuedMs))
-                                bufferCount.incrementAndGet()
+                            if (conn.isConnected) {
+                                try {
+                                    waitForWriteQueueHeadroom(conn)
+                                    if (conn.isConnected) {
+                                        sendCarLog(conn, line)
+                                    } else {
+                                        bufferLine(line, entry.enqueuedMs)
+                                    }
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (_: Exception) {
+                                    bufferLine(line, entry.enqueuedMs)
+                                }
+                            } else {
+                                bufferLine(line, entry.enqueuedMs)
                             }
+                        } else {
+                            // 断线期间写入有界缓冲，上限 [MAX_BUFFER_LINES]。
+                            bufferLine(line, entry.enqueuedMs)
                         }
+                    } catch (e: CancellationException) {
+                        throw e
                     } catch (_: Throwable) {
                         // Never let the writer die on a single bad entry.
                     }
@@ -169,6 +202,31 @@ internal class CarLogWriter(
         logQueue.offer(LogEntry(msg, level, nowMs()))
     }
 
+    private fun bufferLine(line: String, enqueuedMs: Long) {
+        if (bufferCount.get() < MAX_BUFFER_LINES) {
+            buffer.add(BufferedLine(line, enqueuedMs))
+            bufferCount.incrementAndGet()
+        }
+    }
+
+    /**
+     * 通过单协程挂起发送 CAR_LOG 帧，避免每行额外派发独立协程。
+     */
+    private suspend fun sendCarLog(conn: Connection, text: String) {
+        conn.sendFrameSuspending(
+            FrameCodec.Frame(Channel.DATA, DataMsg.CAR_LOG, text.toByteArray(Charsets.UTF_8)),
+        )
+    }
+
+    /**
+     * 等待控制连接写队列留出余量，确保控制帧与心跳应答不会被日志突发堵死。
+     */
+    private suspend fun waitForWriteQueueHeadroom(conn: Connection) {
+        while (conn.isConnected && conn.pendingSends >= FLUSH_QUEUE_HIGH_WATER) {
+            delay(FLUSH_PACE_DELAY_MS)
+        }
+    }
+
     /**
      * 回传积压的可见化（issue #206）。
      *
@@ -180,7 +238,7 @@ internal class CarLogWriter(
      * 再走队列会把自己排到积压后面，等它送达时早已不是当时的现场。
      * 不因此丢弃任何行 —— teardown / cleanup 关键行照旧全量写出。
      */
-    private fun reportBacklogIfAny(enqueuedMs: Long) {
+    private suspend fun reportBacklogIfAny(enqueuedMs: Long) {
         val conn = controlConnectionProvider() ?: return
         if (!conn.isConnected) return
         emitBacklog(conn, nowMs() - enqueuedMs)
@@ -191,18 +249,31 @@ internal class CarLogWriter(
      *
      * 每行用**产生时刻**的单调时钟算延迟（含在线排队 + 离线滞留），命中阈值时
      * 先发告警行、再发该行本体；告警行自己受 5s 限流，不会把 1 万行 flush 刷爆。
+     * 在单协程内按写队列高水位与小批次让出节拍回放，避免挤占控制帧队列槽位。
      */
-    private fun flushBuffer(conn: Connection) {
-        while (true) {
+    private suspend fun flushBuffer(conn: Connection) {
+        var sentInChunk = 0
+        while (conn.isConnected) {
+            waitForWriteQueueHeadroom(conn)
+            if (!conn.isConnected) break
             val buffered = buffer.poll() ?: break
             bufferCount.decrementAndGet()
             emitBacklog(conn, nowMs() - buffered.enqueuedMs)
-            try { conn.sendData(DataMsg.CAR_LOG, buffered.line.toByteArray(Charsets.UTF_8)) }
-            catch (_: Exception) { break }
+            try {
+                sendCarLog(conn, buffered.line)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                break
+            }
+            if (++sentInChunk >= FLUSH_CHUNK_SIZE) {
+                sentInChunk = 0
+                yield()
+            }
         }
     }
 
-    private fun emitBacklog(conn: Connection, delayMs: Long) {
+    private suspend fun emitBacklog(conn: Connection, delayMs: Long) {
         val line = backlogReporter.onDrained(
             delayMs = delayMs,
             backlog = logQueue.pendingCount + bufferCount.get(),
@@ -210,10 +281,12 @@ internal class CarLogWriter(
         Log.w(tag, line)
         try {
             val ts = LocalTime.now().format(tsFormatter)
-            conn.sendData(
-                DataMsg.CAR_LOG,
-                com.dilinkauto.protocol.LogLine.bracketed(ts, "W", line).toByteArray(Charsets.UTF_8),
+            sendCarLog(
+                conn,
+                com.dilinkauto.protocol.LogLine.bracketed(ts, "W", line),
             )
+        } catch (e: CancellationException) {
+            throw e
         } catch (_: Exception) {
             // 诊断行发不出去不影响正常日志路径
         }
@@ -232,7 +305,9 @@ internal class CarLogWriter(
         logQueue.close()
         // Drop anything still buffered — the writer is gone, so flushing is
         // impossible and the entries would otherwise pin memory forever.
-        while (true) { if (buffer.poll() == null) break }
+        while (true) {
+            if (buffer.poll() == null) break
+        }
         bufferCount.set(0)
     }
 }

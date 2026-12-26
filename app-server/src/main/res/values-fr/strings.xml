@@ -9,24 +9,16 @@
     <string name="notification_connected">Connecté au téléphone</string>
 
     <!-- Lanceur -->
-    <string name="search_hint">Rechercher des applis…</string>
-    <string name="not_connected">Non connecté</string>
     <string name="plug_phone_usb">Branchez le téléphone à l\'USB de la voiture</string>
-    <string name="phone_ip_label">Adresse IP du téléphone</string>
-    <string name="connect_button">Connecter</string>
 
     <!-- Barre de navigation -->
-    <string name="nav_launcher">Accueil</string>
     <string name="nav_recent">Récent</string>
-    <string name="nav_notifications">Notifications</string>
     <string name="nav_back">Retour</string>
     <string name="nav_home">Maison</string>
 
     <!-- Miroir -->
-    <string name="status_please_wait">Veuillez patienter</string>
 
     <!-- Orientation -->
-    <string name="landscape_app_note">Les applis contrôlent leur propre orientation. Les applis en mode portrait uniquement peuvent apparaître avec des bandes.</string>
 
     <!-- How to Connect -->
     <string name="how_to_connect_title">Comment se connecter</string>
@@ -61,23 +53,14 @@
 
     <!-- Nav Bar -->
     <string name="nav_eject">Éjecter</string>
-    <string name="nav_alerts">Alertes</string>
 
     <!-- Network -->
-    <string name="network_connected">Connecté</string>
-    <string name="network_offline">Hors ligne</string>
 
     <!-- Recent Apps -->
-    <string name="recent_app_fallback">Appli</string>
 
     <!-- Notifications -->
-    <string name="no_notifications">Aucune notification</string>
-    <string name="notifications_count">Notifications (%d)</string>
-    <string name="clear_all">Tout effacer</string>
-    <string name="clear_notification">Effacer la notification</string>
 
     <!-- Connection Status Messages -->
-    <string name="status_deploying_vd">Déploiement de l\'affichage virtuel…</string>
     <string name="status_waiting_usb">En attente USB…</string>
     <string name="status_waiting_wifi">En attente WiFi…</string>
     <string name="status_tcp_adb_failed">Échec de la connexion TCP ADB</string>
@@ -97,4 +80,21 @@
     <string name="phone_screen_title">Écran du téléphone</string>
     <string name="phone_screen_hidden_desc">Masqué par un voile noir (diffusion en cours)</string>
     <string name="phone_screen_shown_desc">Visible sur le téléphone — désactivez pour masquer</string>
+
+    <!-- Accessibility semantics -->
+    <string name="app_state_pinned">Épinglé</string>
+    <string name="mirror_touch_surface_desc">Écran du téléphone en miroir</string>
+    <string name="mirror_touch_surface_role">Écran tactile</string>
+    <string name="cancel_connect_button">Annuler la connexion</string>
+    <string name="status_manual_connect_failed">Échec de la connexion à %1$s</string>
+    <string name="theme_mode_title">Thème</string>
+    <string name="theme_mode_dark">Sombre</string>
+    <string name="now_playing_seek">Progression de la lecture</string>
+    <string name="ac_chip_a11y">Climatisation, %1$s</string>
+    <string name="now_playing_restore">Afficher le lecteur multimédia</string>
+    <string name="theme_mode_desc">Suivre le mode jour/nuit du système ou forcer Clair / Sombre</string>
+    <string name="theme_mode_auto">Auto</string>
+    <string name="theme_mode_light">Clair</string>
+    <string name="status_connect_cancelled">Connexion annulée</string>
+    <string name="mirror_display_a11y">Écran du téléphone en miroir — touchez ou faites glisser pour interagir</string>
 </resources>

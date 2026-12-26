@@ -2,7 +2,6 @@ package com.dilinkauto.server.service
 
 import android.app.Notification
 import android.app.Service
-import android.content.Context
 import android.content.Intent
 import android.hardware.usb.UsbDevice
 import android.net.ConnectivityManager
@@ -12,17 +11,35 @@ import android.net.NetworkRequest
 import android.os.Binder
 import android.os.IBinder
 import android.view.Surface
-import com.dilinkauto.protocol.*
+import com.dilinkauto.protocol.AppInfo
+import com.dilinkauto.protocol.AppInfoDataMessage
+import com.dilinkauto.protocol.BackoffPolicy
+import com.dilinkauto.protocol.ControlMsg
+import com.dilinkauto.protocol.ForegroundNotifier
+import com.dilinkauto.protocol.MediaAction
+import com.dilinkauto.protocol.MediaMetadata
+import com.dilinkauto.protocol.PlaybackState
+import com.dilinkauto.protocol.Ports
+import com.dilinkauto.protocol.TouchEvent
 import com.dilinkauto.server.CarCrashHandler
 import com.dilinkauto.server.CarCrashReport
 import com.dilinkauto.server.R
 import com.dilinkauto.server.ServerApp
-import com.dilinkauto.server.adb.RemoteAdbController
 import com.dilinkauto.server.decoder.AudioPlayer
+import com.dilinkauto.server.decoder.CarAudioFocusManager
 import com.dilinkauto.server.decoder.VideoDecoder
-import kotlinx.coroutines.*
-import kotlinx.coroutines.flow.*
-
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.launch
 /**
  * 车机端核心前台 Service 与依赖注入根（SRP：纯粹作为宿主与协调中心）。
  *
@@ -92,7 +109,7 @@ class CarConnectionService : Service() {
         CarTouchSender(
             inputConnectionProvider = { sessionCoordinator.inputConnection },
             stateProvider = { sessionCoordinator.state.value },
-            log = { msg, level -> carLogSend(msg, level) }
+            log = { msg, level -> carLogSend(msg, level) },
         )
     }
 
@@ -125,13 +142,17 @@ class CarConnectionService : Service() {
 
     private lateinit var notifier: ForegroundNotifier
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
+    private var audioFocusManager: CarAudioFocusManager? = null
+    private var mediaSessionManager: CarMediaSessionManager? = null
 
     // ─── Observable StateFlows (Delegated to sub-components) ───
     val state: StateFlow<State> get() = sessionCoordinator.state
     val phoneName: StateFlow<String> get() = sessionCoordinator.phoneName
     val phoneAudioSupported: StateFlow<Boolean> get() = sessionCoordinator.phoneAudioSupported
+
     /** issue #337：手机端是否支持文本输入桥（握手响应 FEATURE_TEXT_INPUT）。 */
     val phoneTextInputSupported: StateFlow<Boolean> get() = sessionCoordinator.phoneTextInputSupported
+
     /** issue #337：文本输入桥状态（0 未协商/不支持，1 就绪，2 失败）。 */
     val textInputState: StateFlow<Int> get() = sessionCoordinator.textInputState
     val appList: StateFlow<List<AppInfo>> get() = appListReceiver.appList
@@ -139,8 +160,10 @@ class CarConnectionService : Service() {
     val playbackState: StateFlow<PlaybackState?> get() = sessionCoordinator.playbackState
     val vdStackEmpty: SharedFlow<Unit> get() = sessionCoordinator.vdStackEmpty
     val videoReady: StateFlow<Boolean> get() = sessionCoordinator.videoReady
+
     /** issue #203：解码器实测入帧帧率（0 = 无样本），设置页展示用。 */
     val measuredFps: StateFlow<Double> get() = sessionCoordinator.measuredFps
+
     /** issue #202：手机端回传的实际生效 VD 密度 / 对应视口上限（0 = 尚未握手）。 */
     val effectiveVdDpi: StateFlow<Int> get() = sessionCoordinator.effectiveVdDpi
     val effectiveVdSafeMaxDpi: StateFlow<Int> get() = sessionCoordinator.effectiveVdSafeMaxDpi
@@ -177,6 +200,7 @@ class CarConnectionService : Service() {
     private var acSettingsProvider: AcSettingsProvider? = null
 
     private val _acWriteFailed = MutableSharedFlow<Unit>(extraBufferCapacity = 8)
+
     /** issue #278-PA：写失败事件（已回滚显示）——CarShell collect 后 toast「设置未生效，请重试」。 */
     val acWriteFailed: SharedFlow<Unit> = _acWriteFailed.asSharedFlow()
 
@@ -203,14 +227,17 @@ class CarConnectionService : Service() {
     // ─── External UI Facade Methods ───
     fun setStartupFps(value: Int) = sessionCoordinator.setStartupFps(value)
     fun connectManual(host: String, port: Int = Ports.DEFAULT_PORT) = sessionCoordinator.connectManual(host, port)
+    fun cancelConnect() = sessionCoordinator.cancelConnect()
     fun onUsbDeviceFromActivity(device: UsbDevice) = adbTracker.onUsbDeviceFromActivity(device)
 
     fun onMirrorSurfaceCreated(surface: Surface) = sessionCoordinator.onMirrorSurfaceCreated(surface)
     fun onMirrorSurfaceDestroyed() = sessionCoordinator.onMirrorSurfaceDestroyed()
+
     /** issue #229：壳层镜像页可见性上报（归因插桩），转发给会话编排层记状态与日志。 */
     fun onMirrorScreenVisibilityChanged(visible: Boolean) = sessionCoordinator.onMirrorScreenVisibilityChanged(visible)
     fun sendTouchEvent(event: TouchEvent) = touchSender.sendTouchEvent(event)
     fun sendTouchBatch(pointers: List<TouchEvent>) = touchSender.sendTouchBatch(pointers)
+
     /** issue #337：车机输入条 → 9639 文本帧（返回是否已入队）。 */
     fun sendTextCommit(text: String): Boolean = touchSender.sendTextCommit(text)
     fun sendTextDelete(count: Int): Boolean = touchSender.sendTextDelete(count)
@@ -219,6 +246,7 @@ class CarConnectionService : Service() {
     fun goRecent() = sessionCoordinator.goRecent()
     fun goHome() = sessionCoordinator.goHome()
     fun goBack() = sessionCoordinator.goBack()
+
     /**
      * issue #338/#349：控制端切换手机屏幕遮罩；仅在已连接会话内生效。
      * 命令送达才乐观翻转本地开关；未送达（input 连接为空 / 发送异常 / 入队失败）
@@ -245,29 +273,46 @@ class CarConnectionService : Service() {
     // issue #278-PA：空调弹出块的数据出入口（IO 由 provider 内部调度）。
     /** 弹出块打开前全量读一次初始状态（车况助手 initAutoData 模式）。 */
     fun refreshAcState() = acSettingsProvider?.refresh()
+
     /** 空调轮询档位：弹窗打开 → 全量 1s；关闭 → 只刷 chip 温度/开关 5s（省掉不可见项的空转）。 */
     fun setAcPollMode(sheetVisible: Boolean) =
         acSettingsProvider?.setPollMode(if (sheetVisible) AcPollMode.SHEET else AcPollMode.IDLE)
+
     /** 温度步进 ±1：乐观更新 → 反射写 → 回读确认，失败回滚 + [acWriteFailed] 事件。 */
     fun adjustAcTemperature(delta: Int) = acSettingsProvider?.adjustTemperature(delta)
 
     // issue #278-PB：全量控制入口（写链路同上，全部由 provider 内部串行 + 回读确认）。
     /** 风量步进 ±1（0–7）。 */
     fun adjustAcWindLevel(delta: Int) = acSettingsProvider?.stepWindLevel(delta)
+
     /** 出风方向循环切换。 */
     fun cycleAcWindMode() = acSettingsProvider?.cycleWindMode()
+
     /** 内外循环切换。 */
     fun toggleAcCycleMode() = acSettingsProvider?.toggleCycleMode()
+
     /** 通风开/关。 */
     fun toggleAcVentilation() = acSettingsProvider?.toggleVentilation()
+
     /** A/C 压缩机开/关。 */
     fun toggleAcCompressor() = acSettingsProvider?.toggleCompressor()
+
     /** 空调开/关。 */
     fun toggleAcPower() = acSettingsProvider?.togglePower()
 
     /** 用户点「重新连接」（issue #183）：从断开态重新发起发现/连接。 */
     fun reconnect() = sessionCoordinator.reconnect()
     fun sendMediaAction(action: MediaAction) = sessionCoordinator.sendMediaAction(action)
+
+    /**
+     * 供 `MainActivity` 兜底转发未处理的硬件方向盘媒体键（仅在 `STREAMING` 会话期生效）。
+     */
+    fun handleMediaKeyEvent(keyCode: Int): Boolean {
+        if (state.value != State.STREAMING) return false
+        return mediaSessionManager?.handleMediaKeyCode(keyCode, source = "MainActivity.onKeyDown") ?: false
+    }
+
+    fun seekMedia(positionMs: Long) = sessionCoordinator.seekMedia(positionMs)
     internal fun carLogSend(msg: String, level: String = "I") = logWriter.send(msg, level)
     internal fun setStatusMessage(resId: Int, vararg formatArgs: Any) = sessionCoordinator.setStatusMessage(resId, *formatArgs)
 
@@ -284,7 +329,7 @@ class CarConnectionService : Service() {
             notificationId = NOTIFICATION_ID,
             wakeLockTag = "DiLinkAuto::CarConnectionService",
             title = getString(R.string.notification_title),
-            text = { ctx, res -> ctx.getString(res) }
+            text = { ctx, res -> ctx.getString(res) },
         )
         sessionCoordinator.targetFps = carPrefs.startupFps
         logWriter.setEnabled(com.dilinkauto.server.BuildConfig.DEBUG)
@@ -311,6 +356,24 @@ class CarConnectionService : Service() {
         // 否则正式包上车后 `grep AudioDiag` 什么都抓不到。
         audioPlayer.diagSink = { msg -> logWriter.sendUnconditional(msg) }
 
+        // 车机端音频焦点管理：播放前申请 AUDIOFOCUS_GAIN，导航避让压低音量，失焦静音并通知手机暂停。
+        audioFocusManager = CarAudioFocusManager(
+            context = this,
+            onGainChanged = { gain -> audioPlayer.setFocusGain(gain) },
+            onMediaAction = { action -> sendMediaAction(action) },
+            log = { msg -> carLogSend("[AudioFocus] $msg") },
+        ).also { manager ->
+            audioPlayer.audioFocusController = manager
+        }
+
+        // 车机端框架 MediaSession：STREAMING 期间激活以接管方向盘媒体键并同步播放状态。
+        mediaSessionManager = CarMediaSessionManager(
+            context = this,
+            sendMediaAction = { action -> sendMediaAction(action) },
+            currentPlaybackState = { playbackState.value },
+            log = { msg -> carLogSend("[MediaSession] $msg") },
+        )
+
         // issue #9 / #75 / #163 / #198：两端共用 protocol-core 的 SyncRequestGate（滑动窗口：
         // 1s 内最多 2 次）。IDR 请求统一走 sessionCoordinator.requestSyncFrame —— 参考链断裂
         // 与「Surface 重绑失败后重建解码器」共用同一闸门，任何一方都不能绕过限流。
@@ -336,15 +399,12 @@ class CarConnectionService : Service() {
             sessionCoordinator.handleSustainedBlackScreen()
         }
 
-        CarCrashHandler.logSink = { msg -> carLogSend(msg) }
-        carLogSend(CarCrashReport.deviceInfo(this))
-
-        val crash = CarCrashHandler.consumePendingCrash()
-        if (crash != null) {
-            carLogSend("──── PREVIOUS CRASH REPORT ────", "E")
-            crash.lines().forEach { carLogSend(it, "E") }
-            carLogSend("──── END CRASH REPORT ────", "E")
+        // 崩溃日志走 sendUnconditional 并带 LOG_MARKER，避免 release 默认关日志时丢弃，
+        // 且断线重连经过 beginSession 仍可保留；历史崩溃文件推迟到握手完成后再消费。
+        CarCrashHandler.logSink = { msg ->
+            logWriter.sendUnconditional("${CarCrashHandler.LOG_MARKER} $msg", "E")
         }
+        carLogSend(CarCrashReport.deviceInfo(this))
 
         acquireWakeLock()
         registerNetworkCallback()
@@ -382,10 +442,27 @@ class CarConnectionService : Service() {
             acSettingsProvider = it
             it.start()
         }
-        // issue #338：新会话/断开时复位手机屏遮罩状态，切回默认隐藏。
+        // issue #338：新会话/断开时复位手机屏遮罩状态，切回默认隐藏；
+        // 同时按会话状态同步激活/释放 MediaSession，断开时兜底释放音频焦点。
         scope.launch {
             state.collect { s ->
                 if (s == State.IDLE || s == State.CONNECTING) _phoneScreenHidden.value = true
+                if (s == State.STREAMING) {
+                    mediaSessionManager?.activate(playbackState.value)
+                } else {
+                    mediaSessionManager?.release()
+                    if (s == State.IDLE) {
+                        audioFocusManager?.abandonFocus()
+                    }
+                }
+            }
+        }
+        // 同步协议层 playbackState 到框架 MediaSession，确保 DiLink 将方向盘媒体键路由到本应用。
+        scope.launch {
+            playbackState.collect { ps ->
+                if (state.value == State.STREAMING) {
+                    mediaSessionManager?.updatePlaybackState(ps)
+                }
             }
         }
     }
@@ -446,6 +523,8 @@ class CarConnectionService : Service() {
     }
 
     private fun shutdown() {
+        mediaSessionManager?.release()
+        audioFocusManager?.abandonFocus()
         sessionCoordinator.shutdown()
         adbTracker.destroy()
         logWriter.shutdown()
@@ -458,6 +537,11 @@ class CarConnectionService : Service() {
 
     override fun onDestroy() {
         shutdown()
+        mediaSessionManager?.release()
+        mediaSessionManager = null
+        audioFocusManager?.abandonFocus()
+        audioFocusManager = null
+        audioPlayer.audioFocusController = null
         touchSender.shutdown()
         clockProvider?.stop()
         clockProvider = null
@@ -470,8 +554,9 @@ class CarConnectionService : Service() {
         acSettingsProvider?.stop()
         acSettingsProvider = null
         networkCallback?.let {
-            try { (getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager).unregisterNetworkCallback(it) }
-            catch (_: Exception) {}
+            try {
+                (getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager).unregisterNetworkCallback(it)
+            } catch (_: Exception) {}
         }
         networkCallback = null
         notifier.releaseWakeLock()
@@ -499,12 +584,6 @@ class CarConnectionService : Service() {
          * 单张图标的原始 PNG 字节上限（1MB，audit S-M5, D-M5 对齐）。
          */
         const val MAX_ICON_BYTES = CarAppListReceiver.MAX_ICON_BYTES
-
-        @Deprecated("Use MAX_ICON_DIM", ReplaceWith("MAX_ICON_DIM"))
-        internal const val MAX_ICON_DIMENSION = MAX_ICON_DIM
-
-        @Deprecated("Use MAX_ICON_BYTES", ReplaceWith("MAX_ICON_BYTES"))
-        internal const val MAX_ICON_PNG_BYTES = MAX_ICON_BYTES
 
         /**
          * 单个 APP_LIST 消息的聚合图标字节预算（64MB，audit S-M5）。

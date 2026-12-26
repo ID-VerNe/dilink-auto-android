@@ -119,6 +119,15 @@ android {
 
     testOptions {
         unitTests.isReturnDefaultValues = true
+        unitTests.isIncludeAndroidResources = true
+    }
+
+// L2 门禁：存量 lint error 用 baseline 锁定，新增 error 仍会让 :app-server:lintDebug 失败；
+    // 烧基线另开 issue，不在接入 PR 里夹带存量修复。
+    lint {
+        abortOnError = true
+        error += "UnusedResources"
+        baseline = file("lint-baseline.xml")
     }
 }
 
@@ -139,6 +148,11 @@ dependencies {
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.7.3")
+    testImplementation(platform("androidx.compose:compose-bom:2023.10.01"))
+    testImplementation("androidx.compose.ui:ui-test-junit4")
+    testImplementation("org.robolectric:robolectric:4.11.1")
+    debugImplementation(platform("androidx.compose:compose-bom:2023.10.01"))
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
 
     // ADB client provided by protocol module (TcpAdbConnection)
 }

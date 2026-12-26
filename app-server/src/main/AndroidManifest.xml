@@ -25,13 +25,14 @@
         <!-- Car launcher activity — fullscreen, immersive.
              No screenOrientation lock: the car screen may be a rotatable panel.
              configChanges lets MainActivity receive onConfigurationChanged on
-             rotation instead of being recreated, so it can re-handshake at the
-             new orientation without tearing down the bound service. -->
+             rotation and uiMode (day/night) transitions instead of being recreated,
+             so it keeps the bound service and video stream alive while Compose
+             recomposes to the active theme. -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
             android:theme="@style/Theme.DiLinkAuto.Fullscreen"
-            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

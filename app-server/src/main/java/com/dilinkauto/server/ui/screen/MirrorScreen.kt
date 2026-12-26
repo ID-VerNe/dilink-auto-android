@@ -12,8 +12,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.view.AccessibilityDelegateCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 import com.dilinkauto.protocol.InputMsg
 import com.dilinkauto.protocol.TouchEvent
+import com.dilinkauto.server.R
 import com.dilinkauto.server.service.CarConnectionService
 
 /**
@@ -52,11 +56,10 @@ import com.dilinkauto.server.service.CarConnectionService
  * above the video correctly.
  */
 @Composable
-fun MirrorContent(
+internal fun MirrorContent(
     service: CarConnectionService,
+    textInputHolder: TextInputUiHolder,
     visible: Boolean = true,
-    textInputRequested: Boolean = false,
-    onTextInputRequestedChange: (Boolean) -> Unit = {}
 ) {
     // update 与触摸回调之间共享的页面状态；两者都在主线程，不需要额外同步。
     val touchState = remember { MirrorTouchState() }
@@ -66,8 +69,13 @@ fun MirrorContent(
             factory = { context -> createMirrorContainer(context, service, touchState) },
             update = { container ->
                 touchState.onAppScreen = visible
+                // 仅在镜像页可见时对无障碍服务可见，避免 HOME 页被透明代理抢占 TalkBack 焦点。
+                container.touchProxy.updateAccessibility(visible)
                 // 只切 SurfaceView 的可见性；容器与透明触摸代理始终在场，触摸链路不断。
                 container.surfaceView.visibility = if (visible) View.VISIBLE else View.INVISIBLE
+                // 仅在镜像页可见时向读屏器暴露透明触摸代理，避免停在 HOME 页时被无障碍焦点命中。
+                container.touchProxy.importantForAccessibility =
+                    if (visible) View.IMPORTANT_FOR_ACCESSIBILITY_YES else View.IMPORTANT_FOR_ACCESSIBILITY_NO
                 // issue #267：visibility 变化是 surface 创建/销毁的直接触发器，去重后打一条，
                 // 用于和 `[Screen]` 切页、`[FirstFrame] decor first draw` 对齐。
                 if (container.lastReportedVisible != visible) {
@@ -75,25 +83,24 @@ fun MirrorContent(
                     if (com.dilinkauto.server.BuildConfig.DEBUG) {
                         service.carLogSend(
                             "[Trace] t=${android.os.SystemClock.uptimeMillis()} " +
-                                "[SurfaceView] visibility=${if (visible) "VISIBLE" else "INVISIBLE"}"
+                                "[SurfaceView] visibility=${if (visible) "VISIBLE" else "INVISIBLE"}",
                         )
                     }
                 }
                 // issue #229：把壳层页面状态上报给 service —— 首连等 Surface 期间
                 // `waiting for surface` 日志才能带上「镜像页是否可见」这一真正归因
-                //（用户停在 HOME 磁贴页没点应用，SurfaceView INVISIBLE → surface 永不创建）。
+                // （用户停在 HOME 磁贴页没点应用，SurfaceView INVISIBLE → surface 永不创建）。
                 service.onMirrorScreenVisibilityChanged(visible)
             },
             modifier = Modifier
-                .fillMaxSize()
+                .fillMaxSize(),
         )
         // issue #337：车机文本输入条浮层（仅 READY 时可用）；入口已迁入
         // 持久导航栏（issue #341），浮层只渲染底部输入条，不改变触摸代理命中逻辑。
         CarTextInputOverlay(
             service = service,
             visible = visible,
-            requested = textInputRequested,
-            onRequestedChange = onTextInputRequestedChange
+            textInputHolder = textInputHolder,
         )
     }
 }
@@ -108,30 +115,33 @@ private class MirrorTouchState {
     var onAppScreen: Boolean = false
 }
 
-/** 镜像容器：直接持有 SurfaceView 引用，update 里不必按子 View 下标去取。 */
+/** 镜像容器：直接持有 SurfaceView 与触摸代理引用，update 里不必按子 View 下标去取。 */
 private class MirrorContainer(
     context: Context,
     val surfaceView: SurfaceView,
-    touchProxy: View
+    val touchProxy: MirrorTouchProxy,
 ) : FrameLayout(context) {
 
     /** issue #267：上一次上报给日志的可见性，避免每帧重复打。 */
     var lastReportedVisible: Boolean? = null
 
     init {
+        contentDescription = context.getString(R.string.mirror_display_a11y)
+        // 容器本身不作为独立无障碍焦点节点，交互焦点由 [touchProxy] 承载。
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         addView(
             surfaceView,
             FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
-                FrameLayout.LayoutParams.MATCH_PARENT
-            )
+                FrameLayout.LayoutParams.MATCH_PARENT,
+            ),
         )
         addView(
             touchProxy,
             FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
-                FrameLayout.LayoutParams.MATCH_PARENT
-            )
+                FrameLayout.LayoutParams.MATCH_PARENT,
+            ),
         )
     }
 }
@@ -141,19 +151,62 @@ private class MirrorTouchProxy(
     context: Context,
     private val gate: MirrorTouchGate,
     private val service: CarConnectionService,
-    private val touchState: MirrorTouchState
+    private val touchState: MirrorTouchState,
 ) : View(context) {
 
     init {
-        setOnTouchListener { view, event ->
-            if (!gate.shouldForward(event.actionMasked, touchState.onAppScreen)) {
-                // 不接管这次手势，返回 false 不消费。HOME 页的磁贴/滚动/搜索框由
-                // Compose 命中测试优先处理，事件不会到达代理；代理只会接到这些控件
-                // 之间空白区域的按下事件，此时同样保持不消费。
-                return@setOnTouchListener false
-            }
-            forwardTouch(view, event, service)
+        contentDescription = context.getString(R.string.mirror_display_a11y)
+        // 初始状态遵循当前页面：非镜像页关闭无障碍可见性，防止 TalkBack 焦点卡在透明层。
+        updateAccessibility(touchState.onAppScreen)
+        ViewCompat.setAccessibilityDelegate(
+            this,
+            object : AccessibilityDelegateCompat() {
+                override fun onInitializeAccessibilityNodeInfo(
+                    host: View,
+                    info: AccessibilityNodeInfoCompat,
+                ) {
+                    super.onInitializeAccessibilityNodeInfo(host, info)
+                    if (touchState.onAppScreen) {
+                        info.contentDescription = context.getString(R.string.mirror_touch_surface_desc)
+                        info.roleDescription = context.getString(R.string.mirror_touch_surface_role)
+                        info.className = View::class.java.name
+                        info.isClickable = true
+                    }
+                }
+            },
+        )
+    }
+
+    /** 随镜像页可见性切换无障碍重要度，确保仅在 APP 镜像页暴露给 TalkBack。 */
+    fun updateAccessibility(onAppScreen: Boolean) {
+        importantForAccessibility = if (onAppScreen) {
+            IMPORTANT_FOR_ACCESSIBILITY_YES
+        } else {
+            IMPORTANT_FOR_ACCESSIBILITY_NO
         }
+        contentDescription = if (onAppScreen) {
+            context.getString(R.string.mirror_touch_surface_desc)
+        } else {
+            null
+        }
+    }
+
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (!gate.shouldForward(event.actionMasked, touchState.onAppScreen)) {
+            // 不接管这次手势，返回 false 不消费。HOME 页的磁贴/滚动/搜索框由
+            // Compose 命中测试优先处理，事件不会到达代理；代理只会接到这些控件
+            // 之间空白区域的按下事件，此时同样保持不消费。
+            return false
+        }
+        if (event.actionMasked == MotionEvent.ACTION_UP) {
+            performClick()
+        }
+        return forwardTouch(this, event, service)
+    }
+
+    override fun performClick(): Boolean {
+        super.performClick()
+        return true
     }
 
     override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
@@ -172,9 +225,13 @@ private class MirrorTouchProxy(
 private fun createMirrorContainer(
     context: Context,
     service: CarConnectionService,
-    touchState: MirrorTouchState
+    touchState: MirrorTouchState,
 ): MirrorContainer {
     val surfaceView = SurfaceView(context).apply {
+        contentDescription = context.getString(R.string.mirror_display_a11y)
+        // SurfaceView 只负责视频画面渲染，交互无障碍焦点由上层 MirrorTouchProxy 承担，
+        // 标记为非重要节点避免读屏器重复播报两个重叠视图。
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         // issue #267：View attach 与 surface 回调的主线程即时时间。现有
         // `[MirrorScreen] SurfaceView surface created` 在 decoderExecutor 上异步打，
         // 不能代表回调真正发生的时刻；这里补一条同步打点，用于和
@@ -209,7 +266,7 @@ private fun createMirrorContainer(
                 holder: SurfaceHolder,
                 format: Int,
                 width: Int,
-                height: Int
+                height: Int,
             ) {
                 // No-op — the decoder renders at fixed vdWidth x vdHeight;
                 // the SurfaceView scales the buffer to the view size.
@@ -245,19 +302,21 @@ private fun createMirrorContainer(
 private fun forwardTouch(
     view: View,
     event: MotionEvent,
-    service: CarConnectionService
+    service: CarConnectionService,
 ): Boolean {
     when (event.actionMasked) {
         MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
             val idx = event.actionIndex
-            service.sendTouchEvent(TouchEvent(
-                action = InputMsg.TOUCH_DOWN,
-                pointerId = event.getPointerId(idx),
-                x = event.getX(idx) / view.width,
-                y = event.getY(idx) / view.height,
-                pressure = event.getPressure(idx),
-                timestamp = event.eventTime
-            ))
+            service.sendTouchEvent(
+                TouchEvent(
+                    action = InputMsg.TOUCH_DOWN,
+                    pointerId = event.getPointerId(idx),
+                    x = event.getX(idx) / view.width,
+                    y = event.getY(idx) / view.height,
+                    pressure = event.getPressure(idx),
+                    timestamp = event.eventTime,
+                ),
+            )
         }
         MotionEvent.ACTION_MOVE -> {
             // BatchALL active pointers into one message (reduces syscalls for multi-touch)
@@ -268,33 +327,37 @@ private fun forwardTouch(
                     x = event.getX(i) / view.width,
                     y = event.getY(i) / view.height,
                     pressure = event.getPressure(i),
-                    timestamp = event.eventTime
+                    timestamp = event.eventTime,
                 )
             }
             service.sendTouchBatch(pointers)
         }
         MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> {
             val idx = event.actionIndex
-            service.sendTouchEvent(TouchEvent(
-                action = InputMsg.TOUCH_UP,
-                pointerId = event.getPointerId(idx),
-                x = event.getX(idx) / view.width,
-                y = event.getY(idx) / view.height,
-                pressure = event.getPressure(idx),
-                timestamp = event.eventTime
-            ))
+            service.sendTouchEvent(
+                TouchEvent(
+                    action = InputMsg.TOUCH_UP,
+                    pointerId = event.getPointerId(idx),
+                    x = event.getX(idx) / view.width,
+                    y = event.getY(idx) / view.height,
+                    pressure = event.getPressure(idx),
+                    timestamp = event.eventTime,
+                ),
+            )
         }
         MotionEvent.ACTION_CANCEL -> {
             // Gesture cancelled — release ALL pointers to prevent ghost fingers
             for (i in 0 until event.pointerCount) {
-                service.sendTouchEvent(TouchEvent(
-                    action = InputMsg.TOUCH_UP,
-                    pointerId = event.getPointerId(i),
-                    x = event.getX(i) / view.width,
-                    y = event.getY(i) / view.height,
-                    pressure = 0f,
-                    timestamp = event.eventTime
-                ))
+                service.sendTouchEvent(
+                    TouchEvent(
+                        action = InputMsg.TOUCH_UP,
+                        pointerId = event.getPointerId(i),
+                        x = event.getX(i) / view.width,
+                        y = event.getY(i) / view.height,
+                        pressure = 0f,
+                        timestamp = event.eventTime,
+                    ),
+                )
             }
         }
         else -> return false

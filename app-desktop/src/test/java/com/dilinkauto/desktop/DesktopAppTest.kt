@@ -2,6 +2,8 @@ package com.dilinkauto.desktop
 
 import com.dilinkauto.desktop.config.DesktopSettings
 import com.dilinkauto.desktop.config.DesktopSettingsStore
+import com.dilinkauto.desktop.deploy.AdbDeployer
+import com.dilinkauto.desktop.deploy.AdbRunner
 import com.dilinkauto.desktop.log.DesktopLog
 import com.dilinkauto.protocol.CONNECTION_METHOD_SHIZUKU
 import com.dilinkauto.protocol.CONNECTION_METHOD_USB_ADB
@@ -10,7 +12,10 @@ import com.dilinkauto.protocol.Connection
 import com.dilinkauto.protocol.ControlMsg
 import com.dilinkauto.protocol.HandshakeResponse
 import com.dilinkauto.protocol.Ports
+import com.dilinkauto.protocol.VdDeploy
 import com.dilinkauto.protocol.VdDeployArgs
+import com.dilinkauto.protocol.VdLifecycle
+import com.dilinkauto.protocol.VdSessionAuth
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -22,6 +27,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -29,6 +35,7 @@ import org.junit.Assert.fail
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import java.awt.image.BufferedImage
 import java.io.Closeable
 import java.io.File
 import java.net.InetSocketAddress
@@ -72,7 +79,7 @@ class DesktopAppTest {
             val session = awaitSession(app)
 
             // 端口无人监听 → 连接立即失败 → 会话收尾。会话必须终止且**可观测**
-            //（WIN-06：状态落 DISCONNECTED），但不得自动关窗 —— 从未到过
+            // （WIN-06：状态落 DISCONNECTED），但不得自动关窗 —— 从未到过
             // STREAMING 的会话关窗 = 双击 exe 3 秒即整窗退出（2026-10-09 真机实测），
             // 窗口要留给用户点「应用并重连」。
             awaitCondition("会话状态落到 DISCONNECTED") {
@@ -120,7 +127,7 @@ class DesktopAppTest {
     }
 
     @Test
-    fun `到过 STREAMING 的会话断开后会自动关窗`() {
+    fun `到过 STREAMING 的会话意外断开后保留窗口并记录断开原因`() {
         val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
         val videoPort = freePort()
         val inputPort = freePort()
@@ -132,16 +139,134 @@ class DesktopAppTest {
             awaitCondition("会话到过 STREAMING") {
                 session.state.value == SessionState.STREAMING
             }
+            assertTrue("进入 STREAMING 后 reachedStreaming 必须为 true", session.reachedStreaming.value)
 
             // 手机端断开（关掉假手机 = 全部通道 EOF）→ 会话收尾。
-            // 到过 STREAMING 的会话断开 = 用户已经看到过画面，此时自动关窗
-            // 是 WIN-04 之后的既定语义（不留一个死掉画面/空窗口）。
+            // 推流中意外断开不再自动关窗，保留窗口与位置，让 UI 卸载 SwingPanel 并显示恢复卡片。
             phone.close()
-            awaitCondition("当前代发出 sessionEnded") { session.sessionEnded.value }
-            assertEquals(SessionState.DISCONNECTED, session.state.value)
+            awaitCondition("会话落到 DISCONNECTED") { session.state.value == SessionState.DISCONNECTED }
+            Thread.sleep(150)
+
+            assertFalse("推流中断不得触发自动关窗（sessionEnded 保持 false）", session.sessionEnded.value)
+            assertSame("未被顶替时 session 应保持为当前代以展示恢复卡片", session, app.session.value)
+            assertNotNull("推流中断应记录已投屏时长", session.streamingDurationSeconds.value)
+            assertNotNull("推流中断应记录断开原因供恢复卡片显示", session.lastError.value)
         } finally {
             app.stop()
             scope.cancel()
+        }
+    }
+
+    @Test
+    fun `首帧视频画面投递后 firstFrameReceived 翻为 true`() {
+        val app = newApp(freePort())
+        try {
+            app.start()
+            val session = awaitSession(app)
+            assertFalse("收到首帧前 firstFrameReceived 应为 false", session.firstFrameReceived.value)
+
+            app.deliverDecodedFrameForTest(BufferedImage(16, 16, BufferedImage.TYPE_3BYTE_BGR))
+            assertTrue("首帧投递后 firstFrameReceived 应为 true", session.firstFrameReceived.value)
+        } finally {
+            app.stop()
+        }
+    }
+
+    @Test
+    fun `黑屏与解码卡顿自动重连超过上限后发布恢复提示且支持继续观看与重连重置`() {
+        val app = newApp(freePort())
+        try {
+            app.start()
+            val gen1 = awaitSession(app)
+            assertNull(app.selfHealAlert.value)
+
+            // 第 1 次：黑屏触发自动重连（1/2）
+            app.onSustainedBlackScreen(gen1.generation)
+            awaitCondition("第 1 次自动重连建立第 2 代") { app.session.value?.generation == 2 }
+            assertNull("未超限前不发布自愈恢复提示", app.selfHealAlert.value)
+
+            // 过期代回调必须被代际守卫拦截
+            app.onDecodeStalled(gen1.generation)
+            Thread.sleep(100)
+            assertEquals("过期代回调不得触发重连", 2, app.session.value?.generation)
+            assertNull(app.selfHealAlert.value)
+
+            // 第 2 次：解码卡顿触发自动重连（2/2）
+            app.onDecodeStalled(2)
+            awaitCondition("第 2 次自动重连建立第 3 代") { app.session.value?.generation == 3 }
+            assertNull("第 2 次仍在预算内，不发布恢复提示", app.selfHealAlert.value)
+
+            // 第 3 次：超出上限（>2），不再自动重连，而是发布 selfHealAlert
+            app.onSustainedBlackScreen(3)
+            val alert = app.selfHealAlert.value
+            assertNotNull("超过 2 次上限必须发布自愈恢复提示", alert)
+            assertEquals(DesktopApp.SelfHealReason.SUSTAINED_BLACK_SCREEN, alert!!.reason)
+            assertEquals(2, alert.attemptsExhausted)
+            assertEquals("超限后不得再自动重建会话代", 3, app.session.value?.generation)
+
+            // 点击「继续观看」清空提示
+            app.dismissSelfHealAlert()
+            assertNull("dismissSelfHealAlert 后提示应清空", app.selfHealAlert.value)
+
+            // 再次超限（解码卡顿路径）→ 发布 DECODE_STALLED 提示
+            app.onDecodeStalled(3)
+            assertEquals(DesktopApp.SelfHealReason.DECODE_STALLED, app.selfHealAlert.value?.reason)
+
+            // 点击「重新连接」→ 重置提示并建立新会话代
+            app.restart(dpiOverride = null, hwaccelEnabled = null)
+            awaitCondition("手动重连建立第 4 代") { app.session.value?.generation == 4 }
+            assertNull("手动重连必须清空自愈恢复提示", app.selfHealAlert.value)
+        } finally {
+            app.stop()
+        }
+    }
+
+    @Test
+    fun `openLogFile 在支持系统打开器时打开日志并在不可用时回退展示路径`() {
+        val logFile = File(tmp.root, "desktop.log").apply { writeText("test log\n") }
+        val openedFiles = mutableListOf<File>()
+        val appWithHandler = newApp(
+            controlPort = freePort(),
+            logFile = logFile,
+            openFileWithOs = { file ->
+                openedFiles.add(file)
+                true
+            },
+        )
+        try {
+            val res = appWithHandler.openLogFile()
+            assertTrue("系统支持打开器时应返回 Opened", res is DesktopApp.LogOpenResult.Opened)
+            assertEquals(logFile.absolutePath, res.path)
+            assertEquals(listOf(logFile), openedFiles)
+        } finally {
+            appWithHandler.stop()
+        }
+
+        val appWithoutHandler = newApp(
+            controlPort = freePort(),
+            logFile = logFile,
+            openFileWithOs = { false },
+        )
+        try {
+            val res = appWithoutHandler.openLogFile()
+            assertTrue("无系统打开器时应返回 Unavailable", res is DesktopApp.LogOpenResult.Unavailable)
+            assertEquals(logFile.absolutePath, res.path)
+        } finally {
+            appWithoutHandler.stop()
+        }
+
+        val missingLog = File(tmp.root, "missing.log")
+        val appMissingLog = newApp(
+            controlPort = freePort(),
+            logFile = missingLog,
+            openFileWithOs = { true },
+        )
+        try {
+            val res = appMissingLog.openLogFile()
+            assertTrue("日志文件不存在时应返回 Unavailable 并给出路径", res is DesktopApp.LogOpenResult.Unavailable)
+            assertEquals(missingLog.absolutePath, res.path)
+        } finally {
+            appMissingLog.stop()
         }
     }
 
@@ -263,6 +388,42 @@ class DesktopAppTest {
     }
 
     /**
+     * 对端通过 ART 冒号分隔符拼接外部 DEX/APK 路径 → 会话终止。
+     */
+    @Test
+    fun `冒号拼接的 classpath 注入路径被拒绝并终止会话`() {
+        val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+        val phone = NoShizukuPhone(
+            scope,
+            vdServerJarPath = "/sdcard/DiLinkAuto/vd-server.jar:/data/local/tmp/canary.jar",
+        )
+        val logLines = Collections.synchronizedList(mutableListOf<String>())
+        val app = newApp(
+            phone.port,
+            logLines,
+            settings = DesktopSettings(devMode = true),
+        )
+        try {
+            app.start()
+            val session = awaitSession(app)
+            awaitCondition("假手机收到握手请求") { phone.handshakeReceived.isCompleted }
+
+            awaitCondition("会话因冒号 classpath 注入而终止（DISCONNECTED）") {
+                session.state.value == SessionState.DISCONNECTED
+            }
+            assertFalse("越界路径（未到过 STREAMING）不得触发自动关窗", session.sessionEnded.value)
+            assertTrue(
+                "日志里应说明 jar 路径被拒: ${synchronized(logLines) { logLines.toList() }}",
+                synchronized(logLines) { logLines.any { it.contains("白名单") && it.contains("vd-server.jar") } },
+            )
+        } finally {
+            app.stop()
+            phone.close()
+            scope.cancel()
+        }
+    }
+
+    /**
      * 手机下发非标准 adb 端口 → 会话终止。
      *
      * 端口拼进 `adb connect <host>:<port>`：对端写任意值就能让本端去连它选定的
@@ -311,7 +472,12 @@ class DesktopAppTest {
         val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
         val phone = NoShizukuPhone(scope, vdWidth = -1, vdHeight = Int.MAX_VALUE)
         val logLines = Collections.synchronizedList(mutableListOf<String>())
-        val app = newApp(phone.port, logLines, settings = DesktopSettings(devMode = true))
+        val app = newApp(
+            phone.port,
+            logLines,
+            settings = DesktopSettings(devMode = true),
+            adbDeployer = AdbDeployer(runner = FakeAdbRunner(), sleep = { _ -> }),
+        )
         try {
             app.start()
             awaitSession(app)
@@ -338,6 +504,64 @@ class DesktopAppTest {
         }
     }
 
+    @Test
+    fun `未配置手机 IP 时启动保持空闲且 connect 会落盘并启动会话`() {
+        val app = newApp(freePort(), phoneHost = "")
+        try {
+            app.start()
+            Thread.sleep(150)
+
+            assertNull("未配置主机时 phoneHost 应为 null", app.phoneHost)
+            assertNull("未配置主机时不得启动会话", app.session.value)
+
+            app.connect(host = "127.0.0.1", devMode = true)
+            val session = awaitSession(app)
+            assertEquals("127.0.0.1", app.phoneHost)
+            assertTrue(app.devMode)
+            assertEquals(listOf("127.0.0.1"), app.recentHosts)
+            assertEquals(1, session.generation)
+
+            val saved = DesktopSettingsStore(configFile).load {}
+            assertEquals("127.0.0.1", saved.devPhoneIp)
+            assertTrue(saved.devMode)
+            assertEquals(listOf("127.0.0.1"), saved.recentHosts)
+        } finally {
+            app.stop()
+        }
+    }
+
+    @Test
+    fun `restart 支持同时更新手机 IP 与 dev_mode 并持久化`() {
+        val app = newApp(freePort(), settings = DesktopSettings(devPhoneIp = "127.0.0.1", devMode = false))
+        try {
+            app.start()
+            awaitSession(app)
+
+            app.restart(
+                dpiOverride = 240,
+                hwaccelEnabled = true,
+                phoneHost = "127.0.0.1",
+                devMode = true,
+            )
+            awaitCondition("重连完成") { app.session.value?.generation == 2 }
+
+            assertEquals("127.0.0.1", app.phoneHost)
+            assertTrue(app.devMode)
+            assertEquals(240, app.startupDpi)
+            assertTrue(app.startupHwaccel)
+            assertEquals(listOf("127.0.0.1"), app.recentHosts)
+
+            val saved = DesktopSettingsStore(configFile).load {}
+            assertEquals("127.0.0.1", saved.devPhoneIp)
+            assertTrue(saved.devMode)
+            assertEquals(240, saved.startupDpi)
+            assertTrue(saved.startupHwaccel)
+            assertEquals(listOf("127.0.0.1"), saved.recentHosts)
+        } finally {
+            app.stop()
+        }
+    }
+
     // ─── 辅助 ───
 
     private val configFile: File get() = File(tmp.root, "config.json")
@@ -348,11 +572,15 @@ class DesktopAppTest {
         videoPort: Int = freePort(),
         inputPort: Int = freePort(),
         settings: DesktopSettings = DesktopSettings(),
+        logFile: File? = null,
+        openFileWithOs: (File) -> Boolean = { false },
+        phoneHost: String = "127.0.0.1",
+        adbDeployer: AdbDeployer = AdbDeployer(),
     ): DesktopApp {
         val collected = logLines
         val log = DesktopLog(
-            file = null,
-            fileEnabled = false,
+            file = logFile,
+            fileEnabled = logFile != null,
             echoToConsole = collected != null,
             console = { line -> collected?.add(line) },
         )
@@ -361,7 +589,7 @@ class DesktopAppTest {
             settings = settings,
             log = log,
             initialConfig = DesktopConfig(
-                phoneHost = "127.0.0.1",
+                phoneHost = phoneHost,
                 controlPort = controlPort,
                 videoPort = videoPort,
                 inputPort = inputPort,
@@ -369,6 +597,8 @@ class DesktopAppTest {
                 viewportHeight = 720,
                 connectTimeoutMs = 3_000,
             ),
+            openFileWithOs = openFileWithOs,
+            adbDeployer = adbDeployer,
         )
     }
 
@@ -422,6 +652,8 @@ private class StreamingPhone(
         }
     }
 
+    private val sessionAuthToken = VdSessionAuth.newAuthToken()
+
     private val response = HandshakeResponse(
         accepted = true,
         deviceName = "StreamingPhone",
@@ -431,6 +663,9 @@ private class StreamingPhone(
         adbPort = Ports.ADB_PORT,
         connectionMethod = CONNECTION_METHOD_SHIZUKU,
         vdDpi = 240,
+        vdServerJarSha256 = "0123456789abcdef".repeat(4),
+        sessionAuthToken = sessionAuthToken,
+        lifecycleToken = VdLifecycle.encodeAuthTokenHex(VdLifecycle.generateAuthToken()),
     )
 
     val port: Int get() = (control.localAddress as InetSocketAddress).port
@@ -449,6 +684,7 @@ private class StreamingPhone(
                         continue
                     }
                     channel.configureBlocking(false)
+                    VdSessionAuth.readAndVerifyServerHandshake(channel, sessionAuthToken)
                     // 挂住即可：桌面端只要求连接成功，无数据交换。
                 }
             }
@@ -492,6 +728,28 @@ private class StreamingPhone(
 }
 
 /**
+ * 无真实设备的假 adb 执行器：仅让 DesktopApp 部署链路走到 argv 日志，避免依赖本机设备。
+ */
+private class FakeAdbRunner : AdbRunner {
+    override fun run(
+        args: List<String>,
+        waitForExit: Boolean,
+        timeoutMs: Long,
+        onOutput: (String) -> Unit,
+    ): Boolean {
+        val command = args.getOrNull(3)
+        return when {
+            args.firstOrNull() == "connect" -> true
+            command?.contains(VdDeploy.VERIFY_OK_MARKER) == true -> true
+            command == VdDeploy.PROBE_EXIT_CODE_COMMAND -> false
+            else -> true
+        }
+    }
+
+    override fun killAll() = Unit
+}
+
+/**
  * 无 Shizuku 的假手机：只接控制口，回一条 `connectionMethod=USB_ADB` 的接受响应，
  * **不**发 `VD_PORTS_BOUND`。驱动的正是"由本端用 adb 部署 VD"那条路径 ——
  * 部署闸门（dev_mode）拒绝后，桌面端应当立刻终止会话。
@@ -499,9 +757,11 @@ private class StreamingPhone(
 private class NoShizukuPhone(
     scope: CoroutineScope,
     private val adbPort: Int = Ports.ADB_PORT,
-    private val vdServerJarPath: String = "",
+    private val vdServerJarPath: String = VdDeploy.JAR_PATH,
+    private val vdServerJarSha256: String = "0123456789abcdef".repeat(4),
     private val vdWidth: Int = 0,
     private val vdHeight: Int = 0,
+    private val lifecycleToken: String = VdLifecycle.encodeAuthTokenHex(VdLifecycle.generateAuthToken()),
 ) : Closeable {
 
     private val server = ServerSocketChannel.open().apply {
@@ -530,10 +790,13 @@ private class NoShizukuPhone(
                     virtualDisplayId = 7,
                     adbPort = adbPort,
                     vdServerJarPath = vdServerJarPath,
+                    vdServerJarSha256 = vdServerJarSha256,
                     connectionMethod = CONNECTION_METHOD_USB_ADB,
                     vdDpi = 240,
                     vdWidth = vdWidth,
                     vdHeight = vdHeight,
+                    sessionAuthToken = VdSessionAuth.newAuthToken(),
+                    lifecycleToken = lifecycleToken,
                 ).encode(),
             )
         }

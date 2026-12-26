@@ -89,6 +89,29 @@ class FrameCodecWriteTimeoutTest {
     }
 
     /**
+     * gathering write 版本的慢但有进展测试：header + payload 组合写入时，
+     * 每次进展间隔远小于 deadline、总时长超过 deadline → 进展重置 deadline 且不抛异常。
+     */
+    @Test
+    fun slowButSteadyGatheringProgressDoesNotThrow() {
+        val headerBytes = ByteArray(FrameCodec.HEADER_SIZE) { it.toByte() }
+        val payloadBytes = ByteArray(PAYLOAD_BYTES) { (it and 0xFF).toByte() }
+        val totalExpected = headerBytes.size + payloadBytes.size
+        val ch = ScriptedChannel(totalExpected, CHUNK_BYTES, PACE_MS)
+
+        val startedAt = System.nanoTime()
+        NioWriter.writeAll(
+            ch,
+            arrayOf(ByteBuffer.wrap(headerBytes), ByteBuffer.wrap(payloadBytes)),
+            DEADLINE_NS,
+        )
+        val elapsedMs = (System.nanoTime() - startedAt) / 1_000_000
+
+        assertTrue("总耗时 ${elapsedMs}ms 应超过 ${DEADLINE_NS / 1_000_000}ms deadline", elapsedMs >= DEADLINE_NS / 1_000_000)
+        assertEquals("应写出全部 header + payload", totalExpected, ch.writtenBytes)
+    }
+
+    /**
      * 脚本化 [SocketChannel]（仅测试用）：`write` 按时间片返回「零进展」或一批进展，
      * 由调用 `writeAll` 的写线程自己产生进展节奏，因此不依赖任何辅助线程被调度。
      *
@@ -99,7 +122,7 @@ class FrameCodecWriteTimeoutTest {
     private class ScriptedChannel(
         private val totalBytes: Int,
         private val chunkBytes: Int,
-        private val gapMs: Long
+        private val gapMs: Long,
     ) : SocketChannel(SelectorProvider.provider()) {
 
         private var written = 0
@@ -124,7 +147,27 @@ class FrameCodecWriteTimeoutTest {
 
         override fun read(dsts: Array<out ByteBuffer>, offset: Int, length: Int): Long = 0L
 
-        override fun write(srcs: Array<out ByteBuffer>, offset: Int, length: Int): Long = 0L
+        override fun write(srcs: Array<out ByteBuffer>, offset: Int, length: Int): Long {
+            if (written >= totalBytes) return 0L
+            if (System.nanoTime() < nextProgressAt) return 0L
+            var budget = minOf(chunkBytes, totalBytes - written)
+            var totalWrittenThisCall = 0L
+            for (i in offset until offset + length) {
+                if (budget <= 0) break
+                val src = srcs[i]
+                val n = minOf(budget, src.remaining())
+                if (n > 0) {
+                    src.position(src.position() + n)
+                    budget -= n
+                    totalWrittenThisCall += n
+                }
+            }
+            if (totalWrittenThisCall > 0L) {
+                written += totalWrittenThisCall.toInt()
+                nextProgressAt = System.nanoTime() + gapMs * 1_000_000L
+            }
+            return totalWrittenThisCall
+        }
 
         override fun socket(): Socket = throw UnsupportedOperationException("脚本化通道不支持真实 socket")
 

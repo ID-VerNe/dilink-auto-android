@@ -1,0 +1,123 @@
+package com.dilinkauto.desktop.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.Density
+import com.dilinkauto.desktop.config.ProbeResult
+import com.dilinkauto.desktop.display.DesktopScreen
+import org.jetbrains.skia.EncodedImageFormat
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+
+/**
+ * 使用 Compose Desktop 的无头 [ImageComposeScene] 验证连接向导与显示设置页可正常渲染、
+ * 无布局/组合异常；传入 `-DscreenshotDir=/tmp` 时顺带输出 PNG 截图供视觉核验。
+ */
+class ConnectionSetupRenderTest {
+
+    @Test
+    fun renderConnectionSetupAndDisplaySettings_succeeds() {
+        val outDir = (System.getProperty("screenshotDir") ?: System.getenv("SCREENSHOT_DIR"))
+            ?.takeIf { it.isNotBlank() }
+            ?.let(::File)
+        outDir?.mkdirs()
+
+        val setupBytes = renderScene(1280, 800) {
+            Row(Modifier.fillMaxSize().background(Palette.Backdrop)) {
+                NavRail(
+                    view = DesktopView.SETUP,
+                    onSelectView = {},
+                    onGoHome = {},
+                    onGoBack = {},
+                    onGoRecent = {},
+                )
+                Box(Modifier.fillMaxSize()) {
+                    ConnectionSetupView(
+                        initialHost = "192.168.43.1",
+                        initialDevMode = false,
+                        recentHosts = listOf("192.168.43.1", "192.168.1.104"),
+                        onConnect = { _, _ -> },
+                        onOpenDisplaySettings = {},
+                        initialProbeState = ConnectionProbeUiState.Done(
+                            ProbeResult.Reachable(port = 9637, latencyMs = 12),
+                        ),
+                    )
+                }
+            }
+        }
+        assertTrue("ConnectionSetupView 渲染输出不应为空", setupBytes.isNotEmpty())
+        outDir?.let { File(it, "dilink-connection-setup.png").writeBytes(setupBytes) }
+
+        val displayBytes = renderScene(1280, 800) {
+            Row(Modifier.fillMaxSize().background(Palette.Backdrop)) {
+                NavRail(
+                    view = DesktopView.DISPLAY,
+                    onSelectView = {},
+                    onGoHome = {},
+                    onGoBack = {},
+                    onGoRecent = {},
+                )
+                Box(Modifier.fillMaxSize()) {
+                    DisplaySettingsView(
+                        state = DisplayPanelState(
+                            phoneHost = "192.168.43.1",
+                            devMode = true,
+                            screens = listOf(
+                                DesktopScreen(
+                                    index = 0,
+                                    x = 0,
+                                    y = 0,
+                                    width = 1920,
+                                    height = 1080,
+                                    isPrimary = true,
+                                ),
+                            ),
+                            fullscreen = false,
+                            dpi = 240,
+                            hwaccel = true,
+                            hardwareInUse = true,
+                            keepAwake = true,
+                            keepAwakeSupported = true,
+                            phoneScreenOn = false,
+                            phoneScreenEnabled = true,
+                        ),
+                        onToggleFullscreen = {},
+                        onMoveToScreen = {},
+                        onToggleKeepAwake = {},
+                        onTogglePhoneScreen = {},
+                        onOpenConnectionSetup = {},
+                        onApplyAndReconnect = { _, _, _, _ -> },
+                    )
+                }
+            }
+        }
+        assertTrue("DisplaySettingsView 渲染输出不应为空", displayBytes.isNotEmpty())
+        outDir?.let { File(it, "dilink-display-settings.png").writeBytes(displayBytes) }
+    }
+
+    private fun renderScene(
+        width: Int,
+        height: Int,
+        content: @androidx.compose.runtime.Composable () -> Unit,
+    ): ByteArray {
+        val scene = ImageComposeScene(
+            width = width,
+            height = height,
+            density = Density(1f),
+            content = content,
+        )
+        return try {
+            val image = scene.render()
+            val data = image.encodeToData(EncodedImageFormat.PNG)
+                ?: error("PNG 编码失败")
+            data.bytes
+        } finally {
+            scene.close()
+        }
+    }
+}

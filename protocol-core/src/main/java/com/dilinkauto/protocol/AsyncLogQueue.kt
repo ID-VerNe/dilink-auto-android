@@ -44,7 +44,7 @@ class AsyncLogQueue<T : Any>(capacity: Int = Channel.UNLIMITED) {
      * Suspends while empty; returns when the channel is [close]d or the
      * calling coroutine is cancelled.
      */
-    suspend fun consume(sink: (T) -> Unit) {
+    suspend fun consume(sink: suspend (T) -> Unit) {
         for (item in channel) {
             pending.decrementAndGet()
             sink(item)
@@ -53,7 +53,9 @@ class AsyncLogQueue<T : Any>(capacity: Int = Channel.UNLIMITED) {
 
     /** Best-effort discard of everything currently queued (used by log rotate). */
     fun clear() {
-        while (channel.tryReceive().isSuccess) { pending.decrementAndGet() }
+        while (channel.tryReceive().isSuccess) {
+            pending.decrementAndGet()
+        }
     }
 
     /** Close the channel — a running [consume] loop terminates. */
