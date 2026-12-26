@@ -333,6 +333,15 @@ Project created. Screen mirroring on emulators.
 
 The upstream repo went quiet after `v0.18.0-dev` (2026-05-09). This repository (`ID-VerNe/dilink-auto-android`) was historically forked from upstream in 2026-05; on 2026-11-01 it left the GitHub fork network (`isFork=false`, `parent=null`) and is now maintained as an independent project. The changes below target Chinese ROM phones (Xiaomi HyperOS, Meizu, etc.) paired with BYD DiLink car head units. The reference car is a BYD Qin PLUS DM-i 2023 Champion 55KM Leading trim — DiLink 4.0 low-spec (Snapdragon 439, 8x Cortex-A53, Adreno 505, 4GB RAM, 16GB eMMC, 1280x800, 2.4GHz-only WiFi, Android 9 / API 28, H.264 hardware decode capped at 1080p). All work is on `main` (git-flow develop model dropped). Sections below are newest-first.
 
+### 2026-12-25 ~ 2026-12-26 — 质量、安全、性能与无障碍集中加固（#399–#474）
+
+- **发版与 CI/CD 门禁**：落地车机端握手自动推送更新（#399）与自动发版评审整改（#401）；发布流水线拆分为 `verify`（#406，复用 `verify-reusable.yml` 只读阻塞）→ 只读 `build`（签名、证书/版本断言与产物上传）→ 写权限 `publish`（#402）；主 CI 增加 PR 并发取消、四条并行门禁（`lint` / `build-and-test` / `script-tests` #404 / `test-desktop` #444）与统一汇总 `ci-gate`（#405）；复用 runner Android SDK 并启用 Gradle 缓存与并行（#410）；全 6 模块接入 Detekt 基线与 Spotless ktlint（#436），四模块全面启用 Android Lint 与分模块基线（#439）；清理 46 项未使用资源并将 `UnusedResources` 升级为 `:app-client` / `:app-server` Lint `error` 门禁（#465 / #469）。
+- **安全加固**：`vd-server.jar` 迁移至 shell 私有目录 `VdDeploy.JAR_PATH`（`/data/local/tmp/dilink-auto/vd-server.jar`），与 `/sdcard/DiLinkAuto` 隔离并强制路径白名单与 SHA-256 校验（#407 / #420）；无 Shizuku 场景下车机端改由内嵌 assets 经 ADB stdin 暂存 JAR，修复 TCP 校验 fail-open（issue #470，PR #471）；`screen_off_timeout` 强制严格整数校验与私有快照路径（#408）；协议层 `requirePackageName` 统一校验包名并隔离图标缓存路径（#409）；`CityResolver` / `WeatherProvider` 日志脱敏 HTTP URL 查询参数（#411）；`UsbAdbKeyStore` 移除 `/sdcard/` 密钥迁移并强制应用私有 owner-only 权限（#413）；视频/输入/音频与回环生命周期通道全面落地 `VdSessionAuth` 256-bit 每会话随机密钥（经 `DILINK_AUTH_TOKEN` 环境变量传入，fail-closed）、`CAR_HOST` 绑定、应用白名单强制与卸载中继（#414 / #430）。
+- **性能优化**：桌面端 `SwingVideoView` 改用三缓冲交换与直接栅格拷贝（#431）；`Connection.sendFrame` 增加同步 `trySend` 快路径与有序回退（#443）；手机端白名单图标改为异步加载 + 有界 LRU 缓存（#445）且先按白名单过滤再编码图标（#450）；`GlPipeline` 按周期缓存诊断开关并短路环境变量检查（#448）；车机端 `AppIconCache` 改为纯内存并在解码后释放源 PNG 字节，消除 eMMC I/O（#449）；`NioWriter` / `FrameCodec` 新增 gathering write 重载（#457）；`CarIpLocator` 改用有界并发去重探测（#458）；`LAUNCH_APP` / `APP_INFO` 阻塞 shell 命令卸载至有界串行执行器（#460）；状态读取下沉至叶节点并稳定回调减少无关重组（#464）。
+- **无障碍与键盘/焦点体验**：桌面端新增焦点环与键盘事件桥接（#422）；`PhoneScreenMask` 补齐键盘显露、焦点隔离与可读提示（#432）；共享 UI 原语补齐无障碍语义（#433）；落地 WCAG 调色板 token、边框与焦点指示器（#437）；三端接入 `liveRegion` 状态播报（#438）；补齐控件标签、持久输入标签与镜像屏无障碍（#441）；新增自适应无障碍布局原语并支持 200% 字体缩放（#442）。
+- **车机 / 手机 / 桌面端 UI 与交互打磨**：车机崩溃日志延至握手后无条件回传并补齐手机轮转日志 `.log` 后缀（#415）；手机白名单页补齐图标/加载/筛选（#416）；车机 Eject 按钮隔离、断连二次确认与冷启动重置标记（#417）；实时连接阶段状态、手动连接失败恢复与热点 IP 刷新（#418）；桌面端分阶段加载视图与非破坏性断连恢复（#419）及引导式连接向导（#446）；车机新增可折叠迷你播放器浮层（#421）、`MediaSession`/音频焦点与手机 `MEDIA_ACTION` 分发（#423）、横屏紧凑空调弹窗 + 44dp 信息栏 chip + 48dp 触控热区（#425 / #447）、常驻导航栏自适应应用快捷入口（#428）、44dp 紧凑顶部工具栏 + 52dp 媒体条 + 置顶徽章（#435）、连接启动页聚焦与设置抽屉（#453）以及语义化日/夜主题（跟随系统 + 手动覆盖，#454）；手机引导页升级为可滚动脚手架、支持返回导航与 Android 13+ 通知权限步骤（#429），车机安装进度改为枚举驱动、粘性错误与内联手动 IP（#426）；车机追踪网关轮询 Job 防重复打断建连（#440）并改为挂起式节流日志回传与握手优先（#451）。
+- **代码健康、API 迁移与测试稳定性**：提取共享 TCP ADB 退避重试辅助（#456）与 `VirtualDisplayClient` 生命周期写入辅助（#461）；删除零调用方废弃别名与 `InputInjectionService` 冗余成员（#459）；跨 5 模块清理未读状态与死代码（#463）；完成 AndroidX Compat 迁移——`PackageInfoCompat.getLongVersionCode`（#462）、NSD 与 DHCP/LinkProperties 就地迁移（#466）、`Intent`/UI/广播接收器迁移（#468）；`ShizukuVdDeployerTest` 改用设备侧 POSIX 路径（#469）；消除 `CarTouchSenderTest` 与 `ConnectionBackpressureTest` 计数竞态，修复 CI 偶发假红（issue #472，PR #474）。
+
 ### 2026-11-18 ~ 2026-12-05 — 独立演进期（59 个提交）
 
 2026-11-01 仓库脱离 GitHub fork 网络（`isFork=false`、`parent=null`）；2026-11-17 之后上游与本地各自演进，本段只记本仓库的方向。
@@ -654,14 +663,15 @@ The 2026-10-09 full-project security audit re-reviewed the codebase treating eve
 
 ## Architecture (Current)
 
-### 当前编码 / 解码参数对照表（main @ e7cfe961 核对，2026-12-22）
+### 当前编码 / 解码参数对照表（main @ ed4c3c84 核对，2026-12-26）
 
 | 参数 | 当前值 | 代码锚点 |
 |---|---|---|
 | 目标帧率 | 20 fps | `protocol-core/.../VideoConfig.kt:15`（`TARGET_FPS`）；`:49` `FRAME_INTERVAL_MS` |
-| I-frame 间隔 | 3 s | `vd-server/.../PipelineServer.kt:273`（`I_FRAME_INTERVAL`）；`:466` 传入编码器 |
+| I-frame 间隔 | 3 s | `vd-server/.../PipelineServer.kt:345`（`I_FRAME_INTERVAL`）；`:572` 传入编码器 |
 | 解码帧队列 | 8 帧 | `app-server/.../decoder/VideoDecoder.kt:1129`（`FRAME_QUEUE_CAPACITY`）；`:87` 建队 |
-| VD 日志路径 | `/sdcard/DiLinkAuto/vd-server.log` | `protocol-core/.../VdDeploy.kt:82`（`DIR_PATH`）、`:84`（`LOG_NAME`）、`:87`（`LOG_PATH`） |
+| VD JAR 路径 | `/data/local/tmp/dilink-auto/vd-server.jar` | `protocol-core/.../VdDeploy.kt:91`（`JAR_DIR_PATH`）、`:101`（`JAR_PATH`，shell 私有目录 + SHA-256 校验） |
+| VD 日志路径 | `/sdcard/DiLinkAuto/vd-server.log` | `protocol-core/.../VdDeploy.kt:85`（`DIR_PATH`）、`:93`（`LOG_NAME`）、`:102`（`LOG_PATH`） |
 
 ```
 Phone (Chinese ROM — Xiaomi HyperOS / Meizu etc., Android 14+)
@@ -674,7 +684,7 @@ Phone (Chinese ROM — Xiaomi HyperOS / Meizu etc., Android 14+)
 │   │   ├── Smart network callback (ClientNetworkMonitor, TRANSPORT_WIFI only)
 │   │   └── FileLog: /sdcard/DiLinkAuto/client.log (rotation, 10 max)
 │   ├── VirtualDisplayClient — lifecycle-only
-│   │   ├── startListening() — synchronous ServerSocket on 127.0.0.1:19647 (loopback; non-loopback peers refused)
+│   │   ├── startListening() — synchronous ServerSocket on 127.0.0.1:19647 (loopback + 256-bit per-session token auth)
 │   │   ├── acceptConnection() — NIO non-blocking accept
 │   │   ├── Reads MSG_DISPLAY_READY (displayId + direct-injection flag)
 │   │   ├── Sends VD_PORTS_BOUND to car on display ready
@@ -682,11 +692,11 @@ Phone (Chinese ROM — Xiaomi HyperOS / Meizu etc., Android 14+)
 │   ├── PhoneDisplayRestorer — Shizuku → wakeUp → FLAG_TURN_SCREEN_ON → wake lock
 │   └── AllowlistScreen / ApkInstaller / AppVersion / Versioning / UpdateManager
 │
-├── VD Server (app_process, shell UID 2000, vd-server.jar)
+├── VD Server (app_process, shell UID 2000, /data/local/tmp/dilink-auto/vd-server.jar)
 │   ├── PipelineServer — process entry point + lifecycle owner
 │   │   ├── Binds 9638 (video), 9639 (input), and 9640 (audio) on 0.0.0.0 via PortAcceptor
-│   │   ├── Accepts car's video, input, and audio connections directly (CAR_HOST pinned)
-│   │   ├── Reverse-connects lifecycle to phone localhost:19647
+│   │   ├── Accepts car's video, input, and audio connections directly (CAR_HOST pinned + VdSessionAuth per-session token)
+│   │   ├── Reverse-connects lifecycle to phone localhost:19647 (per-session token auth)
 │   │   ├── VideoEncoderSelector: candidate-ordered pick (Codec2 before legacy OMX), CBR 4Mbps Main, I-frame 3s
 │   │   ├── AudioPipeline: REMOTE_SUBMIX capture, AudioEncoderSelector AAC-LC, 46.875 fps synthetic silence pacing
 │   │   ├── ProcessWatchdog: forces cleanup() if pipeline hangs in native MediaCodec, watches stop-sentinel
@@ -705,9 +715,9 @@ Car (BYD DiLink 4.0, Snapdragon 439, Android 9 / API 28, 1280x800)
 │   ├── CarConnectionService — parallel WiFi + USB/TCP ADB tracks (slimmed to 407 lines)
 │   │   ├── CarSessionCoordinator: manages 9637 (control), 9638 (video), 9639 (input), 9640 (audio)
 │   │   ├── CarAdbTracker: USB host ADB and TCP ADB dual tracks, reconnect bounds (noAdbCount >= 3)
-│   │   ├── CarAppListReceiver: app list parsing with AppIconLimits enforcement
+│   │   ├── CarAppListReceiver: app list parsing with requirePackageName + AppIconLimits security gate
 │   │   ├── AudioPlayer: MediaCodec AAC-LC decode, 150ms jitter buffer, AudioTrack, silence frame metrics
-│   │   ├── VdServerDeployer: shellBackground launchCommand
+│   │   ├── VdServerDeployer + VdJarStaging: embedded JAR ADB stdin staging, SHA-256 verify, shellBackground launch
 │   │   ├── HandshakeFactory.buildHandshakeRequest (initial + rotation re-handshake)
 │   │   └── startup_dpi SharedPreferences (0 = auto, [120, 480] = override)
 │   ├── VideoDecoder — createDecoderByType, 8-frame queue, keyframe priority, DecodeLivenessTracker
@@ -716,31 +726,31 @@ Car (BYD DiLink 4.0, Snapdragon 439, Android 9 / API 28, 1280x800)
 │   │   ├── post-flush IDR resync (skips P-frames until keyframe)
 │   │   ├── Feed thread at THREAD_PRIORITY_URGENT_DISPLAY
 │   │   └── debugFrameStats (decode time, queue depth) gated on LOG_TOGGLE
-│   ├── AppIconCache — prepareAll (Semaphore(4)), getPrepared (O(1)), clear() on disconnect
-│   ├── CarShell — streaming layout accepts CONNECTING && appList.isNotEmpty()
+│   ├── AppIconCache — pure in-memory cache (prepareAll Semaphore(4), source PNG freed after decode, O(1) getPrepared)
+│   ├── CarShell — streaming layout accepts CONNECTING && appList.isNotEmpty(), collapsible mini-player overlay
 │   ├── MirrorScreen — SurfaceView (not TextureView)
-│   ├── CarLaunchScreen — startup_dpi numeric input, dev-mode toggle, manual IP
+│   ├── CarLaunchScreen — connection-focused entry with settings drawer (startup_dpi, dev-mode, manual IP)
 │   ├── HomeScreen — @Immutable AppTileData, Pin-to-Top, long-press context menu
-│   ├── PersistentNavBar — three buttons only: Eject / Home / Back
-│   ├── CarLogWriter — AtomicInteger bufferCount, 10k cap, BuildConfig.DEBUG default
+│   ├── PersistentNavBar — Eject (confirmed) / Home / Back + adaptive recent app shortcuts
+│   ├── CarLogWriter — AtomicInteger bufferCount, 10k cap, BuildConfig.DEBUG default, paced suspending flush
 │   ├── CarTouchSender — TOUCH_MOVE_BATCH on input connection
 │   ├── RemoteAdbController — TcpAdbConnection (single socket)
-│   ├── CarCrashHandler — crash-pending.log → carLogSend on next connect
-│   └── CarTheme — tokenized colors, labels floored to 14sp
+│   ├── CarCrashHandler — crash-pending.log → carLogSend unconditionally after handshake
+│   └── CarTheme — semantic day/night themes (system + manual override), WCAG tokens, 14sp+ labels
 │
 Windows (x64, no JDK required — jpackage app-image bundles a JRE)
 └── DiLink Auto Desktop Receiver (app-desktop, Kotlin/JVM + Compose Desktop)
     ├── DesktopConnectionService — same state machine as the car
     │   ├── controlConnection (9637) → HandshakeFactory (viewport + evenAlign + dpiOverride)
-    │   ├── videoConnection (9638) / inputConnection (9639) direct to the VD server
+    │   ├── videoConnection (9638) / inputConnection (9639) direct to the VD server (VdSessionAuth)
     │   └── SET_DISPLAY_POWER (0x32) over the input port's Channel.CONTROL
     ├── VideoDecodePipeline — JavaCV FFmpegFrameGrabber over a custom InputStream,
     │   d3d11va hardware decode with a software-fallback watchdog + rebuild backoff
     ├── FeedGate / H264NalParser — CONFIG before IDR, skip P-frames after a rebuild
-    ├── SwingVideoView / Letterbox — double-buffered letterbox paint + mouse → TouchEvent
+    ├── SwingVideoView / Letterbox — triple-buffered raster copy + mouse/keyboard → TouchEvent
     ├── AppIconStore / AppCatalog / AppGridView — APP_LIST icons + launch
-    ├── DesktopApp — session generations (DPI / hardware-decode change replaces the session)
-    ├── AdbDeployer / ProcessAdbRunner — adb.exe deploy when the phone has no Shizuku
+    ├── DesktopApp — guided connection setup, staged loading, focus ring + keyboard bridge
+    ├── AdbDeployer / ProcessAdbRunner — adb.exe stdin staging + SHA-256 verify when phone has no Shizuku
     └── DesktopPaths / JsonConfig / DesktopLog — %APPDATA%\DiLinkAuto\, jpackage exe
 ```
 

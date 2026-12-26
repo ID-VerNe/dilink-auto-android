@@ -36,6 +36,14 @@
 | `:app-server` | 车机端 App：解码器、镜像界面、连接状态机 |
 | `:app-desktop` | Windows 桌面接收端（JavaCV/FFmpeg） |
 
+### 1.1 安全与架构硬不变量（改相关路径前必读）
+
+- **`vd-server.jar` 私有暂存与 SHA-256 校验（#407 / #420 / #470 / #471）**：可执行字节码固定位于 shell 私有目录 `VdDeploy.JAR_PATH`（`/data/local/tmp/dilink-auto/vd-server.jar`，与共享目录 `/sdcard/DiLinkAuto` 的日志/哨兵隔离）；`VdDeploy.isValidJarPath` / `sanitizeJarPath` / `requireValidJarPath` 明确拒绝 `/sdcard/`、目录穿越（`..`）与子目录。部署侧（手机 `ShizukuVdDeployer`、车机 `VdServerDeployer` + `VdJarStaging`、桌面 `AdbDeployer`）通过 `VdDeploy.stageJarFromStdinCommand` 经 stdin 写入并以 `VdDeploy.verifyJarSha256Command` 做 fail-closed SHA-256 校验；无 Shizuku 时车机端由内嵌 assets 经 ADB stdin 暂存到手机（#470 / #471）。
+- **每会话认证与 `CAR_HOST` 绑定（#414 / #430）**：`VdSessionAuth` 为视频（9638）/ 输入（9639）/ 音频（9640）以及回环生命周期通道（`127.0.0.1:19647`）强制 256-bit 每会话随机密钥（经环境变量 `DILINK_AUTH_TOKEN` 传入 `vd-server`，不进 `app_process` argv、不落 `/sdcard/`、不入日志），握手使用 `"DLA1"` 魔数与常量时间 `MessageDigest.isEqual`，未配置合法密钥一律 fail-closed 拒连；`PortAcceptor.acceptCarChannel` 同时锁定 `CAR_HOST` 对端 IP；`CarCommandRouter` 强制应用白名单校验与卸载中继。
+- **ADB 密钥仅限应用私有存储（#413）**：`UsbAdbKeyStore` 仅在应用私有目录（优先 `filesDir`，不可写时降级 `externalFilesDir` 并告警）读写并强制 owner-only 权限，绝不从 `/sdcard/DiLinkAuto/` 读取或迁移私钥。
+- **包名校验与图标缓存隔离（#409）**：协议层 `requirePackageName` 在 `CarAppListReceiver`、`AppIconCache`、`DesktopConnectionService` 强制校验合法 Android 包名，防止路径穿越（CWE-22）。
+- **AndroidX Compat 迁移规范（#462 / #466 / #468）**：版本号查询统一走 `PackageInfoCompat.getLongVersionCode`（`AppVersion` / `HandshakeFactory`）；NSD 与 DHCP/LinkProperties 就地迁移至非废弃 API（`Discovery` / `WifiGatewayProbe` / `CarIpLocator`）；`Intent`、广播接收器与系统栏/返回键统一使用 `IntentCompat`、`ContextCompat.registerReceiver`、`WindowInsetsControllerCompat` / `OnBackPressedCallback`。
+
 ## 2. 证据与验证纪律
 
 - **无证据不修复**：每条判断都要有 `文件:行号` 或可复现命令 + 原始输出。没有证据的 finding 视为虚构。
@@ -74,7 +82,7 @@ python scripts/test_release_scripts.py -v
 .\gradlew.bat :protocol-core:test :app-desktop:test
 ```
 
-`.github/workflows/build.yml` 在 push 与 PR 上并行运行四条门禁并由 `ci-gate` 汇总最终状态（PR 推送新提交会自动取消同一 PR 的旧运行，`push main` 不取消）：`lint`（四模块 Android Lint `:app-client:lintDebug :app-server:lintDebug :vd-server:lintDebug :protocol:lintDebug` + 全 6 模块 Detekt + Spotless ktlint；`:app-server`/`:vd-server` 存量基线锁定，Detekt 基线按模块锁定，Spotless ratchetFrom origin/main 且 checkout fetch-depth: 0）、`build-and-test`（发版脚本单测 + `:app-client:assembleDebug :app-client:testDebugUnitTest :vd-server:testDebugUnitTest :app-server:testDebugUnitTest :protocol-core:test :protocol:testDebugUnitTest`，`:vd-server` 承载 BuildRevisionNotInlinedTest，issue #178）、`script-tests`（`bash scripts/lib/mock-adb/run-mock-test.sh --offline-only` + `python scripts/test_release_scripts.py -v`）、`test-desktop`（`windows-latest` 执行 `:app-desktop:test`）。CI 复用 runner 预装 Android SDK，Gradle 启用 caching/parallel。`.github/workflows/build-release.yml` 通过共享的 `.github/workflows/verify-reusable.yml` 作为发版前置阻塞 `verify` job。PR 的「测试」段必须贴原始输出（不是「已通过」）。
+`.github/workflows/build.yml` 在 push 与 PR 上并行运行四条门禁并由 `ci-gate`（#405）汇总最终状态（PR 推送新提交会自动取消同一 PR 的旧运行，`push main` 不取消）：`lint`（四模块 Android Lint `:app-client:lintDebug :app-server:lintDebug :vd-server:lintDebug :protocol:lintDebug` + 全 6 模块 Detekt + Spotless ktlint；`:app-client` 与 `:app-server` 已将 `UnusedResources` 设为 `error`（#465，`app-client/build.gradle.kts:126`、`app-server/build.gradle.kts:129`），`:app-server`/`:vd-server` 存量基线锁定，Detekt 基线按模块锁定，Spotless `ratchetFrom("origin/main")` 且 checkout `fetch-depth: 0`）、`build-and-test`（发版脚本 `unittest` + `:app-client:assembleDebug :app-client:testDebugUnitTest :vd-server:testDebugUnitTest :app-server:testDebugUnitTest :protocol-core:test :protocol:testDebugUnitTest`，`:vd-server` 承载 BuildRevisionNotInlinedTest，issue #178）、`script-tests`（#404，`bash scripts/lib/mock-adb/run-mock-test.sh --offline-only` + `python scripts/test_release_scripts.py -v`）、`test-desktop`（#444，`windows-latest` 执行 `:app-desktop:test`）。CI 复用 runner 预装 Android SDK，Gradle 启用 caching/parallel（#410）。`.github/workflows/build-release.yml` 通过共享的 `.github/workflows/verify-reusable.yml` 作为发版前置阻塞 `verify` job（#406）。PR 的「测试」段必须贴原始输出（不是「已通过」）。
 
 ## 5. 现场取证
 
@@ -147,7 +155,7 @@ gh workflow run build-release.yml -R ID-VerNe/dilink-auto-android --ref main
 - 正式签名上线后**旧包不能覆盖安装**，手机与车机都要先卸载。
 - `app-client` 的 `embedServerApk` 现在按客户端变体内嵌车机包（issue #37）：release 客户端内嵌正式签名车机包，debug 客户端内嵌 debug 包；`build-release.yml` 有证书摘要比对门禁，别把这条门禁删了。
 - `:vd-server:packageVdServerJar` 是 `vd-server.jar` 的单一打包来源（同时依赖 `:protocol:bundleLibRuntimeToJarDebug` 与 `:protocol-core:jar`，固定 ZipEntry 时间戳保证可复现），release-only 构建里否则会因找不到 protocol 的 debug `classes.jar` 而 D8 失败；`app-client:buildVdServer` 与 `app-server:buildVdServerJar` 只负责把该产物复制到各自 `src/main/assets/vd-server.jar`（app-server 挂在 `preBuild`，供无 Shizuku 时经 ADB stdin 暂存到手机，issue #470）。
-- `environment: release` 当前**没有**人工审批保护规则（`/environments` 返回 `total_count: 0`），但 `build-release.yml` 已在 `release` 之前加入只读阻塞 `verify` job（复用 `verify-reusable.yml` 跑 `:app-client:lintDebug` + `:app-client:assembleDebug` + 单测，不注入签名 secret）；`verify` 通过后才会进入 `release` 自动发版，别以为有人工审批闸门。
+- `environment: release` 当前**没有**人工审批保护规则（`/environments` 返回 `total_count: 0`），但 `build-release.yml` 已拆分为 `verify → build → publish` 三段（#402 / #406）：先由只读阻塞 `verify` job（复用 `verify-reusable.yml`，不注入签名 secret）完成校验，再由 `build` job（无 `contents: write` 权限）解码 keystore、签名构建并校验证书指纹与 APK 版本号，最后由 `publish` job（挂载 `environment: release` 与 `contents: write`）发布 GitHub Release；`verify` 与 `build` 通过后会自动发版，别以为有人工审批闸门。
 - workflow 已改为 `push main` 触发、CI 现算版本（issue #390），不再用 tag 过滤器；`workflow_dispatch` 可手动补发。
 - `Leave fork network` 不可逆且无 API；本仓库 2026-11-01 实测脱离后 issues / PR / Release / secrets 均保留（只是 `parent` 变 `null`），但操作前仍建议导出备份。
 
