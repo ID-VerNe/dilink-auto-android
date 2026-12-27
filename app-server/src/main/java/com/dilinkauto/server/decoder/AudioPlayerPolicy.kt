@@ -83,6 +83,8 @@ internal fun audioRxDiagLine(
 
 /** 16-bit PCM 每样本字节数（AAC-LC 解码输出，issue #206）。 */
 internal const val AUDIO_BYTES_PER_SAMPLE = 2
+private const val PCM_BYTE_MASK = 0xFF
+private const val PCM_HIGH_BYTE_SHIFT = 8
 
 /**
  * `AudioTrack` 实际缓冲容量的换算结果（issue #206）。
@@ -363,12 +365,32 @@ internal class AudioRxDiag {
         if (n > inMaxBytesValue) inMaxBytesValue = n
     }
 
-    /** 记录一帧解码输出 PCM。 */
-    fun onOutput(pcm: ByteArray) {
+    /** 记录一帧解码输出 PCM（单趟同时判定静音与 16-bit 小端 RMS，静音帧跳过 sqrt）。 */
+    fun onOutput(pcm: ByteArray, len: Int = pcm.size) {
         outFramesValue.incrementAndGet()
-        if (isPcmSilent(pcm)) outZeroValue.incrementAndGet()
-        val rms = pcm16Rms(pcm)
-        if (rms > windowRmsMaxValue) windowRmsMaxValue = rms
+        val end = if (len <= 0) {
+            0
+        } else if (len >= pcm.size) {
+            pcm.size
+        } else {
+            len
+        }
+        var sum = 0L
+        var i = 0
+        while (i + 1 < end) {
+            val lo = pcm[i].toInt() and PCM_BYTE_MASK
+            val hi = pcm[i + 1].toInt()
+            val sample = (hi shl PCM_HIGH_BYTE_SHIFT) or lo
+            sum += sample.toLong() * sample
+            i += 2
+        }
+        val trailingNonZero = i < end && pcm[i].toInt() != 0
+        if (sum == 0L && !trailingNonZero) {
+            outZeroValue.incrementAndGet()
+        } else if (sum > 0L) {
+            val rms = kotlin.math.sqrt(sum.toDouble() / (end / 2)).toInt()
+            if (rms > windowRmsMaxValue) windowRmsMaxValue = rms
+        }
     }
 
     /** 取走本窗口最大 RMS 并复位（供 2.5 s 统计行使用）。 */
