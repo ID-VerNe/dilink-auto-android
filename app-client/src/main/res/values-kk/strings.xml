@@ -204,6 +204,10 @@
     <string name="update_check_failed">Жаңартуларды тексеру сәтсіз: %1$s</string>
     <string name="update_install_failed">Орнату сәтсіз: %1$s</string>
     <string name="update_unknown_sources_required">Алдымен белгісіз қолданбаларды орнатуға рұқсат беріңіз — рұқсат беті ашық; дайын болғанда «Қайталау» түймесін басыңыз</string>
+    <string name="updates_permission_title">Орнату рұқсаты қажет</string>
+    <string name="updates_permission_desc">DiLink Auto үшін белгісіз қолданбаларды орнатуға рұқсат беріңіз. Осы бетке оралғанда v%1$s орнатуы автоматты түрде жалғасады.</string>
+    <string name="updates_open_settings_btn">Баптауларды ашу</string>
+    <string name="updates_error_title">Жаңарту сәтсіз аяқталды</string>
     <string name="onboarding_car_installing">Автокөлік қолданбасы орнатылуда…</string>
     <string name="manual_ip">IP қолмен</string>
     <string name="car_install_ip_label">Автокөлік IP мекенжайы</string>

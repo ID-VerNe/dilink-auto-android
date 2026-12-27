@@ -202,6 +202,10 @@
     <string name="update_check_failed">Falha ao verificar atualizações: %1$s</string>
     <string name="update_install_failed">Falha na instalação: %1$s</string>
     <string name="update_unknown_sources_required">Permita primeiro a instalação de apps desconhecidos — a página de permissão está aberta; toque em «Repetir» ao concluir</string>
+    <string name="updates_permission_title">Permissão de instalação necessária</string>
+    <string name="updates_permission_desc">Permita instalar apps desconhecidos para o DiLink Auto. Ao voltar aqui, a instalação da v%1$s será retomada automaticamente.</string>
+    <string name="updates_open_settings_btn">Abrir Configurações</string>
+    <string name="updates_error_title">Falha na atualização</string>
     <string name="onboarding_car_installing">Instalando app do carro…</string>
     <string name="manual_ip">IP Manual</string>
     <string name="car_install_ip_label">Endereço IP do carro</string>

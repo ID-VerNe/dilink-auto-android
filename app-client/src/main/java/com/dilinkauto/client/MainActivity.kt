@@ -83,7 +83,8 @@ class MainActivity : ComponentActivity() {
         // already-running service is harmless but noisy. The stop flag is what keeps
         // a restore-launched recreate from PhoneDisplayRestorer) from resurrecting a service the user just stopped
         // (audit A-L21).
-        if (onboardingCompleted && !userStopped &&
+        if (onboardingCompleted &&
+            !userStopped &&
             ConnectionService.serviceState.value == com.dilinkauto.client.service.SessionState.IDLE
         ) {
             startConnectionService()
@@ -175,8 +176,9 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         // issue #391：启动/回前台自动检查更新（受 auto_check 偏好与 6h 冷却约束，
-        // 已处于下载/待安装/安装中时由状态机直接忽略）。
+        // 已处于下载/待安装/安装中/等待权限时由状态机直接忽略）；若刚授完未知来源权限则自动续装。
         if (onboardingCompleted) {
+            UpdateManager.onAppResumed()
             UpdateManager.checkForUpdate(force = false)
         }
     }
