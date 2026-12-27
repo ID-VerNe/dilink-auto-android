@@ -262,7 +262,9 @@ class DesktopConnectionServiceTest {
 
         val service = DesktopConnectionService(scope, config())
         var responseDelivered = false
+        var reportedError: SessionError? = null
         service.onHandshakeResponse = { responseDelivered = true }
+        service.onSessionError = { reportedError = it }
 
         val sessionJob = scope.launch { service.runSession() }
         try {
@@ -272,6 +274,7 @@ class DesktopConnectionServiceTest {
                 while (service.state != SessionState.DISCONNECTED) delay(20)
             }
             assertFalse(responseDelivered)
+            assertTrue("握手被拒应上报 HandshakeRejected，实际=$reportedError", reportedError is SessionError.HandshakeRejected)
         } finally {
             phone.stop()
             sessionJob.cancel()
@@ -370,12 +373,15 @@ class DesktopConnectionServiceTest {
         phone.start()
 
         val service = DesktopConnectionService(scope, config())
+        var reportedError: SessionError? = null
+        service.onSessionError = { reportedError = it }
         val sessionJob = scope.launch { service.runSession() }
         try {
             withTimeout(5_000) { phone.handshakeRequest.await() }
             withTimeout(5_000) { while (service.state != SessionState.DISCONNECTED) delay(20) }
             assertFalse("缺少会话密钥时不得连接视频口", phone.videoAccepted.isCompleted)
             assertFalse("缺少会话密钥时不得连接输入口", phone.inputAccepted.isCompleted)
+            assertTrue("缺少会话密钥应上报 InvalidAuthToken，实际=$reportedError", reportedError is SessionError.InvalidAuthToken)
         } finally {
             phone.stop()
             sessionJob.cancel()

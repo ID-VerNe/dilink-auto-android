@@ -114,11 +114,28 @@ class MirrorStateViewsTest {
         assertEquals(4, activeStepIndex(SessionState.STREAMING, true))
         assertEquals(-1, activeStepIndex(SessionState.DISCONNECTED, false))
 
-        assertTrue(phaseLabel(SessionState.IDLE, false).contains("IDLE"))
-        assertTrue(phaseLabel(SessionState.CONNECTING, false).contains("CONNECTING"))
-        assertTrue(phaseLabel(SessionState.HANDSHAKING, false).contains("HANDSHAKING"))
-        assertTrue(phaseLabel(SessionState.WAITING_VD, false).contains("WAITING_VD"))
+        val forbiddenTokens = listOf(
+            "(",
+            ")",
+            "IDLE",
+            "CONNECTING",
+            "HANDSHAKING",
+            "WAITING_VD",
+            "FIRST_FRAME",
+            "STREAMING",
+            "DISCONNECTED",
+        )
+        val allLabels = SessionState.entries.flatMap { state ->
+            listOf(phaseLabel(state, false), phaseLabel(state, true))
+        }
+        allLabels.forEach { label ->
+            assertTrue("阶段文案不应为空", label.isNotBlank())
+            forbiddenTokens.forEach { token ->
+                assertTrue("阶段文案 '$label' 不得包含原始枚举或括号标记 '$token'", !label.contains(token))
+            }
+        }
         assertTrue(phaseLabel(SessionState.STREAMING, false).contains("首帧"))
+        assertTrue(phaseLabel(SessionState.STREAMING, true).contains("投屏"))
     }
 
     @Test

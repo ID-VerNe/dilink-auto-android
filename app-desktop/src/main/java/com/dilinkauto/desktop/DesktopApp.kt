@@ -101,8 +101,8 @@ class DesktopApp(
         val streamingDurationSeconds: StateFlow<Long?>,
         /** 当前是否真在用硬解；回退软解后变 false（Phase 5b）。 */
         val hardwareDecode: StateFlow<Boolean>,
-        /** 会话异常终止或中断的原因（恢复卡片显示用）；取消/主动停机保持 null。 */
-        val lastError: StateFlow<String?>,
+        /** 会话异常终止或中断的结构化原因（恢复卡片显示用）；取消/主动停机保持 null。 */
+        val lastError: StateFlow<SessionError?>,
         private val input: InputSender,
     ) {
         fun launchApp(packageName: String) = input.launchApp(packageName)
@@ -305,7 +305,7 @@ class DesktopApp(
         if (!target.isFile) {
             return LogOpenResult.Unavailable(
                 path = path,
-                reason = "日志文件尚未生成（请确认 config.json 中 log_enabled 为 true）",
+                reason = "日志文件尚未生成，请在建立连接或出现运行记录后再试",
             )
         }
         val opened = runCatching { openFileWithOs(target) }.getOrDefault(false)
@@ -372,7 +372,7 @@ class DesktopApp(
         val streamingDurationFlow = MutableStateFlow<Long?>(null)
         val hardwareFlow = MutableStateFlow(hwaccel)
         // 恢复卡片显示用：runSession 的 catch 与推流中断原因统一汇聚到 lastError。
-        val errorFlow = MutableStateFlow<String?>(null)
+        val errorFlow = MutableStateFlow<SessionError?>(null)
         service.onSessionError = { errorFlow.value = it }
         val reachedStreaming = java.util.concurrent.atomic.AtomicBoolean(false)
         val streamingStartedAtNanos = java.util.concurrent.atomic.AtomicLong(0L)
@@ -508,11 +508,13 @@ class DesktopApp(
             log.warn(
                 TAG,
                 "手机无 Shizuku（method=${response.connectionMethod}）且未开启 dev_mode —— " +
-                    "无法部署 VD server。请在「连接设置」或「显示」页开启 ADB 开发者模式后重试",
+                    "无法部署 VD server。请前往「连接」页开启 ADB 开发者模式后重试",
             )
-            throw IOException(
-                "未开启 ADB 开发者模式（dev_mode），无法部署 VD server（手机无 Shizuku）。" +
-                    "请点击「连接设置」开启后重试。",
+            throw SessionErrorException(
+                SessionError.DeveloperModeDisabled(
+                    connectionMethod = response.connectionMethod,
+                    technicalDetail = "手机未启用 Shizuku（method=${response.connectionMethod}），且本机未开启 ADB 开发者模式",
+                ),
             )
         }
         // 对端可控字段的白名单校验（audit D-01，CRITICAL）：adbPort 与
@@ -520,9 +522,13 @@ class DesktopApp(
         // "CLASSPATH=... exec app_process ..."`。不校验 = 被 MITM / 占位的 LAN
         // 主机拿到 shell 身份的任意代码执行。两者都不做"夹紧后继续"的静默兜底 ——
         // 抛出去终止会话，让用户在日志里看到真实原因。
-        AdbDeploy.checkAdbPort(response.adbPort)
-        val jarPath = AdbDeploy.sanitizeJarPath(response.vdServerJarPath)
-        val jarSha256 = AdbDeploy.checkJarSha256(response.vdServerJarSha256)
+        validateAdbField(AdbValidationField.ADB_PORT) { AdbDeploy.checkAdbPort(response.adbPort) }
+        val jarPath = validateAdbField(AdbValidationField.JAR_PATH) {
+            AdbDeploy.sanitizeJarPath(response.vdServerJarPath)
+        }
+        val jarSha256 = validateAdbField(AdbValidationField.JAR_SHA256) {
+            AdbDeploy.checkJarSha256(response.vdServerJarSha256)
+        }
         // vdWidth/vdHeight 的钳制不在本方法里：AdbDeploy.plan 对 phoneVd*>0 的
         // 输入统一走 clampVdDimension（evenMin2 + coerceIn(2,4096)），与 D-M4
         // 共用一条实现；0/负值在那里退回视口尺寸。
@@ -540,11 +546,28 @@ class DesktopApp(
             log = { log.info("adb", it) },
         )
         if (!deployed) {
-            throw IOException(
-                "ADB 部署 VD server 失败（详见上面的 adb 日志）—— " +
-                    "请确认手机已开「无线调试」、与 PC 同网段，且 PC 上有 adb.exe",
+            throw SessionErrorException(
+                SessionError.AdbDeployFailed(
+                    host = config.phoneHost,
+                    adbPort = response.adbPort,
+                    technicalDetail = "ADB 部署投屏服务失败（${config.phoneHost}:${response.adbPort}）",
+                ),
             )
         }
+    }
+
+    private inline fun <T> validateAdbField(field: AdbValidationField, block: () -> T): T = try {
+        block()
+    } catch (e: IOException) {
+        val detail = e.message ?: "ADB 字段校验失败：$field"
+        log.warn(TAG, detail)
+        throw SessionErrorException(
+            SessionError.InvalidAdbValidationField(
+                field = field,
+                technicalDetail = detail,
+            ),
+            e,
+        )
     }
 
     private fun applyKeepAwake() {

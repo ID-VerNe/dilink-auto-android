@@ -278,6 +278,7 @@ fun DesktopWindow(app: DesktopApp, onClose: () -> Unit) {
                                     error = lastError,
                                     logNotice = logNotice,
                                     onReconnect = { app.restart(dpiOverride = null, hwaccelEnabled = null) },
+                                    onOpenConnectionSetup = { view = DesktopView.SETUP },
                                     onOpenLog = ::openLog,
                                     onOpenDisplaySettings = { view = DesktopView.DISPLAY },
                                     modifier = Modifier.fillMaxSize(),

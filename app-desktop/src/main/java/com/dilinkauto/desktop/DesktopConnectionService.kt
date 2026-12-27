@@ -19,6 +19,7 @@ import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import java.io.IOException
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
 /** 会话状态机。与车机端一致：IDLE → CONNECTING → HANDSHAKING → WAITING_VD → STREAMING。 */
@@ -68,7 +69,7 @@ class DesktopConnectionService(
      * 失败面板）用它显示具体原因。取消（restart / 关闭窗口）不算错误，不触发。
      */
     @Volatile
-    var onSessionError: ((String) -> Unit)? = null
+    var onSessionError: ((SessionError) -> Unit)? = null
 
     /**
      * 手机没有 Shizuku 时（`connectionMethod != CONNECTION_METHOD_SHIZUKU`），
@@ -103,8 +104,11 @@ class DesktopConnectionService(
     private val vdPortsBound = CompletableDeferred<Unit>()
     private val sessionEnded = CompletableDeferred<Unit>()
 
-    /** 记录首次触发 [endSession] 的原因，供推流中断后上报给恢复卡片显示。 */
-    private val disconnectReason = AtomicReference<String?>(null)
+    /** 记录首次触发 [endSession] 的结构化错误，供推流中断后上报给恢复卡片显示。 */
+    private val disconnectError = AtomicReference<SessionError?>(null)
+
+    /** 区分调用方主动 [stop] 与异常/对端断开。 */
+    private val stoppedByCaller = AtomicBoolean(false)
 
     /**
      * teardown 真正跑完的信号（audit D-L3）。
@@ -125,23 +129,7 @@ class DesktopConnectionService(
             val ctrl = openControl()
             control = ctrl
 
-            setState(SessionState.HANDSHAKING)
-            val request = HandshakeFactory.build(config)
-            ctrl.sendControl(ControlMsg.HANDSHAKE_REQUEST, request.encode())
-            log("handshake sent: ${request.deviceName} ${request.screenWidth}x${request.screenHeight} @${request.screenDpi}dpi fps=${request.targetFps} bitrate=${request.bitrate}")
-
-            val response = handshakeResponse.await()
-            if (!response.accepted) throw IOException("handshake rejected by phone")
-            sessionAuthToken = response.sessionAuthToken
-            if (!VdSessionAuth.isValidAuthToken(sessionAuthToken)) {
-                throw IOException("手机端握手响应未提供合法的会话认证密钥（fail-closed）")
-            }
-            log("handshake accepted: ${response.deviceName} vd=${response.displayWidth}x${response.displayHeight} method=${response.connectionMethod} vdDpi=${response.vdDpi}")
-            onHandshakeResponse?.invoke(response)
-
-            // 手机没有 Shizuku 时，VD server 得由本端部署（Phase 5c）。
-            // 部署可能耗时几秒（每条 adb 命令都要起一个进程），但控制连接有自己的
-            // 读/心跳协程，不会被这里挡住。
+            val response = performHandshake(ctrl)
             if (response.connectionMethod != CONNECTION_METHOD_SHIZUKU) {
                 log("method=${response.connectionMethod}（无 Shizuku）—— 由本端部署 VD server")
                 onVdDeployRequired?.invoke(response)
@@ -155,20 +143,60 @@ class DesktopConnectionService(
             connectVideoAndInput()
 
             sessionEnded.await()
-            val reason = disconnectReason.get()
-            if (reason != null && reason != STOPPED_BY_CALLER) {
-                onSessionError?.invoke(reason)
+            val error = disconnectError.get()
+            if (error != null && !stoppedByCaller.get()) {
+                onSessionError?.invoke(error)
             }
         } catch (e: CancellationException) {
             throw e
+        } catch (e: SessionErrorException) {
+            reportSessionError(e.error, e.error.technicalDetail ?: e.message)
         } catch (e: Exception) {
-            log("session error: ${e.message}")
-            onSessionError?.invoke(e.message ?: e.javaClass.simpleName)
+            val detail = sanitizeDiagnosticDetail(e.message ?: e.javaClass.simpleName, sessionAuthToken)
+            reportSessionError(SessionError.Unexpected(stage = state, technicalDetail = detail), detail)
         } finally {
             teardown()
             // D-L3：teardown 的完成信号。runSession 被取消时 Kotlin 协程依然会跑
             // finally，所以这条路径对"取消"同样有效。
             tornDown.complete(Unit)
+        }
+    }
+
+    private suspend fun performHandshake(ctrl: Connection): HandshakeResponse {
+        setState(SessionState.HANDSHAKING)
+        val request = HandshakeFactory.build(config)
+        ctrl.sendControl(ControlMsg.HANDSHAKE_REQUEST, request.encode())
+        log("handshake sent: ${request.deviceName} ${request.screenWidth}x${request.screenHeight} @${request.screenDpi}dpi fps=${request.targetFps} bitrate=${request.bitrate}")
+
+        val response = handshakeResponse.await()
+        if (!response.accepted) {
+            val target = response.deviceName.ifBlank { config.phoneHost }
+            throw SessionErrorException(
+                SessionError.HandshakeRejected(
+                    deviceName = response.deviceName,
+                    technicalDetail = "handshake rejected by phone ($target)",
+                ),
+            )
+        }
+        sessionAuthToken = response.sessionAuthToken
+        if (!VdSessionAuth.isValidAuthToken(sessionAuthToken)) {
+            throw SessionErrorException(
+                SessionError.InvalidAuthToken(
+                    stage = SessionState.HANDSHAKING,
+                    technicalDetail = "handshake response missing valid session auth token (fail-closed)",
+                ),
+            )
+        }
+        log("handshake accepted: ${response.deviceName} vd=${response.displayWidth}x${response.displayHeight} method=${response.connectionMethod} vdDpi=${response.vdDpi}")
+        onHandshakeResponse?.invoke(response)
+        return response
+    }
+
+    private fun reportSessionError(error: SessionError, rawDetail: String?) {
+        val detail = sanitizeDiagnosticDetail(rawDetail, sessionAuthToken)
+        log("session error: ${detail ?: error::class.simpleName}")
+        if (!stoppedByCaller.get()) {
+            onSessionError?.invoke(error)
         }
     }
 
@@ -187,11 +215,13 @@ class DesktopConnectionService(
         try {
             withTimeout(VD_READY_TIMEOUT_MS) { vdPortsBound.await() }
         } catch (e: TimeoutCancellationException) {
-            throw IOException(
-                "等待手机侧 VD 就绪超时（${VD_READY_TIMEOUT_MS / 1000}s）—— " +
-                    "手机侧只在成功绑定后才回 VD_PORTS_BOUND：请确认 Shizuku 可用" +
-                    "（否则需在 config.json 里设 \"dev_mode\": true 由本端用 adb 部署），" +
-                    "并检查手机侧 ${com.dilinkauto.protocol.VdDeploy.LOG_PATH}",
+            throw SessionErrorException(
+                SessionError.VirtualDisplayTimeout(
+                    timeoutMs = VD_READY_TIMEOUT_MS,
+                    technicalDetail = "timed out waiting for VD_PORTS_BOUND after ${VD_READY_TIMEOUT_MS / 1000}s " +
+                        "(device log: ${com.dilinkauto.protocol.VdDeploy.LOG_PATH})",
+                ),
+                e,
             )
         }
     }
@@ -209,7 +239,8 @@ class DesktopConnectionService(
      * "停完会话再停解码"顺序。
      */
     fun stop() {
-        endSession(STOPPED_BY_CALLER)
+        stoppedByCaller.set(true)
+        endSession(error = null)
         runCatching {
             runBlocking {
                 withTimeout(TEARDOWN_TIMEOUT_MS) { tornDown.await() }
@@ -219,11 +250,18 @@ class DesktopConnectionService(
 
     private suspend fun openControl(): Connection {
         setState(SessionState.CONNECTING)
-        val ctrl = connectWithTimeout(config.controlPort, "控制口")
+        val ctrl = connectWithTimeout(config.controlPort, SessionChannel.CONTROL)
         ctrl.onLog { log("control: $it") }
         ctrl.onFrames(Channel.CONTROL) { frame -> onControlFrame(frame) }
         ctrl.onFrames(Channel.DATA) { frame -> onDataFrame(frame) }
-        ctrl.onDisconnect { endSession("control disconnected") }
+        ctrl.onDisconnect {
+            endSession(
+                SessionError.ChannelDisconnected(
+                    channel = SessionChannel.CONTROL,
+                    technicalDetail = "control channel disconnected (${config.phoneHost}:${config.controlPort})",
+                ),
+            )
+        }
         ctrl.start(enableHeartbeat = true)
         log("control connected to ${config.phoneHost}:${config.controlPort}")
         return ctrl
@@ -232,19 +270,38 @@ class DesktopConnectionService(
     private suspend fun connectVideoAndInput() {
         val authToken = sessionAuthToken
         if (!VdSessionAuth.isValidAuthToken(authToken)) {
-            throw IOException("会话认证密钥缺失或非法，拒绝连接视频/输入端口（fail-closed）")
+            throw SessionErrorException(
+                SessionError.InvalidAuthToken(
+                    stage = SessionState.STREAMING,
+                    technicalDetail = "session auth token missing or invalid before video/input connect (fail-closed)",
+                ),
+            )
         }
-        val v = connectAuthenticatedWithTimeout(config.videoPort, "视频口", authToken)
+        val v = connectAuthenticatedWithTimeout(config.videoPort, SessionChannel.VIDEO, authToken)
         video = v
         v.onFrames(Channel.VIDEO) { frame -> onVideoFrame?.invoke(frame) }
-        v.onDisconnect { endSession("video disconnected") }
+        v.onDisconnect {
+            endSession(
+                SessionError.ChannelDisconnected(
+                    channel = SessionChannel.VIDEO,
+                    technicalDetail = "video channel disconnected (${config.phoneHost}:${config.videoPort})",
+                ),
+            )
+        }
         // 视频/输入口无心跳（协议约定），仅靠读端 EOF 感知断开。
         v.start(enableHeartbeat = false)
         log("video connected to ${config.phoneHost}:${config.videoPort}")
 
-        val i = connectAuthenticatedWithTimeout(config.inputPort, "输入口", authToken)
+        val i = connectAuthenticatedWithTimeout(config.inputPort, SessionChannel.INPUT, authToken)
         input = i
-        i.onDisconnect { endSession("input disconnected") }
+        i.onDisconnect {
+            endSession(
+                SessionError.ChannelDisconnected(
+                    channel = SessionChannel.INPUT,
+                    technicalDetail = "input channel disconnected (${config.phoneHost}:${config.inputPort})",
+                ),
+            )
+        }
         i.start(enableHeartbeat = false)
         // 注入输入通道：Channel.INPUT 走触摸，Channel.CONTROL 走 GO_HOME/GO_BACK/LAUNCH_APP
         // （与手机侧 PipelineServer.readTouchAndCommands 的约定一致）。
@@ -259,25 +316,43 @@ class DesktopConnectionService(
      * 带超时的连接建立。超时给可操作的排查提示——Phase 1a 联调时"静默卡住"
      * 无法区分"在重试"与"已死"，这里把它变成明确失败。
      */
-    private suspend fun connectWithTimeout(port: Int, label: String): Connection = try {
+    private suspend fun connectWithTimeout(port: Int, channel: SessionChannel): Connection = try {
         withTimeout(config.connectTimeoutMs) {
             Connection.connect(config.phoneHost, port, scope)
         }
     } catch (e: TimeoutCancellationException) {
-        throw IOException(
-            "连接$label ${config.phoneHost}:$port 超时（${config.connectTimeoutMs}ms）——" +
-                "请确认手机端 DiLink 已启动、IP/端口正确、且与 PC 在同一网络",
+        throw SessionErrorException(
+            SessionError.ConnectionTimeout(
+                channel = channel,
+                host = config.phoneHost,
+                port = port,
+                timeoutMs = config.connectTimeoutMs,
+                technicalDetail = "connect timeout on $channel ${config.phoneHost}:$port " +
+                    "(${config.connectTimeoutMs}ms)",
+            ),
+            e,
         )
     }
 
-    private suspend fun connectAuthenticatedWithTimeout(port: Int, label: String, authToken: String): Connection = try {
+    private suspend fun connectAuthenticatedWithTimeout(
+        port: Int,
+        channel: SessionChannel,
+        authToken: String,
+    ): Connection = try {
         withTimeout(config.connectTimeoutMs) {
             Connection.connectAuthenticated(config.phoneHost, port, authToken, scope)
         }
     } catch (e: TimeoutCancellationException) {
-        throw IOException(
-            "连接$label ${config.phoneHost}:$port 超时（${config.connectTimeoutMs}ms）——" +
-                "请确认手机端 DiLink 已启动、IP/端口正确、且与 PC 在同一网络",
+        throw SessionErrorException(
+            SessionError.ConnectionTimeout(
+                channel = channel,
+                host = config.phoneHost,
+                port = port,
+                timeoutMs = config.connectTimeoutMs,
+                technicalDetail = "authenticated connect timeout on $channel " +
+                    "${config.phoneHost}:$port (${config.connectTimeoutMs}ms)",
+            ),
+            e,
         )
     }
 
@@ -285,7 +360,11 @@ class DesktopConnectionService(
         when (frame.messageType) {
             ControlMsg.HANDSHAKE_RESPONSE -> handshakeResponse.complete(HandshakeResponse.decode(frame.payload))
             ControlMsg.VD_PORTS_BOUND -> vdPortsBound.complete(Unit)
-            ControlMsg.DISCONNECT -> endSession("phone sent DISCONNECT")
+            ControlMsg.DISCONNECT -> endSession(
+                SessionError.PhoneDisconnected(
+                    technicalDetail = "phone sent DISCONNECT on control channel",
+                ),
+            )
             else -> Unit
         }
     }
@@ -315,11 +394,20 @@ class DesktopConnectionService(
     }
 
     /** 结束会话：把三个一次性信号都收尾（已完成的重复调用是安全的 no-op）。 */
-    private fun endSession(reason: String) {
-        disconnectReason.compareAndSet(null, reason)
-        log("session ended: $reason")
-        handshakeResponse.completeExceptionally(IOException(reason))
-        vdPortsBound.completeExceptionally(IOException(reason))
+    private fun endSession(error: SessionError?) {
+        if (error != null) {
+            disconnectError.compareAndSet(null, error)
+            val detail = error.technicalDetail ?: error::class.simpleName
+            log("session ended: $detail")
+            val ex = SessionErrorException(error)
+            handshakeResponse.completeExceptionally(ex)
+            vdPortsBound.completeExceptionally(ex)
+        } else {
+            log("session ended: stopped by caller")
+            val ex = IOException("stopped by caller")
+            handshakeResponse.completeExceptionally(ex)
+            vdPortsBound.completeExceptionally(ex)
+        }
         sessionEnded.complete(Unit)
     }
 
@@ -365,7 +453,5 @@ class DesktopConnectionService(
          * "IO 协程被取消到跑不到 finally"的病态情况。
          */
         const val TEARDOWN_TIMEOUT_MS = 5_000L
-
-        private const val STOPPED_BY_CALLER = "stopped by caller"
     }
 }

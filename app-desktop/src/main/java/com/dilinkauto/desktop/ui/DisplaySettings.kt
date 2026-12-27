@@ -215,7 +215,7 @@ internal fun DisplaySettingsView(
             onCheckedChange = onToggleKeepAwake,
         )
         if (!state.keepAwakeSupported) {
-            Body("本机不支持（仅 Windows 可用；需 JNA 能加载 kernel32）")
+            Body("当前系统不支持保持常亮（仅 Windows 可用）")
         }
 
         Spacer(Modifier.height(6.dp))
