@@ -79,6 +79,20 @@ class DesktopAccessibilityContractTest {
         )
     }
 
+    @Test
+    fun shortcutDrawerIsDockedBesideSwingPanelAndUsesButtonRoleForClose() {
+        val shortcutDrawerSrc = sourceOf("app-desktop/src/main/java/com/dilinkauto/desktop/ui/ShortcutDrawer.kt")
+        assertTrue(
+            "ShortcutDrawer 关闭按钮必须声明 Role.Button",
+            shortcutDrawerSrc.contains(".clickable(role = Role.Button, onClick = onClose)"),
+        )
+        assertTrue(
+            "DesktopWindow 主视频容器必须使用 weight(1f) 与停靠式 ShortcutDrawer 并列排布（audit WIN-01）",
+            desktopWindowSrc.contains("Box(Modifier.weight(1f).fillMaxHeight())") &&
+                desktopWindowSrc.contains("ShortcutDrawer("),
+        )
+    }
+
     private fun sourceOf(relativePath: String): String {
         var dir: File? = File(".").absoluteFile
         while (dir != null) {

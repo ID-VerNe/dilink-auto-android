@@ -46,7 +46,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.DpSize
@@ -120,6 +122,7 @@ fun DesktopWindow(app: DesktopApp, onClose: () -> Unit) {
         size = DpSize(app.viewportWidth.dp + RAIL_WIDTH, app.viewportHeight.dp),
     )
     var fullscreen by remember { mutableStateOf(false) }
+    var shortcutsOpen by remember { mutableStateOf(false) }
     // 每次进入"显示"页重新枚举显示器（audit WIN-11）：拔插外接屏后列表要能刷出来；
     // 只在首次组合时枚举一次的话，用户不重启应用就看不到新屏。
     val screens = remember(view) { if (view == DesktopView.DISPLAY) Screens.list() else emptyList() }
@@ -193,11 +196,22 @@ fun DesktopWindow(app: DesktopApp, onClose: () -> Unit) {
         onCloseRequest = onClose,
         title = "DiLink Desktop — ${phoneHost ?: "未配置"}",
         state = windowState,
-        // F11 切全屏：窗口类应用的标准快捷键，不占导航栏。
+        // F11 切全屏、F1 切换快捷键面板：窗口级快捷键，不依赖特定页面。
         onKeyEvent = { event ->
-            if (event.type == KeyEventType.KeyDown && event.key == Key.F11) {
-                setFullscreen(!fullscreen)
-                true
+            if (event.type == KeyEventType.KeyDown) {
+                when (event.key) {
+                    Key.F11 -> {
+                        setFullscreen(!fullscreen)
+                        true
+                    }
+
+                    Key.F1 -> {
+                        shortcutsOpen = !shortcutsOpen
+                        true
+                    }
+
+                    else -> false
+                }
             } else {
                 false
             }
@@ -213,8 +227,10 @@ fun DesktopWindow(app: DesktopApp, onClose: () -> Unit) {
                     onGoHome = { session?.goHome() },
                     onGoBack = { session?.goBack() },
                     onGoRecent = { session?.goRecent() },
+                    shortcutsOpen = shortcutsOpen,
+                    onToggleShortcuts = { shortcutsOpen = !shortcutsOpen },
                 )
-                Box(Modifier.fillMaxSize()) {
+                Box(Modifier.weight(1f).fillMaxHeight()) {
                     val current = session
                     if (view == DesktopView.MIRROR && phoneHost == null) {
                         ConnectionSetupView(
@@ -248,10 +264,12 @@ fun DesktopWindow(app: DesktopApp, onClose: () -> Unit) {
                                         factory = {
                                             current.videoView.apply {
                                                 onToggleFullscreen = { setFullscreen(!fullscreen) }
+                                                onToggleShortcuts = { shortcutsOpen = !shortcutsOpen }
                                             }
                                         },
                                         update = { view ->
                                             view.onToggleFullscreen = { setFullscreen(!fullscreen) }
+                                            view.onToggleShortcuts = { shortcutsOpen = !shortcutsOpen }
                                         },
                                         modifier = Modifier
                                             .fillMaxSize()
@@ -390,6 +408,14 @@ fun DesktopWindow(app: DesktopApp, onClose: () -> Unit) {
                         DesktopView.MIRROR -> Unit
                     }
                 }
+                if (shortcutsOpen) {
+                    ShortcutDrawer(
+                        onClose = { shortcutsOpen = false },
+                        modifier = Modifier
+                            .width(SHORTCUT_DRAWER_WIDTH)
+                            .fillMaxHeight(),
+                    )
+                }
             }
         }
     }
@@ -431,7 +457,8 @@ internal fun VideoFailurePanel(
     }
 }
 
-/** 左侧竖向导航栏：上方是视图切换，下方是发给手机的导航键。 */
+/** 左侧竖向导航栏：上方是视图切换与手机导航键，底部固定快捷键面板开关。 */
+@Suppress("FunctionNaming", "LongParameterList")
 @Composable
 internal fun NavRail(
     view: DesktopView,
@@ -439,42 +466,80 @@ internal fun NavRail(
     onGoHome: () -> Unit,
     onGoBack: () -> Unit,
     onGoRecent: () -> Unit,
+    shortcutsOpen: Boolean = false,
+    onToggleShortcuts: () -> Unit = {},
 ) {
-    ScrollableNavColumn(
+    Column(
         modifier = Modifier
             .width(RAIL_WIDTH)
             .fillMaxHeight()
             .background(Palette.Rail),
-        contentPadding = PaddingValues(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        // 主视图切换按钮构成单选标签组，供读屏器识别为 tab 组及当前选中项。
-        Column(
-            modifier = Modifier.selectableGroup(),
+        ScrollableNavColumn(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+            contentPadding = PaddingValues(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            RailButton("镜像", onClick = { onSelectView(DesktopView.MIRROR) }, selected = view == DesktopView.MIRROR)
-            RailButton("连接", onClick = { onSelectView(DesktopView.SETUP) }, selected = view == DesktopView.SETUP)
-            RailButton("应用", onClick = { onSelectView(DesktopView.APPS) }, selected = view == DesktopView.APPS)
-            RailButton("显示", onClick = { onSelectView(DesktopView.DISPLAY) }, selected = view == DesktopView.DISPLAY)
+            // 主视图切换按钮构成单选标签组，供读屏器识别为 tab 组及当前选中项。
+            Column(
+                modifier = Modifier.selectableGroup(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                RailButton(
+                    "镜像",
+                    onClick = { onSelectView(DesktopView.MIRROR) },
+                    selected = view == DesktopView.MIRROR,
+                )
+                RailButton(
+                    "连接",
+                    onClick = { onSelectView(DesktopView.SETUP) },
+                    selected = view == DesktopView.SETUP,
+                )
+                RailButton(
+                    "应用",
+                    onClick = { onSelectView(DesktopView.APPS) },
+                    selected = view == DesktopView.APPS,
+                )
+                RailButton(
+                    "显示",
+                    onClick = { onSelectView(DesktopView.DISPLAY) },
+                    selected = view == DesktopView.DISPLAY,
+                )
+            }
+
+            Spacer(Modifier.height(4.dp))
+            Box(Modifier.fillMaxWidth().height(1.dp).background(Palette.Divider))
+            Spacer(Modifier.height(4.dp))
+
+            RailButton("主页", onGoHome, shortcutHint = "Alt+Home")
+            RailButton("返回", onGoBack, shortcutHint = "Esc/右键")
+            RailButton("最近", onGoRecent)
         }
 
-        Spacer(Modifier.height(4.dp))
         Box(Modifier.fillMaxWidth().height(1.dp).background(Palette.Divider))
-        Spacer(Modifier.height(4.dp))
-
-        RailButton("主页", onGoHome)
-        RailButton("返回", onGoBack)
-        RailButton("最近", onGoRecent)
+        Box(Modifier.fillMaxWidth().padding(8.dp)) {
+            RailButton(
+                label = "快捷键",
+                onClick = onToggleShortcuts,
+                shortcutHint = "F1",
+                active = shortcutsOpen,
+            )
+        }
     }
 }
 
+@Suppress("FunctionNaming")
 @Composable
 private fun RailButton(
     label: String,
     onClick: () -> Unit,
     selected: Boolean? = null,
+    shortcutHint: String? = null,
+    active: Boolean? = null,
 ) {
+    val isHighlighted = selected == true || active == true
     val interactionModifier = if (selected != null) {
         Modifier.selectable(
             selected = selected,
@@ -484,6 +549,11 @@ private fun RailButton(
     } else {
         Modifier.clickable(role = Role.Button, onClick = onClick)
     }
+    val semanticsModifier = if (active != null) {
+        Modifier.semantics { stateDescription = if (active) "已展开" else "已收起" }
+    } else {
+        Modifier
+    }
     val shape = RoundedCornerShape(8.dp)
     Box(
         modifier = Modifier
@@ -491,14 +561,15 @@ private fun RailButton(
             .height(IntrinsicSize.Min)
             .accessibleFocusRing(shape)
             .clip(shape)
-            .background(if (selected == true) Palette.ButtonActive else Palette.Button)
+            .background(if (isHighlighted) Palette.ButtonActive else Palette.Button)
             .border(
-                width = if (selected == true) 1.5.dp else 1.dp,
-                color = if (selected == true) Palette.Accent else Palette.Border,
+                width = if (isHighlighted) 1.5.dp else 1.dp,
+                color = if (isHighlighted) Palette.Accent else Palette.Border,
                 shape = shape,
             )
+            .then(semanticsModifier)
             .then(interactionModifier)
-            .padding(vertical = 10.dp),
+            .padding(horizontal = 4.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center,
     ) {
         if (selected == true) {
@@ -511,15 +582,46 @@ private fun RailButton(
                     .background(Palette.Accent),
             )
         }
+        RailButtonLabel(
+            label = label,
+            shortcutHint = shortcutHint,
+            highlighted = isHighlighted,
+        )
+    }
+}
+
+@Suppress("FunctionNaming")
+@Composable
+private fun RailButtonLabel(
+    label: String,
+    shortcutHint: String?,
+    highlighted: Boolean,
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+        modifier = Modifier.padding(vertical = if (shortcutHint != null) 2.dp else 6.dp),
+    ) {
         BasicText(
             label,
             style = TextStyle(
                 color = Palette.Text,
                 fontSize = 13.sp,
-                fontWeight = if (selected == true) FontWeight.SemiBold else FontWeight.Normal,
+                fontWeight = if (highlighted) FontWeight.SemiBold else FontWeight.Normal,
+                textAlign = TextAlign.Center,
             ),
-            modifier = Modifier.padding(vertical = 10.dp),
         )
+        if (shortcutHint != null) {
+            BasicText(
+                shortcutHint,
+                style = TextStyle(
+                    color = Palette.TextDim,
+                    fontSize = 10.sp,
+                    fontFamily = FontFamily.Monospace,
+                    textAlign = TextAlign.Center,
+                ),
+            )
+        }
     }
 }
 
