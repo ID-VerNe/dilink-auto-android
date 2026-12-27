@@ -132,7 +132,7 @@
     <string name="car_install_status_failed">Не атрымалася: %s</string>
     <string name="car_install_status_error">Памылка: %s</string>
     <string name="car_install_status_car_apk_not_found">APK аўтамабіля не знойдзены</string>
-    <string name="car_install_status_auth_needed">Патрабуецца аўтарызацыя — Прыміце дыялог адладкі USB на экране аўто, затым націсніце Працягнуць для паўтору</string>
+    <string name="car_install_status_auth_needed">Патрабуецца аўтарызацыя — Прыміце дыялог адладкі USB на экране аўто, затым націсніце Паўтарыць</string>
     <string name="car_install_status_invalid_ip">Няправільны IP-адрас: %1$s</string>
     <string name="car_install_status_already_in_progress">Усталяванне ўжо выконваецца</string>
 
@@ -213,4 +213,26 @@
     <string name="car_install_ip_label">IP-адрас аўтамабіля</string>
     <string name="car_install_ip_hint">Пакіньце пустым для аўтавызначэння</string>
     <string name="car_ip_hint">напрыклад, 192.168.43.100</string>
+    <!-- Readiness banner & Settings recovery -->
+    <string name="action_settings_attention">Налады, патрэбны дазволы</string>
+    <string name="readiness_permissions_needed_title">Патрэбны дазволы</string>
+    <string name="readiness_missing_one">Адсутнічае 1 дазвол: %1$s. Дайце яго для стабільнай трансляцыі і бачных элементаў кіравання.</string>
+    <string name="readiness_missing_multiple">Адсутнічаюць %1$d дазволы: %2$s. Дайце іх для стабільнай трансляцыі і бачных элементаў кіравання.</string>
+    <string name="readiness_list_and">%1$s і %2$s</string>
+    <string name="readiness_fix_in_settings">Выправіць у наладах</string>
+    <string name="perm_notifications">Апавяшчэнні</string>
+    <string name="perm_notifications_desc">Паказвае элементы кіравання падчас трансляцыі</string>
+    <string name="perm_missing_state">Не дадзена</string>
+    <string name="samsung_guide_subtitle">Крокі One UI для Аўтаблакіроўкі, батарэі і сховішча</string>
+    <string name="samsung_guide_expanded_state">Разгорнута</string>
+    <string name="samsung_guide_collapsed_state">Згорнута</string>
+    <string name="samsung_guide_step_autoblocker_title">1. Адключыце Аўтаблакіроўку</string>
+    <string name="samsung_guide_step_autoblocker_desc">Адкрыйце «Бяспека і прыватнасць → Аўтаблакіроўка» і выключыце яе, каб не блакаваўся USB ADB.</string>
+    <string name="samsung_guide_open_security">Адкрыць налады бяспекі</string>
+    <string name="samsung_guide_step_battery_title">2. Дайце рэжым батарэі «Без абмежаванняў»</string>
+    <string name="samsung_guide_step_battery_desc">Усталюйце для DiLink Auto «Без абмежаванняў», каб One UI не спыняў трансляцыю пры выключаным экране.</string>
+    <string name="samsung_guide_open_battery">Адкрыць налады батарэі</string>
+    <string name="samsung_guide_step_storage_title">3. Праверце доступ да ўсіх файлаў</string>
+    <string name="samsung_guide_step_storage_desc">Праверце доступ да ўсіх файлаў у спецыяльных правах, калі гэта патрэбна вашай зборцы One UI.</string>
+    <string name="samsung_guide_open_storage">Адкрыць доступ да файлаў</string>
 </resources>

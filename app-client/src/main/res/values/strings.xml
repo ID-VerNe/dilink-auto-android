@@ -150,7 +150,7 @@
     <string name="car_install_status_failed">Failed: %s</string>
     <string name="car_install_status_error">Error: %s</string>
     <string name="car_install_status_car_apk_not_found">Car APK not found</string>
-    <string name="car_install_status_auth_needed">Authorization required — Accept the USB debugging dialog on the car screen, then tap Continue to retry</string>
+    <string name="car_install_status_auth_needed">Authorization required — Accept the USB debugging dialog on the car screen, then tap Retry</string>
     <string name="car_install_status_invalid_ip">Invalid IP address: %1$s</string>
     <string name="car_install_status_already_in_progress">Install already in progress</string>
 
@@ -215,4 +215,26 @@
     <string name="car_install_ip_label">Car IP address</string>
     <string name="car_install_ip_hint">Leave empty to auto-detect</string>
     <string name="car_ip_hint">e.g. 192.168.43.100</string>
+    <!-- Readiness banner & Settings recovery -->
+    <string name="action_settings_attention">Settings, permissions needed</string>
+    <string name="readiness_permissions_needed_title">Permissions Needed</string>
+    <string name="readiness_missing_one">1 permission is missing: %1$s. Grant it to keep streaming reliable and foreground controls visible.</string>
+    <string name="readiness_missing_multiple">%1$d permissions are missing: %2$s. Grant them to keep streaming reliable and foreground controls visible.</string>
+    <string name="readiness_list_and">%1$s and %2$s</string>
+    <string name="readiness_fix_in_settings">Fix in Settings</string>
+    <string name="perm_notifications">Notifications</string>
+    <string name="perm_notifications_desc">Shows foreground controls while streaming</string>
+    <string name="perm_missing_state">Not granted</string>
+    <string name="samsung_guide_subtitle">One UI Auto Blocker, battery, and storage steps</string>
+    <string name="samsung_guide_expanded_state">Expanded</string>
+    <string name="samsung_guide_collapsed_state">Collapsed</string>
+    <string name="samsung_guide_step_autoblocker_title">1. Disable Auto Blocker</string>
+    <string name="samsung_guide_step_autoblocker_desc">Open Security and privacy → Auto Blocker and turn it off so USB ADB and car installation are not blocked.</string>
+    <string name="samsung_guide_open_security">Open Security Settings</string>
+    <string name="samsung_guide_step_battery_title">2. Grant Unrestricted battery</string>
+    <string name="samsung_guide_step_battery_desc">Set DiLink Auto battery usage to Unrestricted so One UI does not stop streaming when the screen turns off.</string>
+    <string name="samsung_guide_open_battery">Open Battery Settings</string>
+    <string name="samsung_guide_step_storage_title">3. Review All Files Access</string>
+    <string name="samsung_guide_step_storage_desc">Verify All Files Access in Special app access if legacy storage deployment is needed on your One UI build.</string>
+    <string name="samsung_guide_open_storage">Open All Files Access</string>
 </resources>
