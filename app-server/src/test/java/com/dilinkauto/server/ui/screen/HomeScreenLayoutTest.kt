@@ -28,7 +28,7 @@ class HomeScreenLayoutTest {
             showUtilityHeader = true,
             showExpandedMediaBar = true,
         )
-        assertEquals(237, gridHeightWithMedia)
+        assertEquals(233, gridHeightWithMedia)
         assertTrue("媒体播放时 AppGrid 高度必须 >= 225dp，实测 $gridHeightWithMedia", gridHeightWithMedia >= 225)
     }
 
@@ -37,7 +37,7 @@ class HomeScreenLayoutTest {
         val expanded = HomeLayoutBudget.availableGridHeightDp(333, showUtilityHeader = true, showExpandedMediaBar = true)
         val collapsed = HomeLayoutBudget.availableGridHeightDp(333, showUtilityHeader = true, showExpandedMediaBar = false)
         assertEquals(HomeLayoutBudget.NOW_PLAYING_BAR_HEIGHT_DP, collapsed - expanded)
-        assertEquals(289, collapsed)
+        assertEquals(285, collapsed)
     }
 
     @Test
@@ -55,8 +55,17 @@ class HomeScreenLayoutTest {
         assertFalse("常驻 app_manage_hint 文本行必须已移除", homeSrc.contains("R.string.app_manage_hint"))
         assertFalse("底部常驻 OutlinedTextField 搜索框必须已移除", homeSrc.contains("OutlinedTextField("))
         assertEquals(8, HomeLayoutBudget.GRID_TOP_PADDING_DP)
-        assertEquals(44, HomeLayoutBudget.UTILITY_HEADER_HEIGHT_DP)
+        assertEquals(48, HomeLayoutBudget.UTILITY_HEADER_HEIGHT_DP)
         assertEquals(48, HomeLayoutBudget.MIN_TOUCH_TARGET_DP)
+        assertTrue(
+            "HomeUtilityHeader 应使用 heightIn(min = 48.dp) 防止裁切",
+            homeSrc.contains(".heightIn(min = HomeLayoutBudget.UTILITY_HEADER_HEIGHT_DP.dp)"),
+        )
+        assertTrue("HomeUtilityHeader 展开搜索应使用紧凑 BasicTextField", homeSrc.contains("BasicTextField("))
+        assertFalse(
+            "HomeUtilityHeader 不得继续使用 56dp Material 3 TextField",
+            Regex("""\bTextField\(""").containsMatchIn(homeSrc),
+        )
     }
 
     @Test

@@ -91,6 +91,13 @@ internal class TextInputUiHolder(
             textInputState = textInputState,
         )
 
+    fun barVisible(onAppScreen: Boolean): Boolean =
+        textInputBarVisible(
+            visible = onAppScreen,
+            entryVisible = entryVisible(onAppScreen),
+            requested = requested,
+        )
+
     fun toggleRequested() {
         requested = !requested
     }
@@ -694,9 +701,19 @@ private fun CarContentArea(
     // 媒体元数据/播放态只在内容区读取，避免整壳层随歌曲进度重组。
     val mediaMetadata by service.mediaMetadata.collectAsState()
     val playbackState by service.playbackState.collectAsState()
-    var miniPlayerMode by remember { mutableStateOf(MiniPlayerMode.COMPACT) }
+    var mirrorOverlayState by remember { mutableStateOf(MirrorBottomOverlayState()) }
     var homeBarCollapsed by remember { mutableStateOf(false) }
     val showMedia = shouldShowNowPlaying(isConnected, mediaMetadata)
+    val textInputVisibleOnApp = textInputHolder.barVisible(currentScreen == Screen.APP)
+    val resolvedOverlayState = arbitrateMirrorBottomOverlay(
+        current = mirrorOverlayState,
+        textInputBarVisible = textInputVisibleOnApp,
+    )
+    LaunchedEffect(resolvedOverlayState) {
+        if (mirrorOverlayState != resolvedOverlayState) {
+            mirrorOverlayState = resolvedOverlayState
+        }
+    }
 
     val onPlayPause = remember(service) {
         {
@@ -758,12 +775,17 @@ private fun CarContentArea(
             }
         }
         val overlayMetadata = mediaMetadata
-        if (currentScreen == Screen.APP && showMedia && overlayMetadata != null) {
+        val showNowPlayingOverlay = currentScreen == Screen.APP &&
+            showMedia &&
+            resolvedOverlayState.nowPlayingVisible
+        if (showNowPlayingOverlay && overlayMetadata != null) {
             NowPlayingOverlay(
                 metadata = overlayMetadata,
                 playbackState = playbackState,
-                mode = miniPlayerMode,
-                onModeChange = { miniPlayerMode = it },
+                mode = resolvedOverlayState.activeMiniPlayerMode,
+                onModeChange = { mode ->
+                    mirrorOverlayState = updateMirrorMiniPlayerMode(mirrorOverlayState, mode)
+                },
                 onPlayPause = onPlayPause,
                 onNext = onNext,
                 onPrevious = onPrevious,
