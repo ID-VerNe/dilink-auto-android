@@ -119,6 +119,7 @@ class CarSessionAutoReconnectGuardTest {
         setField(coordinator, "scope", CoroutineScope(SupervisorJob() + Dispatchers.Default))
         setField(coordinator, "carPrefs", carPrefs)
         setField(coordinator, "logWriter", CarLogWriter("test-201") { null })
+        setField(coordinator, "_foregroundApp", MutableStateFlow<String?>(null))
         setField(coordinator, "_state", MutableStateFlow(CarConnectionService.State.IDLE))
         return coordinator
     }

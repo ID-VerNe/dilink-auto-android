@@ -161,6 +161,9 @@ class CarConnectionService : Service() {
 
     /** issue #337：文本输入桥状态（0 未协商/不支持，1 就绪，2 失败）。 */
     val textInputState: StateFlow<Int> get() = sessionCoordinator.textInputState
+
+    /** issue #527：VD 当前前台应用包名（null = 未知/无前台），供导航栏快捷入口排除。 */
+    val foregroundApp: StateFlow<String?> get() = sessionCoordinator.foregroundApp
     val appList: StateFlow<List<AppInfo>> get() = appListReceiver.appList
     val mediaMetadata: StateFlow<MediaMetadata?> get() = sessionCoordinator.mediaMetadata
     val playbackState: StateFlow<PlaybackState?> get() = sessionCoordinator.playbackState

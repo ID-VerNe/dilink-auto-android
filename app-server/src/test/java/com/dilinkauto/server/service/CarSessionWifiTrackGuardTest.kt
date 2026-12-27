@@ -189,6 +189,7 @@ class CarSessionWifiTrackGuardTest {
         setField(coordinator, "audioPlayer", AudioPlayer())
         setField(coordinator, "touchSender", CarTouchSender({ null }, { CarConnectionService.State.IDLE }, { _, _ -> }))
         setField(coordinator, "logWriter", CarLogWriter("test-wifi-guard") { null })
+        setField(coordinator, "_foregroundApp", MutableStateFlow<String?>(null))
         setField(coordinator, "appListReceiver", CarAppListReceiver(ContextWrapper(null)))
         setField(coordinator, "adbTrackerProvider", { adbTracker })
         setField(coordinator, "deployVdServer", {})

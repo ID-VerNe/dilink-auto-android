@@ -19,6 +19,7 @@ import java.security.SecureRandom
  *  - server (vd-server `PipelineServer`): sends AUTH + READY / STACK_EMPTY, reads STOP
  *  - phone (app-client `VirtualDisplayClient`): verifies AUTH, reads READY / STACK_EMPTY, sends STOP
  */
+@Suppress("TooManyFunctions") // 生命周期消息的编解码对集中在一处，保证三端共享同一格式定义
 object VdLifecycle {
 
     /** 传递每次会话 256-bit 生命周期鉴权令牌的进程环境变量名（绝不写入日志或共享存储）。 */
@@ -80,6 +81,18 @@ object VdLifecycle {
      */
     const val MSG_APP_UNINSTALL_REQUEST: Byte = 0x17
 
+    /**
+     * VD server → phone: VD 顶层（前台）应用变化（issue #527）。
+     *
+     * 供车机端导航栏快捷入口排除当前正在镜像的前台应用；phone 端收到后原样经
+     * `ControlMsg.APP_STARTED` 回传车机。payload 总以 1 字节标记开头（因此帧始终是
+     * `type(1) + length(4, 大端) + payload` 的长度前缀形式，与空 payload 的
+     * [MSG_STACK_EMPTY] 区分），格式见 [encodeForegroundApp] / [decodeForegroundApp]：
+     *  - `0x00`：当前无前台应用（VD home / 空栈）；
+     *  - `0x01` + UTF-8 包名（经 [requirePackageName] 校验）：当前前台应用。
+     */
+    const val MSG_APP_FOREGROUND: Byte = 0x18
+
     /** Phone → VD server: graceful shutdown request (triggers running=false → cleanup()). */
     const val CMD_STOP: Int = 0xFF
 
@@ -113,6 +126,47 @@ object VdLifecycle {
             requirePackageName(String(payload, Charsets.UTF_8))
         } catch (_: Exception) {
             null
+        }
+    }
+
+    /** [MSG_APP_FOREGROUND] payload 的解码结果；[packageName] 为 null 表示当前无前台应用。 */
+    data class ForegroundApp(val packageName: String?)
+
+    /**
+     * 编码 [MSG_APP_FOREGROUND] payload（issue #527）：`null` → `0x00`；
+     * 包名 → `0x01` + UTF-8 字节（经 [requirePackageName] 严格校验，非法包名抛异常）。
+     */
+    fun encodeForegroundApp(packageName: String?): ByteArray {
+        if (packageName == null) return byteArrayOf(0)
+        val bytes = requirePackageName(packageName).toByteArray(Charsets.UTF_8)
+        return ByteArray(1 + bytes.size).also {
+            it[0] = 1
+            bytes.copyInto(it, 1)
+        }
+    }
+
+    /**
+     * 解码 [MSG_APP_FOREGROUND] payload；标记非法、长度越界或包名非法返回 null
+     * （由调用方丢弃并记日志）。
+     */
+    fun decodeForegroundApp(payload: ByteArray): ForegroundApp? {
+        if (payload.isEmpty()) return null
+        return when (payload[0].toInt()) {
+            0 -> if (payload.size == 1) ForegroundApp(null) else null
+            1 -> {
+                if (payload.size <= 1 || payload.size > 1 + 255) {
+                    null
+                } else {
+                    try {
+                        ForegroundApp(
+                            requirePackageName(String(payload, 1, payload.size - 1, Charsets.UTF_8)),
+                        )
+                    } catch (_: Exception) {
+                        null
+                    }
+                }
+            }
+            else -> null
         }
     }
 

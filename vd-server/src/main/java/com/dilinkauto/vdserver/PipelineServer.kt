@@ -301,6 +301,11 @@ class PipelineServer(
         onRequestUninstall = { pkg ->
             lifecycle.enqueue(VdLifecycle.MSG_APP_UNINSTALL_REQUEST, VdLifecycle.encodeAppUninstallRequest(pkg))
         },
+        // issue #527：VD 顶层应用变化经 lifecycle 通道告知 phone，再由 phone 经
+        // ControlMsg.APP_STARTED 回传车机；payload 用 VdLifecycle 共享编解码。
+        onForegroundApp = { pkg ->
+            lifecycle.enqueue(VdLifecycle.MSG_APP_FOREGROUND, VdLifecycle.encodeForegroundApp(pkg))
+        },
     )
     private lateinit var glPipeline: GlPipeline
 

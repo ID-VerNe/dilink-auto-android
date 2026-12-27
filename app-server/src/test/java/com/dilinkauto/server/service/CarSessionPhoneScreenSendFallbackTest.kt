@@ -5,10 +5,10 @@ import com.dilinkauto.protocol.FrameCodec
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -76,6 +76,7 @@ class CarSessionPhoneScreenSendFallbackTest {
         // Unsafe 构造不跑字段初始化器，`state` 派生字段需单独回填，否则 service 闸门读到 null。
         setField(coordinator, "state", stateFlow.asStateFlow())
         setField(coordinator, "logWriter", CarLogWriter("test-349", { 0L }, { null }))
+        setField(coordinator, "_foregroundApp", MutableStateFlow<String?>(null))
 
         // 把 `PHONE_SCREEN_STATE` 回报 lambda 接到 service 的本地 flow（与生产接线一致）。
         val phoneHiddenField = CarConnectionService::class.java.getDeclaredField("_phoneScreenHidden")

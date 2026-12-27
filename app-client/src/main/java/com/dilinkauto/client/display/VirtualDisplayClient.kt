@@ -100,6 +100,13 @@ class VirtualDisplayClient(
     var onAppUninstallRequest: ((String) -> Unit)? = null
 
     /**
+     * issue #527：vd-server 上报的 VD 前台应用变化（[VdLifecycle.MSG_APP_FOREGROUND]）。
+     * `null` = 当前无前台应用（VD home / 空栈）。回调在 IO relay 线程执行，由
+     * ConnectionService 原样经 `ControlMsg.APP_STARTED` 回传车机。
+     */
+    var onForegroundApp: ((String?) -> Unit)? = null
+
+    /**
      * issue #337：19647 文本中继回调。返回 true 表示文本已交给手机端无 UI IME
      * （焦点就绪并成功 commit/delete/action），false 表示失败（无焦点/无 IME 服务）。
      * 回调在 IO relay 线程执行；调用方负责把 Boolean 转成 TEXT_INPUT_STATE 回传车机。
@@ -324,6 +331,7 @@ class VirtualDisplayClient(
             -> handleTextRelay(msgType)
             VdLifecycle.MSG_DISPLAY_POWER -> handleDisplayPowerRelay()
             VdLifecycle.MSG_APP_UNINSTALL_REQUEST -> handleAppUninstallRelay()
+            VdLifecycle.MSG_APP_FOREGROUND -> handleForegroundAppRelay()
             else -> {
                 FileLog.w(TAG, "Unknown VD msg type: 0x${msgType.toString(16)}")
             }
@@ -359,6 +367,22 @@ class VirtualDisplayClient(
             onAppUninstallRequest?.invoke(pkg)
         } catch (e: Exception) {
             FileLog.w(TAG, "onAppUninstallRequest failed: ${e.javaClass.simpleName}: ${e.message}")
+        }
+    }
+
+    /** issue #527：处理 vd-server 上报的 VD 前台应用变化（见 [VdLifecycle.MSG_APP_FOREGROUND]）。 */
+    private suspend fun handleForegroundAppRelay() {
+        val payload = readRelayPayload(VdLifecycle.MSG_APP_FOREGROUND)
+        val state = VdLifecycle.decodeForegroundApp(payload)
+        if (state == null) {
+            FileLog.w(TAG, "Invalid app foreground payload: len=${payload.size}")
+            return
+        }
+        FileLog.i(TAG, "App foreground from VD server: ${state.packageName ?: "<none>"}")
+        try {
+            onForegroundApp?.invoke(state.packageName)
+        } catch (e: Exception) {
+            FileLog.w(TAG, "onForegroundApp failed: ${e.javaClass.simpleName}: ${e.message}")
         }
     }
 
