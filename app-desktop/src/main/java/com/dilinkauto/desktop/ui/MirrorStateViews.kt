@@ -2,12 +2,11 @@ package com.dilinkauto.desktop.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -27,11 +26,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -157,13 +156,9 @@ internal fun StagedLoadingView(
                 activeStep = currentStep,
                 isActiveLoading = true,
             )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                CardSecondaryButton("取消连接", onClick = onCancel)
-                CardSecondaryButton("更换主机", onClick = onChangeHost)
+            WrappingActionRow {
+                ActionButton("取消连接", onClick = onCancel)
+                ActionButton("更换主机", onClick = onChangeHost)
             }
         }
     }
@@ -210,13 +205,10 @@ internal fun DisconnectRecoveryCard(
                 activeStep = -1,
                 isActiveLoading = false,
             )
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                CardPrimaryButton("重新连接", onClick = onReconnect)
-                CardSecondaryButton("打开日志", onClick = onOpenLog)
-                CardSecondaryButton("显示设置", onClick = onOpenDisplaySettings)
+            WrappingActionRow {
+                ActionButton("重新连接", onClick = onReconnect, primary = true, usePrimaryContainer = true)
+                ActionButton("打开日志", onClick = onOpenLog)
+                ActionButton("显示设置", onClick = onOpenDisplaySettings)
             }
             if (!logNotice.isNullOrBlank()) {
                 LogNoticeBanner(logNotice)
@@ -261,13 +253,10 @@ internal fun SelfHealRecoveryCard(
                 activeStep = -1,
                 isActiveLoading = false,
             )
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                CardPrimaryButton("重新连接", onClick = onReconnect)
-                CardSecondaryButton("打开日志", onClick = onOpenLog)
-                CardSecondaryButton("继续观看", onClick = onContinueWatching)
+            WrappingActionRow {
+                ActionButton("重新连接", onClick = onReconnect, primary = true, usePrimaryContainer = true)
+                ActionButton("打开日志", onClick = onOpenLog)
+                ActionButton("继续观看", onClick = onContinueWatching)
             }
             if (!logNotice.isNullOrBlank()) {
                 LogNoticeBanner(logNotice)
@@ -283,26 +272,19 @@ private fun MirrorCardBackdrop(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(Palette.Backdrop)
-            .padding(24.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        content()
-    }
+    ScrollableCardBackdrop(modifier = modifier, content = content)
 }
 
 @Composable
 private fun MirrorCardContainer(content: @Composable () -> Unit) {
+    val cardShape = RoundedCornerShape(12.dp)
     Column(
         modifier = Modifier
             .widthIn(max = 520.dp)
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(cardShape)
             .background(Palette.Card)
-            .border(1.dp, Palette.Divider, RoundedCornerShape(12.dp))
+            .border(1.dp, Palette.Border, cardShape)
             .padding(28.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
@@ -320,26 +302,22 @@ private fun CardHeader(
     liveRegionMode: LiveRegionMode? = null,
     liveRegionDescription: String? = null,
 ) {
-    val textSemanticsModifier = when {
-        liveRegionMode != null && liveRegionDescription != null -> Modifier.clearAndSetSemantics {
-            liveRegion = liveRegionMode
-            contentDescription = liveRegionDescription
-        }
-        liveRegionMode != null -> Modifier.semantics(mergeDescendants = true) {
-            liveRegion = liveRegionMode
-        }
-        else -> Modifier
-    }
+    val subtitleStyle = TextStyle(
+        color = Palette.TextDim,
+        fontSize = 14.sp,
+        lineHeight = 20.sp,
+    )
     Row(
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalAlignment = Alignment.Top,
     ) {
         Box(
             modifier = Modifier
+                .clearAndSetSemantics {}
                 .size(44.dp)
                 .clip(RoundedCornerShape(8.dp))
                 .background(Palette.Button)
-                .border(1.dp, Palette.Divider, RoundedCornerShape(8.dp)),
+                .border(1.dp, Palette.Border, RoundedCornerShape(8.dp)),
             contentAlignment = Alignment.Center,
         ) {
             BasicText(
@@ -352,7 +330,7 @@ private fun CardHeader(
             )
         }
         Column(
-            modifier = Modifier.weight(1f).then(textSemanticsModifier),
+            modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Row(
@@ -365,7 +343,7 @@ private fun CardHeader(
                         .clip(CircleShape)
                         .background(dotColor),
                 )
-                BasicText(
+                ScreenTitle(
                     text = title,
                     style = TextStyle(
                         color = Palette.Text,
@@ -374,14 +352,33 @@ private fun CardHeader(
                     ),
                 )
             }
-            BasicText(
-                text = subtitle,
-                style = TextStyle(
-                    color = Palette.TextDim,
-                    fontSize = 14.sp,
-                    lineHeight = 20.sp,
-                ),
-            )
+            when {
+                liveRegionMode != null && liveRegionDescription != null -> {
+                    BasicText(
+                        text = subtitle,
+                        style = subtitleStyle,
+                        modifier = Modifier.clearAndSetSemantics {
+                            liveRegion = liveRegionMode
+                            contentDescription = liveRegionDescription
+                        },
+                    )
+                }
+
+                liveRegionMode != null -> {
+                    LiveStatusText(
+                        text = subtitle,
+                        mode = liveRegionMode,
+                        style = subtitleStyle,
+                    )
+                }
+
+                else -> {
+                    BasicText(
+                        text = subtitle,
+                        style = subtitleStyle,
+                    )
+                }
+            }
         }
     }
 }
@@ -392,12 +389,13 @@ private fun ConnectionStepsStrip(
     isActiveLoading: Boolean,
 ) {
     val steps = ConnectionStep.entries
+    val stripShape = RoundedCornerShape(8.dp)
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
+            .clip(stripShape)
             .background(Palette.SurfaceLow)
-            .border(1.dp, Palette.Divider, RoundedCornerShape(8.dp))
+            .border(1.dp, Palette.Border, stripShape)
             .padding(horizontal = 12.dp, vertical = 16.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.Top,
@@ -405,22 +403,17 @@ private fun ConnectionStepsStrip(
         steps.forEachIndexed { index, step ->
             val completed = isActiveLoading && activeStep > index
             val current = isActiveLoading && activeStep == index
-            val dotFill = when {
-                completed || current -> Palette.PrimaryContainer
-                else -> Palette.ButtonActive
+            val stepStatus = when {
+                completed -> "已完成"
+                current -> "进行中"
+                else -> "待处理"
             }
-            val dotBorder = when {
-                completed || current -> Palette.Accent
-                else -> Palette.Divider
-            }
-            val labelColor = when {
-                current -> Palette.Text
-                completed -> Palette.TextDim
-                else -> Palette.TextDim
-            }
+            val labelColor = if (current) Palette.Text else Palette.TextDim
 
             Column(
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .weight(1f)
+                    .semantics(mergeDescendants = true) { stateDescription = stepStatus },
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -431,31 +424,25 @@ private fun ConnectionStepsStrip(
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .height(1.dp)
+                            .height(2.dp)
                             .background(
                                 when {
                                     index == 0 -> Color.Transparent
                                     isActiveLoading && activeStep >= index -> Palette.Accent
-                                    else -> Palette.Divider
+                                    else -> Palette.Border
                                 },
                             ),
                     )
-                    Box(
-                        modifier = Modifier
-                            .size(10.dp)
-                            .clip(CircleShape)
-                            .background(dotFill)
-                            .border(1.dp, dotBorder, CircleShape),
-                    )
+                    StepMarker(completed = completed, current = current)
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .height(1.dp)
+                            .height(2.dp)
                             .background(
                                 when {
                                     index == steps.lastIndex -> Color.Transparent
                                     isActiveLoading && activeStep > index -> Palette.Accent
-                                    else -> Palette.Divider
+                                    else -> Palette.Border
                                 },
                             ),
                     )
@@ -474,50 +461,69 @@ private fun ConnectionStepsStrip(
     }
 }
 
+/**
+ * 步骤进度节点非颜色视觉标记（WCAG 2.2 SC 1.4.1 / SC 1.4.11）：
+ * - 已完成：实心圆底 + 高对比度对勾「✓」；
+ * - 进行中：强调色外环 + 居中实心圆点；
+ * - 待处理：空心圆环 + `Palette.Border`（在 `SurfaceLow` 上 4.27:1）。
+ */
+@Suppress("FunctionNaming")
 @Composable
-private fun CardPrimaryButton(label: String, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(8.dp)
-    Box(
-        modifier = Modifier
-            .accessibleFocusRing(shape, showInnerGap = true)
-            .clip(shape)
-            .background(Palette.PrimaryContainer)
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 9.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        BasicText(
-            text = label,
-            style = TextStyle(
-                color = Palette.OnPrimaryContainer,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Medium,
-            ),
-        )
-    }
-}
+private fun StepMarker(
+    completed: Boolean,
+    current: Boolean,
+) {
+    when {
+        completed -> {
+            Box(
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 18.dp, minHeight = 18.dp)
+                    .clip(CircleShape)
+                    .background(Palette.PrimaryContainer)
+                    .border(1.5.dp, Palette.Accent, CircleShape)
+                    .clearAndSetSemantics {},
+                contentAlignment = Alignment.Center,
+            ) {
+                BasicText(
+                    text = "✓",
+                    style = TextStyle(
+                        color = Palette.OnPrimaryContainer,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                    ),
+                )
+            }
+        }
 
-@Composable
-private fun CardSecondaryButton(label: String, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(8.dp)
-    Box(
-        modifier = Modifier
-            .accessibleFocusRing(shape)
-            .clip(shape)
-            .background(Palette.Button)
-            .border(1.dp, Palette.Divider, shape)
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 9.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        BasicText(
-            text = label,
-            style = TextStyle(
-                color = Palette.Text,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Medium,
-            ),
-        )
+        current -> {
+            Box(
+                modifier = Modifier
+                    .size(18.dp)
+                    .clip(CircleShape)
+                    .background(Palette.SurfaceLow)
+                    .border(2.dp, Palette.Accent, CircleShape)
+                    .clearAndSetSemantics {},
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(Palette.Accent),
+                )
+            }
+        }
+
+        else -> {
+            Box(
+                modifier = Modifier
+                    .size(18.dp)
+                    .clip(CircleShape)
+                    .background(Palette.SurfaceLow)
+                    .border(1.5.dp, Palette.Border, CircleShape)
+                    .clearAndSetSemantics {},
+            )
+        }
     }
 }
 
@@ -528,7 +534,7 @@ private fun LogNoticeBanner(notice: String) {
             .fillMaxWidth()
             .clip(RoundedCornerShape(8.dp))
             .background(Palette.SurfaceLow)
-            .border(1.dp, Palette.Divider, RoundedCornerShape(8.dp))
+            .border(1.dp, Palette.Border, RoundedCornerShape(8.dp))
             .padding(horizontal = 12.dp, vertical = 8.dp)
             .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
     ) {
