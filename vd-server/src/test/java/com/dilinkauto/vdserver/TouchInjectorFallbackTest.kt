@@ -1,17 +1,13 @@
 package com.dilinkauto.vdserver
 
 import com.dilinkauto.protocol.Channel
-import com.dilinkauto.protocol.ControlMsg
 import com.dilinkauto.protocol.FrameCodec
 import com.dilinkauto.protocol.InputMsg
-import com.dilinkauto.protocol.LaunchAppMessage
 import com.dilinkauto.protocol.TouchEvent
 import com.dilinkauto.protocol.TouchMoveBatch
-import java.io.OutputStream
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.OutputStream
 
 /**
  * TouchInjector.handleTouchFrame —— 归一化坐标缩放 + shell 回退路径。
@@ -23,8 +19,12 @@ class TouchInjectorFallbackTest {
 
     private class CapturingShell : OutputStream() {
         val sb = StringBuilder()
-        override fun write(b: ByteArray, off: Int, len: Int) { sb.append(String(b, off, len)) }
-        override fun write(b: Int) { sb.append(b.toChar()) }
+        override fun write(b: ByteArray, off: Int, len: Int) {
+            sb.append(String(b, off, len))
+        }
+        override fun write(b: Int) {
+            sb.append(b.toChar())
+        }
         fun lines(): List<String> = sb.toString().split("\n").map { it.trim() }.filter { it.isNotEmpty() }
     }
 
@@ -65,8 +65,8 @@ class TouchInjectorFallbackTest {
         val batch = TouchMoveBatch(
             listOf(
                 TouchEvent(1, 0, 0.1f, 0.1f, 1f, 0L),
-                TouchEvent(1, 1, 0.2f, 0.2f, 1f, 0L)
-            )
+                TouchEvent(1, 1, 0.2f, 0.2f, 1f, 0L),
+            ),
         )
         injector.handleTouchFrame(control(InputMsg.TOUCH_MOVE_BATCH, batch.encode()))
         assertTrue("批量 MOVE 不应落 tap", shell.lines().isEmpty())

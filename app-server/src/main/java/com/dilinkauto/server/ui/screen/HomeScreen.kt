@@ -237,12 +237,6 @@ private fun HomeUtilityHeader(
     onCloseSearch: () -> Unit,
 ) {
     val hidden by service.phoneScreenHidden.collectAsState()
-    val onCheckedChange = remember(service) {
-        { visible: Boolean -> service.setPhoneScreenHidden(!visible) }
-    }
-    val onTogglePhoneScreen = remember(service) {
-        { service.setPhoneScreenHidden(!service.phoneScreenHidden.value) }
-    }
 
     Row(
         modifier = Modifier
