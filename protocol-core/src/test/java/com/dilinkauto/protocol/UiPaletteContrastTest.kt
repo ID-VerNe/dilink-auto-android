@@ -48,12 +48,19 @@ class UiPaletteContrastTest {
 
     @Test
     fun nonTextPairsMeetWcagAa30() {
+        val pureBlack = 0xFF000000.toInt()
+        val surfaceVariant = 0xFF21262D.toInt()
+        val updateBannerBg = 0xFF1B3A2A.toInt()
         val stageCardBg = 0xFF1A2332.toInt()
         val navBarBg = 0xFF0A0E14.toInt()
 
         val nonTextPairs = listOf(
             "OUTLINE on BACKGROUND" to (UiPalette.OUTLINE to UiPalette.BACKGROUND),
             "OUTLINE on SURFACE" to (UiPalette.OUTLINE to UiPalette.SURFACE),
+            "OUTLINE on surfaceVariant (#21262D)" to (UiPalette.OUTLINE to surfaceVariant),
+            "PRIMARY on surfaceVariant (#21262D)" to (UiPalette.PRIMARY to surfaceVariant),
+            "ON_SURFACE_VARIANT on UPDATE_GREEN_BG (#1B3A2A)" to (UiPalette.ON_SURFACE_VARIANT to updateBannerBg),
+            "MASK_HINT on pure black (#000000)" to (UiPalette.MASK_HINT to pureBlack),
             "OUTLINE on stage card (#1A2332)" to (UiPalette.OUTLINE to stageCardBg),
             "PRIMARY pill on NavBar (#0A0E14)" to (UiPalette.PRIMARY to navBarBg),
             "ON_PRIMARY icon/bar on PRIMARY pill" to (UiPalette.ON_PRIMARY to UiPalette.PRIMARY),

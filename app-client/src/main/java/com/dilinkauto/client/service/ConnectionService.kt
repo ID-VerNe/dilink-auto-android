@@ -1349,6 +1349,8 @@ class ConnectionService : Service() {
             } else {
                 FileLog.i(TAG, "cleanupSession: empty session — skip physical display restore")
             }
+            // 会话收尾日志在 IO 线程刷盘，避免缓冲区内最后几行遗失
+            FileLog.flushBlocking()
         }
     }
 
@@ -1454,11 +1456,15 @@ class ConnectionService : Service() {
         packageRemovedReceiver = null
         notifier.releaseWakeLock()
         serviceScope.cancel()
+        FileLog.flushBlocking(ON_DESTROY_FLUSH_TIMEOUT_MS)
         super.onDestroy()
     }
 
     companion object {
         private const val TAG = "ConnectionService"
+
+        /** 服务销毁时等待日志刷盘的上限，避免主线程存储抖动触发 ANR。 */
+        private const val ON_DESTROY_FLUSH_TIMEOUT_MS = 500L
 
         /** Max bytes of a single car→phone CAR_LOG line (audit A-05). */
         private const val CAR_LOG_LINE_MAX_BYTES = 8 * 1024

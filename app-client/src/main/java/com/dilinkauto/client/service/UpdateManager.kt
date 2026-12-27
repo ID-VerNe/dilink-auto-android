@@ -11,6 +11,7 @@ import com.dilinkauto.protocol.AppPrefs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -68,6 +69,11 @@ object UpdateManager {
     @Volatile
     private var downloadedFile: File? = null
 
+    @Volatile
+    private var restoreJob: Job? = null
+
+    private var restoreGeneration: Long = 0L
+
     /** 携带用户可见/可映射错误文案的内部失败。 */
     private sealed class UpdateFailure(message: String) : Exception(message) {
         class Http(val code: Int) : UpdateFailure("HTTP $code")
@@ -89,21 +95,42 @@ object UpdateManager {
         val p = app.getSharedPreferences(AppPrefs.FILE_NAME, Context.MODE_PRIVATE)
         prefs = p
         synchronized(stateLock) {
-            try {
-                File(app.filesDir, APK_TMP_NAME).delete()
-            } catch (_: Exception) {}
-            val apk = File(app.filesDir, APK_NAME)
-            val restored = restorePendingPackage(p, apk)
+            restoreJob?.cancel()
+            val generation = ++restoreGeneration
             latestManifest = null
-            downloadedFile = if (restored != null) apk else null
-            _updateState.value = restored ?: UpdateState.Idle
-            if (restored == null) {
+            downloadedFile = null
+            _updateState.value = UpdateState.Idle
+            restoreJob = scope.launch {
                 try {
-                    apk.delete()
+                    File(app.filesDir, APK_TMP_NAME).delete()
                 } catch (_: Exception) {}
-                clearPendingMeta(p)
+                if (!isCurrentRestoreGeneration(generation)) return@launch
+                val apk = File(app.filesDir, APK_NAME)
+                val restored = restorePendingPackage(p, apk)
+                val published = synchronized(stateLock) {
+                    if (restoreGeneration != generation) {
+                        false
+                    } else {
+                        downloadedFile = if (restored != null) apk else null
+                        _updateState.value = restored ?: UpdateState.Idle
+                        true
+                    }
+                }
+                if (published && restored == null) {
+                    try {
+                        apk.delete()
+                    } catch (_: Exception) {}
+                    clearPendingMeta(p)
+                }
             }
         }
+    }
+
+    private fun isCurrentRestoreGeneration(generation: Long): Boolean =
+        synchronized(stateLock) { restoreGeneration == generation }
+
+    internal suspend fun awaitStartupRestore() {
+        restoreJob?.join()
     }
 
     /** 读落盘元数据并交给 [UpdatePendingPolicy] 判定；一致才恢复 [UpdateState.ReadyToInstall]。 */
@@ -119,7 +146,15 @@ object UpdateManager {
             null
         }
         val exists = apk.exists()
-        val actualSha = if (meta != null && exists) {
+        val apkSize = if (exists) apk.length() else 0L
+        val actualSha = if (
+            UpdatePendingPolicy.canRestoreMetadata(
+                meta,
+                exists,
+                apkSize,
+                BuildConfig.VERSION_NAME,
+            )
+        ) {
             try {
                 sha256Hex(apk)
             } catch (e: Exception) {
@@ -132,12 +167,12 @@ object UpdateManager {
         val restored = UpdatePendingPolicy.restore(
             meta,
             exists,
-            apk.length(),
+            apkSize,
             actualSha,
             BuildConfig.VERSION_NAME,
         ) as? UpdateState.ReadyToInstall
         if (restored != null) {
-            FileLog.i(TAG, "Restored pending update ${restored.version}: ${apk.absolutePath} (${apk.length()} bytes)")
+            FileLog.i(TAG, "Restored pending update ${restored.version}: ${apk.absolutePath} ($apkSize bytes)")
         } else if (meta != null) {
             // 系统安装器成功 → 进程被替换重启后，已装版本 >= 待安装版本会走到这里（按无效残留清理）。
             FileLog.i(TAG, "Discarding pending update ${meta.version} (installed=${BuildConfig.VERSION_NAME}, exists=$exists)")
@@ -202,25 +237,27 @@ object UpdateManager {
     fun checkForUpdate(force: Boolean = false) {
         val app = appContext ?: return
         val p = prefs ?: return
-        if (!force && !UpdatePolicy.autoCheckAllowed(
-                enabled = isAutoCheckEnabled(),
-                lastCheckMs = p.getLong(KEY_LAST_CHECK_MS, 0L),
-                nowMs = System.currentTimeMillis(),
-                cooldownMs = UpdatePolicy.CHECK_COOLDOWN_MS,
-            )
-        ) {
-            return
-        }
-        if (transition { UpdateStateMachine.startCheck(it) } == null) return
-
-        FileLog.i(TAG, "Checking for update (force=$force)")
         scope.launch {
+            restoreJob?.join()
+            if (!force &&
+                !UpdatePolicy.autoCheckAllowed(
+                    enabled = isAutoCheckEnabled(),
+                    lastCheckMs = p.getLong(KEY_LAST_CHECK_MS, 0L),
+                    nowMs = System.currentTimeMillis(),
+                    cooldownMs = UpdatePolicy.CHECK_COOLDOWN_MS,
+                )
+            ) {
+                return@launch
+            }
+            if (transition { UpdateStateMachine.startCheck(it) } == null) return@launch
+
+            FileLog.i(TAG, "Checking for update (force=$force)")
             try {
                 val manifest = fetchLatestManifest()
                 val current = BuildConfig.VERSION_NAME
                 if (current.isBlank()) {
                     recordCheckAttempt(p)
-                    failCheck(app.getString(R.string.update_no_version))
+                    failCheck(app.getString(R.string.update_no_version), silentOnMain = !force)
                     return@launch
                 }
                 when (UpdatePolicy.checkDisposition(manifest.version, current)) {
@@ -246,13 +283,13 @@ object UpdateManager {
                 // 失败也记冷却（issue #396 OBS-4），避免离线时每次回前台都重新打网络。
                 recordCheckAttempt(p)
                 FileLog.e(TAG, "Update check failed", e)
-                failCheck(checkErrorMessage(e, app))
+                failCheck(checkErrorMessage(e, app), silentOnMain = !force)
             }
         }
     }
 
-    private fun failCheck(message: String) {
-        transition { UpdateStateMachine.checkFailed(it, message) }
+    private fun failCheck(message: String, silentOnMain: Boolean = false) {
+        transition { UpdateStateMachine.checkFailed(it, message, silentOnMain = silentOnMain) }
     }
 
     private fun checkErrorMessage(e: Exception, app: Context): String = when (e) {
@@ -422,7 +459,8 @@ object UpdateManager {
         } catch (_: PackageManager.NameNotFoundException) {
             null
         }
-        if (candidate == null || installed == null ||
+        if (candidate == null ||
+            installed == null ||
             !signerDigestsMatch(
                 installed.map { it.toByteArray() },
                 candidate.map { it.toByteArray() },
@@ -516,12 +554,15 @@ object UpdateManager {
                 FileLog.i(TAG, "System installer launched")
                 transition { UpdateStateMachine.installReturnedToReady(it) }
             }
-            // issue #396 OBS-3：未授予「安装未知应用」时已跳到授权页，留在 Error(REINSTALL)，
-            // 用户授权后点「重试」直接重走安装，不用重新下载。
+            // issue #396 OBS-3：未授予「安装未知应用」时已跳到授权页，进入 PermissionRequired，
+            // 用户授权后返回前台自动续装，或手动点「打开设置 / 重试」直接重走安装。
             SystemInstallResult.UnknownSourcesSettingsOpened -> {
                 FileLog.w(TAG, "Unknown-sources permission missing, opened app settings")
                 transition {
-                    UpdateStateMachine.installFailed(it, app.getString(R.string.update_unknown_sources_required))
+                    UpdateStateMachine.installNeedsPermission(
+                        it,
+                        app.getString(R.string.update_unknown_sources_required),
+                    )
                 }
             }
             is SystemInstallResult.Failed -> {
@@ -530,6 +571,57 @@ object UpdateManager {
                     UpdateStateMachine.installFailed(it, app.getString(R.string.update_installer_error, result.reason))
                 }
             }
+        }
+    }
+
+    /**
+     * 忽略当前错误或权限提示：
+     * - [UpdateRetry.RECHECK] 错误清回 [UpdateState.Idle]；
+     * - [UpdateRetry.REINSTALL] 错误与 [UpdateState.PermissionRequired] 在本地已校验包仍在时
+     *   恢复为 [UpdateState.ReadyToInstall]，否则清理元数据并回到 [UpdateState.Idle]。
+     */
+    fun dismissError() {
+        val app = appContext
+        val apk = downloadedFile ?: app?.let { File(it.filesDir, APK_NAME) }
+        val hasApk = apk?.exists() == true
+        val updated = transition { UpdateStateMachine.dismissError(it, hasApk) }
+        if (updated is UpdateState.Idle && !hasApk) {
+            downloadedFile = null
+            clearPendingMeta(prefs)
+        }
+    }
+
+    /** 重新打开本应用的「安装未知应用」系统授权页，不改变当前状态。 */
+    fun openUnknownSourcesPermissionSettings() {
+        val app = appContext ?: return
+        if (!openUnknownSourcesSettings(app)) {
+            FileLog.w(TAG, "Failed to reopen unknown-sources permission settings")
+        }
+    }
+
+    /**
+     * 前台恢复钩子（由 MainActivity.onResume 调用）：
+     * 若当前正等待「安装未知应用」权限且用户已在系统设置中授予，则自动续装本地已校验包；
+     * 若用户未授予权限直接返回，则保持当前提示态，避免陷入无限跳设置循环。
+     */
+    fun onAppResumed() {
+        val app = appContext ?: return
+        val canInstall = try {
+            app.packageManager.canRequestPackageInstalls()
+        } catch (e: Exception) {
+            FileLog.w(TAG, "Checking canRequestPackageInstalls failed: ${e.message}")
+            false
+        }
+        if (UpdateStateMachine.shouldAutoResumeInstall(_updateState.value, canInstall)) {
+            FileLog.i(TAG, "Unknown-sources permission granted on resume — resuming install")
+            installUpdate()
+        }
+    }
+
+    /** 仅用于同模块单测设置状态。 */
+    internal fun setStateForTest(state: UpdateState) {
+        synchronized(stateLock) {
+            _updateState.value = state
         }
     }
 

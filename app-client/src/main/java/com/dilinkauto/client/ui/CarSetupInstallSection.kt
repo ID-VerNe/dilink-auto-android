@@ -14,9 +14,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -33,6 +31,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -59,10 +58,6 @@ internal fun CarSetupInstallSection(
     onToggleManualIp: () -> Unit = {},
     ipValidationError: String? = null,
     onDismissError: () -> Unit = {},
-    onInstallOnCar: () -> Unit = {},
-    onSkip: () -> Unit = {},
-    carInstallBtn: String = "",
-    carSkipBtn: String = "",
 ) {
     // C-6：优先结构化枚举；无枚举信号时回落旧串 parse 兜底（兼容旧 producer / 历史串）。
     val status = installStatusKind ?: InstallStatus.parse(installStatus)
@@ -138,18 +133,6 @@ internal fun CarSetupInstallSection(
                     Text(stringResource(R.string.updates_dismiss_btn))
                 }
             }
-            Spacer(Modifier.height(8.dp))
-            AdaptiveActionButton(
-                onClick = onInstallOnCar,
-                modifier = Modifier.fillMaxWidth(),
-                minHeight = 48.dp,
-                shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1A73E8)),
-            ) {
-                Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.car_app_retry), style = MaterialTheme.typography.labelLarge)
-            }
         }
         else -> {
             if (status.isInProgress) {
@@ -175,13 +158,11 @@ internal fun CarSetupInstallSection(
             )
             Spacer(Modifier.height(4.dp))
         }
-        TextButton(onClick = onToggleManualIp) {
-            Text(
-                stringResource(R.string.manual_ip),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.primary,
-            )
-        }
+        DisclosureTextButton(
+            expanded = showManualIp,
+            onClick = onToggleManualIp,
+            label = stringResource(R.string.manual_ip),
+        )
     }
 }
 
@@ -208,6 +189,11 @@ internal fun ManualCarIpField(
                 text = errorText ?: stringResource(R.string.car_install_ip_hint),
                 color = if (errorText != null) InstallStatusVisuals.ErrorColor else Color.Gray,
                 style = MaterialTheme.typography.bodySmall,
+                modifier = if (errorText != null) {
+                    Modifier.semantics { liveRegion = LiveRegionMode.Assertive }
+                } else {
+                    Modifier
+                },
             )
         },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
@@ -249,8 +235,19 @@ fun InstallStageProgress(
                     index == stageIndex -> "active"
                     else -> "pending"
                 }
+                val stageStateDesc = stringResource(
+                    when (stageState) {
+                        "done" -> R.string.install_stage_done
+                        "active" -> R.string.install_stage_active
+                        else -> R.string.install_stage_pending
+                    },
+                )
                 Row(
-                    modifier = Modifier.padding(vertical = 2.dp),
+                    modifier = Modifier
+                        .padding(vertical = 2.dp)
+                        .semantics(mergeDescendants = true) {
+                            stateDescription = stageStateDesc
+                        },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box(modifier = Modifier.size(18.dp), contentAlignment = Alignment.Center) {

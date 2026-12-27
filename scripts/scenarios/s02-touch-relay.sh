@@ -108,13 +108,15 @@ scenario_asserts() {
   # 触摸注入链路证据 + 流未断
   assert_touch_echo || rc=1
   # 触摸后双端应仍在 STREAMING（触摸不应打断会话）
-  wait_state_eq car   STREAMING 30 && ok "触摸后 car 仍 STREAMING"   || { bad "触摸后 car=$(car_state_now)"; rc=1; }
-  wait_state_eq phone STREAMING 30 && ok "触摸后 phone 仍 STREAMING" || { bad "触摸后 phone=$(phone_state_now)"; rc=1; }
+  if wait_state_eq car STREAMING 30; then ok "触摸后 car 仍 STREAMING"; else bad "触摸后 car=$(car_state_now)"; rc=1; fi
+  if wait_state_eq phone STREAMING 30; then ok "触摸后 phone 仍 STREAMING"; else bad "触摸后 phone=$(phone_state_now)"; rc=1; fi
   # A 侧 screencap 非纯黑（VD 上屏正常）
   local cv
-  cv=$(screencap_variance car "$E2E_RUN_DIR/$E2E_SCENARIO_ID/screencap-car" 1.0) \
-    && ok "A 屏非纯黑（${cv:-}）" \
-    || { bad "A 屏纯黑或截屏环境错（${cv:-}）"; rc=1; }
+  if cv=$(screencap_variance car "$E2E_RUN_DIR/$E2E_SCENARIO_ID/screencap-car" 1.0); then
+    ok "A 屏非纯黑（${cv:-}）"
+  else
+    bad "A 屏纯黑或截屏环境错（${cv:-}）"; rc=1
+  fi
   return $rc
 }
 

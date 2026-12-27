@@ -352,6 +352,7 @@ class DesktopCardsAccessibilityTest {
                     TextInputField(
                         value = "192.168.43.1",
                         onValueChange = {},
+                        contentDescription = "手机 IP 地址",
                         modifier = Modifier.testTag("text-input"),
                     )
                 }

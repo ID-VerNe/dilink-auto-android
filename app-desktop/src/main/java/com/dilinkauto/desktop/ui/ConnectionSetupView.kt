@@ -128,8 +128,10 @@ internal fun ConnectionSetupView(
 
             // 手机 IP 输入 + 测试连接 + 实时状态行
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                val hostLabel = "手机 IP 地址"
+                val activeValidationError = validationError.takeIf { showValidationError }
                 BasicText(
-                    text = "手机 IP 地址",
+                    text = hostLabel,
                     style = TextStyle(color = Palette.Text, fontSize = 12.sp, fontWeight = FontWeight.Medium),
                 )
                 Row(
@@ -140,8 +142,10 @@ internal fun ConnectionSetupView(
                     TextInputField(
                         value = hostInput,
                         onValueChange = ::updateHost,
+                        contentDescription = hostLabel,
                         placeholder = "例如 192.168.43.1",
                         isError = showValidationError && !isValid,
+                        errorMessage = activeValidationError,
                         modifier = Modifier.weight(1f),
                     )
                     ActionButton(
@@ -153,9 +157,9 @@ internal fun ConnectionSetupView(
 
                 // 校验错误或端口 9637 可达性状态反馈
                 when {
-                    showValidationError && validationError != null -> {
+                    activeValidationError != null -> {
                         LiveStatusText(
-                            text = validationError,
+                            text = activeValidationError,
                             mode = LiveRegionMode.Assertive,
                             style = TextStyle(color = Palette.Error, fontSize = 12.sp),
                         )
