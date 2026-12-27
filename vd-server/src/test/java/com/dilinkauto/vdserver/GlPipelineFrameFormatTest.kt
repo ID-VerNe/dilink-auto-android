@@ -27,7 +27,7 @@ class GlPipelineFrameFormatTest {
             (frameLength shr 8).toByte(),
             frameLength.toByte(),
             Channel.VIDEO,
-            VideoMsg.CONFIG
+            VideoMsg.CONFIG,
         )
     }
 
@@ -36,11 +36,11 @@ class GlPipelineFrameFormatTest {
         assertEquals(6, FrameCodec.HEADER_SIZE)
         // 1-byte payload -> frameLength = 2 + 1 = 3 (channel + type + 1 payload byte).
         val frame = FrameCodec.Frame(Channel.VIDEO, VideoMsg.FRAME, ByteArray(1) { 0x5A })
-        assertEquals(3, frameLengthOf(frame, 1))
+        assertEquals(3, frameLengthOf(frame))
     }
 
     /** Re-derives what the header must contain, independently of FrameCodec. */
-    private fun frameLengthOf(frame: FrameCodec.Frame, payloadSize: Int): Int =
+    private fun frameLengthOf(frame: FrameCodec.Frame): Int =
         (frame.payload.size + 2) and 0xFFFFFFFF.toInt()
 
     @Test
@@ -77,7 +77,7 @@ class GlPipelineFrameFormatTest {
     fun emptyPayloadStillEmitsTheTwoByteChannelAndType() {
         val frame = FrameCodec.Frame(Channel.VIDEO, VideoMsg.CONFIG, ByteArray(0))
         assertEquals(0, frame.payload.size)
-        assertEquals(2, frameLengthOf(frame, 0))
+        assertEquals(2, frameLengthOf(frame))
     }
 
     @Test

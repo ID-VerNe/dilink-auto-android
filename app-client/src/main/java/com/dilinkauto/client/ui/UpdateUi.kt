@@ -54,7 +54,7 @@ import com.dilinkauto.client.service.UpdateRetry
 import com.dilinkauto.client.service.UpdateState
 
 private val UPDATE_GREEN = Color(0xFF4CAF50)
-private val UPDATE_GREEN_BG = Color(0xFF1B3A2A)
+internal val UPDATE_GREEN_BG = Color(0xFF1B3A2A)
 private val UPDATE_ORANGE = Color(0xFFFFA726)
 private val UPDATE_RED = Color(0xFFEF5350)
 private val UPDATE_SUBTEXT = Color(0xFFB0BEC5)
@@ -146,6 +146,7 @@ fun MainUpdateBanner() {
                             onClick = { dismissedVersion = s.version },
                             modifier = Modifier.weight(1f),
                             shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurfaceVariant),
                         ) {
                             Text(stringResource(R.string.updates_dismiss_btn), color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
@@ -167,7 +168,7 @@ fun MainUpdateBanner() {
                         progress = s.progress / 100f,
                         modifier = Modifier.fillMaxWidth(),
                         color = MaterialTheme.colorScheme.primary,
-                        trackColor = MaterialTheme.colorScheme.outline,
+                        trackColor = MaterialTheme.colorScheme.surfaceVariant,
                     )
                     Spacer(Modifier.height(4.dp))
                     val announcedProgress = stringResource(
@@ -477,7 +478,7 @@ fun AboutUpdateSection() {
                 progress = s.progress / 100f,
                 modifier = Modifier.fillMaxWidth(),
                 color = MaterialTheme.colorScheme.primary,
-                trackColor = MaterialTheme.colorScheme.outline,
+                trackColor = MaterialTheme.colorScheme.surfaceVariant,
             )
             Spacer(Modifier.height(8.dp))
             val announcedProgress = stringResource(

@@ -5,7 +5,6 @@ import com.dilinkauto.protocol.AudioPayload
 import com.dilinkauto.protocol.Channel
 import com.dilinkauto.protocol.FrameCodec
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -27,7 +26,10 @@ import java.util.concurrent.atomic.AtomicBoolean
 class SocketAudioSinkTest {
 
     private fun config(csd: ByteArray = byteArrayOf(0x11, 0x90.toByte())) = AudioPayload.Config(
-        sampleRate = 48_000, channelCount = 2, bitrate = 128_000, csd = csd
+        sampleRate = 48_000,
+        channelCount = 2,
+        bitrate = 128_000,
+        csd = csd,
     )
 
     /** 写动作在闸门打开前一直阻塞，用来把队列填满。 */
@@ -131,7 +133,7 @@ class SocketAudioSinkTest {
             waitUntil { gate.writtenFrames().size == 3 }
             assertEquals(
                 listOf(1, 3, 4),
-                gate.writtenFrames().map { AudioPayload.decodeFrame(it.payload).data[0].toInt() }
+                gate.writtenFrames().map { AudioPayload.decodeFrame(it.payload).data[0].toInt() },
             )
         } finally {
             gate.release.countDown()
@@ -183,7 +185,7 @@ class SocketAudioSinkTest {
             waitUntil { gate.writtenFrames().size == 2 }
             assertEquals(
                 listOf(AudioMsg.FRAME, AudioMsg.CONFIG),
-                gate.writtenFrames().map { it.messageType }
+                gate.writtenFrames().map { it.messageType },
             )
         } finally {
             gate.release.countDown()
@@ -197,7 +199,7 @@ class SocketAudioSinkTest {
         val sink = SocketAudioSink(
             capacity = 8,
             writeFrame = { done.countDown() },
-            closeChannel = {}
+            closeChannel = {},
         )
         sink.start()
         try {
@@ -222,7 +224,7 @@ class SocketAudioSinkTest {
                 failedWrite.countDown()
                 throw IOException("Write timed out: 341 bytes remaining, send buffer full for 10s")
             },
-            closeChannel = {}
+            closeChannel = {},
         )
         sink.start()
         try {

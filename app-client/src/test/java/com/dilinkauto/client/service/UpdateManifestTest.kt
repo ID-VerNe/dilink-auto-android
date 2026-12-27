@@ -8,7 +8,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
-import java.io.File
 
 /**
  * UpdateManifest 解析与下载包校验纯函数单测（issue #391）。
@@ -40,7 +39,7 @@ class UpdateManifestTest {
     fun `endpoint points at latest release update json`() {
         assertEquals(
             "https://github.com/ID-VerNe/dilink-auto-android/releases/latest/download/update.json",
-            UpdateManifest.ENDPOINT
+            UpdateManifest.ENDPOINT,
         )
     }
 
@@ -63,7 +62,7 @@ class UpdateManifestTest {
     fun `parse allows missing optional fields and normalizes sha case`() {
         val upper = "BA1FE4A5377ACAEDBEB587847C88B0AC72D09D3906C2DFF349855EB0327506AA"
         val manifest = UpdateManifest.parse(
-            sampleJson(carJson = null, includeHtml = false, includeNotes = false, phoneSha = upper)
+            sampleJson(carJson = null, includeHtml = false, includeNotes = false, phoneSha = upper),
         )
         assertNotNull(manifest)
         manifest!!

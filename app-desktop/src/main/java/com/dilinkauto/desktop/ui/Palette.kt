@@ -35,4 +35,7 @@ internal object Palette {
     val PrimaryContainer = Color(0xFF2563EB)
     val OnPrimaryContainer = Color(0xFFEEEFFF)
     val Warning = Color(0xFFFFB95F)
+
+    @Suppress("MagicNumber")
+    val Success = Color(0xFF4EDEA3)
 }

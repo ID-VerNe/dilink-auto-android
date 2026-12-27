@@ -31,7 +31,7 @@ class ConnectionTimeoutTest {
             clientConn.start(enableHeartbeat = false)
 
             val bigPayload = ByteArray(2 * 1024 * 1024) { 0x5A }
-            for (i in 0 until 10) {
+            repeat(10) {
                 clientConn.sendData(1.toByte(), bigPayload)
             }
 

@@ -427,7 +427,7 @@ class CarConnectionService : Service() {
             clockProvider = it
             it.start()
         }
-        AltitudeProvider(scope, this, _altitudeState, log = { carLogSend(it) }).let {
+        AltitudeProvider(this, _altitudeState, log = { carLogSend(it) }).let {
             altitudeProvider = it
             it.start()
         }
