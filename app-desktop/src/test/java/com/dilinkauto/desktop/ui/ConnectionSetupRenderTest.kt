@@ -7,6 +7,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Density
+import com.dilinkauto.desktop.SessionChannel
+import com.dilinkauto.desktop.SessionError
+import com.dilinkauto.desktop.SessionState
 import com.dilinkauto.desktop.config.ProbeResult
 import com.dilinkauto.desktop.display.DesktopScreen
 import org.jetbrains.skia.EncodedImageFormat
@@ -98,17 +101,67 @@ class ConnectionSetupRenderTest {
         }
         assertTrue("DisplaySettingsView 渲染输出不应为空", displayBytes.isNotEmpty())
         outDir?.let { File(it, "dilink-display-settings.png").writeBytes(displayBytes) }
+
+        val loadingBytes = renderScene(1280, 800) {
+            StagedLoadingView(
+                phoneHost = "192.168.43.1",
+                sessionState = SessionState.WAITING_VD,
+                firstFrameReceived = false,
+                sessionGeneration = 1,
+            )
+        }
+        assertTrue("StagedLoadingView 渲染输出不应为空", loadingBytes.isNotEmpty())
+        outDir?.let { File(it, "dilink-staged-loading.png").writeBytes(loadingBytes) }
+
+        val recoveryBytes = renderScene(1280, 800) {
+            DisconnectRecoveryCard(
+                phoneHost = "192.168.43.1",
+                reachedStreaming = true,
+                streamingDurationSeconds = 125L,
+                error = SessionError.ChannelDisconnected(
+                    channel = SessionChannel.CONTROL,
+                    technicalDetail = "连接超时，手机端已断开",
+                ),
+                logNotice = null,
+                onReconnect = {},
+                onOpenConnectionSetup = {},
+                onOpenLog = {},
+                onOpenDisplaySettings = {},
+            )
+        }
+        assertTrue("DisconnectRecoveryCard 渲染输出不应为空", recoveryBytes.isNotEmpty())
+        outDir?.let { File(it, "dilink-disconnect-recovery.png").writeBytes(recoveryBytes) }
+
+        val narrowRecoveryBytes = renderScene(width = 360, height = 640, fontScale = 2.0f) {
+            DisconnectRecoveryCard(
+                phoneHost = "192.168.43.1",
+                reachedStreaming = true,
+                streamingDurationSeconds = 125L,
+                error = SessionError.ChannelDisconnected(
+                    channel = SessionChannel.VIDEO,
+                    technicalDetail = "连接超时",
+                ),
+                logNotice = null,
+                onReconnect = {},
+                onOpenConnectionSetup = {},
+                onOpenLog = {},
+                onOpenDisplaySettings = {},
+            )
+        }
+        assertTrue("窄视口 200% 字体缩放下 DisconnectRecoveryCard 渲染输出不应为空", narrowRecoveryBytes.isNotEmpty())
+        outDir?.let { File(it, "dilink-disconnect-recovery-narrow-200.png").writeBytes(narrowRecoveryBytes) }
     }
 
     private fun renderScene(
         width: Int,
         height: Int,
+        fontScale: Float = 1f,
         content: @androidx.compose.runtime.Composable () -> Unit,
     ): ByteArray {
         val scene = ImageComposeScene(
             width = width,
             height = height,
-            density = Density(1f),
+            density = Density(density = 1f, fontScale = fontScale),
             content = content,
         )
         return try {

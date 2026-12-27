@@ -2,27 +2,36 @@ package com.dilinkauto.server.ui
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextClearance
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.dilinkauto.protocol.AppCategory
 import com.dilinkauto.protocol.AppInfo
+import com.dilinkauto.protocol.MediaMetadata
+import com.dilinkauto.protocol.PlaybackState
 import com.dilinkauto.server.R
 import com.dilinkauto.server.service.AcUiState
 import com.dilinkauto.server.service.CarConnectionService
@@ -33,10 +42,15 @@ import com.dilinkauto.server.ui.screen.AppTile
 import com.dilinkauto.server.ui.screen.AppTileData
 import com.dilinkauto.server.ui.screen.BrandingSection
 import com.dilinkauto.server.ui.screen.ConnectionStatus
+import com.dilinkauto.server.ui.screen.HomeLayoutBudget
 import com.dilinkauto.server.ui.screen.HowToConnect
+import com.dilinkauto.server.ui.screen.NowPlayingBar
 import com.dilinkauto.server.ui.screen.SettingSection
+import com.dilinkauto.server.ui.screen.ThemeModeSection
 import com.dilinkauto.server.ui.screen.WifiAdbSetupCard
 import com.dilinkauto.server.ui.theme.CarTheme
+import com.dilinkauto.server.ui.theme.CarThemeMode
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -264,5 +278,112 @@ class AccessibleLayoutUiTest {
         val dialogTitle = ApplicationProvider.getApplicationContext<android.content.Context>()
             .getString(R.string.action_uninstall_confirm_title, appName)
         composeRule.onNodeWithText(dialogTitle).assert(isHeading)
+    }
+
+    @Test
+    fun connectionStatusScrollsToManualConnectAndValidatesBlankIpAt200PercentScale() {
+        val submitted = mutableListOf<String>()
+        composeRule.setContent {
+            CarTheme {
+                CompositionLocalProvider(LocalDensity provides Density(density = 1f, fontScale = 2.0f)) {
+                    Box(Modifier.size(width = 533.dp, height = 333.dp)) {
+                        ConnectionStatus(
+                            state = CarConnectionService.State.IDLE,
+                            modifier = Modifier.fillMaxSize(),
+                            onManualConnect = { submitted.add(it) },
+                        )
+                    }
+                }
+            }
+        }
+
+        val ipField = composeRule.onNodeWithText(res(R.string.manual_connect_ip_label))
+        val connectButton = composeRule.onNodeWithText(res(R.string.manual_connect_button))
+        val blankErrorText = res(R.string.status_blank_host)
+
+        // 333dp 视口 + 200% 字号下可滚动触达输入框与连接按钮
+        ipField.performScrollTo().performTextClearance()
+        connectButton.performScrollTo().performClick()
+
+        composeRule.onNodeWithText(blankErrorText)
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Assertive))
+        assertTrue("空白 IP 提交不得触发连接回调", submitted.isEmpty())
+
+        // 输入非空 IP 后立即清除错误并允许提交
+        ipField.performScrollTo().performTextInput("192.168.43.1")
+        composeRule.onNodeWithText(blankErrorText).assertDoesNotExist()
+        connectButton.performScrollTo().performClick()
+        assertEquals(listOf("192.168.43.1"), submitted)
+    }
+
+    @Test
+    fun compactNowPlayingBarExpandsVerticallyAt200PercentScale() {
+        composeRule.setContent {
+            CarTheme {
+                CompositionLocalProvider(LocalDensity provides Density(density = 1f, fontScale = 2.0f)) {
+                    Box(Modifier.size(width = 533.dp, height = 333.dp)) {
+                        NowPlayingBar(
+                            metadata = MediaMetadata(
+                                title = "Midnight Highway Symphony",
+                                artist = "Electric Horizon Orchestra",
+                                album = "",
+                                durationMs = 180_000L,
+                            ),
+                            playbackState = PlaybackState(
+                                state = PlaybackState.PLAYING,
+                                positionMs = 30_000L,
+                            ),
+                            onPlayPause = {},
+                            onNext = {},
+                            onPrevious = {},
+                            onCollapse = {},
+                            showProgress = false,
+                        )
+                    }
+                }
+            }
+        }
+
+        val summaryNode = composeRule.onNodeWithText("Midnight Highway Symphony · Electric Horizon Orchestra")
+        summaryNode.assertIsDisplayed()
+        val bounds = summaryNode.getBoundsInRoot()
+        val height = bounds.bottom - bounds.top
+        assertTrue("200% 缩放下精简媒体栏曲目文本应正常展开而不被压扁，实际=$height", height >= 24.dp)
+        assertTrue(HomeLayoutBudget.NOW_PLAYING_BAR_HEIGHT_DP == 52)
+    }
+
+    @Test
+    fun themeModeSectionButtonsMeet48DpFloorAndScaleAt200PercentFontSize() {
+        val isRadioButton = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton)
+        composeRule.setContent {
+            CarTheme {
+                CompositionLocalProvider(LocalDensity provides Density(density = 1f, fontScale = 2.0f)) {
+                    Box(Modifier.size(width = 400.dp, height = 333.dp)) {
+                        ThemeModeSection(
+                            selectedMode = CarThemeMode.DARK,
+                            onModeChange = {},
+                        )
+                    }
+                }
+            }
+        }
+
+        val labels = listOf(
+            res(R.string.theme_mode_auto),
+            res(R.string.theme_mode_light),
+            res(R.string.theme_mode_dark),
+        )
+        labels.forEach { label ->
+            val node = composeRule.onNode(hasText(label) and isRadioButton)
+            node.assertIsDisplayed()
+            val bounds = node.getBoundsInRoot()
+            val width = bounds.right - bounds.left
+            val height = bounds.bottom - bounds.top
+            assertTrue("ThemeModeSection 按钮[$label] 宽必须 >= 48dp，实测=$width", width >= 48.dp)
+            assertTrue("ThemeModeSection 按钮[$label] 高必须 >= 48dp，实测=$height", height >= 48.dp)
+        }
+        composeRule.onNode(hasText(res(R.string.theme_mode_dark)) and isRadioButton).assertIsSelected()
     }
 }

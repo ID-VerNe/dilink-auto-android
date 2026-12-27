@@ -7,7 +7,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** [AppCatalog] 单测：全量列表替换、图标沿用、卸载移除。 */
@@ -28,8 +27,8 @@ class AppCatalogTest {
                 listOf(
                     app("com.a", "应用A", AppCategory.NAVIGATION, TestIcons.pngBytes()),
                     app("com.b", "应用B", AppCategory.MUSIC),
-                )
-            )
+                ),
+            ),
         )
 
         val apps = catalog.apps.value
@@ -71,8 +70,8 @@ class AppCatalogTest {
                 listOf(
                     app("com.a", iconPng = TestIcons.pngBytes()),
                     app("com.b", iconPng = TestIcons.pngBytes()),
-                )
-            )
+                ),
+            ),
         )
 
         catalog.onUninstalled("com.a")

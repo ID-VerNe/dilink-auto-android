@@ -1,16 +1,9 @@
 package com.dilinkauto.server.ui.screen
 
-import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -33,6 +26,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Button
@@ -56,22 +50,29 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.dilinkauto.protocol.SettingsFormat
 import com.dilinkauto.protocol.VdAreaTier
 import com.dilinkauto.server.R
 import com.dilinkauto.server.service.AudioSwitchBlockReason
 import com.dilinkauto.server.service.CarConnectionService
+import com.dilinkauto.server.service.ConnectionFeedbackState
 import com.dilinkauto.server.service.audioSwitchState
+import com.dilinkauto.server.ui.AccessibleSurfaceButton
 import com.dilinkauto.server.ui.AdaptiveScrollColumn
 import com.dilinkauto.server.ui.InfoBar
 import com.dilinkauto.server.ui.InfoChipList
@@ -97,6 +98,7 @@ fun CarLaunchScreen(
     val state by service.state.collectAsState()
     val phoneName by service.phoneName.collectAsState()
     val statusMessage by service.statusMessage.collectAsState()
+    val connectionFeedback by service.connectionFeedback.collectAsState()
     // Observed, not shadowed — CarPrefs owns the persisted values (SRP-06).
     val devMode by service.carPrefs.devModeFlow.collectAsState()
     val startupDpi by service.carPrefs.startupDpiFlow.collectAsState()
@@ -147,13 +149,22 @@ fun CarLaunchScreen(
     )
     val dpiNote = dpiHintText(DpiHint.of(startupDpi, effectiveVdDpi, effectiveVdSafeMaxDpi))
 
-    Box(
+    Column(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background),
     ) {
+        // 顶部信息条独占独立流式槽位，位于启动内容与设置抽屉之上，不随内容滚动且不与下层重叠。
+        if (infoContent != null) {
+            infoContent()
+        } else {
+            InfoBar(infoChips)
+        }
+
         BoxWithConstraints(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
             // issue #173 PA：窄屏内容列可滚动后，长列表必须从顶部起排；继续居中会在
             // 超高竖屏上把开头/结尾裁掉。宽屏 Row 是 fillMaxSize，对齐方式不影响它。
             contentAlignment = Alignment.TopCenter,
@@ -182,7 +193,7 @@ fun CarLaunchScreen(
                             state != CarConnectionService.State.CONNECTED
                         ) {
                             Spacer(Modifier.height(if (isCompactHeight) 12.dp else 24.dp))
-                            HowToConnect(compact = isCompactHeight)
+                            HowToConnect(devMode = devMode, compact = isCompactHeight)
                         }
                     }
 
@@ -199,6 +210,7 @@ fun CarLaunchScreen(
                             state = state,
                             phoneName = phoneName,
                             statusMessage = statusMessage,
+                            connectionFeedback = connectionFeedback,
                             disconnectedByUser = disconnectedByUser,
                             devMode = devMode,
                             settingsSummary = settingsSummary,
@@ -235,6 +247,7 @@ fun CarLaunchScreen(
                         state = state,
                         phoneName = phoneName,
                         statusMessage = statusMessage,
+                        connectionFeedback = connectionFeedback,
                         disconnectedByUser = disconnectedByUser,
                         devMode = devMode,
                         settingsSummary = settingsSummary,
@@ -248,7 +261,7 @@ fun CarLaunchScreen(
                         state != CarConnectionService.State.CONNECTED
                     ) {
                         Spacer(Modifier.height(16.dp))
-                        HowToConnect()
+                        HowToConnect(devMode = devMode)
 
                         Spacer(Modifier.height(16.dp))
                         ManualConnectBox(onConnect = { ip -> service.connectManual(ip) })
@@ -279,15 +292,6 @@ fun CarLaunchScreen(
                 onVdAreaTierChange = { service.carPrefs.vdAreaTier = it },
                 onDismiss = { showSettingsDrawer = false },
             )
-        }
-
-        // issue #39：连接页顶部信息条（时间）。固定在最顶层 overlay，不随内容滚动。
-        if (infoContent != null) {
-            Box(modifier = Modifier.align(Alignment.TopCenter)) {
-                infoContent()
-            }
-        } else {
-            InfoBar(infoChips, modifier = Modifier.align(Alignment.TopCenter))
         }
     }
 }
@@ -337,11 +341,13 @@ internal fun BrandingSection(compact: Boolean = false) {
  * Shows connection indicator, status text, optional wireless-mode badge,
  * reconnect action when idle, and a single entry point to the settings drawer.
  */
+@Suppress("FunctionNaming", "LongParameterList", "LongMethod", "CyclomaticComplexMethod")
 @Composable
 private fun ConnectionStatusCard(
     state: CarConnectionService.State,
     phoneName: String,
     statusMessage: String,
+    connectionFeedback: ConnectionFeedbackState = ConnectionFeedbackState.Idle,
     /** 用户主动断开且标志仍在当前行程生效 —— IDLE 文案与按钮要据此改写。 */
     disconnectedByUser: Boolean,
     devMode: Boolean,
@@ -351,6 +357,8 @@ private fun ConnectionStatusCard(
     onCancelConnect: () -> Unit,
     onOpenSettings: () -> Unit,
 ) {
+    val showFailure = connectionFeedback is ConnectionFeedbackState.RecoverableFailure &&
+        !(state == CarConnectionService.State.IDLE && disconnectedByUser)
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
@@ -363,20 +371,42 @@ private fun ConnectionStatusCard(
                     .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                // Connection indicator dot
-                Box(
-                    modifier = Modifier
-                        .size(12.dp)
-                        .background(
-                            when (state) {
-                                CarConnectionService.State.STREAMING -> MaterialTheme.carColors.success
-                                CarConnectionService.State.CONNECTED -> MaterialTheme.carColors.warning
-                                CarConnectionService.State.CONNECTING -> MaterialTheme.carColors.warning
-                                else -> MaterialTheme.colorScheme.primary
-                            },
-                            RoundedCornerShape(6.dp),
-                        ),
-                )
+                if (showFailure) {
+                    Box(
+                        modifier = Modifier
+                            .size(if (compact) 32.dp else 40.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(MaterialTheme.colorScheme.error.copy(alpha = 0.16f))
+                            .border(
+                                1.dp,
+                                MaterialTheme.colorScheme.error.copy(alpha = 0.4f),
+                                RoundedCornerShape(10.dp),
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.ErrorOutline,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.size(if (compact) 20.dp else 24.dp),
+                        )
+                    }
+                } else {
+                    // Connection indicator dot
+                    Box(
+                        modifier = Modifier
+                            .size(12.dp)
+                            .background(
+                                when (state) {
+                                    CarConnectionService.State.STREAMING -> MaterialTheme.carColors.success
+                                    CarConnectionService.State.CONNECTED -> MaterialTheme.carColors.warning
+                                    CarConnectionService.State.CONNECTING -> MaterialTheme.carColors.warning
+                                    else -> MaterialTheme.colorScheme.primary
+                                },
+                                RoundedCornerShape(6.dp),
+                            ),
+                    )
+                }
                 Spacer(Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
@@ -493,7 +523,7 @@ private fun ConnectionStatusCard(
                         .background(MaterialTheme.carColors.divider),
                 )
                 Spacer(Modifier.height(if (compact) 6.dp else 12.dp))
-                Surface(
+                AccessibleSurfaceButton(
                     onClick = onOpenSettings,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -570,8 +600,10 @@ private fun WirelessModeBadge() {
  * - Wide landscape displays: modal right-side drawer overlay.
  * - Narrow displays: Material3 [ModalBottomSheet].
  */
+@Suppress("FunctionNaming", "LongMethod", "LongParameterList")
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
-private fun LaunchSettingsDrawer(
+internal fun LaunchSettingsDrawer(
     visible: Boolean,
     isWide: Boolean,
     topInsetForInfoBar: Boolean,
@@ -594,33 +626,33 @@ private fun LaunchSettingsDrawer(
     onVdAreaTierChange: (Int) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    if (!visible) return
+
     if (isWide) {
-        BackHandler(enabled = visible, onBack = onDismiss)
-        AnimatedVisibility(
-            visible = visible,
-            enter = fadeIn(),
-            exit = fadeOut(),
+        // 宽屏使用平台级 Dialog 窗口隔离 TalkBack 与方向键焦点，防止焦点穿透到底层启动页（WCAG 2.2 SC 2.4.3）。
+        Dialog(
+            onDismissRequest = onDismiss,
+            properties = DialogProperties(
+                dismissOnBackPress = true,
+                usePlatformDefaultWidth = false,
+                decorFitsSystemWindows = false,
+            ),
         ) {
             Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.6f))
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = onDismiss,
-                    ),
-            )
-        }
-        Box(
-            modifier = Modifier.fillMaxSize(),
-            contentAlignment = Alignment.CenterEnd,
-        ) {
-            AnimatedVisibility(
-                visible = visible,
-                enter = slideInHorizontally(initialOffsetX = { it }),
-                exit = slideOutHorizontally(targetOffsetX = { it }),
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.CenterEnd,
             ) {
+                val closeSettingsLabel = stringResource(R.string.launch_settings_close)
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = 0.6f))
+                        .clickable(
+                            role = Role.Button,
+                            onClickLabel = closeSettingsLabel,
+                            onClick = onDismiss,
+                        ),
+                )
                 Surface(
                     modifier = Modifier
                         .fillMaxHeight()
@@ -654,7 +686,7 @@ private fun LaunchSettingsDrawer(
                 }
             }
         }
-    } else if (visible) {
+    } else {
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         ModalBottomSheet(
             onDismissRequest = onDismiss,
@@ -724,13 +756,11 @@ private fun LaunchSettingsDrawerBody(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                stringResource(R.string.launch_settings_drawer_title),
+            ScreenTitle(
+                text = stringResource(R.string.launch_settings_drawer_title),
                 style = MaterialTheme.typography.titleLarge,
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.weight(1f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
             )
             IconButton(
                 onClick = onDismiss,
@@ -939,27 +969,54 @@ private fun LaunchSettingsDrawerBody(
     }
 }
 
+@Suppress("FunctionNaming")
 @Composable
-internal fun HowToConnect(compact: Boolean = false) {
+internal fun HowToConnect(
+    devMode: Boolean = false,
+    compact: Boolean = false,
+) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
     ) {
         Column(modifier = Modifier.padding(if (compact) 14.dp else 20.dp)) {
-            SectionHeading(
-                stringResource(R.string.how_to_connect_title),
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                SectionHeading(
+                    stringResource(
+                        if (devMode) R.string.how_to_connect_wireless_title else R.string.how_to_connect_title,
+                    ),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f),
+                )
+                if (devMode) {
+                    Spacer(Modifier.width(8.dp))
+                    WirelessModeBadge()
+                }
+            }
             Spacer(Modifier.height(if (compact) 8.dp else 16.dp))
-            ConnectStep("1", stringResource(R.string.how_to_step_1), compact)
-            Spacer(Modifier.height(if (compact) 6.dp else 12.dp))
-            ConnectStep("2", stringResource(R.string.how_to_step_2), compact)
-            Spacer(Modifier.height(if (compact) 6.dp else 12.dp))
-            ConnectStep("3", stringResource(R.string.how_to_step_3), compact)
-            Spacer(Modifier.height(if (compact) 6.dp else 12.dp))
-            ConnectStep("4", stringResource(R.string.how_to_step_4), compact)
+            if (devMode) {
+                ConnectStep("1", stringResource(R.string.how_to_wireless_step_1), compact)
+                Spacer(Modifier.height(if (compact) 6.dp else 12.dp))
+                ConnectStep("2", stringResource(R.string.how_to_wireless_step_2), compact)
+                Spacer(Modifier.height(if (compact) 6.dp else 12.dp))
+                ConnectStep("3", stringResource(R.string.how_to_step_3), compact)
+                Spacer(Modifier.height(if (compact) 6.dp else 12.dp))
+                ConnectStep("4", stringResource(R.string.how_to_wireless_step_4), compact)
+            } else {
+                ConnectStep("1", stringResource(R.string.how_to_step_1), compact)
+                Spacer(Modifier.height(if (compact) 6.dp else 12.dp))
+                ConnectStep("2", stringResource(R.string.how_to_step_2), compact)
+                Spacer(Modifier.height(if (compact) 6.dp else 12.dp))
+                ConnectStep("3", stringResource(R.string.how_to_step_3), compact)
+                Spacer(Modifier.height(if (compact) 6.dp else 12.dp))
+                ConnectStep("4", stringResource(R.string.how_to_step_4), compact)
+            }
         }
     }
 }

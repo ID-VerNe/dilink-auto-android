@@ -11,7 +11,6 @@ import android.os.Bundle
 import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import com.dilinkauto.protocol.AltitudeFormat
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -48,18 +47,18 @@ data class AltitudeUiState(val meters: Int?)
  * `checkSelfPermission`，未授权则不注册 listener，直接保持 null。
  */
 internal class AltitudeProvider(
-    private val scope: CoroutineScope,
     private val context: Context,
     private val sink: MutableStateFlow<AltitudeUiState?>,
     /** 诊断日志出口（默认 no-op，便于单测）；实际由 [CarConnectionService] 注入 `carLogSend`，
      *  沿用 [CarLogWriter] 的开关，release 构建默认不产生噪声。 */
-    private val log: (String) -> Unit = {}
+    private val log: (String) -> Unit = {},
 ) {
     /** 只读出口，供 UI `collectAsState`。 */
     val state: StateFlow<AltitudeUiState?> = sink.asStateFlow()
 
     private var locationManager: LocationManager? = null
     private var listener: LocationListener? = null
+
     @Volatile private var smoothed: Double? = null
 
     /** bootstrap 滑动窗口（issue #50）：未初始化前缓存最近 [AltitudeFormat.BOOTSTRAP_SAMPLES] 个样本。 */
@@ -118,7 +117,9 @@ internal class AltitudeProvider(
 
     fun stop() {
         listener?.let {
-            try { locationManager?.removeUpdates(it) } catch (_: Exception) { /* already removed */ }
+            try {
+                locationManager?.removeUpdates(it)
+            } catch (_: Exception) { /* already removed */ }
         }
         listener = null
         locationManager = null
@@ -153,8 +154,10 @@ internal class AltitudeProvider(
             // 每样本一行（1Hz），由 CarLogWriter 的开关控制；release 默认关闭，不产生噪声。
             val altText = altitude?.let { String.format(Locale.US, "%.1f", it) } ?: "none"
             val vAccText = if (hasVAcc) String.format(Locale.US, "%.1f", vAcc) else "none"
-            log("[Altitude] alt=$altText vAcc=$vAccText ageMs=$ageMs " +
-                "accept=$accepted reason=$reason")
+            log(
+                "[Altitude] alt=$altText vAcc=$vAccText ageMs=$ageMs " +
+                    "accept=$accepted reason=$reason",
+            )
         }
 
         if (altitude == null) {
@@ -182,9 +185,7 @@ internal class AltitudeProvider(
                 diagnose(accepted = false, reason = "bootstrap-wait")
                 return
             }
-            val initial = AltitudeFormat.medianOfThree(
-                bootstrapSamples[0], bootstrapSamples[1], bootstrapSamples[2]
-            )
+            val initial = AltitudeFormat.medianOfThree(bootstrapSamples[0], bootstrapSamples[1], bootstrapSamples[2])
             smoothed = initial
             lastAcceptedMeters = altitude
             lastAcceptedElapsedNanos = elapsedNanos
@@ -195,7 +196,10 @@ internal class AltitudeProvider(
 
         // ── 跳变闸门（issue #50）：相对最近一次「已采纳」样本做物理合理性判断 ──
         if (!AltitudeFormat.isJumpPlausible(
-                lastAcceptedMeters, lastAcceptedElapsedNanos, altitude, elapsedNanos
+                lastAcceptedMeters,
+                lastAcceptedElapsedNanos,
+                altitude,
+                elapsedNanos,
             )
         ) {
             // 物理不可能跳变 → 不更新平滑值、不更新时间戳。
@@ -223,7 +227,7 @@ internal class AltitudeProvider(
         lastClockOffsetLogMs = nowElapsed
         log(
             "[Altitude] clock offset: wall clock is ${-offsetMs}ms behind GPS timestamp; " +
-                "ageMs now uses monotonic clock (issue #221)"
+                "ageMs now uses monotonic clock (issue #221)",
         )
     }
 

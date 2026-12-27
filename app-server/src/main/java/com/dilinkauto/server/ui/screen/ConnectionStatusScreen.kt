@@ -3,11 +3,14 @@ package com.dilinkauto.server.ui.screen
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -20,6 +23,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
@@ -40,8 +44,10 @@ import androidx.compose.ui.unit.dp
 import com.dilinkauto.server.R
 import com.dilinkauto.server.data.ManualConnectState
 import com.dilinkauto.server.service.CarConnectionService
+import com.dilinkauto.server.ui.AdaptiveScrollColumn
 import com.dilinkauto.server.ui.ScreenTitle
 import com.dilinkauto.server.ui.SectionHeading
+import com.dilinkauto.server.ui.adaptiveMinHeight
 import com.dilinkauto.server.ui.theme.carColors
 
 /**
@@ -49,27 +55,36 @@ import com.dilinkauto.server.ui.theme.carColors
  * streaming. Distinct from [CarLaunchScreen], which is the full pre-streaming
  * screen — this composable shares the [ManualConnectBox] with it.
  */
+@Suppress("FunctionNaming", "LongParameterList", "LongMethod")
 @Composable
 fun ConnectionStatus(
     state: CarConnectionService.State,
     modifier: Modifier,
+    disconnectedByUser: Boolean = false,
     onManualConnect: (String) -> Unit = {},
+    onReconnect: () -> Unit = {},
+    onCancelConnect: () -> Unit = {},
 ) {
     Box(
         modifier = modifier.fillMaxSize(),
         contentAlignment = Alignment.Center,
     ) {
-        Column(
+        AdaptiveScrollColumn(
             horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.widthIn(max = 500.dp),
+            contentPadding = PaddingValues(vertical = 16.dp),
+            modifier = Modifier
+                .widthIn(max = 500.dp)
+                .imePadding(),
         ) {
             when (state) {
                 CarConnectionService.State.IDLE -> {
-                    CircularProgressIndicator(
-                        color = MaterialTheme.colorScheme.primary,
+                    Icon(
+                        Icons.Default.PhoneAndroid,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(48.dp),
                     )
-                    Spacer(Modifier.height(24.dp))
+                    Spacer(Modifier.height(16.dp))
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier.semantics(mergeDescendants = true) {
@@ -77,21 +92,48 @@ fun ConnectionStatus(
                         },
                     ) {
                         ScreenTitle(
-                            stringResource(R.string.searching_for_phone),
+                            stringResource(
+                                if (disconnectedByUser) {
+                                    R.string.status_disconnected_by_user
+                                } else {
+                                    R.string.searching_for_phone
+                                },
+                            ),
                             style = MaterialTheme.typography.headlineMedium,
                             color = MaterialTheme.colorScheme.onBackground,
                         )
-                        Spacer(Modifier.height(8.dp))
+                        if (!disconnectedByUser) {
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                stringResource(R.string.phone_hint),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center,
+                            )
+                        }
+                    }
+
+                    Spacer(Modifier.height(16.dp))
+                    Button(
+                        onClick = onReconnect,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp),
+                        shape = RoundedCornerShape(10.dp),
+                    ) {
                         Text(
-                            stringResource(R.string.phone_hint),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center,
+                            stringResource(
+                                if (disconnectedByUser) {
+                                    R.string.reconnect_button_after_disconnect
+                                } else {
+                                    R.string.reconnect_button
+                                },
+                            ),
                         )
                     }
 
                     // Manual connect option
-                    Spacer(Modifier.height(32.dp))
+                    Spacer(Modifier.height(20.dp))
                     ManualConnectBox(onConnect = onManualConnect)
                 }
                 CarConnectionService.State.CONNECTING -> {
@@ -106,6 +148,16 @@ fun ConnectionStatus(
                         color = MaterialTheme.colorScheme.onBackground,
                         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                     )
+                    Spacer(Modifier.height(16.dp))
+                    OutlinedButton(
+                        onClick = onCancelConnect,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp),
+                        shape = RoundedCornerShape(10.dp),
+                    ) {
+                        Text(stringResource(R.string.cancel_connect_button))
+                    }
                 }
                 CarConnectionService.State.CONNECTED -> {
                     Icon(
@@ -142,6 +194,7 @@ fun ManualConnectBox(onConnect: (String) -> Unit, compact: Boolean = false) {
     // binds to its default and writes the last-used address back through it.
     val manualConnect = remember(context) { ManualConnectState(context) }
     var ipAddress by remember { mutableStateOf(manualConnect.defaultIp) }
+    var ipError by remember { mutableStateOf(false) }
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -161,26 +214,34 @@ fun ManualConnectBox(onConnect: (String) -> Unit, compact: Boolean = false) {
             ) {
                 OutlinedTextField(
                     value = ipAddress,
-                    onValueChange = { ipAddress = it },
+                    onValueChange = {
+                        ipAddress = it
+                        ipError = false
+                    },
                     label = { Text(stringResource(R.string.manual_connect_ip_label)) },
+                    isError = ipError,
+                    supportingText = ipError.takeIf { it }?.let {
+                        {
+                            Text(
+                                text = stringResource(R.string.status_blank_host),
+                                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Assertive },
+                            )
+                        }
+                    },
                     singleLine = true,
                     modifier = Modifier.weight(1f),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = MaterialTheme.colorScheme.onSurface,
-                        unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
-                        focusedBorderColor = MaterialTheme.colorScheme.primary,
-                        unfocusedBorderColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    ),
+                    colors = manualConnectTextFieldColors(),
                 )
                 Button(
                     onClick = {
                         val ip = ipAddress.trim()
-                        if (ip.isNotBlank()) {
+                        ipError = ip.isBlank()
+                        if (!ipError) {
                             manualConnect.remember(ip)
                             onConnect(ip)
                         }
                     },
-                    modifier = Modifier.height(if (compact) 48.dp else 56.dp),
+                    modifier = Modifier.adaptiveMinHeight(if (compact) 48.dp else 56.dp),
                     shape = RoundedCornerShape(12.dp),
                 ) {
                     Text(stringResource(R.string.manual_connect_button))
@@ -189,3 +250,11 @@ fun ManualConnectBox(onConnect: (String) -> Unit, compact: Boolean = false) {
         }
     }
 }
+
+@Composable
+private fun manualConnectTextFieldColors() = OutlinedTextFieldDefaults.colors(
+    focusedTextColor = MaterialTheme.colorScheme.onSurface,
+    unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+    focusedBorderColor = MaterialTheme.colorScheme.primary,
+    unfocusedBorderColor = MaterialTheme.colorScheme.onSurfaceVariant,
+)

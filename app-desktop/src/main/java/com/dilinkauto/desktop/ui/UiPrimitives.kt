@@ -8,12 +8,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -50,14 +52,17 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dilinkauto.desktop.SessionError
@@ -187,25 +192,89 @@ internal fun NumericTextField(
     )
 }
 
-/** 小节标题。 */
 /** 页面或面板主标题：自动声明 `heading()` 无障碍语义。 */
+@Suppress("FunctionNaming")
 @Composable
-internal fun ScreenTitle(text: String, modifier: Modifier = Modifier) {
+internal fun ScreenTitle(
+    text: String,
+    modifier: Modifier = Modifier,
+    style: TextStyle = TextStyle(color = Palette.Text, fontSize = 16.sp),
+) {
     BasicText(
         text = text,
-        style = TextStyle(color = Palette.Text, fontSize = 16.sp),
+        style = style,
         modifier = modifier.semantics { heading() },
     )
 }
 
 /** 小节标题：自动声明 `heading()` 无障碍语义。 */
+@Suppress("FunctionNaming")
 @Composable
-internal fun SectionTitle(text: String, modifier: Modifier = Modifier) {
+internal fun SectionTitle(
+    text: String,
+    modifier: Modifier = Modifier,
+    style: TextStyle = TextStyle(color = Palette.Text, fontSize = 14.sp),
+) {
     BasicText(
         text = text,
-        style = TextStyle(color = Palette.Text, fontSize = 14.sp),
+        style = style,
         modifier = modifier.semantics { heading() },
     )
+}
+
+/** 动态状态/错误提示文本：自动附加 `liveRegion` 无障碍播报语义（WCAG 2.2 SC 4.1.3）。 */
+@Suppress("FunctionNaming")
+@Composable
+internal fun LiveStatusText(
+    text: String,
+    mode: LiveRegionMode,
+    style: TextStyle,
+    modifier: Modifier = Modifier,
+) {
+    BasicText(
+        text = text,
+        style = style,
+        modifier = modifier.semantics { liveRegion = mode },
+    )
+}
+
+/** 桌面卡片可滚动背景容器：保证窄视口与 200% 字体缩放下整卡可纵向滚动触达（WCAG 2.2 SC 1.4.4 / 1.4.10）。 */
+@Suppress("FunctionNaming")
+@Composable
+internal fun ScrollableCardBackdrop(
+    modifier: Modifier = Modifier,
+    scrollState: ScrollState = rememberScrollState(),
+    content: @Composable () -> Unit,
+) {
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(Palette.Backdrop)
+            .verticalScroll(scrollState)
+            .padding(24.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        content()
+    }
+}
+
+/** 桌面卡片操作按钮自动换行条：窄视口或 200% 字体缩放下自动折行，避免横向溢出裁切（WCAG 2.2 SC 1.4.10）。 */
+@Suppress("FunctionNaming")
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun WrappingActionRow(
+    modifier: Modifier = Modifier,
+    horizontalSpacing: Dp = 12.dp,
+    verticalSpacing: Dp = 10.dp,
+    content: @Composable () -> Unit,
+) {
+    FlowRow(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(horizontalSpacing),
+        verticalArrangement = Arrangement.spacedBy(verticalSpacing),
+    ) {
+        content()
+    }
 }
 
 /** 竖向导航栏滚动容器：矮窗口或 200% 字体缩放下保持底部按钮可滚动触达。 */
@@ -258,7 +327,6 @@ internal fun CheckRow(
             .padding(horizontal = 4.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val boxShape = RoundedCornerShape(4.dp)
         Box(
             modifier = Modifier
                 .defaultMinSize(minWidth = 16.dp, minHeight = 16.dp)
@@ -280,45 +348,115 @@ internal fun CheckRow(
     }
 }
 
-/** 无 material 依赖的胶囊开关（用于连接向导与显示设置中的显式同意开关）。 */
+/**
+ * 带标题与可选说明的开关行：整行作为单一 `Role.Switch` 焦点停靠点（WCAG 2.2 SC 2.4.3 / 2.5.8 / 4.1.2）。
+ *
+ * 右侧 [ToggleSwitch] 以纯视觉模式渲染并清除重复语义，避免键盘 Tab 重复停靠或读屏播报无名开关。
+ */
+@Suppress("FunctionNaming", "LongParameterList")
 @Composable
-internal fun ToggleSwitch(
+internal fun LabeledToggleRow(
+    title: String,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
+    description: String? = null,
     enabled: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
-    val trackColor = if (checked) Palette.Accent else Palette.InputSurface
-    val borderColor = if (checked) Palette.Accent else Palette.Border
-    val knobColor = if (checked) Palette.OnAccent else Palette.TextDim
-
-    Box(
+    val shape = RoundedCornerShape(8.dp)
+    val titleColor = if (enabled) Palette.Text else Palette.TextMuted
+    val descriptionColor = if (enabled) Palette.TextDim else Palette.TextMuted
+    Row(
         modifier = modifier
-            .alpha(if (enabled) 1f else 0.5f)
-            .size(width = 38.dp, height = 22.dp)
-            .clip(CircleShape)
-            .background(trackColor)
-            .border(1.dp, borderColor, CircleShape)
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 24.dp)
+            .accessibleFocusRing(shape)
+            .clip(shape)
             .toggleable(
                 value = checked,
                 enabled = enabled,
                 role = Role.Switch,
                 onValueChange = onCheckedChange,
             )
-            .padding(3.dp),
+            .padding(horizontal = 4.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.Top,
+    ) {
+        Column(
+            modifier = Modifier.weight(1f).padding(end = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            BasicText(
+                text = title,
+                style = TextStyle(color = titleColor, fontSize = 13.sp, fontWeight = FontWeight.Medium),
+            )
+            if (!description.isNullOrBlank()) {
+                BasicText(
+                    text = description,
+                    style = TextStyle(color = descriptionColor, fontSize = 12.sp, lineHeight = 17.sp),
+                )
+            }
+        }
+        ToggleSwitch(
+            checked = checked,
+            onCheckedChange = null,
+            enabled = enabled,
+            modifier = Modifier.padding(top = 2.dp),
+        )
+    }
+}
+
+/**
+ * 无 material 依赖的胶囊开关（最小触控尺寸 44×24dp，满足 WCAG 2.2 SC 2.5.8）。
+ *
+ * 当 [onCheckedChange] 为 `null` 时仅作为纯视觉指示器渲染并清除自身语义，供 [LabeledToggleRow] 托管。
+ */
+@Suppress("FunctionNaming")
+@Composable
+internal fun ToggleSwitch(
+    checked: Boolean,
+    onCheckedChange: ((Boolean) -> Unit)?,
+    enabled: Boolean = true,
+    modifier: Modifier = Modifier,
+) {
+    val trackColor = if (checked) Palette.Accent else Palette.InputSurface
+    val borderColor = if (checked) Palette.Accent else Palette.Border
+    val knobColor = if (checked) Palette.OnAccent else Palette.TextDim
+    val interactionModifier = if (onCheckedChange != null) {
+        Modifier
+            .accessibleFocusRing(CircleShape)
+            .toggleable(
+                value = checked,
+                enabled = enabled,
+                role = Role.Switch,
+                onValueChange = onCheckedChange,
+            )
+    } else {
+        Modifier.clearAndSetSemantics {}
+    }
+
+    Box(
+        modifier = modifier
+            .alpha(if (enabled) 1f else 0.5f)
+            .defaultMinSize(minWidth = 44.dp, minHeight = 24.dp)
+            .then(interactionModifier)
+            .clip(CircleShape)
+            .background(trackColor)
+            .border(1.dp, borderColor, CircleShape)
+            .padding(4.dp),
         contentAlignment = if (checked) Alignment.CenterEnd else Alignment.CenterStart,
     ) {
         Box(
             modifier = Modifier
                 .clearAndSetSemantics {}
-                .size(14.dp)
+                .size(16.dp)
                 .clip(CircleShape)
                 .background(knobColor),
         )
     }
 }
 
-/** 无 material 依赖的单行输入框，自带高对比度焦点环、`Tab`/`Shift+Tab` 焦点穿越、边框、占位提示与无障碍语义。 */
+/** 无 material 依赖的单行输入框，自带高对比度焦点环、`Tab`/`Shift+Tab` 焦点穿越、边框、占位提示与无障碍语义；最小高度 40dp，随字体缩放自动增高。 */
 @Composable
 @Suppress("FunctionNaming", "LongParameterList")
 internal fun TextInputField(
@@ -335,12 +473,12 @@ internal fun TextInputField(
     val borderColor = if (isError || errorMessage != null) Palette.Error else Palette.Border
     Box(
         modifier = modifier
-            .height(40.dp)
+            .defaultMinSize(minHeight = 40.dp)
             .accessibleFocusRing(shape)
             .clip(shape)
             .background(Palette.InputSurface)
             .border(1.dp, borderColor, shape)
-            .padding(horizontal = 12.dp),
+            .padding(horizontal = 12.dp, vertical = 8.dp),
         contentAlignment = Alignment.CenterStart,
     ) {
         if (value.isEmpty() && placeholder.isNotEmpty()) {
@@ -375,7 +513,14 @@ internal fun TextInputField(
     }
 }
 
-/** 无 material 依赖的按钮。[primary] = 强调色底 + 深色文字（如「连接」「重试连接」）。 */
+/**
+ * 无 material 依赖的共享按钮原语：始终暴露 `Role.Button` 与禁用态，最小高度 40dp 并支持随字体缩放扩展。
+ *
+ * - [primary] = `false`：次级按钮，采用 `Palette.Button` 底色与 3:1 以上对比度的 `Palette.Border` 描边。
+ * - [primary] = `true` 且 [usePrimaryContainer] = `false`：`Palette.Accent` 底 + `Palette.OnAccent` 文字。
+ * - [primary] = `true` 且 [usePrimaryContainer] = `true`：`Palette.PrimaryContainer` 底 + `Palette.OnPrimaryContainer` 文字。
+ */
+@Suppress("FunctionNaming", "LongParameterList")
 @Composable
 internal fun ActionButton(
     label: String,
@@ -383,12 +528,22 @@ internal fun ActionButton(
     primary: Boolean = false,
     enabled: Boolean = true,
     modifier: Modifier = Modifier,
+    usePrimaryContainer: Boolean = false,
 ) {
     val shape = RoundedCornerShape(8.dp)
-    val bgColor = if (primary) Palette.Accent else Palette.Button
-    val textColor = if (primary) Palette.OnAccent else Palette.Text
+    val bgColor = when {
+        primary && usePrimaryContainer -> Palette.PrimaryContainer
+        primary -> Palette.Accent
+        else -> Palette.Button
+    }
+    val textColor = when {
+        primary && usePrimaryContainer -> Palette.OnPrimaryContainer
+        primary -> Palette.OnAccent
+        else -> Palette.Text
+    }
     Box(
         modifier = modifier
+            .defaultMinSize(minHeight = 40.dp)
             .alpha(if (enabled) 1f else 0.45f)
             .accessibleFocusRing(shape, showInnerGap = primary)
             .clip(shape)
@@ -396,7 +551,7 @@ internal fun ActionButton(
             .then(
                 if (primary) Modifier else Modifier.border(1.dp, Palette.Border, shape),
             )
-            .then(if (enabled) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 9.dp),
         contentAlignment = Alignment.Center,
     ) {

@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
@@ -27,6 +28,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.Chat
@@ -48,8 +50,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -63,6 +63,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -85,6 +86,7 @@ import com.dilinkauto.server.data.PinnedAppsRepository
 import com.dilinkauto.server.service.CarConnectionService
 import com.dilinkauto.server.ui.LabeledSwitchRow
 import com.dilinkauto.server.ui.ScreenTitle
+import com.dilinkauto.server.ui.adaptiveMinHeight
 import com.dilinkauto.server.ui.theme.carColors
 import kotlinx.coroutines.delay
 import kotlin.math.max
@@ -94,10 +96,10 @@ private const val HOME_SEARCH_EMPTY_DEBOUNCE_MS = 400L
 
 /**
  * 车机主页纵向空间预算常量（面向 1280x800@2.4dpi ≈ 533x333dp 比亚迪 DiLink 横屏车机）。
- * 顶部单行工具栏 44dp + 底部精简媒体栏 52dp = 96dp，给应用网格留出 237dp（可完整展示两行应用磁贴）。
+ * 顶部单行工具栏 48dp + 底部精简媒体栏 52dp = 100dp，给应用网格留出 233dp（可完整展示两行应用磁贴）。
  */
 internal object HomeLayoutBudget {
-    const val UTILITY_HEADER_HEIGHT_DP = 44
+    const val UTILITY_HEADER_HEIGHT_DP = 48
     const val NOW_PLAYING_BAR_HEIGHT_DP = 52
     const val GRID_TOP_PADDING_DP = 8
     const val MIN_TOUCH_TARGET_DP = 48
@@ -135,6 +137,9 @@ fun HomeContent(
     val onUninstall = remember(service) { { pkg: String -> service.requestUninstall(pkg) } }
     val onAppInfo = remember(service) { { pkg: String -> service.requestAppInfo(pkg) } }
     val onManualConnect = remember(service) { { ip: String -> service.connectManual(ip) } }
+    val onReconnect = remember(service) { { service.reconnect() } }
+    val onCancelConnect = remember(service) { { service.cancelConnect() } }
+    val disconnectedByUser = service.carPrefs.userDisconnected
     val togglePin = remember(pinnedRepo) { { pkg: String -> onTogglePin(pkg) } }
     val onExpandSearch = remember { { searchExpanded = true } }
     val onSearchQueryChange = remember { { query: String -> searchQuery = query } }
@@ -162,7 +167,7 @@ fun HomeContent(
     }
 
     Column(modifier.fillMaxSize()) {
-        // 顶部单行 44dp 工具栏：整合手机屏幕遮罩开关与可展开搜索入口，只在连接会话内出现。
+        // 顶部单行 48dp 工具栏：整合手机屏幕遮罩开关与可展开搜索入口，只在连接会话内出现。
         if (sessionConnected) {
             HomeUtilityHeader(
                 service = service,
@@ -195,6 +200,7 @@ fun HomeContent(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         style = MaterialTheme.typography.bodyLarge,
                         textAlign = TextAlign.Center,
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                     )
                 }
             } else if (sessionConnected && appList.isNotEmpty()) {
@@ -213,7 +219,10 @@ fun HomeContent(
                 ConnectionStatus(
                     state = state,
                     modifier = Modifier.fillMaxSize(),
+                    disconnectedByUser = disconnectedByUser,
                     onManualConnect = onManualConnect,
+                    onReconnect = onReconnect,
+                    onCancelConnect = onCancelConnect,
                 )
             }
         }
@@ -221,10 +230,10 @@ fun HomeContent(
 }
 
 /**
- * 顶部单行 44dp 工具栏：
- * - 常态：左侧为手机屏幕遮罩胶囊（图标 + 简短状态文案 + Switch），右侧为圆形搜索按钮；
- * - 搜索展开态：单行内联输入框占满整行，右侧 48dp 关闭按钮清除查询并收起。
- * 所有可点控件均通过 `requiredHeight/requiredSize(48.dp)` 保证车载 48dp 最小触控热区。
+ * 顶部单行 48dp 工具栏：
+ * - 常态：左侧为手机屏幕遮罩开关（图标 + 简短状态文案 + Switch），右侧为圆形搜索按钮；
+ * - 搜索展开态：单行紧凑 [BasicTextField] 置于 48dp 圆角容器内，右侧 48dp 关闭按钮清除查询并收起，不发生纵向裁切。
+ * 所有可点控件均满足车载 48dp 最小触控热区。
  */
 @Composable
 private fun HomeUtilityHeader(
@@ -240,61 +249,80 @@ private fun HomeUtilityHeader(
     val onCheckedChange = remember(service) {
         { visible: Boolean -> service.setPhoneScreenHidden(!visible) }
     }
-    val onTogglePhoneScreen = remember(service) {
-        { service.setPhoneScreenHidden(!service.phoneScreenHidden.value) }
-    }
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(HomeLayoutBudget.UTILITY_HEADER_HEIGHT_DP.dp)
+            .adaptiveMinHeight(HomeLayoutBudget.UTILITY_HEADER_HEIGHT_DP.dp)
             .padding(horizontal = 16.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (searchExpanded) {
             val focusRequester = remember { FocusRequester() }
+            val searchLabel = stringResource(R.string.search_apps)
             LaunchedEffect(Unit) {
                 focusRequester.requestFocus()
             }
 
-            TextField(
-                value = searchQuery,
-                onValueChange = onSearchQueryChange,
-                singleLine = true,
-                label = { Text(stringResource(R.string.search_apps)) },
-                leadingIcon = {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = HomeLayoutBudget.UTILITY_HEADER_HEIGHT_DP.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(MaterialTheme.colorScheme.surface)
+                    .border(1.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(12.dp))
+                    .padding(start = 12.dp, end = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Search,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp),
+                )
+                Spacer(Modifier.width(8.dp))
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(vertical = 8.dp),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    if (searchQuery.isEmpty()) {
+                        Text(
+                            text = searchLabel,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    BasicTextField(
+                        value = searchQuery,
+                        onValueChange = onSearchQueryChange,
+                        singleLine = true,
+                        textStyle = MaterialTheme.typography.bodyMedium.copy(
+                            color = MaterialTheme.colorScheme.onSurface,
+                        ),
+                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .focusRequester(focusRequester)
+                            .semantics { contentDescription = searchLabel },
+                    )
+                }
+                IconButton(
+                    onClick = onCloseSearch,
+                    modifier = Modifier.requiredSize(HomeLayoutBudget.MIN_TOUCH_TARGET_DP.dp),
+                ) {
                     Icon(
-                        imageVector = Icons.Default.Search,
-                        contentDescription = null,
+                        imageVector = Icons.Default.Close,
+                        contentDescription = stringResource(R.string.clear_search),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(20.dp),
                     )
-                },
-                trailingIcon = {
-                    IconButton(
-                        onClick = onCloseSearch,
-                        modifier = Modifier.requiredSize(HomeLayoutBudget.MIN_TOUCH_TARGET_DP.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = stringResource(R.string.clear_search),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-                },
-                textStyle = MaterialTheme.typography.bodyMedium,
-                colors = TextFieldDefaults.colors(
-                    focusedContainerColor = MaterialTheme.colorScheme.surface,
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surface,
-                    focusedIndicatorColor = MaterialTheme.colorScheme.primary,
-                    unfocusedIndicatorColor = MaterialTheme.colorScheme.outline,
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .focusRequester(focusRequester),
-            )
+                }
+            }
         } else {
             LabeledSwitchRow(
                 checked = !hidden,
@@ -309,7 +337,6 @@ private fun HomeUtilityHeader(
                 modifier = Modifier.weight(1f, fill = false),
                 titleStyle = MaterialTheme.typography.labelLarge,
                 titleColor = MaterialTheme.colorScheme.onSurface,
-                titleMaxLines = 1,
                 leadingContent = {
                     Icon(
                         imageVector = if (hidden) Icons.Default.VisibilityOff else Icons.Default.Visibility,

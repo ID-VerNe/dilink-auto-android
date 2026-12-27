@@ -1,7 +1,10 @@
 package com.dilinkauto.protocol
 
-import kotlinx.coroutines.*
-import org.junit.Assert.assertEquals
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.concurrent.CountDownLatch
@@ -27,7 +30,7 @@ class ConnectionKeepAliveTest {
                 latch.countDown()
             },
             onDisconnect = {},
-            log = {}
+            log = {},
         )
 
         try {
@@ -57,7 +60,7 @@ class ConnectionKeepAliveTest {
                 isConnected.set(false)
                 timeoutLatch.countDown()
             },
-            log = {}
+            log = {},
         )
 
         try {
@@ -89,7 +92,7 @@ class ConnectionKeepAliveTest {
                 isConnected.set(false)
                 errorLatch.countDown()
             },
-            log = {}
+            log = {},
         )
 
         try {

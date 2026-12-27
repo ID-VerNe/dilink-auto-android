@@ -25,6 +25,7 @@ class PaletteContrastTest {
             "TextDim on Backdrop" to (Palette.TextDim to Palette.Backdrop),
             "TextDim on Rail" to (Palette.TextDim to Palette.Rail),
             "Backdrop text on Accent primary button" to (Palette.Backdrop to Palette.Accent),
+            "OnPrimaryContainer on PrimaryContainer" to (Palette.OnPrimaryContainer to Palette.PrimaryContainer),
         )
 
         for ((name, pair) in textPairs) {
@@ -41,6 +42,9 @@ class PaletteContrastTest {
         val nonTextPairs = listOf(
             "Border on Backdrop" to (Palette.Border to Palette.Backdrop),
             "Border on Rail" to (Palette.Border to Palette.Rail),
+            "Border on Card" to (Palette.Border to Palette.Card),
+            "Border on Button" to (Palette.Border to Palette.Button),
+            "Border on SurfaceLow" to (Palette.Border to Palette.SurfaceLow),
             "FocusRing on Backdrop" to (Palette.FocusRing to Palette.Backdrop),
             "FocusRing on Rail" to (Palette.FocusRing to Palette.Rail),
             "FocusRing on Button" to (Palette.FocusRing to Palette.Button),
@@ -48,6 +52,7 @@ class PaletteContrastTest {
             "FocusRing on Accent" to (Palette.FocusRing to Palette.Accent),
             "Accent on Backdrop" to (Palette.Accent to Palette.Backdrop),
             "Accent on Rail" to (Palette.Accent to Palette.Rail),
+            "Accent on SurfaceLow" to (Palette.Accent to Palette.SurfaceLow),
             "Accent on Button" to (Palette.Accent to Palette.Button),
             "Accent on ButtonActive" to (Palette.Accent to Palette.ButtonActive),
         )

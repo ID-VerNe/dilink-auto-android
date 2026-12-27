@@ -178,7 +178,6 @@
     <ID>TooManyFunctions:MirrorStateViews.kt$com.dilinkauto.desktop.ui.MirrorStateViews.kt</ID>
     <ID>TooManyFunctions:SwingVideoView.kt$SwingVideoView : JComponent</ID>
     <ID>TooManyFunctions:UiPrimitives.kt$com.dilinkauto.desktop.ui.UiPrimitives.kt</ID>
-    <ID>UnusedPrivateProperty:UiPrimitives.kt$val boxShape = RoundedCornerShape(4.dp)</ID>
     <ID>UseCheckOrError:KeepAwakeTest.kt$KeepAwakeTest.RecordingDriver$throw IllegalStateException("模拟系统调用失败")</ID>
   </CurrentIssues>
 </SmellBaseline>

@@ -7,17 +7,15 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -35,6 +33,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -132,7 +131,7 @@ internal fun formatElapsed(seconds: Long): String {
  *
  * 显示当前连接阶段、目标手机主机、实时已耗时以及四步进度条。
  */
-@Suppress("FunctionNaming", "LongParameterList")
+@Suppress("FunctionNaming", "LongParameterList", "LongMethod")
 @Composable
 internal fun StagedLoadingView(
     phoneHost: String,
@@ -171,13 +170,9 @@ internal fun StagedLoadingView(
                 activeStep = currentStep,
                 isActiveLoading = true,
             )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                CardSecondaryButton("取消连接", onClick = onCancel)
-                CardSecondaryButton("更换主机", onClick = onChangeHost)
+            WrappingActionRow {
+                ActionButton("取消连接", onClick = onCancel)
+                ActionButton("更换主机", onClick = onChangeHost)
             }
         }
     }
@@ -189,7 +184,7 @@ internal fun StagedLoadingView(
  * 推流中断或启动失败时保留窗口及所在显示器位置，根据 [SessionError] 呈现纯中文引导、
  * 标出失败阶段、提供场景匹配的恢复按钮，并将技术诊断信息收纳于默认折叠的「技术详情」面板中。
  */
-@Suppress("FunctionNaming", "LongParameterList")
+@Suppress("FunctionNaming", "LongParameterList", "LongMethod")
 @Composable
 internal fun DisconnectRecoveryCard(
     phoneHost: String,
@@ -268,6 +263,7 @@ internal fun DisconnectRecoveryCard(
  *
  * 卸载 SwingPanel 后展示，提供「重新连接」「打开日志」「继续观看」。
  */
+@Suppress("FunctionNaming", "LongParameterList")
 @Composable
 internal fun SelfHealRecoveryCard(
     alert: DesktopApp.SelfHealAlert,
@@ -299,13 +295,10 @@ internal fun SelfHealRecoveryCard(
                 activeStep = -1,
                 isActiveLoading = false,
             )
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                CardPrimaryButton("重新连接", onClick = onReconnect)
-                CardSecondaryButton("打开日志", onClick = onOpenLog)
-                CardSecondaryButton("继续观看", onClick = onContinueWatching)
+            WrappingActionRow {
+                ActionButton("重新连接", onClick = onReconnect, primary = true, usePrimaryContainer = true)
+                ActionButton("打开日志", onClick = onOpenLog)
+                ActionButton("继续观看", onClick = onContinueWatching)
             }
             if (!logNotice.isNullOrBlank()) {
                 LogNoticeBanner(logNotice)
@@ -316,32 +309,26 @@ internal fun SelfHealRecoveryCard(
 
 // ─── 共享卡片原语（与批准设计稿一致的深色高对比结构） ───
 
+@Suppress("FunctionNaming")
 @Composable
 private fun MirrorCardBackdrop(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(Palette.Backdrop)
-            .verticalScroll(rememberScrollState())
-            .padding(24.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        content()
-    }
+    ScrollableCardBackdrop(modifier = modifier, content = content)
 }
 
+@Suppress("FunctionNaming")
 @Composable
 private fun MirrorCardContainer(content: @Composable () -> Unit) {
+    val cardShape = RoundedCornerShape(12.dp)
     Column(
         modifier = Modifier
             .widthIn(max = 640.dp)
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(cardShape)
             .background(Palette.Card)
-            .border(1.dp, Palette.Divider, RoundedCornerShape(12.dp))
+            .border(1.dp, Palette.Border, cardShape)
             .padding(28.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
@@ -349,6 +336,7 @@ private fun MirrorCardContainer(content: @Composable () -> Unit) {
     }
 }
 
+@Suppress("FunctionNaming", "LongParameterList", "LongMethod")
 @Composable
 private fun CardHeader(
     badgeGlyph: String,
@@ -359,16 +347,11 @@ private fun CardHeader(
     liveRegionMode: LiveRegionMode? = null,
     liveRegionDescription: String? = null,
 ) {
-    val textSemanticsModifier = when {
-        liveRegionMode != null && liveRegionDescription != null -> Modifier.clearAndSetSemantics {
-            liveRegion = liveRegionMode
-            contentDescription = liveRegionDescription
-        }
-        liveRegionMode != null -> Modifier.semantics(mergeDescendants = true) {
-            liveRegion = liveRegionMode
-        }
-        else -> Modifier
-    }
+    val subtitleStyle = TextStyle(
+        color = Palette.TextDim,
+        fontSize = 14.sp,
+        lineHeight = 20.sp,
+    )
     val isWarningBadge = badgeAccent == Palette.Warning
     val badgeBg = if (isWarningBadge) Palette.Warning.copy(alpha = WARNING_BG_ALPHA) else Palette.Button
     val badgeBorder = if (isWarningBadge) Palette.Warning.copy(alpha = WARNING_BORDER_ALPHA) else Palette.Divider
@@ -378,6 +361,7 @@ private fun CardHeader(
     ) {
         Box(
             modifier = Modifier
+                .clearAndSetSemantics {}
                 .size(44.dp)
                 .clip(RoundedCornerShape(8.dp))
                 .background(badgeBg)
@@ -394,7 +378,7 @@ private fun CardHeader(
             )
         }
         Column(
-            modifier = Modifier.weight(1f).then(textSemanticsModifier),
+            modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Row(
@@ -409,7 +393,7 @@ private fun CardHeader(
                             .background(dotColor),
                     )
                 }
-                BasicText(
+                ScreenTitle(
                     text = title,
                     style = TextStyle(
                         color = Palette.Text,
@@ -418,14 +402,33 @@ private fun CardHeader(
                     ),
                 )
             }
-            BasicText(
-                text = subtitle,
-                style = TextStyle(
-                    color = Palette.TextDim,
-                    fontSize = 14.sp,
-                    lineHeight = 20.sp,
-                ),
-            )
+            when {
+                liveRegionMode != null && liveRegionDescription != null -> {
+                    BasicText(
+                        text = subtitle,
+                        style = subtitleStyle,
+                        modifier = Modifier.clearAndSetSemantics {
+                            liveRegion = liveRegionMode
+                            contentDescription = liveRegionDescription
+                        },
+                    )
+                }
+
+                liveRegionMode != null -> {
+                    LiveStatusText(
+                        text = subtitle,
+                        mode = liveRegionMode,
+                        style = subtitleStyle,
+                    )
+                }
+
+                else -> {
+                    BasicText(
+                        text = subtitle,
+                        style = subtitleStyle,
+                    )
+                }
+            }
         }
     }
 }
@@ -438,13 +441,14 @@ private fun ConnectionStepsStrip(
     failedStep: Int? = null,
 ) {
     val steps = ConnectionStep.entries
+    val stripShape = RoundedCornerShape(8.dp)
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(stripShape)
             .background(Palette.SurfaceLow)
-            .border(1.dp, Palette.Divider, RoundedCornerShape(12.dp))
-            .padding(horizontal = 16.dp, vertical = 18.dp),
+            .border(1.dp, Palette.Border, stripShape)
+            .padding(horizontal = 12.dp, vertical = 16.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.Top,
     ) {
@@ -456,18 +460,23 @@ private fun ConnectionStepsStrip(
             }
             val failed = failedStep != null && index == failedStep
             val current = failedStep == null && isActiveLoading && activeStep == index
-
+            val stepStatus = when {
+                completed -> "已完成"
+                current -> "进行中"
+                failed -> "已失败"
+                else -> "待处理"
+            }
             val leftConnectorColor = when {
                 index == 0 -> Color.Transparent
                 failed -> Palette.Warning.copy(alpha = FAILED_CONNECTOR_ALPHA)
-                completed || current -> Palette.PrimaryContainer
-                else -> Palette.Divider
+                completed || current -> Palette.Accent
+                else -> Palette.Border
             }
             val rightConnectorColor = when {
                 index == steps.lastIndex -> Color.Transparent
                 failedStep != null && index + 1 == failedStep -> Palette.Warning.copy(alpha = FAILED_CONNECTOR_ALPHA)
-                completed -> Palette.PrimaryContainer
-                else -> Palette.Divider
+                completed -> Palette.Accent
+                else -> Palette.Border
             }
             val labelColor = when {
                 failed -> Palette.Warning
@@ -476,7 +485,9 @@ private fun ConnectionStepsStrip(
             }
 
             Column(
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .weight(1f)
+                    .semantics(mergeDescendants = true) { stateDescription = stepStatus },
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -490,7 +501,7 @@ private fun ConnectionStepsStrip(
                             .height(2.dp)
                             .background(leftConnectorColor),
                     )
-                    StepNodeBadge(completed = completed, failed = failed, current = current)
+                    StepMarker(completed = completed, current = current, failed = failed)
                     Box(
                         modifier = Modifier
                             .weight(1f)
@@ -502,7 +513,7 @@ private fun ConnectionStepsStrip(
                     text = step.label,
                     style = TextStyle(
                         color = labelColor,
-                        fontSize = 12.sp,
+                        fontSize = 11.sp,
                         fontWeight = if (current || failed) FontWeight.SemiBold else FontWeight.Medium,
                         textAlign = TextAlign.Center,
                     ),
@@ -512,42 +523,90 @@ private fun ConnectionStepsStrip(
     }
 }
 
-@Suppress("FunctionNaming")
+/**
+ * 步骤进度节点非颜色视觉标记（WCAG 2.2 SC 1.4.1 / SC 1.4.11）：
+ * - 已完成：实心圆底 + 高对比度对勾「✓」；
+ * - 进行中：强调色外环 + 居中实心圆点；
+ * - 失败：警示色外环 + 居中警示圆点；
+ * - 待处理：空心圆环 + `Palette.Border`（在 `SurfaceLow` 上 4.27:1）。
+ */
+@Suppress("FunctionNaming", "CyclomaticComplexMethod", "LongMethod")
 @Composable
-private fun StepNodeBadge(completed: Boolean, failed: Boolean, current: Boolean) {
-    if (completed) {
-        Box(
-            modifier = Modifier.size(28.dp).clip(CircleShape).background(Palette.PrimaryContainer),
-            contentAlignment = Alignment.Center,
-        ) {
-            BasicText(
-                text = "✓",
-                style = TextStyle(
-                    color = Palette.OnPrimaryContainer,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                ),
+private fun StepMarker(
+    completed: Boolean,
+    current: Boolean,
+    failed: Boolean = false,
+) {
+    when {
+        completed -> {
+            Box(
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 18.dp, minHeight = 18.dp)
+                    .clip(CircleShape)
+                    .background(Palette.PrimaryContainer)
+                    .border(1.5.dp, Palette.Accent, CircleShape)
+                    .clearAndSetSemantics {},
+                contentAlignment = Alignment.Center,
+            ) {
+                BasicText(
+                    text = "✓",
+                    style = TextStyle(
+                        color = Palette.OnPrimaryContainer,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                    ),
+                )
+            }
+        }
+
+        failed -> {
+            Box(
+                modifier = Modifier
+                    .size(18.dp)
+                    .clip(CircleShape)
+                    .background(Palette.Warning.copy(alpha = FAILED_STEP_BG_ALPHA))
+                    .border(2.dp, Palette.Warning, CircleShape)
+                    .clearAndSetSemantics {},
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(6.dp)
+                        .clip(CircleShape)
+                        .background(Palette.Warning),
+                )
+            }
+        }
+
+        current -> {
+            Box(
+                modifier = Modifier
+                    .size(18.dp)
+                    .clip(CircleShape)
+                    .background(Palette.Accent.copy(alpha = ACTIVE_STEP_BG_ALPHA))
+                    .border(2.dp, Palette.Accent, CircleShape)
+                    .clearAndSetSemantics {},
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(Palette.Accent),
+                )
+            }
+        }
+
+        else -> {
+            Box(
+                modifier = Modifier
+                    .size(18.dp)
+                    .clip(CircleShape)
+                    .background(Palette.SurfaceLow)
+                    .border(1.5.dp, Palette.Border, CircleShape)
+                    .clearAndSetSemantics {},
             )
         }
-        return
-    }
-    val (bgColor, borderColor, dotColor) = when {
-        failed -> Triple(Palette.Warning.copy(alpha = FAILED_STEP_BG_ALPHA), Palette.Warning, Palette.Warning)
-        current -> Triple(Palette.Accent.copy(alpha = ACTIVE_STEP_BG_ALPHA), Palette.Accent, Palette.Accent)
-        else -> Triple(Palette.ButtonActive, Palette.Divider, Palette.Border)
-    }
-    val emphasized = failed || current
-    val borderWidth = if (emphasized) 2.dp else 1.dp
-    val dotSize = if (emphasized) 8.dp else 6.dp
-    Box(
-        modifier = Modifier
-            .size(28.dp)
-            .clip(CircleShape)
-            .background(bgColor)
-            .border(borderWidth, borderColor, CircleShape),
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(modifier = Modifier.size(dotSize).clip(CircleShape).background(dotColor))
     }
 }
 
@@ -559,20 +618,28 @@ private fun RecoveryActionsRow(
     onOpenConnectionSetup: () -> Unit,
     onOpenDisplaySettings: () -> Unit,
 ) {
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+    WrappingActionRow {
         when (presented.primaryAction) {
             RecoveryAction.OPEN_SETUP -> {
-                CardPrimaryButton(presented.primaryActionLabel, onClick = onOpenConnectionSetup)
-                CardSecondaryButton("重新连接", onClick = onReconnect)
-                CardSecondaryButton("显示设置", onClick = onOpenDisplaySettings)
+                ActionButton(
+                    label = presented.primaryActionLabel,
+                    onClick = onOpenConnectionSetup,
+                    primary = true,
+                    usePrimaryContainer = true,
+                )
+                ActionButton(label = "重新连接", onClick = onReconnect)
+                ActionButton(label = "显示设置", onClick = onOpenDisplaySettings)
             }
+
             RecoveryAction.RECONNECT -> {
-                CardPrimaryButton(presented.primaryActionLabel, onClick = onReconnect)
-                CardSecondaryButton("连接", onClick = onOpenConnectionSetup)
-                CardSecondaryButton("显示设置", onClick = onOpenDisplaySettings)
+                ActionButton(
+                    label = presented.primaryActionLabel,
+                    onClick = onReconnect,
+                    primary = true,
+                    usePrimaryContainer = true,
+                )
+                ActionButton(label = "连接", onClick = onOpenConnectionSetup)
+                ActionButton(label = "显示设置", onClick = onOpenDisplaySettings)
             }
         }
     }
@@ -696,53 +763,7 @@ private fun TechnicalDetailsExpandedBody(
     }
 }
 
-@Composable
-private fun CardPrimaryButton(label: String, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(8.dp)
-    Box(
-        modifier = Modifier
-            .accessibleFocusRing(shape, showInnerGap = true)
-            .clip(shape)
-            .background(Palette.PrimaryContainer)
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 18.dp, vertical = 10.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        BasicText(
-            text = label,
-            style = TextStyle(
-                color = Palette.OnPrimaryContainer,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Medium,
-            ),
-        )
-    }
-}
-
-@Composable
-private fun CardSecondaryButton(label: String, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(8.dp)
-    Box(
-        modifier = Modifier
-            .accessibleFocusRing(shape)
-            .clip(shape)
-            .background(Palette.SurfaceLow)
-            .border(1.dp, Palette.Divider, shape)
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        BasicText(
-            text = label,
-            style = TextStyle(
-                color = Palette.Text,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Medium,
-            ),
-        )
-    }
-}
-
+@Suppress("FunctionNaming")
 @Composable
 private fun LogNoticeBanner(notice: String) {
     Box(
@@ -750,7 +771,7 @@ private fun LogNoticeBanner(notice: String) {
             .fillMaxWidth()
             .clip(RoundedCornerShape(8.dp))
             .background(Palette.SurfaceLow)
-            .border(1.dp, Palette.Divider, RoundedCornerShape(8.dp))
+            .border(1.dp, Palette.Border, RoundedCornerShape(8.dp))
             .padding(horizontal = 12.dp, vertical = 8.dp)
             .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
     ) {
