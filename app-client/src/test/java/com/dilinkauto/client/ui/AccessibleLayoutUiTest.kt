@@ -1,31 +1,50 @@
 package com.dilinkauto.client.ui
 
+import android.content.Intent
+import android.content.pm.ActivityInfo
+import android.content.pm.ApplicationInfo
+import android.content.pm.ResolveInfo
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import com.dilinkauto.client.AllowlistLoadingIndicator
 import com.dilinkauto.client.AllowlistScreen
 import com.dilinkauto.client.R
 import com.dilinkauto.client.service.InstallStatus
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 
 /**
@@ -159,19 +178,16 @@ class AccessibleLayoutUiTest {
     }
 
     @Test
-    fun carSetupInstallSectionRendersInstallAndRetryButtonsAt200PercentScale() {
+    fun carSetupInstallSectionRendersErrorAndDismissWithoutInlineRetryAt200PercentScale() {
+        val errorMessage = "安装失败"
         composeRule.setContent {
             DiLinkAutoTheme {
                 CompositionLocalProvider(LocalDensity provides Density(density = 1f, fontScale = 2.0f)) {
                     Box(Modifier.size(width = 360.dp, height = 320.dp)) {
                         AdaptiveScrollColumn {
                             CarSetupInstallSection(
-                                installStatus = "安装失败",
+                                installStatus = errorMessage,
                                 installStatusKind = InstallStatus.ERROR,
-                                onInstallOnCar = {},
-                                onSkip = {},
-                                carInstallBtn = res(R.string.onboarding_car_install_btn),
-                                carSkipBtn = res(R.string.onboarding_skip_btn),
                             )
                         }
                     }
@@ -179,6 +195,264 @@ class AccessibleLayoutUiTest {
             }
         }
 
-        composeRule.onNodeWithText(res(R.string.car_app_retry)).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText(errorMessage).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText(res(R.string.updates_dismiss_btn)).performScrollTo().assertIsDisplayed()
+        composeRule.onAllNodesWithText(res(R.string.car_app_retry)).assertCountEquals(0)
     }
+
+    @Test
+    fun onboardingCarSetupErrorRendersSingleWorkingRetryInBottomBarAt200PercentScale() {
+        var retryClicks = 0
+        val errorMessage = "安装失败"
+        composeRule.setContent {
+            DiLinkAutoTheme {
+                CompositionLocalProvider(LocalDensity provides Density(density = 1f, fontScale = 2.0f)) {
+                    Box(Modifier.size(width = 360.dp, height = 640.dp)) {
+                        OnboardingScreen(
+                            onComplete = {},
+                            onInstallOnCar = { retryClicks++ },
+                            installStatus = errorMessage,
+                            installStatusKind = InstallStatus.ERROR,
+                        )
+                    }
+                }
+            }
+        }
+
+        val carSetupTitle = res(R.string.onboarding_car_setup_title)
+        val continueLabel = res(R.string.onboarding_continue)
+        val skipLabel = res(R.string.onboarding_skip_btn)
+        repeat(6) {
+            if (composeRule.onAllNodesWithText(carSetupTitle).fetchSemanticsNodes().isNotEmpty()) {
+                return@repeat
+            }
+            if (composeRule.onAllNodesWithText(skipLabel).fetchSemanticsNodes().isNotEmpty()) {
+                composeRule.onNodeWithText(skipLabel).performScrollTo().performClick()
+            } else if (composeRule.onAllNodesWithText(continueLabel).fetchSemanticsNodes().isNotEmpty()) {
+                composeRule.onNodeWithText(continueLabel).performScrollTo().performClick()
+            }
+            composeRule.waitForIdle()
+        }
+
+        composeRule.onNodeWithText(carSetupTitle).assertIsDisplayed()
+        // 仅底栏渲染一个可用的重试按钮，不再出现内联重复按钮
+        val retryLabel = res(R.string.car_app_retry)
+        composeRule.onAllNodesWithText(retryLabel).assertCountEquals(1)
+        composeRule.onNodeWithText(retryLabel).performScrollTo().assertIsDisplayed().performClick()
+        assertEquals(1, retryClicks)
+        // 底栏跳过按钮在 200% 字体缩放下依然可滚动触达
+        composeRule.onNodeWithText(skipLabel).performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun allowlistScreenWrapsLongNamesAndScrollsInLandscapeAt200PercentScale() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val shadowPm = Shadows.shadowOf(context.packageManager)
+        val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+
+        val longLabel = "Ultra Long Automotive Navigation And Media Companion Application Name"
+        val longPkg = "com.example.automotive.navigation.companion.very.long.package.identifier"
+        val tailLabel = "Zeta Tail App"
+        val tailPkg = "com.example.zeta.tail"
+
+        val fakeApps = listOf(
+            longPkg to longLabel,
+            "com.example.beta.app" to "Beta App",
+            "com.example.gamma.app" to "Gamma App",
+            "com.example.delta.app" to "Delta App",
+            tailPkg to tailLabel,
+        )
+        fakeApps.forEach { (pkg, label) ->
+            shadowPm.addResolveInfoForIntent(launcherIntent, launcherResolveInfo(pkg, label))
+        }
+
+        composeRule.setContent {
+            DiLinkAutoTheme {
+                CompositionLocalProvider(LocalDensity provides Density(density = 1f, fontScale = 2.0f)) {
+                    Box(Modifier.size(width = 640.dp, height = 320.dp)) {
+                        AllowlistScreen(onBack = {})
+                    }
+                }
+            }
+        }
+
+        // 等待异步加载完成后，滚动到长名称应用行并验证可换行且不裁切
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.onAllNodes(hasText(res(R.string.allowlist_select_all))).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(longLabel))
+        composeRule.onNodeWithText(longLabel).assertIsDisplayed()
+        composeRule.onNodeWithText(longPkg).assertIsDisplayed()
+
+        val rowBounds = composeRule.onNodeWithText(longLabel).getBoundsInRoot()
+        val rowHeight = rowBounds.bottom - rowBounds.top
+        assertTrue("200% 缩放下长应用名与包名应多行折行而非单行裁切，实际高度=$rowHeight", rowHeight > 80.dp)
+
+        // 继续滚动至列表尾部应用，验证列表可顺畅滚动触达
+        composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(tailLabel))
+        composeRule.onNodeWithText(tailLabel).assertIsDisplayed()
+    }
+
+    @Test
+    fun onboardingTopBarExposesLocalizedStepProgress() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val expected = context.getString(R.string.onboarding_step_progress, 3, 6)
+
+        composeRule.setContent {
+            DiLinkAutoTheme {
+                OnboardingTopBar(
+                    stepCount = 6,
+                    currentStep = 2,
+                    showBack = true,
+                    onBack = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithContentDescription(expected).assertIsDisplayed()
+    }
+
+    @Test
+    fun installStageProgressExposesDoneActiveAndPendingStateDescriptions() {
+        composeRule.setContent {
+            DiLinkAutoTheme {
+                InstallStageProgress(
+                    status = res(R.string.car_install_status_pushing),
+                    statusKind = InstallStatus.PUSHING,
+                )
+            }
+        }
+
+        val hasDoneState = SemanticsMatcher.expectValue(
+            SemanticsProperties.StateDescription,
+            res(R.string.install_stage_done),
+        )
+        val hasActiveState = SemanticsMatcher.expectValue(
+            SemanticsProperties.StateDescription,
+            res(R.string.install_stage_active),
+        )
+        val hasPendingState = SemanticsMatcher.expectValue(
+            SemanticsProperties.StateDescription,
+            res(R.string.install_stage_pending),
+        )
+
+        composeRule.onNodeWithText(res(R.string.car_install_status_searching)).assert(hasDoneState)
+        composeRule.onNodeWithText(res(R.string.car_install_status_connecting)).assert(hasDoneState)
+        composeRule.onNodeWithText(res(R.string.car_install_status_checking_version)).assert(hasDoneState)
+        composeRule.onNode(
+            hasText(res(R.string.car_install_status_pushing)) and hasActiveState,
+        ).assertIsDisplayed()
+        composeRule.onNodeWithText(res(R.string.car_install_status_installing_stage)).assert(hasPendingState)
+        composeRule.onNodeWithText(res(R.string.car_install_status_launching)).assert(hasPendingState)
+    }
+
+    @Test
+    fun allowlistLoadingIndicatorExposesContentDescriptionAndPoliteLiveRegion() {
+        composeRule.setContent {
+            DiLinkAutoTheme {
+                AllowlistLoadingIndicator()
+            }
+        }
+
+        val isPolite = SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite)
+        composeRule.onNodeWithContentDescription(res(R.string.allowlist_loading))
+            .assertIsDisplayed()
+            .assert(isPolite)
+    }
+
+    @Test
+    fun manualIpDisclosureButtonsExposeExpandedAndCollapsedState() {
+        val collapsedMatcher = SemanticsMatcher.expectValue(
+            SemanticsProperties.StateDescription,
+            res(R.string.disclosure_collapsed),
+        )
+        val expandedMatcher = SemanticsMatcher.expectValue(
+            SemanticsProperties.StateDescription,
+            res(R.string.disclosure_expanded),
+        )
+
+        composeRule.setContent {
+            DiLinkAutoTheme {
+                var expanded by remember { mutableStateOf(false) }
+                AdaptiveScrollColumn {
+                    CarSetupInstallSection(
+                        installStatus = "",
+                        installStatusKind = InstallStatus.IDLE,
+                        showManualIp = expanded,
+                        onToggleManualIp = { expanded = !expanded },
+                    )
+                }
+            }
+        }
+
+        val button = composeRule.onNodeWithText(res(R.string.manual_ip))
+        button.assert(collapsedMatcher)
+        button.performClick()
+        button.assert(expandedMatcher)
+    }
+
+    @Test
+    fun mainScreenManualIpDisclosureButtonExposesExpandedAndCollapsedState() {
+        val collapsedMatcher = SemanticsMatcher.expectValue(
+            SemanticsProperties.StateDescription,
+            res(R.string.disclosure_collapsed),
+        )
+        val expandedMatcher = SemanticsMatcher.expectValue(
+            SemanticsProperties.StateDescription,
+            res(R.string.disclosure_expanded),
+        )
+
+        composeRule.setContent {
+            DiLinkAutoTheme {
+                MainScreen(
+                    onStartService = {},
+                    onStopService = {},
+                    onInstallOnCar = {},
+                    onOpenSettings = {},
+                    onShareLogs = {},
+                )
+            }
+        }
+
+        val button = composeRule.onNodeWithText(res(R.string.manual_ip))
+        button.performScrollTo().assert(collapsedMatcher)
+        button.performClick()
+        button.assert(expandedMatcher)
+    }
+
+    @Test
+    fun manualCarIpFieldAttachesAssertiveLiveRegionOnlyOnError() {
+        val errorMessage = "Invalid IP address: 999.1.1.1"
+        val isAssertive = SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Assertive)
+        val hasNoLiveRegion = SemanticsMatcher.keyNotDefined(SemanticsProperties.LiveRegion)
+
+        var errorState by mutableStateOf<String?>(null)
+        composeRule.setContent {
+            DiLinkAutoTheme {
+                ManualCarIpField(
+                    value = "999.1.1.1",
+                    onValueChange = {},
+                    errorText = errorState,
+                )
+            }
+        }
+
+        composeRule.onNodeWithText(res(R.string.car_install_ip_hint)).assert(hasNoLiveRegion)
+
+        errorState = errorMessage
+        composeRule.onNodeWithText(errorMessage).assertIsDisplayed().assert(isAssertive)
+    }
+
+    private fun launcherResolveInfo(pkg: String, label: String): ResolveInfo =
+        ResolveInfo().apply {
+            nonLocalizedLabel = label
+            activityInfo = ActivityInfo().apply {
+                packageName = pkg
+                name = "$pkg.MainActivity"
+                applicationInfo = ApplicationInfo().apply {
+                    packageName = pkg
+                    nonLocalizedLabel = label
+                }
+            }
+        }
 }

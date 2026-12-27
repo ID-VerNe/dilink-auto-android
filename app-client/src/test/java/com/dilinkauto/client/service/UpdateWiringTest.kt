@@ -85,6 +85,102 @@ class UpdateWiringTest {
             "checkForUpdate 的成功/失败/版本为空分支都要记录检查时间戳，现有 $attempts 处（应为 4）",
             attempts >= 4,
         )
+        assertTrue(
+            "后台自动检查失败必须标记 silentOnMain = !force，避免污染主界面横幅",
+            check.contains("silentOnMain = !force"),
+        )
+    }
+
+    @Test
+    fun `MainUpdateBanner renders Error and PermissionRequired with shared retry and dismiss wiring`() {
+        val banner = ui.substringAfter("fun MainUpdateBanner").substringBefore("fun AboutUpdateSection")
+        val about = ui.substringAfter("fun AboutUpdateSection")
+
+        assertTrue(
+            "MainUpdateBanner 必须处理 PermissionRequired 状态",
+            banner.contains("is UpdateState.PermissionRequired ->"),
+        )
+        assertTrue("MainUpdateBanner 必须处理 Error 状态", banner.contains("is UpdateState.Error ->"))
+        assertTrue("MainUpdateBanner 必须对 silentOnMain 后台失败保持静默", banner.contains("if (s.silentOnMain) return"))
+        assertTrue("MainUpdateBanner 必须复用共享重试分发函数", banner.contains("dispatchUpdateRetry(s.retry)"))
+        assertTrue("MainUpdateBanner 必须提供忽略错误入口", banner.contains("UpdateManager.dismissError()"))
+        assertTrue(
+            "MainUpdateBanner 权限引导卡必须提供打开系统设置入口",
+            banner.contains("UpdateManager.openUnknownSourcesPermissionSettings()"),
+        )
+        assertTrue("AboutUpdateSection 必须复用共享重试分发函数", about.contains("dispatchUpdateRetry(s.retry)"))
+        assertFalse("AboutUpdateSection 不得静默吞掉后台检查失败", about.contains("silentOnMain"))
+    }
+
+    @Test
+    fun `MainActivity onResume triggers UpdateManager onAppResumed for unknown-sources auto-resume`() {
+        val activity = sourceOf("app-client/src/main/java/com/dilinkauto/client/MainActivity.kt")
+        val onResume = activity.substringAfter("override fun onResume()").substringBefore("override fun onNewIntent")
+        val resumeIdx = onResume.indexOf("UpdateManager.onAppResumed()")
+        val checkIdx = onResume.indexOf("UpdateManager.checkForUpdate(force = false)")
+        assertTrue("MainActivity.onResume 必须调用 UpdateManager.onAppResumed()", resumeIdx >= 0)
+        assertTrue("onAppResumed() 必须在自动检查前执行", resumeIdx < checkIdx)
+
+        val onAppResumed = manager
+            .substringAfter("fun onAppResumed()")
+            .substringBefore("internal fun setStateForTest")
+        assertTrue(
+            "onAppResumed() 必须检查 canRequestPackageInstalls()",
+            onAppResumed.contains("canRequestPackageInstalls()"),
+        )
+        assertTrue(
+            "onAppResumed() 必须经 shouldAutoResumeInstall 判定后再调用 installUpdate()",
+            onAppResumed.contains("UpdateStateMachine.shouldAutoResumeInstall") &&
+                onAppResumed.contains("installUpdate()"),
+        )
+    }
+
+    @Test
+    fun `values-zh unknown sources string uses Simplified Chinese matching values-zh-rCN`() {
+        val zh = sourceOf("app-client/src/main/res/values-zh/strings.xml")
+        val zhCn = sourceOf("app-client/src/main/res/values-zh-rCN/strings.xml")
+        val lineRegex = Regex("""<string name="update_unknown_sources_required">([^<]+)</string>""")
+        val zhVal = lineRegex.find(zh)?.groupValues?.get(1)
+        val zhCnVal = lineRegex.find(zhCn)?.groupValues?.get(1)
+        assertTrue(
+            "values-zh 与 values-zh-rCN 都必须包含 update_unknown_sources_required",
+            zhVal != null && zhCnVal != null,
+        )
+        assertTrue(
+            "values-zh 必须使用简体中文并与 values-zh-rCN 一致，实际：$zhVal vs $zhCnVal",
+            zhVal == zhCnVal,
+        )
+    }
+
+    @Test
+    fun `startup restore runs on IO scope and guards sha256Hex with canRestoreMetadata`() {
+        val init = manager.substringAfter("fun init(context: Context)").substringBefore("private fun restorePendingPackage")
+        assertTrue("init() 必须把启动恢复派发到 scope.launch", init.contains("restoreJob = scope.launch"))
+        val launchIndex = init.indexOf("scope.launch")
+        val restoreCallIndex = init.indexOf("restorePendingPackage(")
+        assertTrue(
+            "restorePendingPackage 必须在 scope.launch 内部执行，避免阻塞主线程",
+            launchIndex in 0 until restoreCallIndex,
+        )
+
+        val restoreFn = manager
+            .substringAfter("private fun restorePendingPackage(")
+            .substringBefore("private fun persistPendingMeta")
+        val preCheckIndex = restoreFn.indexOf("UpdatePendingPolicy.canRestoreMetadata(")
+        val hashIndex = restoreFn.indexOf("sha256Hex(apk)")
+        assertTrue(
+            "restorePendingPackage 必须在调用 sha256Hex(apk) 前先经过 UpdatePendingPolicy.canRestoreMetadata 预校验",
+            preCheckIndex in 0 until hashIndex,
+        )
+
+        val check = manager.substringAfter("fun checkForUpdate(").substringBefore("private fun failCheck")
+        val checkLaunchIndex = check.indexOf("scope.launch")
+        val joinIndex = check.indexOf("restoreJob?.join()")
+        val autoCheckIndex = check.indexOf("UpdatePolicy.autoCheckAllowed(")
+        val startCheckIndex = check.indexOf("UpdateStateMachine.startCheck(")
+        assertTrue("checkForUpdate 必须在 scope.launch 中等待 restoreJob?.join()", checkLaunchIndex in 0 until joinIndex)
+        assertTrue("checkForUpdate 必须在 autoCheckAllowed 前等待 restoreJob?.join()", joinIndex in 0 until autoCheckIndex)
+        assertTrue("checkForUpdate 必须在 startCheck 前等待 restoreJob?.join()", joinIndex in 0 until startCheckIndex)
     }
 
     /** Gradle 测试工作目录不保证是仓库根，向上找到含源文件的目录。 */

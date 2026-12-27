@@ -41,10 +41,10 @@ class CarAppInstaller(
 
     /**
      * Reads the car's currently-installed `app-server` version name, or `null`
-     * when not installed. Requires an open [dadb] session.
+     * when not installed. Requires an open [session] session.
      */
-    override fun readInstalledVersion(dadb: Dadb): String? {
-        val output = dadb.shell(
+    override fun readInstalledVersion(session: Dadb): String? {
+        val output = session.shell(
             "dumpsys package com.dilinkauto.server 2>/dev/null | grep versionName",
         ).allOutput
         return parseInstalledVersion(output)
@@ -53,30 +53,30 @@ class CarAppInstaller(
     /**
      * Pushes [apkFile] to `/data/local/tmp/app-server.apk`, runs `pm install -r`,
      * and on success restarts the car app. Returns the `pm install` shell output
-     * (contains "Success" on a successful install). The caller owns [dadb]
+     * (contains "Success" on a successful install). The caller owns [session]
      * lifecycle (close it after).
      */
-    override fun pushAndInstall(dadb: Dadb, apkFile: File, versionLabel: String): String {
+    override fun pushAndInstall(session: Dadb, apkFile: File, versionLabel: String): String {
         val remotePath = "/data/local/tmp/app-server.apk"
         onStatus.invoke(InstallStatus.PUSHING, context.getString(R.string.car_install_status_pushing_apk, apkFile.length() / 1024 / 1024))
-        dadb.push(apkFile, remotePath)
+        session.push(apkFile, remotePath)
         FileLog.i(TAG, "Car APK pushed (${apkFile.length()} bytes)")
 
         onStatus.invoke(InstallStatus.INSTALLING, context.getString(R.string.car_install_status_installing_version, versionLabel))
-        val result = dadb.shell("pm install -r $remotePath").allOutput
+        val result = session.shell("pm install -r $remotePath").allOutput
         FileLog.i(TAG, "Install result: ${result.trim()}")
 
         if (result.contains("Success")) {
             onStatus.invoke(InstallStatus.LAUNCHING, context.getString(R.string.car_install_status_launching_car_app))
-            dadb.shell("am start --activity-clear-task -n ${com.dilinkauto.protocol.AppTargets.CAR_MAIN_ACTIVITY}")
+            session.shell("am start --activity-clear-task -n ${com.dilinkauto.protocol.AppTargets.CAR_MAIN_ACTIVITY}")
         }
         return result
     }
 
     private fun ensureKeyPair(): AdbKeyPair = AdbKeyUtil.ensureAdbKeyPair(context.filesDir)
 
-    override fun close(dadb: Dadb) {
-        dadb.close()
+    override fun close(session: Dadb) {
+        session.close()
     }
 
     companion object {

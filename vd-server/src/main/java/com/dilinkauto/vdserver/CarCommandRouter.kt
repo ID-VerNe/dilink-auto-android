@@ -71,6 +71,9 @@ internal class CarCommandRouter(
      */
     private val onRequestUninstall: (String) -> Unit = {},
 ) {
+    /** 注入的等待函数：生产用 [Thread.sleep]，单测可替换为假时钟统计模拟 sleep 时长。 */
+    internal var sleepMs: (Long) -> Unit = { Thread.sleep(it) }
+
     private val healer = VdDisplayHealer(execOut, displayId, repairLayerTree)
 
     /**
@@ -309,7 +312,8 @@ internal class CarCommandRouter(
             // issue #202 C：新建 VD 后"暂时没有可见窗口"是正常过渡态（现场 display=6
             // 建屏后立刻判定无内容，几百毫秒后任务就能被拉回来）。先给一个沉降窗口，
             // 窗口内探到可见任务就直接返回 —— 不误报、也不再搬任务。
-            val settled = settleWindow.awaitContent {
+            // 上面已做过初始 dumpsys 检查，直接走沉降轮询避免零延迟重复探测。
+            val settled = settleWindow.awaitContentAfterInitialCheck {
                 val probe = ActivityDumpParser.displaySection(
                     execOut("dumpsys activity activities 2>/dev/null") ?: "",
                     id,
@@ -361,7 +365,7 @@ internal class CarCommandRouter(
             }
             val out = execOut("am start --display $id --task ${target.taskId} -n ${VdDeploy.shellQuote(target.component)}")
             PipeLog.log("ensureContent: am start -> ${out?.trim()?.replace(Regex("\\s+"), " ")?.take(200) ?: "<no output>"}")
-            Thread.sleep(VdDisplayHealer.HEAL_VERIFY_MS)
+            sleepMs(VdDisplayHealer.HEAL_VERIFY_MS)
             val after = ActivityDumpParser.displaySection(execOut("dumpsys activity activities 2>/dev/null") ?: "", id)
             if (after != null && ActivityDumpParser.isTopTaskVisible(after)) {
                 PipeLog.log("ensureContent: restored ${target.packageName} (Task ${target.taskId}) on display=$id")
@@ -371,6 +375,35 @@ internal class CarCommandRouter(
             }
         } catch (e: Exception) {
             PipeLog.err("ensureContent: ${e.message}")
+        }
+    }
+
+    /**
+     * 启动期虚拟屏任务准备（同步执行，供 `PipelineServer.bindAndAccept` 调用）：
+     * 仅执行一次 `dumpsys activity activities`，复用于 [ensureHomeTaskInDisplay] 与 [moveTopApp]，
+     * 并跳过启动期 400ms / 300ms 诊断 sleep 与冗余回读。
+     *
+     * @param id 目标虚拟屏 displayId。
+     * @return [moveTopApp] 实际迁入的 task id（未迁移时为 null）。
+     */
+    fun prepareStartupDisplay(id: Int): Int? {
+        val api = sdkInt()
+        return when {
+            id < 0 -> null
+            api < 29 -> {
+                PipeLog.log("homeTask: skipped, am display move-stack requires API 29")
+                PipeLog.log("moveTopApp: skipping, am display move-stack requires API 29 (current $api)")
+                null
+            }
+            else -> {
+                val dump = execOut("dumpsys activity activities 2>/dev/null")
+                if (dump != null) {
+                    ensureHomeTaskFromDump(id, dump, verify = false)
+                    moveTopAppFromDump(0, id, dump, probe = false)
+                } else {
+                    null
+                }
+            }
         }
     }
 
@@ -390,7 +423,8 @@ internal class CarCommandRouter(
      * `resolve-activity` 解析出的 launcher 包名按 `A=` 兜底（[ActivityDumpParser.taskIdByPackage]）。
      *
      * 同步执行（创建期命令本来就串行）：
-     * 1 次 dumpsys + 1 次 move-stack + 400ms 复查，失败只记日志，绝不阻塞会话。
+     * 独立调用保持 1 次 dumpsys + 1 次 move-stack + 400ms 复查；启动协调路径（[prepareStartupDisplay]）
+     * 复用共享 dump 并跳过诊断 sleep 与二次回读。失败只记日志，绝不阻塞会话。
      */
     fun ensureHomeTaskInDisplay(id: Int) {
         if (id < 0) return
@@ -401,30 +435,44 @@ internal class CarCommandRouter(
         }
         try {
             val dump = execOut("dumpsys activity activities 2>/dev/null") ?: ""
+            ensureHomeTaskFromDump(id, dump, verify = true)
+        } catch (e: Throwable) {
+            // issue #256：类初始化/链接错误是 Error 而不是 Exception，必须一起兜住，
+            // 否则会把建屏线程带死（本方法契约是「失败只记日志」）。
+            PipeLog.err("homeTask: ${e.message}")
+        }
+    }
+
+    private fun ensureHomeTaskFromDump(id: Int, dump: String, verify: Boolean) {
+        try {
             val target = ActivityDumpParser.displaySection(dump, id)
             if (target != null && target.contains("Task{")) {
                 PipeLog.log("homeTask: display=$id already has a task")
                 return
             }
             val zero = ActivityDumpParser.displaySection(dump, 0) ?: ""
-            var homeId = ActivityDumpParser.homeTaskId(zero)
-            if (homeId == null) {
-                val launcher = launcherPackage()
-                if (launcher != null) homeId = ActivityDumpParser.taskIdByPackage(zero, launcher)
-            }
+            val homeId = ActivityDumpParser.homeTaskId(zero)
+                ?: launcherPackage()?.let { ActivityDumpParser.taskIdByPackage(zero, it) }
             if (homeId == null) {
                 PipeLog.log("homeTask: no home task on display 0")
-                return
+            } else {
+                exec("am display move-stack $homeId $id")
+                verifyMovedHomeTask(homeId, id, verify)
             }
-            exec("am display move-stack $homeId $id")
-            Thread.sleep(HOME_TASK_VERIFY_MS)
-            val after = ActivityDumpParser.displaySection(execOut("dumpsys activity activities 2>/dev/null") ?: "", id)
+        } catch (e: Throwable) {
+            PipeLog.err("homeTask: ${e.message}")
+        }
+    }
+
+    private fun verifyMovedHomeTask(homeId: Int, id: Int, verify: Boolean) {
+        if (verify) {
+            sleepMs(HOME_TASK_VERIFY_MS)
+            val afterDump = execOut("dumpsys activity activities 2>/dev/null") ?: ""
+            val after = ActivityDumpParser.displaySection(afterDump, id)
             val ok = after != null && after.contains("Task{")
             PipeLog.log("homeTask: moved task=$homeId display=$id ok=$ok")
-        } catch (e: Throwable) {
-            // issue #256：类初始化/链接错误是 Error 而不是 Exception，必须一起兜住，
-            // 否则会把建屏线程带死（本方法契约是「失败只记日志」）。
-            PipeLog.err("homeTask: ${e.message}")
+        } else {
+            PipeLog.log("homeTask: moved task=$homeId display=$id (startup verify skipped)")
         }
     }
 
@@ -604,45 +652,49 @@ internal class CarCommandRouter(
             PipeLog.log("moveTopApp: skipping, am display move-stack requires API 29 (current $api)")
             return null
         }
-        try {
+        return try {
             val dump = execOut("dumpsys activity activities 2>/dev/null") ?: return null
-            val sec = ActivityDumpParser.displaySection(dump, fromDisplay)
-            if (sec == null) {
-                PipeLog.log("moveTopApp: no 'Display #$fromDisplay' section found, skip")
-                return null
-            }
-            val match = ActivityDumpParser.TOP_ACTIVITY_RE.find(sec)
-            val topComponent = match?.groupValues?.get(1)
-            val taskId = match?.groupValues?.get(2)
-            // 跳过自家控制端：DiLinkAuto 自己的 Activity 搬进 VD 没有镜像价值
-            // （用户在车机上看到"镜像的是镜像工具本身"），且它一旦成为 VD 上
-            // resumed 的 Activity 就踩 "no focused window" 输入派发超时 → ANR
-            // 弹窗；真机 2026-10-09：用户点 ANR 弹窗的"关闭应用"，顺带杀死整个
-            // 服务进程，全部连接断开（用户视角 = "点主页立马闪退"）。
-            // launcher / systemui 原本就跳过（搬了会遮挡用户 app）。
-            val isSelf = topComponent != null && topComponent.startsWith(SELF_PACKAGE + "/")
-            val skip = topComponent == null ||
-                taskId == null ||
-                topComponent.contains("launcher", true) ||
-                topComponent.contains("systemui", true) ||
-                isSelf
-            if (!skip) {
-                PipeLog.log("Moving app $topComponent (Task $taskId) from display $fromDisplay to $toDisplay")
-                exec("am display move-stack $taskId $toDisplay")
-                // issue #48：断开清理只搬顶层任务，被搬回的 task 可能还带着 VD 的
-                // bounds/密度。这里只读一次目标 task 的配置落日志，给现场取证用；
-                // 命令、顺序与返回值都不变（move-stack 仍是 fire-and-forget）。
-                // issue #199：teardown 批量路径传 probe=false，由 moveAllTasksToDisplay 统一回读。
-                if (probe) logMovedTaskConfig(taskId?.toIntOrNull(), toDisplay)
-                return taskId?.toIntOrNull()
-            } else {
-                PipeLog.log("moveTopApp: nothing to move (top=${topComponent ?: "<none>"}, task=${taskId ?: "-"}, self=$isSelf)")
-            }
+            moveTopAppFromDump(fromDisplay, toDisplay, dump, probe)
         } catch (e: Exception) {
             PipeLog.err("Failed to move app: ${e.message}")
+            null
         }
-        return null
     }
+
+    private fun moveTopAppFromDump(
+        fromDisplay: Int,
+        toDisplay: Int,
+        dump: String,
+        probe: Boolean,
+    ): Int? {
+        val sec = ActivityDumpParser.displaySection(dump, fromDisplay)
+        if (sec == null) {
+            PipeLog.log("moveTopApp: no 'Display #$fromDisplay' section found, skip")
+            return null
+        }
+        val match = ActivityDumpParser.TOP_ACTIVITY_RE.find(sec)
+        val topComponent = match?.groupValues?.get(1)
+        val taskId = match?.groupValues?.get(2)
+        // 跳过自家控制端、launcher 与 systemui（见 moveTopApp 注释）
+        val isSelf = topComponent != null && topComponent.startsWith("$SELF_PACKAGE/")
+        return if (!shouldSkipTopApp(topComponent, taskId, isSelf)) {
+            PipeLog.log("Moving app $topComponent (Task $taskId) from display $fromDisplay to $toDisplay")
+            exec("am display move-stack $taskId $toDisplay")
+            val parsedId = taskId?.toIntOrNull()
+            if (probe) logMovedTaskConfig(parsedId, toDisplay)
+            parsedId
+        } else {
+            PipeLog.log("moveTopApp: nothing to move (top=${topComponent ?: "<none>"}, task=${taskId ?: "-"}, self=$isSelf)")
+            null
+        }
+    }
+
+    private fun shouldSkipTopApp(topComponent: String?, taskId: String?, isSelf: Boolean): Boolean =
+        topComponent == null ||
+            taskId == null ||
+            topComponent.contains("launcher", true) ||
+            topComponent.contains("systemui", true) ||
+            isSelf
 
     /**
      * issue #48：cleanup 时把 VD 上**所有** task 搬回物理屏，并在目标屏重算 bounds。
@@ -770,7 +822,7 @@ internal class CarCommandRouter(
     private fun logMovedTaskConfig(taskId: Int?, toDisplay: Int) {
         if (taskId == null || taskId <= 0) return
         try {
-            Thread.sleep(TEARDOWN_PROBE_DELAY_MS)
+            sleepMs(TEARDOWN_PROBE_DELAY_MS)
             logTaskConfig(execOut("dumpsys activity activities 2>/dev/null"), taskId, toDisplay)
         } catch (e: Exception) {
             PipeLog.err("[teardown-move] task=$taskId probe failed: ${e.message}")

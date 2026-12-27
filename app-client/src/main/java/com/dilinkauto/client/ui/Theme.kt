@@ -36,6 +36,12 @@ val ClientTypography = Typography(
     labelLarge = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Medium), // inline emphasis
 )
 
+/**
+ * 手机端深色主题 surfaceVariant 槽位：使未选中 Switch 滑块（outline #6E7681）对轨道的
+ * 对比度由 2.03:1 提升至 3.31:1，同时使进度条轨道与主色 #4FC3F7 达到 7.60:1（WCAG 2.2 SC 1.4.11）。
+ */
+internal const val CLIENT_SURFACE_VARIANT_ARGB: Int = 0xFF21262D.toInt()
+
 @Composable
 fun DiLinkAutoTheme(content: @Composable () -> Unit) {
     val darkColors = darkColorScheme(
@@ -45,6 +51,7 @@ fun DiLinkAutoTheme(content: @Composable () -> Unit) {
         onSecondary = Color(UiPalette.ON_SECONDARY),
         background = Color(UiPalette.BACKGROUND),
         surface = Color(UiPalette.SURFACE),
+        surfaceVariant = Color(CLIENT_SURFACE_VARIANT_ARGB),
         onBackground = Color(UiPalette.ON_BACKGROUND),
         onSurface = Color(UiPalette.ON_SURFACE),
         onSurfaceVariant = Color(UiPalette.ON_SURFACE_VARIANT),

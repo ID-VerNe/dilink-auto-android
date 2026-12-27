@@ -21,11 +21,22 @@ sealed class UpdateState {
      * @param retry 用户点「重试」时该走哪条路径：[UpdateRetry.REINSTALL] 直接重试安装本地
      *              已校验包（不重新下载），[UpdateRetry.RECHECK] 重新检查更新。
      * @param version 安装阶段失败时保留的版本号；[UpdateRetry.REINSTALL] 靠它回到 Installing。
+     * @param silentOnMain 为 true 表示后台自动检查失败，主界面横幅静默隐藏，但设置页「关于」仍可见。
      */
     data class Error(
         val message: String,
         val retry: UpdateRetry = UpdateRetry.RECHECK,
         val version: String? = null,
+        val silentOnMain: Boolean = false,
+    ) : UpdateState()
+
+    /**
+     * 缺少「安装未知应用」权限时的独立恢复态：本地已校验包仍在磁盘上，
+     * 用户从系统授权页返回前台后由 [UpdateManager.onAppResumed] 自动续装。
+     */
+    data class PermissionRequired(
+        val version: String,
+        val message: String,
     ) : UpdateState()
 }
 
@@ -46,7 +57,7 @@ internal object UpdateStateMachine {
 
     fun startCheck(state: UpdateState): UpdateState? = when (state) {
         is UpdateState.Idle, is UpdateState.UpToDate, is UpdateState.Available -> UpdateState.Checking
-        // 只有「检查/下载失败」的 Error 允许重新检查；「安装失败」的 Error 本地已校验包还在，
+        // 只有「检查/下载失败」的 Error 允许重新检查；「安装失败」的 Error 与 PermissionRequired 本地已校验包还在，
         // 自动重查会把它删掉重下（issue #396 OBS-2），必须由用户点「重试」走 REINSTALL。
         is UpdateState.Error -> if (state.retry == UpdateRetry.RECHECK) UpdateState.Checking else null
         else -> null
@@ -58,8 +69,12 @@ internal object UpdateStateMachine {
     fun checkUpToDate(state: UpdateState, version: String): UpdateState? =
         if (state is UpdateState.Checking) UpdateState.UpToDate(version) else null
 
-    fun checkFailed(state: UpdateState, message: String): UpdateState? =
-        if (state is UpdateState.Checking) UpdateState.Error(message, UpdateRetry.RECHECK) else null
+    fun checkFailed(state: UpdateState, message: String, silentOnMain: Boolean = false): UpdateState? =
+        if (state is UpdateState.Checking) {
+            UpdateState.Error(message, UpdateRetry.RECHECK, silentOnMain = silentOnMain)
+        } else {
+            null
+        }
 
     fun startDownload(state: UpdateState): UpdateState? =
         (state as? UpdateState.Available)?.let { UpdateState.Downloading(0, it.version) }
@@ -84,6 +99,9 @@ internal object UpdateStateMachine {
     fun installReturnedToReady(state: UpdateState): UpdateState? =
         (state as? UpdateState.Installing)?.let { UpdateState.ReadyToInstall(it.version) }
 
+    fun installNeedsPermission(state: UpdateState, message: String): UpdateState? =
+        (state as? UpdateState.Installing)?.let { UpdateState.PermissionRequired(it.version, message) }
+
     fun installFailed(
         state: UpdateState,
         message: String,
@@ -92,17 +110,49 @@ internal object UpdateStateMachine {
         (state as? UpdateState.Installing)?.let { UpdateState.Error(message, retry, it.version) }
 
     /**
-     * 从「安装失败但本地已校验包还在」的 Error 直接重试安装（issue #396 OBS-2）：
+     * 从「安装失败或等待授权但本地已校验包还在」的状态直接重试安装（issue #396 OBS-2）：
      * 不重新检查、不重新下载，只把状态推回 [UpdateState.Installing]。
      */
-    fun startRetryInstall(state: UpdateState): UpdateState? =
-        (state as? UpdateState.Error)?.let { error ->
-            if (error.retry == UpdateRetry.REINSTALL && !error.version.isNullOrBlank()) {
-                UpdateState.Installing(error.version)
+    fun startRetryInstall(state: UpdateState): UpdateState? = when (state) {
+        is UpdateState.Error ->
+            if (state.retry == UpdateRetry.REINSTALL && !state.version.isNullOrBlank()) {
+                UpdateState.Installing(state.version)
             } else {
                 null
             }
+        is UpdateState.PermissionRequired ->
+            if (state.version.isNotBlank()) UpdateState.Installing(state.version) else null
+        else -> null
+    }
+
+    /**
+     * 忽略当前错误/授权提示：
+     * - [UpdateRetry.RECHECK] 错误直接清回 [UpdateState.Idle]；
+     * - [UpdateRetry.REINSTALL] 错误与 [UpdateState.PermissionRequired] 在本地已校验包仍在时
+     *   退回 [UpdateState.ReadyToInstall]（保留安装包不重下），包已缺失时退回 [UpdateState.Idle]。
+     */
+    fun dismissError(state: UpdateState, hasVerifiedApk: Boolean): UpdateState? = when (state) {
+        is UpdateState.Error -> when (state.retry) {
+            UpdateRetry.RECHECK -> UpdateState.Idle
+            UpdateRetry.REINSTALL ->
+                if (hasVerifiedApk && !state.version.isNullOrBlank()) {
+                    UpdateState.ReadyToInstall(state.version)
+                } else {
+                    UpdateState.Idle
+                }
         }
+        is UpdateState.PermissionRequired ->
+            if (hasVerifiedApk && state.version.isNotBlank()) {
+                UpdateState.ReadyToInstall(state.version)
+            } else {
+                UpdateState.Idle
+            }
+        else -> null
+    }
+
+    /** 仅当处于等待「安装未知应用」权限且系统已授予该权限时，返回前台后自动续装。 */
+    fun shouldAutoResumeInstall(state: UpdateState, canRequestPackageInstalls: Boolean): Boolean =
+        state is UpdateState.PermissionRequired && canRequestPackageInstalls
 }
 
 /** 与 Android API 无关的更新判定：版本新旧、6h 冷却、下载进度。 */
@@ -125,12 +175,11 @@ internal object UpdatePolicy {
         enabled: Boolean,
         lastCheckMs: Long,
         nowMs: Long,
-        cooldownMs: Long = CHECK_COOLDOWN_MS
-    ): Boolean {
-        if (!enabled) return false
-        if (lastCheckMs <= 0L) return true
-        if (nowMs < lastCheckMs) return true
-        return nowMs - lastCheckMs >= cooldownMs
+        cooldownMs: Long = CHECK_COOLDOWN_MS,
+    ): Boolean = when {
+        !enabled -> false
+        lastCheckMs <= 0L || nowMs < lastCheckMs -> true
+        else -> nowMs - lastCheckMs >= cooldownMs
     }
 
     /** 已下载字节数占总大小的百分比（0..100；大小未知时返回 0）。 */
@@ -158,6 +207,24 @@ data class PendingUpdateMeta(val version: String, val sizeBytes: Long, val sha25
 internal object UpdatePendingPolicy {
     private val SHA256_HEX = Regex("""^[0-9a-fA-F]{64}$""")
 
+    /**
+     * 哈希计算前的廉价元数据/版本/大小预校验：任一条件不满足即可直接跳过昂贵的 SHA-256 流式读取。
+     */
+    fun canRestoreMetadata(
+        meta: PendingUpdateMeta?,
+        apkExists: Boolean,
+        apkSize: Long,
+        installedVersion: String,
+    ): Boolean =
+        meta != null &&
+            apkExists &&
+            meta.version.isNotBlank() &&
+            meta.sizeBytes > 0L &&
+            SHA256_HEX.matches(meta.sha256) &&
+            // 已安装版本不低于待安装版本（相等 = 系统安装器已装成功；更新 = 外部已装更新版本）→ 不恢复。
+            !(installedVersion.isNotBlank() && compareVersions(installedVersion, meta.version) >= 0) &&
+            apkSize == meta.sizeBytes
+
     fun restore(
         meta: PendingUpdateMeta?,
         apkExists: Boolean,
@@ -165,12 +232,9 @@ internal object UpdatePendingPolicy {
         apkSha256: String?,
         installedVersion: String,
     ): UpdateState? {
-        if (meta == null || !apkExists) return null
-        if (meta.version.isBlank() || meta.sizeBytes <= 0L || !SHA256_HEX.matches(meta.sha256)) return null
-        // 已安装版本不低于待安装版本（相等 = 系统安装器已装成功；更新 = 外部已装更新版本）→ 不恢复。
-        if (installedVersion.isNotBlank() && compareVersions(installedVersion, meta.version) >= 0) return null
-        if (apkSize != meta.sizeBytes) return null
-        if (apkSha256 == null || !apkSha256.equals(meta.sha256, ignoreCase = true)) return null
-        return UpdateState.ReadyToInstall(meta.version)
+        if (!canRestoreMetadata(meta, apkExists, apkSize, installedVersion)) return null
+        val pending = meta ?: return null
+        if (apkSha256 == null || !apkSha256.equals(pending.sha256, ignoreCase = true)) return null
+        return UpdateState.ReadyToInstall(pending.version)
     }
 }

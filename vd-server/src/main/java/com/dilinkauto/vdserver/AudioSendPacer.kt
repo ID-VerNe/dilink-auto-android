@@ -67,6 +67,17 @@ internal class AudioSendPacer(
         return true
     }
 
+    /**
+     * 距离下一个发送名额还剩多少纳秒。
+     *
+     * 首帧尚未放行或当前已有可用名额时返回 `0L`；否则返回到下一拍绝对边界的剩余时间，
+     * 供采集循环按需休眠，避免固定 1 ms 轮询空唤醒。
+     */
+    fun nanosUntilNextSlot(nowNanos: Long): Long {
+        if (windowStartNanos == NOT_STARTED) return 0L
+        return (grantedFrames * frameDurationNanos - (nowNanos - windowStartNanos)).coerceAtLeast(0L)
+    }
+
     companion object {
         private const val NOT_STARTED = -1L
 

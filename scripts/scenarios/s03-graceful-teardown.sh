@@ -29,19 +29,22 @@ scenario_ops() {
 scenario_asserts() {
   local rc=0
   # —— 软等待（收敛类判据）——
-  wait_engine_gone 30 && ok "引擎已优雅退出" || { bad "引擎仍在（pid=$(engine_pid)）"; rc=1; }
+  if wait_engine_gone 30; then ok "引擎已优雅退出"; else bad "引擎仍在（pid=$(engine_pid)）"; rc=1; fi
   # Eject 后 client 活着回 WAITING：9637 **重新 LISTEN**（等 free 与下一条
   # "phone 回 WAITING" 自相矛盾，2026-10-16 修）；数据面 9638/9639 必须拆干净。
-  wait_port_listening phone 9637 30 && ok "9637 已恢复 LISTEN（client 回 WAITING）" \
-                                    || { bad "9637 未恢复 LISTEN"; rc=1; }
-  wait_no_established phone 9638 30 && ok "9638 会话连接已断" || { bad "9638 仍有 ESTABLISHED"; rc=1; }
-  wait_no_established phone 9639 30 && ok "9639 会话连接已断" || { bad "9639 仍有 ESTABLISHED"; rc=1; }
+  if wait_port_listening phone 9637 30; then
+    ok "9637 已恢复 LISTEN（client 回 WAITING）"
+  else
+    bad "9637 未恢复 LISTEN"; rc=1
+  fi
+  if wait_no_established phone 9638 30; then ok "9638 会话连接已断"; else bad "9638 仍有 ESTABLISHED"; rc=1; fi
+  if wait_no_established phone 9639 30; then ok "9639 会话连接已断"; else bad "9639 仍有 ESTABLISHED"; rc=1; fi
   # 会话结束收敛：car 回 IDLE、phone 回 WAITING（client 还活着重新监听）。
   # car=IDLE 的判定来源（2026-10-16 P0 实证）：A 端 Eject 后中继随连接断开，
   # A 端自己的「handleDisconnect/User disconnect — idle」到不了 B——car_state_now
   # 依赖 B 端本地行「Car disconnected (control)」判 IDLE（见 asserts.sh 注释）。
-  wait_state_eq car   IDLE     30 && ok "car 收敛 IDLE"     || { bad "car=$(car_state_now)"; rc=1; }
-  wait_state_eq phone WAITING  30 && ok "phone 收敛 WAITING" || { bad "phone=$(phone_state_now)"; rc=1; }
+  if wait_state_eq car IDLE 30; then ok "car 收敛 IDLE"; else bad "car=$(car_state_now)"; rc=1; fi
+  if wait_state_eq phone WAITING 30; then ok "phone 收敛 WAITING"; else bad "phone=$(phone_state_now)"; rc=1; fi
   # —— 硬断言（日志面事实，禁重试）——
   assert_sentinel phone "$BASELINE_SCREEN_OFF_TIMEOUT" 30 || rc=1
   assert_teardown_clean listening || rc=1

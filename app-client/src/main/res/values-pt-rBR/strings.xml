@@ -130,7 +130,7 @@
     <string name="car_install_status_failed">Falhou: %s</string>
     <string name="car_install_status_error">Erro: %s</string>
     <string name="car_install_status_car_apk_not_found">APK do carro não encontrado</string>
-    <string name="car_install_status_auth_needed">Autorização necessária — Aceite o diálogo de depuração USB na tela do carro e toque em Continuar para tentar novamente</string>
+    <string name="car_install_status_auth_needed">Autorização necessária — Aceite o diálogo de depuração USB na tela do carro e toque em Tentar Novamente</string>
     <string name="car_install_status_invalid_ip">Endereço IP inválido: %1$s</string>
     <string name="car_install_status_already_in_progress">Instalação já em andamento</string>
 
@@ -202,9 +202,42 @@
     <string name="update_check_failed">Falha ao verificar atualizações: %1$s</string>
     <string name="update_install_failed">Falha na instalação: %1$s</string>
     <string name="update_unknown_sources_required">Permita primeiro a instalação de apps desconhecidos — a página de permissão está aberta; toque em «Repetir» ao concluir</string>
+    <string name="updates_permission_title">Permissão de instalação necessária</string>
+    <string name="updates_permission_desc">Permita instalar apps desconhecidos para o DiLink Auto. Ao voltar aqui, a instalação da v%1$s será retomada automaticamente.</string>
+    <string name="updates_open_settings_btn">Abrir Configurações</string>
+    <string name="updates_error_title">Falha na atualização</string>
     <string name="onboarding_car_installing">Instalando app do carro…</string>
     <string name="manual_ip">IP Manual</string>
     <string name="car_install_ip_label">Endereço IP do carro</string>
     <string name="car_install_ip_hint">Deixe em branco para auto-detectar</string>
     <string name="car_ip_hint">ex: 192.168.43.100</string>
+    <string name="onboarding_step_progress">Etapa %1$d de %2$d</string>
+    <string name="install_stage_done">Concluído</string>
+    <string name="install_stage_active">Em andamento</string>
+    <string name="install_stage_pending">Pendente</string>
+    <string name="allowlist_loading">Carregando aplicativos</string>
+    <string name="disclosure_expanded">Expandido</string>
+    <string name="disclosure_collapsed">Recolhido</string>
+    <!-- Readiness banner & Settings recovery -->
+    <string name="action_settings_attention">Configurações, permissões necessárias</string>
+    <string name="readiness_permissions_needed_title">Permissões necessárias</string>
+    <string name="readiness_missing_one">Falta 1 permissão: %1$s. Conceda para manter o espelhamento estável e os controles visíveis.</string>
+    <string name="readiness_missing_multiple">Faltam %1$d permissões: %2$s. Conceda para manter o espelhamento estável e os controles visíveis.</string>
+    <string name="readiness_list_and">%1$s e %2$s</string>
+    <string name="readiness_fix_in_settings">Corrigir nas Configurações</string>
+    <string name="perm_notifications">Notificações</string>
+    <string name="perm_notifications_desc">Exibe controles em primeiro plano durante o espelhamento</string>
+    <string name="perm_missing_state">Não concedida</string>
+    <string name="samsung_guide_subtitle">Etapas do One UI para Bloqueador Automático, bateria e armazenamento</string>
+    <string name="samsung_guide_expanded_state">Expandido</string>
+    <string name="samsung_guide_collapsed_state">Recolhido</string>
+    <string name="samsung_guide_step_autoblocker_title">1. Desativar o Bloqueador Automático</string>
+    <string name="samsung_guide_step_autoblocker_desc">Abra Segurança e privacidade → Bloqueador Automático e desative para não bloquear o USB ADB.</string>
+    <string name="samsung_guide_open_security">Abrir configurações de segurança</string>
+    <string name="samsung_guide_step_battery_title">2. Conceder bateria Sem restrições</string>
+    <string name="samsung_guide_step_battery_desc">Defina a bateria do DiLink Auto como Sem restrições para o One UI não interromper com a tela desligada.</string>
+    <string name="samsung_guide_open_battery">Abrir configurações de bateria</string>
+    <string name="samsung_guide_step_storage_title">3. Revisar Acesso a todos os arquivos</string>
+    <string name="samsung_guide_step_storage_desc">Verifique o Acesso a todos os arquivos em Acesso especial se a sua versão do One UI precisar.</string>
+    <string name="samsung_guide_open_storage">Abrir Acesso a todos os arquivos</string>
 </resources>

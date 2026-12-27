@@ -80,6 +80,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -98,6 +99,11 @@ internal const val ONBOARDING_AUTO_ADVANCE_DELAY_MS = 300L
 
 /** 开启 TalkBack 等语音无障碍服务时的自动推进延迟（毫秒），确保「已授权」播报完毕（WCAG G199）。 */
 internal const val ONBOARDING_SCREEN_READER_AUTO_ADVANCE_DELAY_MS = 1500L
+
+private val STEP_DOT_SIZE = 8.dp
+private val STEP_CURRENT_PILL_WIDTH = 20.dp
+private val STEP_PILL_RADIUS = 4.dp
+private val STEP_UPCOMING_STROKE = 1.5.dp
 
 internal fun onboardingAutoAdvanceDelayMs(isScreenReaderActive: Boolean): Long =
     if (isScreenReaderActive) {
@@ -521,8 +527,9 @@ fun OnboardingScreen(
     }
 }
 
+@Suppress("FunctionNaming")
 @Composable
-private fun OnboardingTopBar(
+internal fun OnboardingTopBar(
     stepCount: Int,
     currentStep: Int,
     showBack: Boolean,
@@ -552,31 +559,64 @@ private fun OnboardingTopBar(
             Spacer(Modifier.size(48.dp))
         }
 
-        Row(
+        OnboardingStepIndicator(
+            stepCount = stepCount,
+            currentStep = currentStep,
             modifier = Modifier.weight(1f),
-            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            repeat(stepCount) { index ->
-                val isCurrent = index == currentStep
-                val isCompleted = index < currentStep
-                Box(
-                    modifier = Modifier
-                        .size(if (isCurrent) 10.dp else 8.dp)
-                        .background(
-                            color = if (isCurrent || isCompleted) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                OnboardingDividerColor
-                            },
-                            shape = CircleShape,
-                        ),
-                )
-            }
-        }
+        )
 
         // 右侧等宽占位，保证进度圆点在全宽水平居中
         Spacer(Modifier.size(48.dp))
+    }
+}
+
+/** 引导页步骤进度指示器：通过形状差异与合并语义向低视力及读屏用户传达当前进度。 */
+@Suppress("FunctionNaming")
+@Composable
+private fun OnboardingStepIndicator(
+    stepCount: Int,
+    currentStep: Int,
+    modifier: Modifier = Modifier,
+) {
+    val safeTotal = stepCount.coerceAtLeast(1)
+    val safeStep = (currentStep + 1).coerceIn(1, safeTotal)
+    val stepProgressDesc = stringResource(R.string.onboarding_step_progress, safeStep, safeTotal)
+
+    Row(
+        modifier = modifier.semantics(mergeDescendants = true) {
+            contentDescription = stepProgressDesc
+        },
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        repeat(stepCount) { index ->
+            val dotModifier = when {
+                index == currentStep ->
+                    Modifier
+                        .width(STEP_CURRENT_PILL_WIDTH)
+                        .height(STEP_DOT_SIZE)
+                        .background(
+                            color = MaterialTheme.colorScheme.primary,
+                            shape = RoundedCornerShape(STEP_PILL_RADIUS),
+                        )
+                index < currentStep ->
+                    Modifier
+                        .size(STEP_DOT_SIZE)
+                        .background(
+                            color = MaterialTheme.colorScheme.primary,
+                            shape = CircleShape,
+                        )
+                else ->
+                    Modifier
+                        .size(STEP_DOT_SIZE)
+                        .border(
+                            width = STEP_UPCOMING_STROKE,
+                            color = MaterialTheme.colorScheme.outline,
+                            shape = CircleShape,
+                        )
+            }
+            Box(modifier = dotModifier)
+        }
     }
 }
 

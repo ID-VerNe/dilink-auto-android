@@ -132,7 +132,7 @@
     <string name="car_install_status_failed">Помилка: %s</string>
     <string name="car_install_status_error">Помилка: %s</string>
     <string name="car_install_status_car_apk_not_found">APK авто не знайдено</string>
-    <string name="car_install_status_auth_needed">Потрібна авторизація — Прийміть діалог налагодження USB на екрані авто, потім натисніть Продовжити для повтору</string>
+    <string name="car_install_status_auth_needed">Потрібна авторизація — Прийміть діалог налагодження USB на екрані авто, потім натисніть Повторити</string>
     <string name="car_install_status_invalid_ip">Невірна IP-адреса: %1$s</string>
     <string name="car_install_status_already_in_progress">Встановлення вже виконується</string>
 
@@ -204,9 +204,42 @@
     <string name="update_check_failed">Помилка перевірки оновлень: %1$s</string>
     <string name="update_install_failed">Помилка встановлення: %1$s</string>
     <string name="update_unknown_sources_required">Спершу дозвольте встановлення невідомих програм — сторінка дозволу вже відкрита; потім натисніть «Повторити»</string>
+    <string name="updates_permission_title">Потрібен дозвіл на встановлення</string>
+    <string name="updates_permission_desc">Дозвольте встановлення невідомих програм для DiLink Auto. Після повернення сюди встановлення v%1$s продовжиться автоматично.</string>
+    <string name="updates_open_settings_btn">Відкрити налаштування</string>
+    <string name="updates_error_title">Помилка оновлення</string>
     <string name="onboarding_car_installing">Встановлення додатку авто…</string>
     <string name="manual_ip">IP вручну</string>
     <string name="car_install_ip_label">IP-адреса автомобіля</string>
     <string name="car_install_ip_hint">Залиште порожнім для автовиявлення</string>
     <string name="car_ip_hint">напр. 192.168.43.100</string>
+    <string name="onboarding_step_progress">Крок %1$d із %2$d</string>
+    <string name="install_stage_done">Завершено</string>
+    <string name="install_stage_active">Виконується</string>
+    <string name="install_stage_pending">Очікується</string>
+    <string name="allowlist_loading">Завантаження додатків</string>
+    <string name="disclosure_expanded">Розгорнуто</string>
+    <string name="disclosure_collapsed">Згорнуто</string>
+    <!-- Readiness banner & Settings recovery -->
+    <string name="action_settings_attention">Налаштування, потрібні дозволи</string>
+    <string name="readiness_permissions_needed_title">Потрібні дозволи</string>
+    <string name="readiness_missing_one">Відсутній 1 дозвіл: %1$s. Надайте його для стабільної трансляції та відображення елементів керування.</string>
+    <string name="readiness_missing_multiple">Відсутні %1$d дозволи: %2$s. Надайте їх для стабільної трансляції та відображення елементів керування.</string>
+    <string name="readiness_list_and">%1$s та %2$s</string>
+    <string name="readiness_fix_in_settings">Виправити в налаштуваннях</string>
+    <string name="perm_notifications">Сповіщення</string>
+    <string name="perm_notifications_desc">Показує елементи керування під час трансляції</string>
+    <string name="perm_missing_state">Не надано</string>
+    <string name="samsung_guide_subtitle">Кроки One UI для Автоблокування, батареї та сховища</string>
+    <string name="samsung_guide_expanded_state">Розгорнуто</string>
+    <string name="samsung_guide_collapsed_state">Згорнуто</string>
+    <string name="samsung_guide_step_autoblocker_title">1. Вимкніть Автоблокування</string>
+    <string name="samsung_guide_step_autoblocker_desc">Відкрийте «Безпека та конфіденційність → Автоблокування» та вимкніть його, щоб не блокувався USB ADB.</string>
+    <string name="samsung_guide_open_security">Відкрити налаштування безпеки</string>
+    <string name="samsung_guide_step_battery_title">2. Надайте режим батареї «Без обмежень»</string>
+    <string name="samsung_guide_step_battery_desc">Установіть для DiLink Auto режим «Без обмежень», щоб One UI не зупиняв трансляцію при вимкненому екрані.</string>
+    <string name="samsung_guide_open_battery">Відкрити налаштування батареї</string>
+    <string name="samsung_guide_step_storage_title">3. Перевірте доступ до всіх файлів</string>
+    <string name="samsung_guide_step_storage_desc">Перевірте доступ до всіх файлів у спеціальних правах, якщо це потрібно для вашої версії One UI.</string>
+    <string name="samsung_guide_open_storage">Відкрити доступ до файлів</string>
 </resources>
