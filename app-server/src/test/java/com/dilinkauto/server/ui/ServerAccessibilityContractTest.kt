@@ -14,10 +14,16 @@ import java.io.File
 class ServerAccessibilityContractTest {
 
     private val infoBarSrc = sourceOf("app-server/src/main/java/com/dilinkauto/server/ui/InfoBar.kt")
+    private val primitivesSrc = sourceOf("app-server/src/main/java/com/dilinkauto/server/ui/AccessiblePrimitives.kt")
     private val navComponentsSrc = sourceOf("app-server/src/main/java/com/dilinkauto/server/ui/nav/NavBarComponents.kt")
     private val persistentNavSrc = sourceOf("app-server/src/main/java/com/dilinkauto/server/ui/nav/PersistentNavBar.kt")
     private val acSheetSrc = sourceOf("app-server/src/main/java/com/dilinkauto/server/ui/screen/AcControlSheet.kt")
+    private val launchScreenSrc =
+        sourceOf("app-server/src/main/java/com/dilinkauto/server/ui/screen/CarLaunchScreen.kt")
     private val launchSettingsSrc = sourceOf("app-server/src/main/java/com/dilinkauto/server/ui/screen/CarLaunchSettings.kt")
+    private val nowPlayingSrc = sourceOf("app-server/src/main/java/com/dilinkauto/server/ui/screen/NowPlayingBar.kt")
+    private val carShellSrc = sourceOf("app-server/src/main/java/com/dilinkauto/server/ui/screen/CarShell.kt")
+    private val appInfoDialogSrc = sourceOf("app-server/src/main/java/com/dilinkauto/server/ui/screen/AppInfoDialog.kt")
     private val homeScreenSrc = sourceOf("app-server/src/main/java/com/dilinkauto/server/ui/screen/HomeScreen.kt")
     private val mirrorScreenSrc = sourceOf("app-server/src/main/java/com/dilinkauto/server/ui/screen/MirrorScreen.kt")
 
@@ -53,6 +59,15 @@ class ServerAccessibilityContractTest {
             "PersistentNavBar 必须为 NavAction.Input 传入 checked = inputActive",
             persistentNavSrc.contains("checked = inputActive"),
         )
+        assertFalse(
+            "NavActionButton 不得无条件声明 selected = active 污染无状态按键或 Switch 语义",
+            navComponentsSrc.contains("selected = active"),
+        )
+        val dockShortcutBody = navComponentsSrc.substringAfter("fun DockShortcutButton(")
+        assertTrue(
+            "DockShortcutButton 必须向 clickable 传入 role = Role.Button",
+            dockShortcutBody.contains("role = Role.Button"),
+        )
     }
 
     @Test
@@ -87,6 +102,73 @@ class ServerAccessibilityContractTest {
             "CarLaunchSettings 预设按钮必须暴露 selected 与 Role.RadioButton 语义",
             launchSettingsSrc.contains("selected = isSelected") &&
                 launchSettingsSrc.contains("role = Role.RadioButton"),
+        )
+        val themeModeBody = launchSettingsSrc
+            .substringAfter("internal fun ThemeModeSection(")
+            .substringBefore("internal fun settingInputContentDescription(")
+        assertTrue(
+            "ThemeModeSection 必须复用 SectionHeading、LiveRegionMode.Polite 与 SelectableRadioChipRow",
+            themeModeBody.contains("SectionHeading(") &&
+                themeModeBody.contains("LiveRegionMode.Polite") &&
+                themeModeBody.contains("SelectableRadioChipRow("),
+        )
+        assertFalse(
+            "ThemeModeSection 不得再写死 34.dp 高度",
+            themeModeBody.contains(".height(34.dp)"),
+        )
+    }
+
+    @Test
+    fun surfaceButtonsMediaControlsAndDialogTitlesExposeButtonRolesAndHeadings() {
+        assertTrue(
+            "AccessiblePrimitives 必须提供带 Role.Button 的 AccessibleSurfaceButton 原语",
+            primitivesSrc.contains("fun AccessibleSurfaceButton(") &&
+                primitivesSrc.contains("role = Role.Button"),
+        )
+        val statusCardBody = launchScreenSrc
+            .substringAfter("private fun ConnectionStatusCard(")
+            .substringBefore("private fun WirelessModeBadge(")
+        assertTrue(
+            "ConnectionStatusCard 设置入口必须使用 AccessibleSurfaceButton",
+            statusCardBody.contains("AccessibleSurfaceButton("),
+        )
+        val collapsedTabBody = nowPlayingSrc
+            .substringAfter("private fun CollapsedMiniPlayerTab(")
+            .substringBefore("private fun CompactMiniPlayer(")
+        assertTrue(
+            "CollapsedMiniPlayerTab 必须使用 AccessibleSurfaceButton",
+            collapsedTabBody.contains("AccessibleSurfaceButton("),
+        )
+        val compactPlayerBody = nowPlayingSrc
+            .substringAfter("private fun CompactMiniPlayer(")
+            .substringBefore("fun NowPlayingBar(")
+        assertTrue(
+            "CompactMiniPlayer 曲目行必须声明 Role.Button 与 now_playing_expand 点击标签",
+            compactPlayerBody.contains("role = Role.Button") &&
+                compactPlayerBody.contains("onClickLabel = stringResource(R.string.now_playing_expand)"),
+        )
+        val collapsedChipBody = nowPlayingSrc.substringAfter("fun NowPlayingCollapsedChip(")
+        assertTrue(
+            "NowPlayingCollapsedChip 必须向 clickable 传入 role = Role.Button",
+            collapsedChipBody.contains("role = Role.Button"),
+        )
+        val drawerBody = launchScreenSrc
+            .substringAfter("private fun LaunchSettingsDrawerBody(")
+            .substringBefore("private fun HowToConnect(")
+        assertTrue(
+            "LaunchSettingsDrawerBody 标题必须使用 ScreenTitle",
+            drawerBody.contains("ScreenTitle("),
+        )
+        val disconnectDialogBody = carShellSrc
+            .substringAfter("if (showDisconnectConfirm)")
+            .substringBefore("if (showStreamingMode)")
+        assertTrue(
+            "CarShell 断开确认弹窗标题必须使用 ScreenTitle",
+            disconnectDialogBody.contains("ScreenTitle("),
+        )
+        assertTrue(
+            "AppInfoDialog 标题必须使用 ScreenTitle",
+            appInfoDialogSrc.contains("ScreenTitle("),
         )
     }
 
