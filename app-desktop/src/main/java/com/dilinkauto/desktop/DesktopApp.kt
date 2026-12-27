@@ -5,7 +5,6 @@ import com.dilinkauto.desktop.apps.AppEntry
 import com.dilinkauto.desktop.config.DesktopPaths
 import com.dilinkauto.desktop.config.DesktopSettings
 import com.dilinkauto.desktop.config.DesktopSettingsStore
-import com.dilinkauto.desktop.deploy.AdbDeploy
 import com.dilinkauto.desktop.deploy.AdbDeployer
 import com.dilinkauto.desktop.display.KeepAwake
 import com.dilinkauto.desktop.input.InputSender
@@ -515,36 +514,17 @@ class DesktopApp(
                     "请点击「连接设置」开启后重试。",
             )
         }
-        // 对端可控字段的白名单校验（audit D-01，CRITICAL）：adbPort 与
-        // vdServerJarPath 都来自握手响应，会原样进入 `adb -s host:port shell
-        // "CLASSPATH=... exec app_process ..."`。不校验 = 被 MITM / 占位的 LAN
-        // 主机拿到 shell 身份的任意代码执行。两者都不做"夹紧后继续"的静默兜底 ——
-        // 抛出去终止会话，让用户在日志里看到真实原因。
-        AdbDeploy.checkAdbPort(response.adbPort)
-        val jarPath = AdbDeploy.sanitizeJarPath(response.vdServerJarPath)
-        val jarSha256 = AdbDeploy.checkJarSha256(response.vdServerJarSha256)
-        // vdWidth/vdHeight 的钳制不在本方法里：AdbDeploy.plan 对 phoneVd*>0 的
-        // 输入统一走 clampVdDimension（evenMin2 + coerceIn(2,4096)），与 D-M4
-        // 共用一条实现；0/负值在那里退回视口尺寸。
-        val deployed = adbDeployer.deploy(
+        // 对端可控字段的白名单校验（audit D-01，CRITICAL）与 11 参数映射统一由
+        // AdbDeployer.deployFromHandshake 执行；vdWidth/vdHeight 的钳制由 AdbDeploy.plan
+        // 统一走 clampVdDimension（audit D-M4）。
+        adbDeployer.deployFromHandshake(
             config = config,
-            adbPort = response.adbPort,
-            jarPath = jarPath,
-            expectedSha256 = jarSha256,
-            phoneVdWidth = response.vdWidth,
-            phoneVdHeight = response.vdHeight,
-            carHost = localHost?.takeIf { it.isNotBlank() } ?: VdDeployArgs.CAR_HOST_ANY,
-            allowedPackages = response.allowedPackages,
-            authToken = response.sessionAuthToken,
-            lifecycleTokenHex = response.lifecycleToken.ifEmpty { null },
+            response = response,
+            localHost = localHost,
+            failureMessage = "ADB 部署 VD server 失败（详见上面的 adb 日志）—— " +
+                "请确认手机已开「无线调试」、与 PC 同网段，且 PC 上有 adb.exe",
             log = { log.info("adb", it) },
         )
-        if (!deployed) {
-            throw IOException(
-                "ADB 部署 VD server 失败（详见上面的 adb 日志）—— " +
-                    "请确认手机已开「无线调试」、与 PC 同网段，且 PC 上有 adb.exe",
-            )
-        }
     }
 
     private fun applyKeepAwake() {

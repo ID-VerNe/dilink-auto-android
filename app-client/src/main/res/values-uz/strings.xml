@@ -204,6 +204,10 @@
     <string name="update_check_failed">Yangilanishlarni tekshirish muvaffaqiyatsiz: %1$s</string>
     <string name="update_install_failed">O‘rnatish muvaffaqiyatsiz: %1$s</string>
     <string name="update_unknown_sources_required">Avval noma’lum ilovalarni o‘rnatishga ruxsat bering — ruxsat sahifasi ochiq; so‘ng «Qayta urinish» tugmasini bosing</string>
+    <string name="updates_permission_title">O‘rnatish ruxsati kerak</string>
+    <string name="updates_permission_desc">DiLink Auto uchun noma’lum ilovalarni o‘rnatishga ruxsat bering. Bu yerga qaytsangiz, v%1$s o‘rnatilishi avtomatik davom etadi.</string>
+    <string name="updates_open_settings_btn">Sozlamalarni ochish</string>
+    <string name="updates_error_title">Yangilash muvaffaqiyatsiz</string>
     <string name="onboarding_car_installing">Avtomobil ilovasi o\'rnatilmoqda…</string>
     <string name="manual_ip">IP qo\'lda</string>
     <string name="car_install_ip_label">Avtomobil IP manzili</string>

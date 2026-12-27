@@ -35,7 +35,8 @@ The lifecycle channel on `localhost:19647` is documented in [client.md](./client
 - **Max payload**: 16 MB (`FrameCodec.MAX_PAYLOAD_SIZE`). The old 128 MB value let a 7-byte header force ~256 MB of allocation (payload `ByteArray` plus the `NioReader` grow-on-demand buffer) on the phone and on the shell-UID vd-server; 16 MB leaves 8x headroom over a 1080p keyframe and turns the same hostile header into a 32 MB event that both sides survive.
 - **Header overhead**: 6 bytes per frame (`FrameCodec.HEADER_SIZE`).
 - **Header encoding**: big-endian. `FrameCodec.encodeHeaderInto` is the single definition of the 6-byte layout, shared by `writeFrame`, `writeFrameToChannel` and the `Connection` write coroutine; a `ThreadLocal` 6-byte header buffer avoids per-frame allocation.
-- **Write path**: a single dedicated writer coroutine drains a bounded `Channel<Frame>` of size 64 with `BufferOverflow.SUSPEND`, so a slow TCP consumer applies backpressure to readers instead of growing unbounded. Gathering writes (`channel.write(ByteBuffer[])`) combine header + payload into one syscall. Enqueue order is pinned by a single-thread `sendDispatcher` plus a `sendMutex`: without the lock, `limitedParallelism(1)` serialises dispatch but not suspension, so a full queue reordered touch DOWN/MOVE/UP exactly when the link was congested.
+- **Write path**: a single dedicated writer coroutine drains a bounded `Channel<Frame>` of size 64 with `BufferOverflow.SUSPEND`, so a slow TCP consumer applies backpressure to readers instead of growing unbounded. `Connection.sendFrame` uses a synchronous `trySend` fast path guarded by `enqueueLock` whenever `fallbackPendingCount == 0`, avoiding per-frame coroutine launches in the steady state; once the queue is saturated or fallback enqueues are in flight, frames fall back to the single-thread `sendDispatcher` (`Dispatchers.IO.limitedParallelism(1)`) + `sendMutex` so ordering is never violated (#443). Gathering writes (`NioWriter.writeAll(SocketChannel, Array<ByteBuffer>)` / `FrameCodec.writeFrameToChannel` and the `Connection` writer coroutine) combine the 6-byte header + payload into one `channel.write(ByteBuffer[], offset, length)` syscall with active-index advancement across partial writes (#457).
+- **Per-session VD channel auth (`VdSessionAuth`, #414)**: after TCP connect on `9638` (video), `9639` (input), or `9640` (audio) and `CAR_HOST` IP-pinning check, the receiver MUST send `MAGIC (4B: "DLA1") + tokenLen (2B big-endian) + tokenUtf8 (32..128 hex chars, default 64 hex = 256-bit)` before any `FrameCodec` traffic. `PortAcceptor` verifies the token in constant time (`MessageDigest.isEqual`) within `DEFAULT_HANDSHAKE_TIMEOUT_MS` (2,000 ms) and replies with a 1-byte `AUTH_OK (0x01)`; any mismatch, timeout, or missing `DILINK_AUTH_TOKEN` fails closed and closes the socket. Once authenticated, the stream runs with zero per-frame overhead.
 - **Read path**: `FrameCodec.readFrame(NioReader)` (suspend) for coroutine callers (phone, car); `FrameCodec.readFrame(InputStream)` and `FrameCodec.readFrameBlocking(NioReader)` for blocking callers (VD server). The two blocking variants share one `readFrameCore` skeleton, and every path validates the declared payload size through the same `validatePayloadSize` before allocating anything.
 - **Reader buffer ceiling**: `NioReader.MAX_READ_UNIT` = `HEADER_SIZE + MAX_PAYLOAD_SIZE` is a hard ceiling for a single grow; `maybeShrink()` at each frame boundary drops an oversized buffer back to `DEFAULT_CAPACITY` (128 KB) so one big frame does not pin memory for the session.
 - **NioReader stalls**: `readStallTimeoutMs` (10 s on every `Connection`) fails a read that stalls *mid-frame* — partial bytes already buffered, then silence (half-open TCP, killed peer). An idle wait at a clean frame boundary (touch link with no user input) deliberately arms nothing and is never timed out.
@@ -108,7 +109,7 @@ All trailing fields are appended after `appVersionName` and decode as `0` when a
 | virtualDisplayId     | int32  |  -1 (set by VD server, not phone)
 | adbPort              | int32  |  5555 (phone's ADB TCP port)
 | vdServerJarPath len  | int16  |
-| vdServerJarPath      | UTF-8  |  path to deployed VD JAR (e.g. /sdcard/DiLinkAuto/vd-server.jar)
+| vdServerJarPath      | UTF-8  |  path to deployed VD JAR (shell-private `/data/local/tmp/dilink-auto/vd-server.jar`)
 | connectionMethod     | byte   |  0=USB_ADB, 1=WIFI_ADB, 2=SHIZUKU
 | vdDpi                | int32  |  DPI the VD will use (auto or override)
 | vdWidth              | int32  |  trailing field, recommended VD width, 0 = not provided
@@ -116,6 +117,12 @@ All trailing fields are appended after `appVersionName` and decode as `0` when a
 | supportedFeatures    | int32  |  尾字段，**手机侧**采集能力位掩码，0 = 不支持音频
 | allowedPackages len  | int16  |  尾字段（issue #21），白名单 CSV 字节数
 | allowedPackages      | UTF-8  |  逗号拼接的包名（`[A-Za-z0-9._]{1,255}`），`-` = 不下传
+| vdServerJarSha256 len| int16  |  尾字段（#420），期望的 `vd-server.jar` SHA-256 摘要字节数（可选）
+| vdServerJarSha256    | UTF-8  |  64 字符小写十六进制 SHA-256；ADB 部署端启动前强制核验（fail-closed）
+| sessionAuthToken len | int16  |  尾字段（#414），9638/9639/9640 每会话认证密钥字节数（可选）
+| sessionAuthToken     | UTF-8  |  64 字符十六进制（256-bit），绝不落盘或打日志
+| lifecycleToken len   | int16  |  尾字段（#430），19647 回环生命周期通道鉴权令牌字节数（可选）
+| lifecycleToken       | UTF-8  |  64 字符小写十六进制（256-bit），经 `DILINK_LIFECYCLE_TOKEN` 注入引擎
 +----------------------+--------+
 ```
 
@@ -126,6 +133,8 @@ All trailing fields are appended after `appVersionName` and decode as `0` when a
 `supportedFeatures`（S1）是音频能力交换里**手机 / 采集侧**的那一半，追加在 `vdHeight` 之后，与 request 里的同名字段语义不同：request 说的是接收端想用什么，这里说的是手机能提供什么。老手机不带末尾这 4 字节时解码为 `0`，这是安全的回退方向 —— `isAudioNegotiated` 返回 false，没人会去连一个从未监听的端口。手机只有在自身 SDK 与采集探针允许 `REMOTE_SUBMIX` 时才在这里置 `FEATURE_AUDIO`。
 
 `allowedPackages`（issue #21）是车机 App 列表的「允许上车」白名单，追加在 `supportedFeatures` 之后，编码/解码复用 `VdDeployArgs.formatAllowedPackages` / `parseAllowedPackages`（与引擎 argv 的 `ALLOWED` 槽位同一套校验与 `-` 哨兵）。它必须随握手响应下传，而不是等 `APP_LIST`：车机（USB / TCP-ADB 路径）在收到本响应的同一段代码里就部署 vd-server，而 `APP_LIST` 要等 VD 生命周期连上（引擎已启动）才发出，部署时车机手里没有任何集合。老手机不带这 2+N 字节时解码为空集合 = 引擎不做白名单过滤（与引入前一致）。
+
+`vdServerJarSha256`（#420）、`sessionAuthToken`（#414）与 `lifecycleToken`（#430）按固定顺序追加在 `allowedPackages` 之后。三者全为空时完全不写尾字节以保持旧布局兼容；只要任一非空，就按顺序写出前序占位长度（`0`）避免后续字段错位。`HandshakeResponse.toString()` 屏蔽 `lifecycleToken`（`<redacted>`），三者均禁止落盘 `/sdcard/` 或写入日志。
 
 ### HEARTBEAT (0x03) / HEARTBEAT_ACK (0x04) -- Control connection only
 
@@ -145,7 +154,7 @@ Empty payload. Graceful shutdown.
 +----------------------+--------+
 ```
 
-Phone forwards to VD server which runs `am start --display <id> -n <component>` (no `--activity-clear-task` -- existing apps resume).
+Phone/receiver sends to VD server (input-port CONTROL channel). `CarCommandRouter.dispatch` validates the package name (`requirePackageName`), enforces allowlist membership (`isPackageAllowed`, #414), and offloads `cmd package resolve-activity` + `am start --display <id> -n <component>` (no `--activity-clear-task` -- existing apps resume) onto the bounded serial `CarCmdWorker` executor (#460) so `TouchReader` never blocks.
 
 ### GO_HOME (0x11) / GO_BACK (0x12) -- Car -> Phone
 
@@ -163,13 +172,13 @@ Defined in `MessageType.kt`. No send/receive references outside the constant def
 
 Empty payload. Sent after GO_BACK when the VD server detects no remaining app tasks on the virtual display (via `dumpsys activity activities`). The car uses this to switch from mirror view to home screen.
 
-### APP_INFO (0x17) -- Car -> Phone
+### APP_INFO (0x17) -- Car -> Phone/VD server
 
-Payload: UTF-8 package name. Car requests the phone to open the system app info/settings screen for the given package.
+Payload: UTF-8 package name. Validated by `requirePackageName`, checked against the session allowlist (`isPackageAllowed`, #414), and executed on the bounded serial `CarCmdWorker` executor (#460) to open the system app info/settings screen on the VD.
 
-### APP_UNINSTALL (0x1B) -- Car -> Phone
+### APP_UNINSTALL (0x1B) -- Car -> Phone/VD server
 
-Payload: UTF-8 package name. Car requests the phone to uninstall the given package. The phone handles the uninstall system dialog and sends back `APP_UNINSTALLED` via the data channel when done.
+Payload: UTF-8 package name. `CarCommandRouter.dispatch` validates the package name (`requirePackageName`) and enforces allowlist membership (`isPackageAllowed`), then relays the request to the phone app over the lifecycle channel (`VdLifecycle.MSG_APP_UNINSTALL_REQUEST`, `0x17`) instead of executing silent `pm uninstall` as shell UID (#414). The phone app opens the Android system uninstall confirmation dialog and sends back `APP_UNINSTALLED` via the data channel when done.
 
 ### GO_RECENT (0x1F) -- Car -> Phone
 
@@ -323,7 +332,7 @@ Track info. Three length-prefixed strings (title, artist, album) followed by `du
 
 ### MEDIA_ACTION (0x12) -- Car -> Phone
 
-1-byte enum: 0=PLAY, 1=PAUSE, 2=NEXT, 3=PREVIOUS, 4=SEEK. For `SEEK(4)`, the action ID byte is followed by an 8-byte big-endian `positionMs` (int64, `>= 0`), for a total of 9 bytes (`MediaActionMessage`). Phone-side MediaSession wiring is reserved.
+1-byte enum: 0=PLAY, 1=PAUSE, 2=NEXT, 3=PREVIOUS, 4=SEEK. For `SEEK(4)`, the action ID byte is followed by an 8-byte big-endian `positionMs` (int64, `>= 0`), for a total of 9 bytes (`MediaActionMessage`). On the car side, `CarMediaSessionManager` and `NowPlayingBar` emit `MEDIA_ACTION` frames; on the phone side, `ConnectionService` routes them through `MediaActionDispatcher.handleMediaActionPayload` (#423), which decodes the action and dispatches paired `KeyEvent.ACTION_DOWN`/`KeyEvent.ACTION_UP` media key events (`KEYCODE_MEDIA_PLAY` / `PAUSE` / `NEXT` / `PREVIOUS`) via `AudioManager.dispatchMediaKeyEvent`. `SEEK` has no single hardware media key and is safely ignored with a warning; malformed payloads are caught and dropped without interrupting the data reader.
 
 ### NAVIGATION_STATE (0x20) -- Phone -> Car
 
@@ -352,6 +361,8 @@ Navigation state data. Reserved for navigation widget integration.
 UTF-8 text line. Car routes all logs (including VideoDecoder and UsbAdbConnection) through this channel. Phone writes to FileLog (`/sdcard/DiLinkAuto/client.log`) with tag `CarLog`.
 
 行格式（issue #276）：车机写出 `[HH:mm:ss.SSS][级别] message [mono=<产生时刻单调毫秒>]`，行首 `[ts][level]` 契约不变。手机收到后，若本会话已有握手时钟基准，会把行首时间戳换算成手机墙钟的「产生时刻」，并在行尾追加 ` rx=<延迟>ms`（延迟由单调时钟算，**负值保留**，如 `rx=-3ms`）；老车机没有 `[mono=]` 时原样落盘。现场的 `CarLog backlog=N delay=Xms` 文本与 5s 限流不受影响。
+
+车机崩溃报告（#415）：`CarCrashHandler` 落盘的 `crash-pending.log` 不再在服务 `onCreate` 时提前消费，而是推迟到 `CarSessionCoordinator` 握手完成（`handshakeDone`）后在 IO 线程消费，并通过 `CarLogWriter.sendUnconditional` 附带 `CarCrashHandler.LOG_MARKER` 无条件回传（绕过 release 默认关闭的 `LOG_TOGGLE`，且重连经 `beginSession` 时保留在离线队列中）。
 
 ### LOG_TOGGLE (0x31) -- Phone <-> Car
 
@@ -433,6 +444,7 @@ Internal to the phone: the VD server reverse-connects to the phone app on `local
 
 | Value | Direction | Meaning |
 |-------|-----------|---------|
+| `0x01` (`MSG_AUTH`) | VD server -> Phone | Per-session loopback authentication frame (#430), MUST be sent before `MSG_DISPLAY_READY`. Payload: 32 raw bytes (256-bit token decoded from `DILINK_LIFECYCLE_TOKEN`). Verified in constant time by `VirtualDisplayClient`; mismatch or timeout closes the socket fail-closed. |
 | `0x10` (`MSG_DISPLAY_READY`) | VD server -> Phone | VirtualDisplay is up and the VD server has bound 9638/9639. Payload: 4-byte `displayId`, then 1 flags byte (bit0 = direct touch injection). Triggers the phone to send `VD_PORTS_BOUND` to the car. |
 | `0x11` (`MSG_STACK_EMPTY`) | VD server -> Phone | No activities on the VD after GO_BACK. No payload — length byte only. Triggers the phone to send `VD_STACK_EMPTY` to the car. |
 | `0x12` (`MSG_TEXT_COMMIT`) | VD server -> Phone | Validated UTF-8 commit text (1..8192 bytes) from 9639 `TEXT_COMMIT` (issue #337). |
@@ -440,6 +452,7 @@ Internal to the phone: the VD server reverse-connects to the phone app on `local
 | `0x14` (`MSG_TEXT_EDITOR_ACTION`) | VD server -> Phone | 4-byte big-endian editor action (1..7) from 9639 `TEXT_EDITOR_ACTION`. |
 | `0x15` (`MSG_TEXT_IME_STATE`) | VD server -> Phone | 1-byte headless-IME state (`0/1/2`) after `CMD_ENABLE_TEXT_IME`; phone relays it as `ControlMsg.TEXT_INPUT_STATE`. |
 | `0x16` (`MSG_DISPLAY_POWER`) | VD server -> Phone | 1-byte phone screen mask command (issue #338): `1` = show phone screen (remove mask), `0` = hide phone screen (full-screen black mask). Encoded/decoded by `VdLifecycle.encodeDisplayPower` / `decodeDisplayPower`. |
+| `0x17` (`MSG_APP_UNINSTALL_REQUEST`) | VD server -> Phone | Validated UTF-8 package name (`requirePackageName`) from an allowlisted `APP_UNINSTALL` request (#414). Relayed to `app-client` to open the system uninstall confirmation dialog instead of running `pm uninstall` as shell UID. |
 | `0xFE` (`CMD_ENABLE_TEXT_IME`) | Phone -> VD server | Ask vd-server to switch the default IME to the phone's headless IME (`ImeRestore.HEADLESS_IME_COMPONENT`), saving a persistent snapshot first; answered with `MSG_TEXT_IME_STATE`. |
 | `0xFF` (`CMD_STOP`) | Phone -> VD server | Stop the VD server process. |
 
@@ -460,14 +473,14 @@ ADB protocol details (`AdbProtocol.java`):
 - Reply sequencing is fixed and shared: the first `AUTH_TOKEN` is answered with `AUTH_SIGNATURE`, a second one (signature rejected) with `AUTH_RSAPUBLICKEY`. `AdbCrypto` owns this for both transports.
 - Public key: `ANDROID_PUBKEY` struct (modulus words, `n0inv`, little-endian modulus, `rr`, exponent), base64-encoded, then `" DiLinkAuto@car\0"` — NUL-terminated per the ADB spec (the TCP path's old unterminated form was a latent auth-acceptance bug). `AdbCrypto.encodePublicKey` uses `java.util.Base64` (standard alphabet, one `=` padding), which is byte-for-byte identical to Android's `NO_WRAP` output and assertable under the JVM test jar.
 - Fingerprint: SHA-1 over the DER public key, first 4 bytes hex — the format `adb` itself prints. Both transports use SHA-1.
-- Key storage: `TcpAdbConnection` writes PEM-format keys (`adbkey` / `adbkey.pub`) in its `keyDir` so dadb can read the same keys. The car passes an app-private directory (`filesDir/adb_keys`) so the shell-UID phone credential is not exposed to any app holding `READ_EXTERNAL_STORAGE`.
+- Key storage: `TcpAdbConnection` writes PEM-format keys (`adbkey` / `adbkey.pub`) in its `keyDir` so dadb can read the same keys. The car passes an app-private directory (`filesDir/adb_keys`), and `UsbAdbKeyStore` likewise restricts USB ADB keys (`usb_adb_key` / `usb_adb_key.pub`) to app-private storage (`filesDir`, fallback `externalFilesDir`), removes legacy `/sdcard/` migration, and enforces owner-only permissions (`restrictToOwner`, #413).
 
 **Hardened read path.** Both the USB and TCP loops read through `TcpAdbConnection.readMessageFrom(InputStream)` / `AdbProtocol.parseHeader`, which rejects a header whose `magic != command ^ 0xFFFFFFFF` and any `data_len` that is negative or above `MAX_PAYLOAD` — an unvalidated `0x7FFFFFFF` made `ByteArray(dataLen)` throw `OutOfMemoryError` (an `Error`, so the callers' `catch (Exception)` never saw it). The payload CRC is now verified on every read, not merely parsed.
 
 **The desktop ADB path is an external `adb.exe`.** The Windows receiver does not implement the ADB protocol itself: it runs `adb connect <phoneHost>:<adbPort>` and `adb -s <serial> shell <command>`, with the launch line coming from the same `VdDeploy.buildDeployPlan` (with `background = false`, so the ADB stream stays attached to the engine). That makes two `HandshakeResponse` fields peer-controlled inputs, so the desktop validates both:
 
 - `adbPort` must be exactly `Ports.ADB_PORT` (the phone always sends it, so the whitelist costs no compatibility). Anything else aborts the session rather than silently connecting to a host:port of the peer's choosing.
-- `vdServerJarPath` must be empty, equal to `VdDeploy.JAR_PATH`, or inside `VdDeploy.DIR_PATH` (and contain no `..`). `shellQuote` only stops a path from *escaping the command*; it cannot stop a peer from choosing *which* code runs on the device as shell UID, so the choice itself is whitelisted.
+- `vdServerJarPath` must be empty (defaults to `VdDeploy.JAR_PATH`) or a direct `.jar` file inside the shell-private `VdDeploy.JAR_DIR_PATH` (`/data/local/tmp/dilink-auto/`, rejecting `/sdcard/`, `..`, subdirectories, and control characters, #407/#420). `shellQuote` only stops a path from *escaping the command*; whitelisting the shell-private directory and checking `vdServerJarSha256` (fail-closed if missing or malformed) prevents running unverified or untrusted code as shell UID.
 - `vdWidth` / `vdHeight` are clamped to `[2, 4096]` and floored to even via `DimAlign.evenMin2` (`DimAlign.even` maps negatives to ~2^31 positive, letting a hostile peer request an arbitrarily large device-side VirtualDisplay).
 
 `adb` is also still used by the phone app (`CarAppInstaller` via dadb) to install the car APK, which is why `adbkey` / `adbkey.pub` stay in a dadb-readable format.
@@ -478,6 +491,10 @@ All VD server lifecycle commands are defined in `VdDeploy.kt` (protocol module) 
 
 | Command | Description |
 |---------|-------------|
+| `prepareJarDirCommand()` | Creates/hardens the shell-private JAR directory `/data/local/tmp/dilink-auto` with `umask 077`, rejects symlinks (`[ ! -L ... ]`), and enforces `chmod 0700` (#420) |
+| `stageJarFromStdinCommand(expectedSha256, jarPath, exactBytes)` | Atomically stages `vd-server.jar` from stdin into a `0600` temp file under `JAR_DIR_PATH`, verifies `sha256sum` inside the privileged shell, `mv -f` into place, and echoes `VD_STAGE_OK`; deletes temp and exits 1 on any failure (fail-closed). Uses `cat` for Shizuku/desktop and `head -c <exactBytes>` for car ADB stdin staging (#420, #471) |
+| `finalizeStagedJarCommand(tmpPath, expectedSha256, jarPath)` | Hardens an `adb push`-staged temp file under `JAR_DIR_PATH` to `0600`, verifies `sha256sum`, atomically moves into `jarPath`, and echoes `VD_STAGE_OK` (fail-closed, #420) |
+| `verifyJarSha256Command(expectedSha256, jarPath)` | Verifies `jarPath` is a regular non-symlink file matching `expectedSha256` and echoes `VD_VERIFY_OK`, or exits 1 (#420) |
 | `killCommand` | Bare SIGTERM: `for p in $(pgrep -f "[P]ipelineServer"); do kill -TERM $p; done 2>/dev/null; exit 0`. **On ART this terminates the process immediately without running the JVM shutdown hook** (see `gracefulStopCommand`) — kept for manual debugging only, no longer used by the deploy sequence |
 | `killCommandForce` | Force kill: **locate with `pgrep -f "[P]ipelineServer"`, then `kill -9` by pid** — `for p in $(pgrep -f "[P]ipelineServer"); do kill -9 $p; done 2>/dev/null; exit 0`. Not `pkill -9 -f`: on MI 9 (2026-10-10) the inline `pkill -f` also SIGKILLs the wrapper shell that is running it (the command text is in that shell's own cmdline, adb returns 137), which makes "did the kill hit anything" unreadable — and that is the last-resort path. Reusing `pgrep -f` also keeps identification and killing on one matching rule. SIGKILL is the only kill signal with well-defined semantics on ART |
 | `gracefulStopCommand(token)` | Graceful stop request for **one session**: writes `stop-request-<token>` (fixed `stop-request` when the token is absent) as `p=<path>; tmp="$p.tmp.$$"; (cat vd-server.pid > "$tmp") \|\| touch "$tmp"; mv -f "$tmp" "$p"; exit 0` — same-directory temp + `mv`, so a concurrent reader never sees a truncated/empty file, and it returns immediately (no waiting: the tightest transport shell timeout is 5s). The engine's watchdog polls and **consumes** (deletes) the file, then sets `running=false` so the normal exit path runs the full `cleanup()`. External callers wait via `vdAwaitExit` and fall back to `killCommandForce` |
@@ -513,16 +530,19 @@ All VD server lifecycle commands are defined in `VdDeploy.kt` (protocol module) 
 
 ### Launch command line
 
-`VdDeploy.commandLine(jarPath, logPath, args, background)` produces:
+`VdDeploy.commandLine(jarPath, logPath, args, background, expectedSha256, authToken, lifecycleTokenHex)` produces:
 
 ```
-CLASSPATH='<jarPath>' <exec|setsid> app_process / com.dilinkauto.vdserver.PipelineServer <args> >>'<logPath>' 2>&1[ &]
+[ -f '<jarPath>' ] && [ ! -L '<jarPath>' ] && actual=$(sha256sum '<jarPath>' 2>/dev/null) && actual=${actual%% *} && [ "$actual" = '<sha256>' ] || exit 1; CLASSPATH='<jarPath>' DILINK_AUTH_TOKEN='<authToken>' DILINK_LIFECYCLE_TOKEN='<lifecycleTokenHex>' <exec|setsid> app_process / com.dilinkauto.vdserver.PipelineServer <args> >>'<logPath>' 2>&1[ &]
 ```
 
-- `background = false` (car USB/TCP-ADB paths) uses `exec`, so `app_process` replaces the caller's shell and stays attached to the ADB stream — the car's `TcpAdbConnection` has no stream-demux reader, and a closing stream kills the engine it just started.
+(The leading SHA-256 guard is emitted whenever `expectedSha256` is provided — mandatory on all production deploy paths — and the env assignments are emitted whenever valid hex tokens are supplied.)
+
+- `background = false` (car USB/TCP-ADB and desktop paths) uses `exec`, so `app_process` replaces the caller's shell and stays attached to the ADB stream — the car's `TcpAdbConnection` has no stream-demux reader, and a closing stream kills the engine it just started.
 - `background = true` (phone Shizuku path) uses `setsid ... &`, which is what actually detaches the engine from the parent `sh`'s process group; with plain `exec app_process ... &` Shizuku could reap it, leaving a 0-byte `vd-server.log`.
-- Output is appended (`>>`), never truncated: a reconnect storm runs pkill + restart several times, and truncation lets the last (often short-lived) restart erase the first failure's diagnostics.
-- **Both paths are single-quoted** (`VdDeploy.shellQuote`, embedded `'` escaped as `'\''`) because `jarPath` is peer-controlled — it arrives in `HandshakeResponse.vdServerJarPath` — and the command runs as shell UID. `logPath` is quoted too, so nobody can later wire it to a parameter and reintroduce the hole. The argv tail is numeric/host-shaped only, so it needs no quoting.
+- Output is appended (`>>`), never truncated: a reconnect storm runs kill + restart several times, and truncation lets the last (often short-lived) restart erase the first failure's diagnostics.
+- **Paths and env tokens are single-quoted** (`VdDeploy.shellQuote`, embedded `'` escaped as `'\''`) and `jarPath` is validated against `VdDeploy.JAR_DIR_PATH` (rejecting `:`, `..`, `/sdcard/`, and control characters, #407/#420). Per-session auth secrets (`DILINK_AUTH_TOKEN`, `DILINK_LIFECYCLE_TOKEN`) pass only via environment variables so they never appear in `plan.args` logs or `/sdcard/`.
+- **Timeout snapshot validation (#408)**: `vd-server`'s `TimeoutSnapshotFile` persists `screen-timeout.snapshot` inside the same shell-private `/data/local/tmp/dilink-auto/` directory (`0700`/`0600`) and accepts only strict positive decimal integers on read (`toLongOrNull()?.takeIf { it > 0L }`), preventing tampered external-storage values from reaching `settings put system screen_off_timeout`.
 
 ## Constants
 
@@ -560,21 +580,29 @@ DISPLAY_MODE_MIRROR   = 0
 DISPLAY_MODE_VIRTUAL  = 1
 ```
 
-The single source of the port constants is `Ports` in `:protocol-core`; `Discovery` keeps deprecated aliases that forward to it. mDNS discovery ignores responders whose `serviceName` is not `SERVICE_NAME` and any resolved port outside `1..65535` — an impostor on the same LAN has no other gate.
+The single source of the port constants is `Ports` in `:protocol-core` (deprecated aliases in `Discovery` were removed in #459). mDNS discovery ignores responders whose `serviceName` is not `SERVICE_NAME` and any resolved port outside `1..65535` — an impostor on the same LAN has no other gate.
 
-VD server deploy constants (`VdDeploy`):
+VD server deploy & auth constants (`VdDeploy`, `VdSessionAuth`, `VdLifecycle`):
 
 ```
-MAIN_CLASS      = "com.dilinkauto.vdserver.PipelineServer"
-PROCESS_PATTERN = "[P]ipelineServer"
-DIR_PATH        = "/sdcard/DiLinkAuto"
-JAR_PATH        = "/sdcard/DiLinkAuto/vd-server.jar"
-LOG_PATH        = "/sdcard/DiLinkAuto/vd-server.log"
-MAX_ENCODE_WIDTH  = 1920
-MAX_ENCODE_HEIGHT = 1080
-DPI_OVERRIDE_MIN  = 120
-DPI_OVERRIDE_MAX  = 480
-CAR_HOST_ANY      = "-"
+MAIN_CLASS              = "com.dilinkauto.vdserver.PipelineServer"
+PROCESS_PATTERN         = "[P]ipelineServer"
+DIR_PATH                = "/sdcard/DiLinkAuto"           (logs & sentinels only)
+JAR_DIR_PATH            = "/data/local/tmp/dilink-auto"  (shell-private 0700 dir)
+JAR_PATH                = "/data/local/tmp/dilink-auto/vd-server.jar"
+LOG_PATH                = "/sdcard/DiLinkAuto/vd-server.log"
+STAGE_OK_MARKER         = "VD_STAGE_OK"
+VERIFY_OK_MARKER        = "VD_VERIFY_OK"
+ENV_AUTH_TOKEN          = "DILINK_AUTH_TOKEN"            (VdSessionAuth, 9638/9639/9640)
+HANDSHAKE_MAGIC         = "DLA1"                         (VdSessionAuth)
+AUTH_OK                 = 0x01                           (VdSessionAuth)
+AUTH_HANDSHAKE_TIMEOUT  = 2000 ms                        (VdSessionAuth)
+ENV_LIFECYCLE_TOKEN     = "DILINK_LIFECYCLE_TOKEN"       (VdLifecycle, 19647)
+MAX_ENCODE_WIDTH        = 1920
+MAX_ENCODE_HEIGHT       = 1080
+DPI_OVERRIDE_MIN        = 120
+DPI_OVERRIDE_MAX        = 480
+CAR_HOST_ANY            = "-"
 ```
 
 ADB constants (`AdbProtocol`):

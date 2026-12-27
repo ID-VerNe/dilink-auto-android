@@ -62,17 +62,42 @@ internal class DisplayPowerController(
 
     /** Persist the original IME and screen settings so they can be restored on teardown. */
     fun saveCurrentIme() {
-        captureOriginalIme()
         try {
-            // 2026-10-17 S19 实证：读到哨兵（上个会话被 kill）时先用文件存档修正，再落盘本次原值——
-            // 纯内存快照在 SIGKILL 路径会丢，导致用户原值被 fallback 60000 永久覆盖（vd-server.log 行 148→205）。
-            val cur = execShellOutput("settings get system screen_off_timeout")?.trim()
-            val effective = SessionScreenTimeout.effectiveSnapshot(cur, snapshotFile.read())
-            savedScreenOffTimeout = effective
-            snapshotFile.write(effective)
-            savedLiftWakeup = execShellOutput("settings get system lift_wakeup_enabled")?.trim() ?: "1"
-            savedProximityWakeup = execShellOutput("settings get system proximity_wakeup_enabled")?.trim() ?: "1"
+            val raw = execShellOutput(SNAPSHOT_SETTINGS_COMMAND)
+            if (raw == null) {
+                recordOriginalIme(null)
+                recordScreenSettings(timeout = null, liftWakeup = null, proximityWakeup = null)
+                return
+            }
+            val parsed = parseBatchedSettings(raw)
+            if (parsed != null) {
+                recordOriginalIme(parsed.defaultIme)
+                recordScreenSettings(
+                    timeout = parsed.screenOffTimeout,
+                    liftWakeup = parsed.liftWakeup,
+                    proximityWakeup = parsed.proximityWakeup,
+                )
+                return
+            }
+            // 兼容旧单测 stub（仅按子串匹配返回单值、未携带批量行标记）：
+            // 首条批量命令已命中 default_input_method，其余三项按原顺序补读。
+            recordOriginalIme(raw.trim())
+            recordScreenSettings(
+                timeout = execShellOutput("settings get system screen_off_timeout")?.trim(),
+                liftWakeup = execShellOutput("settings get system lift_wakeup_enabled")?.trim(),
+                proximityWakeup = execShellOutput("settings get system proximity_wakeup_enabled")?.trim(),
+            )
         } catch (_: Exception) {}
+    }
+
+    private fun recordScreenSettings(timeout: String?, liftWakeup: String?, proximityWakeup: String?) {
+        // 2026-10-17 S19 实证：读到哨兵（上个会话被 kill）时先用文件存档修正，再落盘本次原值——
+        // 纯内存快照在 SIGKILL 路径会丢，导致用户原值被 fallback 60000 永久覆盖（vd-server.log 行 148→205）。
+        val effective = SessionScreenTimeout.effectiveSnapshot(timeout, snapshotFile.read())
+        savedScreenOffTimeout = effective
+        snapshotFile.write(effective)
+        savedLiftWakeup = liftWakeup ?: "1"
+        savedProximityWakeup = proximityWakeup ?: "1"
     }
 
     /**
@@ -86,18 +111,22 @@ internal class DisplayPowerController(
     private fun captureOriginalIme() {
         try {
             val cur = execShellOutput("settings get secure default_input_method")?.trim()
-            if (ImeRestore.shouldRestoreIme(cur)) {
-                savedDefaultIme = cur
-                imeSnapshotFile.write(cur!!)
-                PipeLog.log("Saved original IME: $savedDefaultIme")
-                return
-            }
-            val persisted = imeSnapshotFile.read()
-            if (ImeRestore.shouldRestoreIme(persisted)) {
-                savedDefaultIme = persisted
-                PipeLog.log("Recovered original IME from snapshot: $savedDefaultIme")
-            }
+            recordOriginalIme(cur)
         } catch (_: Exception) {}
+    }
+
+    private fun recordOriginalIme(cur: String?) {
+        if (ImeRestore.shouldRestoreIme(cur)) {
+            savedDefaultIme = cur
+            imeSnapshotFile.write(cur!!)
+            PipeLog.log("Saved original IME: $savedDefaultIme")
+            return
+        }
+        val persisted = imeSnapshotFile.read()
+        if (ImeRestore.shouldRestoreIme(persisted)) {
+            savedDefaultIme = persisted
+            PipeLog.log("Recovered original IME from snapshot: $savedDefaultIme")
+        }
     }
 
     /**
@@ -399,6 +428,62 @@ internal class DisplayPowerController(
     private fun execShell(cmd: String) = ShellExec.execShell(shellProvider(), cmd)
 
     companion object {
+        /** 批量读取四项系统设置的每键行前缀，保证单次 shell 输出边界清晰、互不串值。 */
+        const val MARKER_IME = "__DILINK_IME__="
+        const val MARKER_TIMEOUT = "__DILINK_TIMEOUT__="
+        const val MARKER_LIFT = "__DILINK_LIFT__="
+        const val MARKER_PROXIMITY = "__DILINK_PROXIMITY__="
+
+        /** 启动期将四次 `settings get` 合并为单次 `sh -c` 子进程调用。 */
+        const val SNAPSHOT_SETTINGS_COMMAND =
+            "printf '${MARKER_IME}%s\\n' \"\$(settings get secure default_input_method 2>/dev/null)\"; " +
+                "printf '${MARKER_TIMEOUT}%s\\n' \"\$(settings get system screen_off_timeout 2>/dev/null)\"; " +
+                "printf '${MARKER_LIFT}%s\\n' \"\$(settings get system lift_wakeup_enabled 2>/dev/null)\"; " +
+                "printf '${MARKER_PROXIMITY}%s\\n' \"\$(settings get system proximity_wakeup_enabled 2>/dev/null)\""
+
+        private val BATCH_MARKERS = listOf(MARKER_IME, MARKER_TIMEOUT, MARKER_LIFT, MARKER_PROXIMITY)
+
+        internal data class BatchedSettings(
+            val defaultIme: String?,
+            val screenOffTimeout: String?,
+            val liftWakeup: String?,
+            val proximityWakeup: String?,
+        )
+
+        /**
+         * 解析 [SNAPSHOT_SETTINGS_COMMAND] 的带标记多行输出。
+         *
+         * 按标记切片而非逐行切分，以保留跨行异常值（如含换行注入文本），交由后续
+         * `toLongOrNull()` / `shouldRestoreIme()` 严格拒写。若输出不包含任何标记，
+         * 返回 null（表示非批量格式输出）。
+         */
+        internal fun parseBatchedSettings(raw: String): BatchedSettings? {
+            val positions = BATCH_MARKERS.mapNotNull { marker ->
+                val idx = findMarkerPosition(raw, marker)
+                if (idx >= 0) marker to idx else null
+            }.sortedBy { it.second }
+            if (positions.isEmpty()) return null
+            val values = mutableMapOf<String, String>()
+            for (i in positions.indices) {
+                val (marker, start) = positions[i]
+                val valueStart = start + marker.length
+                val valueEnd = if (i + 1 < positions.size) positions[i + 1].second else raw.length
+                values[marker] = raw.substring(valueStart, valueEnd).trim()
+            }
+            return BatchedSettings(
+                defaultIme = values[MARKER_IME],
+                screenOffTimeout = values[MARKER_TIMEOUT],
+                liftWakeup = values[MARKER_LIFT],
+                proximityWakeup = values[MARKER_PROXIMITY],
+            )
+        }
+
+        private fun findMarkerPosition(raw: String, marker: String): Int {
+            if (raw.startsWith(marker)) return 0
+            val idx = raw.indexOf("\n$marker")
+            return if (idx >= 0) idx + 1 else -1
+        }
+
         /** 允许经 [restoreSetting] 写回的 `system` 设置键白名单（防键名拼入 shell 元字符）。 */
         private val ALLOWED_SYSTEM_SETTING_KEYS = setOf(
             "screen_off_timeout",
