@@ -690,7 +690,7 @@ internal fun LaunchSettingsDrawer(
 
 @Composable
 private fun LaunchSettingsDrawerBody(
-    topPaddingExtra: Dp,
+    topPaddingExtra: androidx.compose.ui.unit.Dp,
     themeMode: CarThemeMode,
     onThemeModeChange: (CarThemeMode) -> Unit,
     devMode: Boolean,
