@@ -214,6 +214,13 @@
     <string name="car_install_ip_label">车机 IP 地址</string>
     <string name="car_install_ip_hint">留空以自动检测</string>
     <string name="car_ip_hint">例如 192.168.43.100</string>
+    <string name="onboarding_step_progress">第 %1$d 步，共 %2$d 步</string>
+    <string name="install_stage_done">已完成</string>
+    <string name="install_stage_active">进行中</string>
+    <string name="install_stage_pending">待进行</string>
+    <string name="allowlist_loading">正在加载应用列表</string>
+    <string name="disclosure_expanded">已展开</string>
+    <string name="disclosure_collapsed">已折叠</string>
     <!-- Readiness banner & Settings recovery -->
     <string name="action_settings_attention">设置，缺少必要权限</string>
     <string name="readiness_permissions_needed_title">需要权限</string>
