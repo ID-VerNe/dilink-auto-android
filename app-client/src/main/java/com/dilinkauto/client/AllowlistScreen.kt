@@ -375,7 +375,6 @@ internal fun <T : Painter> AllowlistAppIcon(
     }
 }
 
-
 /** 在后台线程查询应用图标并光栅化为可复用的 [BitmapPainter]；包缺失或无图标时返回 null。 */
 private fun loadAllowlistIconPainter(pm: PackageManager, pkg: String): BitmapPainter? {
     val icon = try {
