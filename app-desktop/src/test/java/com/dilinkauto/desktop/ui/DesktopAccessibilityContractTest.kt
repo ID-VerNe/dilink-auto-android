@@ -37,8 +37,8 @@ class DesktopAccessibilityContractTest {
     @Test
     fun actionButtonAndAppTileAssignButtonRoleAndAvoidDuplicateIconDescription() {
         assertTrue(
-            "ActionButton 必须向 clickable 传入 Role.Button",
-            uiPrimitivesSrc.contains(".clickable(role = Role.Button, onClick = onClick)"),
+            "ActionButton 必须向 clickable 传入 enabled 与 Role.Button（禁用态仍保留按钮语义）",
+            uiPrimitivesSrc.contains(".clickable(enabled = enabled, role = Role.Button, onClick = onClick)"),
         )
         assertTrue(
             "桌面端 AppTile 必须向 clickable 传入 Role.Button",

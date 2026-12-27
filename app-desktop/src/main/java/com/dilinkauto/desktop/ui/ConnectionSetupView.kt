@@ -7,15 +7,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -25,6 +23,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -97,14 +98,7 @@ internal fun ConnectionSetupView(
         }
     }
 
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(Palette.Backdrop)
-            .verticalScroll(rememberScrollState())
-            .padding(24.dp),
-        contentAlignment = Alignment.Center,
-    ) {
+    ScrollableCardBackdrop(modifier = modifier) {
         val cardShape = RoundedCornerShape(12.dp)
         Column(
             modifier = Modifier
@@ -118,7 +112,7 @@ internal fun ConnectionSetupView(
         ) {
             // 卡片标题与引导说明
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                BasicText(
+                ScreenTitle(
                     text = "连接手机",
                     style = TextStyle(
                         color = Palette.Text,
@@ -154,22 +148,23 @@ internal fun ConnectionSetupView(
                         label = if (isTesting) "检测中…" else "测试连接",
                         onClick = ::runConnectivityTest,
                         enabled = !isTesting && hostInput.isNotBlank(),
-                        modifier = Modifier.height(40.dp),
                     )
                 }
 
                 // 校验错误或端口 9637 可达性状态反馈
                 when {
                     showValidationError && validationError != null -> {
-                        BasicText(
+                        LiveStatusText(
                             text = validationError,
+                            mode = LiveRegionMode.Assertive,
                             style = TextStyle(color = Palette.Error, fontSize = 12.sp),
                         )
                     }
 
                     probeState is ConnectionProbeUiState.Testing -> {
-                        BasicText(
+                        LiveStatusText(
                             text = "正在检测端口 ${Ports.DEFAULT_PORT} 连通性…",
+                            mode = LiveRegionMode.Polite,
                             style = TextStyle(color = Palette.TextDim, fontSize = 12.sp),
                         )
                     }
@@ -177,15 +172,17 @@ internal fun ConnectionSetupView(
                     probeState is ConnectionProbeUiState.Done -> {
                         when (val result = (probeState as ConnectionProbeUiState.Done).result) {
                             is ProbeResult.Reachable -> {
-                                BasicText(
+                                LiveStatusText(
                                     text = "✓ 端口 ${result.port} 可达（${result.latencyMs} ms）",
+                                    mode = LiveRegionMode.Polite,
                                     style = TextStyle(color = Palette.AccentText, fontSize = 12.sp),
                                 )
                             }
 
                             is ProbeResult.Unreachable -> {
-                                BasicText(
+                                LiveStatusText(
                                     text = "✕ 端口 ${result.port} 不可达：${result.reason}",
+                                    mode = LiveRegionMode.Assertive,
                                     style = TextStyle(color = Palette.Error, fontSize = 12.sp, lineHeight = 17.sp),
                                 )
                             }
@@ -197,11 +194,12 @@ internal fun ConnectionSetupView(
             // 最近连接列表（仅在有历史主机时展示）
             if (recentHosts.isNotEmpty()) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    BasicText(
+                    SectionTitle(
                         text = "最近连接",
                         style = TextStyle(color = Palette.TextDim, fontSize = 12.sp, fontWeight = FontWeight.Medium),
                     )
                     val listShape = RoundedCornerShape(8.dp)
+                    val rowShape = RoundedCornerShape(6.dp)
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -216,7 +214,9 @@ internal fun ConnectionSetupView(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clickable { updateHost(host) }
+                                    .defaultMinSize(minHeight = 24.dp)
+                                    .accessibleFocusRing(rowShape)
+                                    .clickable(role = Role.Button) { updateHost(host) }
                                     .padding(horizontal = 14.dp, vertical = 10.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically,
@@ -228,6 +228,7 @@ internal fun ConnectionSetupView(
                                 BasicText(
                                     text = "›",
                                     style = TextStyle(color = Palette.TextDim, fontSize = 16.sp),
+                                    modifier = Modifier.clearAndSetSemantics {},
                                 )
                             }
                         }
@@ -236,34 +237,12 @@ internal fun ConnectionSetupView(
             }
 
             // ADB 开发者模式显式同意开关
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable { devMode = !devMode }
-                    .padding(vertical = 2.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Top,
-            ) {
-                Column(
-                    modifier = Modifier.weight(1f).padding(end = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(3.dp),
-                ) {
-                    BasicText(
-                        text = "启用 ADB 开发者模式",
-                        style = TextStyle(color = Palette.Text, fontSize = 13.sp, fontWeight = FontWeight.Medium),
-                    )
-                    BasicText(
-                        text = "仅当手机未运行 Shizuku 时需要。开启后将调用本机 adb.exe 部署服务。",
-                        style = TextStyle(color = Palette.TextDim, fontSize = 12.sp, lineHeight = 17.sp),
-                    )
-                }
-                ToggleSwitch(
-                    checked = devMode,
-                    onCheckedChange = { devMode = it },
-                    modifier = Modifier.padding(top = 2.dp),
-                )
-            }
+            LabeledToggleRow(
+                title = "启用 ADB 开发者模式",
+                description = "仅当手机未运行 Shizuku 时需要。开启后将调用本机 adb.exe 部署服务。",
+                checked = devMode,
+                onCheckedChange = { devMode = it },
+            )
 
             // 底部主操作与次级入口
             Column(
@@ -283,13 +262,17 @@ internal fun ConnectionSetupView(
                             showValidationError = true
                         }
                     },
-                    modifier = Modifier.fillMaxWidth().height(40.dp),
+                    modifier = Modifier.fillMaxWidth(),
                 )
+                val linkShape = RoundedCornerShape(6.dp)
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
-                        .clickable(onClick = onOpenDisplaySettings)
+                        .defaultMinSize(minHeight = 24.dp)
+                        .accessibleFocusRing(linkShape)
+                        .clip(linkShape)
+                        .clickable(role = Role.Button, onClick = onOpenDisplaySettings)
                         .padding(horizontal = 10.dp, vertical = 4.dp),
+                    contentAlignment = Alignment.Center,
                 ) {
                     BasicText(
                         text = "打开显示设置",

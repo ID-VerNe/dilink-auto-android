@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -124,11 +123,14 @@ internal fun DisplaySettingsView(
             ActionButton(
                 label = "打开连接向导",
                 onClick = onOpenConnectionSetup,
-                modifier = Modifier.height(40.dp),
             )
         }
         hostError?.let {
-            BasicText(it, style = TextStyle(color = Palette.Error, fontSize = 12.sp))
+            LiveStatusText(
+                text = it,
+                mode = LiveRegionMode.Assertive,
+                style = TextStyle(color = Palette.Error, fontSize = 12.sp),
+            )
         }
         CheckRow(
             label = "启用 ADB 开发者模式（手机无 Shizuku 时调用本机 adb.exe 部署服务）",
