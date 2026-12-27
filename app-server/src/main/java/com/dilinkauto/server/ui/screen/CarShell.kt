@@ -53,6 +53,7 @@ import com.dilinkauto.server.ui.InfoBar
 import com.dilinkauto.server.ui.InfoChip
 import com.dilinkauto.server.ui.InfoChipColumn
 import com.dilinkauto.server.ui.InfoChipList
+import com.dilinkauto.server.ui.ScreenTitle
 import com.dilinkauto.server.ui.nav.DockAppShortcut
 import com.dilinkauto.server.ui.nav.NavBarLayout
 import com.dilinkauto.server.ui.nav.PersistentBottomNavBar
@@ -90,6 +91,13 @@ internal class TextInputUiHolder(
             visible = onAppScreen,
             phoneSupported = phoneSupported,
             textInputState = textInputState,
+        )
+
+    fun barVisible(onAppScreen: Boolean): Boolean =
+        textInputBarVisible(
+            visible = onAppScreen,
+            entryVisible = entryVisible(onAppScreen),
+            requested = requested,
         )
 
     fun toggleRequested() {
@@ -243,8 +251,8 @@ fun CarShell(service: CarConnectionService) {
         AlertDialog(
             onDismissRequest = { showDisconnectConfirm = false },
             title = {
-                Text(
-                    stringResource(R.string.action_disconnect_confirm_title),
+                ScreenTitle(
+                    text = stringResource(R.string.action_disconnect_confirm_title),
                     color = MaterialTheme.colorScheme.onSurface,
                     style = MaterialTheme.typography.titleLarge,
                 )
@@ -720,7 +728,11 @@ internal fun CarContentArea(
         mirrorContent(service, currentScreen == Screen.APP)
         if (currentScreen == Screen.APP) {
             VideoWaitOverlay(service = service)
-            OverlayNowPlayingHost(service = service, isConnected = isConnected)
+            OverlayNowPlayingHost(
+                service = service,
+                isConnected = isConnected,
+                textInputHolder = textInputHolder,
+            )
         } else {
             Column(Modifier.fillMaxSize()) {
                 homeContent(service, Modifier.weight(1f))
@@ -806,21 +818,34 @@ private fun DockedNowPlayingHost(
 private fun OverlayNowPlayingHost(
     service: CarConnectionService,
     isConnected: Boolean,
+    textInputHolder: TextInputUiHolder,
 ) {
     val mediaMetadata by service.mediaMetadata.collectAsState()
     val metadata = mediaMetadata
+    // 浮层与文本输入条共用底部槽位：输入条可见时让位并记住迷你播放器模式，输入条收起后恢复。
+    var mirrorOverlayState by remember { mutableStateOf(MirrorBottomOverlayState()) }
+    val resolvedOverlayState = arbitrateMirrorBottomOverlay(
+        current = mirrorOverlayState,
+        textInputBarVisible = textInputHolder.barVisible(onAppScreen = true),
+    )
+    LaunchedEffect(resolvedOverlayState) {
+        if (mirrorOverlayState != resolvedOverlayState) {
+            mirrorOverlayState = resolvedOverlayState
+        }
+    }
     if (!shouldShowNowPlaying(isConnected, metadata) || metadata == null) return
+    if (!resolvedOverlayState.nowPlayingVisible) return
 
     val playbackState by service.playbackState.collectAsState()
-    var miniPlayerMode by remember { mutableStateOf(MiniPlayerMode.COMPACT) }
-    val onModeChange: (MiniPlayerMode) -> Unit = remember { { mode -> miniPlayerMode = mode } }
     val callbacks = MediaControlCallbacks.rememberFor(service)
 
     NowPlayingOverlay(
         metadata = metadata,
         playbackState = playbackState,
-        mode = miniPlayerMode,
-        onModeChange = onModeChange,
+        mode = resolvedOverlayState.activeMiniPlayerMode,
+        onModeChange = { mode ->
+            mirrorOverlayState = updateMirrorMiniPlayerMode(mirrorOverlayState, mode)
+        },
         onPlayPause = callbacks.onPlayPause,
         onNext = callbacks.onNext,
         onPrevious = callbacks.onPrevious,

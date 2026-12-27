@@ -51,6 +51,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -59,6 +60,7 @@ import androidx.compose.ui.zIndex
 import com.dilinkauto.protocol.MediaMetadata
 import com.dilinkauto.protocol.PlaybackState
 import com.dilinkauto.server.R
+import com.dilinkauto.server.ui.AccessibleSurfaceButton
 import com.dilinkauto.server.ui.theme.carColors
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -248,14 +250,14 @@ private fun CollapsedMiniPlayerTab(
     onRestore: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
+    AccessibleSurfaceButton(
+        onClick = onRestore,
         modifier = modifier
             .size(width = 56.dp, height = 48.dp)
             .consumeOverlayPointers(),
         shape = RoundedCornerShape(24.dp),
         color = MaterialTheme.carColors.navBarBackground.copy(alpha = 0.92f),
         shadowElevation = 6.dp,
-        onClick = onRestore,
     ) {
         Box(contentAlignment = Alignment.Center) {
             Icon(
@@ -296,7 +298,11 @@ private fun CompactMiniPlayer(
             Row(
                 modifier = Modifier
                     .weight(1f)
-                    .clickable(onClick = onExpand)
+                    .clickable(
+                        role = Role.Button,
+                        onClickLabel = stringResource(R.string.now_playing_expand),
+                        onClick = onExpand,
+                    )
                     .padding(vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -634,7 +640,7 @@ fun NowPlayingCollapsedChip(
             .heightIn(min = 48.dp)
             .widthIn(max = 220.dp)
             .clip(RoundedCornerShape(999.dp))
-            .clickable(onClick = onExpand),
+            .clickable(role = Role.Button, onClick = onExpand),
         shape = RoundedCornerShape(999.dp),
         color = MaterialTheme.carColors.navBarBackground,
         border = BorderStroke(1.dp, MaterialTheme.carColors.outlineBorder),
