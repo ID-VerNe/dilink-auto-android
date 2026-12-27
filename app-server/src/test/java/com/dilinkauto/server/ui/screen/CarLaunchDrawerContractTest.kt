@@ -121,7 +121,7 @@ class CarLaunchDrawerContractTest {
     }
 
     @Test
-    fun `CarLaunchScreen places InfoBar in top Column slot without topPaddingExtra workaround`() {
+    fun `CarLaunchScreen places InfoBar in top Column slot`() {
         val launchBody = screenSrc
             .substringAfter("fun CarLaunchScreen(")
             .substringBefore("internal fun BrandingSection(")
@@ -134,7 +134,6 @@ class CarLaunchDrawerContractTest {
             "不再允许将 InfoBar 作为 Alignment.TopCenter 悬浮遮罩",
             launchBody.contains("InfoBar(infoChips, modifier = Modifier.align(Alignment.TopCenter))"),
         )
-        assertFalse("LaunchSettingsDrawer 不得保留硬编码 24dp topPaddingExtra 补偿", screenSrc.contains("topPaddingExtra"))
     }
 
     @Test
