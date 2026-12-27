@@ -26,8 +26,8 @@ import com.dilinkauto.protocol.SettingsFormat
 import com.dilinkauto.protocol.SyncRequestGate
 import com.dilinkauto.protocol.TextInput
 import com.dilinkauto.protocol.VdDeploy
-import com.dilinkauto.protocol.VdLifecycle
 import com.dilinkauto.protocol.VdDeployArgs
+import com.dilinkauto.protocol.VdLifecycle
 import com.dilinkauto.protocol.VdSessionAuth
 import com.dilinkauto.protocol.VideoConfig
 import com.dilinkauto.protocol.VideoMsg
