@@ -91,6 +91,7 @@ class DesktopErrorPresenterTest {
         SessionError.ChannelDisconnected(channel = SessionChannel.VIDEO, technicalDetail = "video disconnected"),
         SessionError.ChannelDisconnected(channel = SessionChannel.INPUT, technicalDetail = "input disconnected"),
         SessionError.PhoneDisconnected(technicalDetail = "phone sent DISCONNECT"),
+        SessionError.UserDisconnected(),
         SessionError.DeveloperModeDisabled(
             connectionMethod = CONNECTION_METHOD_USB_ADB,
             technicalDetail = "未开启 ADB 开发者模式",

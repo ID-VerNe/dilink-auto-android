@@ -65,6 +65,11 @@ sealed interface SessionError {
         override val technicalDetail: String? = null,
     ) : SessionError
 
+    /** 用户在桌面端主动断开或取消了连接。 */
+    data class UserDisconnected(
+        override val technicalDetail: String? = null,
+    ) : SessionError
+
     /** 手机无 Shizuku 且桌面端未开启 ADB 开发者模式，无法自动部署投屏服务。 */
     data class DeveloperModeDisabled(
         val connectionMethod: Byte,

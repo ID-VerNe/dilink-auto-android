@@ -52,6 +52,7 @@ internal object DesktopErrorPresenter {
             is SessionError.ChannelDisconnected ->
                 presentChannelDisconnected(error, hostDisplay, reachedStreaming, durationPart)
             is SessionError.PhoneDisconnected,
+            is SessionError.UserDisconnected,
             is SessionError.Unexpected,
             -> presentDisconnectError(error, hostDisplay, reachedStreaming, durationPart)
             null -> presentFallback(hostDisplay, reachedStreaming, durationPart)
@@ -261,6 +262,19 @@ private fun presentDisconnectError(
             host = hostDisplay,
             stage = if (reachedStreaming) "镜像推流" else "协议握手",
             reason = "手机端主动断开连接",
+            raw = error.technicalDetail,
+        ),
+    )
+    is SessionError.UserDisconnected -> PresentedSessionError(
+        title = "已主动断开连接",
+        explanation = "已断开与 $hostDisplay 的连接，窗口位置已保留。如需继续使用，可点击重新连接或前往「连接」页更换主机。",
+        failedStepIndex = null,
+        primaryAction = RecoveryAction.RECONNECT,
+        primaryActionLabel = "重新连接",
+        technicalDetails = buildDetails(
+            host = hostDisplay,
+            stage = "主动断开",
+            reason = "已主动断开连接",
             raw = error.technicalDetail,
         ),
     )
