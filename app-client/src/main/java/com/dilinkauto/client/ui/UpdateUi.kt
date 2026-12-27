@@ -1,5 +1,6 @@
 package com.dilinkauto.client.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -13,14 +14,18 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.InstallMobile
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -53,6 +58,38 @@ private val UPDATE_GREEN_BG = Color(0xFF1B3A2A)
 private val UPDATE_ORANGE = Color(0xFFFFA726)
 private val UPDATE_RED = Color(0xFFEF5350)
 private val UPDATE_SUBTEXT = Color(0xFFB0BEC5)
+
+@Suppress("MagicNumber")
+private val UPDATE_AMBER = Color(0xFFFFB95F)
+
+@Suppress("MagicNumber")
+private val UPDATE_AMBER_BG = Color(0xFF2A1700)
+
+@Suppress("MagicNumber")
+private val UPDATE_AMBER_BORDER = Color(0x4DF1A02B)
+
+@Suppress("MagicNumber")
+private val UPDATE_AMBER_BTN = Color(0xFFEE9800)
+
+@Suppress("MagicNumber")
+private val UPDATE_ON_AMBER = Color(0xFF2A1700)
+
+@Suppress("MagicNumber")
+private val UPDATE_RED_BG = Color(0xFF33181A)
+
+@Suppress("MagicNumber")
+private val UPDATE_RED_BORDER = Color(0x4DEF5350)
+
+/**
+ * 统一分发更新失败后的「重试」动作，由 [MainUpdateBanner] 与 [AboutUpdateSection] 共用：
+ * 本地已校验包仍在时走 [UpdateManager.installUpdate]，检查/下载失败走强制重查。
+ */
+internal fun dispatchUpdateRetry(retry: UpdateRetry) {
+    when (retry) {
+        UpdateRetry.REINSTALL -> UpdateManager.installUpdate()
+        UpdateRetry.RECHECK -> UpdateManager.checkForUpdate(force = true)
+    }
+}
 
 /**
  * 将下载进度折算为 25% 里程碑（0 / 25 / 50 / 75 / 100），用于屏幕阅读器节流播报，
@@ -206,6 +243,166 @@ fun MainUpdateBanner() {
                 }
             }
         }
+        is UpdateState.PermissionRequired -> {
+            Spacer(Modifier.height(24.dp))
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = UPDATE_AMBER_BG),
+                border = BorderStroke(1.dp, UPDATE_AMBER_BORDER),
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Row(verticalAlignment = Alignment.Top) {
+                        Row(
+                            verticalAlignment = Alignment.Top,
+                            modifier = Modifier
+                                .weight(1f)
+                                .semantics(mergeDescendants = true) {
+                                    liveRegion = LiveRegionMode.Assertive
+                                },
+                        ) {
+                            Icon(
+                                Icons.Default.Warning,
+                                contentDescription = null,
+                                tint = UPDATE_AMBER,
+                                modifier = Modifier.size(24.dp),
+                            )
+                            Spacer(Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    stringResource(R.string.updates_permission_title),
+                                    fontWeight = FontWeight.Medium,
+                                    color = Color.White,
+                                )
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    stringResource(R.string.updates_permission_desc, s.version),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = UPDATE_SUBTEXT,
+                                )
+                            }
+                        }
+                        IconButton(
+                            onClick = { UpdateManager.dismissError() },
+                            modifier = Modifier.size(32.dp),
+                        ) {
+                            Icon(
+                                Icons.Default.Close,
+                                contentDescription = stringResource(R.string.updates_dismiss_btn),
+                                tint = UPDATE_SUBTEXT,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Button(
+                            onClick = { UpdateManager.openUnknownSourcesPermissionSettings() },
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = UPDATE_AMBER_BTN,
+                                contentColor = UPDATE_ON_AMBER,
+                            ),
+                        ) {
+                            Text(stringResource(R.string.updates_open_settings_btn), fontWeight = FontWeight.SemiBold)
+                        }
+                        TextButton(
+                            onClick = { UpdateManager.installUpdate() },
+                            shape = RoundedCornerShape(12.dp),
+                        ) {
+                            Text(
+                                stringResource(R.string.updates_retry),
+                                color = UPDATE_AMBER,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        is UpdateState.Error -> {
+            if (s.silentOnMain) return
+            Spacer(Modifier.height(24.dp))
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = UPDATE_RED_BG),
+                border = BorderStroke(1.dp, UPDATE_RED_BORDER),
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Row(verticalAlignment = Alignment.Top) {
+                        Row(
+                            verticalAlignment = Alignment.Top,
+                            modifier = Modifier
+                                .weight(1f)
+                                .semantics(mergeDescendants = true) {
+                                    liveRegion = LiveRegionMode.Assertive
+                                },
+                        ) {
+                            Icon(
+                                Icons.Default.ErrorOutline,
+                                contentDescription = null,
+                                tint = UPDATE_RED,
+                                modifier = Modifier.size(24.dp),
+                            )
+                            Spacer(Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    stringResource(R.string.updates_error_title),
+                                    fontWeight = FontWeight.Medium,
+                                    color = Color.White,
+                                )
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    s.message,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = UPDATE_SUBTEXT,
+                                )
+                            }
+                        }
+                        IconButton(
+                            onClick = { UpdateManager.dismissError() },
+                            modifier = Modifier.size(32.dp),
+                        ) {
+                            Icon(
+                                Icons.Default.Close,
+                                contentDescription = stringResource(R.string.updates_dismiss_btn),
+                                tint = UPDATE_SUBTEXT,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            onClick = { dispatchUpdateRetry(s.retry) },
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = UPDATE_RED,
+                                contentColor = Color.White,
+                            ),
+                        ) {
+                            Text(stringResource(R.string.updates_retry))
+                        }
+                        OutlinedButton(
+                            onClick = { UpdateManager.dismissError() },
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(12.dp),
+                        ) {
+                            Text(
+                                stringResource(R.string.updates_dismiss_btn),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+        }
         else -> Unit
     }
 }
@@ -328,6 +525,32 @@ fun AboutUpdateSection() {
                 Text(stringResource(R.string.updates_installing, s.version), style = MaterialTheme.typography.bodySmall, color = Color.Gray)
             }
         }
+        is UpdateState.PermissionRequired -> {
+            Text(
+                s.message,
+                style = MaterialTheme.typography.bodySmall,
+                color = UPDATE_ORANGE,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Assertive },
+            )
+            Spacer(Modifier.height(4.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                TextButton(
+                    onClick = { UpdateManager.openUnknownSourcesPermissionSettings() },
+                    contentPadding = PaddingValues(0.dp),
+                ) {
+                    Text(
+                        stringResource(R.string.updates_open_settings_btn),
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+                TextButton(
+                    onClick = { UpdateManager.installUpdate() },
+                    contentPadding = PaddingValues(0.dp),
+                ) {
+                    Text(stringResource(R.string.updates_retry), color = MaterialTheme.colorScheme.primary)
+                }
+            }
+        }
         is UpdateState.Error -> {
             Text(
                 s.message,
@@ -339,12 +562,7 @@ fun AboutUpdateSection() {
             // issue #396 OBS-2：安装失败且本地已校验包还在时，重试直接重走安装（不整轮重下）；
             // 检查/下载失败才重新检查。
             TextButton(
-                onClick = {
-                    when (s.retry) {
-                        UpdateRetry.REINSTALL -> UpdateManager.installUpdate()
-                        UpdateRetry.RECHECK -> UpdateManager.checkForUpdate(force = true)
-                    }
-                },
+                onClick = { dispatchUpdateRetry(s.retry) },
                 contentPadding = PaddingValues(0.dp),
             ) {
                 Text(stringResource(R.string.updates_retry), color = MaterialTheme.colorScheme.primary)

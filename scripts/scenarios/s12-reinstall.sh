@@ -74,8 +74,11 @@ scenario_asserts() {
        [ "$(port_established "$PHONE_SERIAL" 9637)" = "Y" ]; then live=1; break; fi
     sleep 1
   done
-  [ "$live" = "1" ] && ok "client 已重起（9637 socket 活跃：LISTEN=等待重连 / ESTABLISHED=已自动重连）" \
-                    || { bad "reinstall 后 9637 无 LISTEN 也无 ESTABLISHED（client 没起来）"; rc=1; }
+  if [ "$live" = "1" ]; then
+    ok "client 已重起（9637 socket 活跃：LISTEN=等待重连 / ESTABLISHED=已自动重连）"
+  else
+    bad "reinstall 后 9637 无 LISTEN 也无 ESTABLISHED（client 没起来）"; rc=1
+  fi
 
   # 2) 重新建流——路径 A/B 分叉（见文件头注释）
   local auto=0
@@ -96,8 +99,11 @@ scenario_asserts() {
   # 3) 重建后的会话与 S01 同健康度
   assert_engine_single || rc=1
   assert_sentinel phone 2147483647 30 || rc=1
-  wait_port_established phone 9638 30 && ok "9638 重新 ESTABLISHED（视频轨重建）" \
-    || { bad "9638 无 ESTABLISHED（视频轨没重建）"; rc=1; }
+  if wait_port_established phone 9638 30; then
+    ok "9638 重新 ESTABLISHED（视频轨重建）"
+  else
+    bad "9638 无 ESTABLISHED（视频轨没重建）"; rc=1
+  fi
   # 引擎重启后 vd-server.log 由新会话追加写（VdDeploy 用 >> 不截断）——
   # 取新快照后做计数差：新会话必须自己写过这两行（旧会话行不算）
   vdlog_snapshot > /dev/null 2>&1 || true

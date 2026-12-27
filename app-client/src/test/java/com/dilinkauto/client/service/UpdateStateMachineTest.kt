@@ -20,7 +20,7 @@ class UpdateStateMachineTest {
         assertEquals(UpdateState.Checking, UpdateStateMachine.startCheck(UpdateState.Error("boom")))
         assertEquals(
             UpdateState.Checking,
-            UpdateStateMachine.startCheck(UpdateState.Available("20261225-1924", 100L))
+            UpdateStateMachine.startCheck(UpdateState.Available("20261225-1924", 100L)),
         )
 
         assertNull(UpdateStateMachine.startCheck(UpdateState.Checking))
@@ -35,11 +35,11 @@ class UpdateStateMachineTest {
         assertEquals(UpdateState.Available("20261225-1924", 123L, "notes"), available)
         assertEquals(
             UpdateState.UpToDate("20261117-2247"),
-            UpdateStateMachine.checkUpToDate(UpdateState.Checking, "20261117-2247")
+            UpdateStateMachine.checkUpToDate(UpdateState.Checking, "20261117-2247"),
         )
         assertEquals(
             UpdateState.Error("manifest invalid"),
-            UpdateStateMachine.checkFailed(UpdateState.Checking, "manifest invalid")
+            UpdateStateMachine.checkFailed(UpdateState.Checking, "manifest invalid"),
         )
 
         assertNull(UpdateStateMachine.checkFoundNewer(UpdateState.Idle, "v", 1L, ""))
@@ -63,11 +63,11 @@ class UpdateStateMachineTest {
 
         assertEquals(
             UpdateState.ReadyToInstall("20261225-1924"),
-            UpdateStateMachine.downloadReady(current)
+            UpdateStateMachine.downloadReady(current),
         )
         assertEquals(
             UpdateState.Error("sha mismatch", UpdateRetry.RECHECK),
-            UpdateStateMachine.downloadFailed(current, "sha mismatch")
+            UpdateStateMachine.downloadFailed(current, "sha mismatch"),
         )
         assertNull(UpdateStateMachine.downloadReady(UpdateState.Checking))
         assertNull(UpdateStateMachine.downloadFailed(UpdateState.Idle, "x"))
@@ -87,11 +87,11 @@ class UpdateStateMachineTest {
         // issue #396 OBS-2：安装失败保留版本号并默认走 REINSTALL（重试安装，不重下）。
         assertEquals(
             UpdateState.Error("err", UpdateRetry.REINSTALL, "20261225-1924"),
-            UpdateStateMachine.installFailed(current, "err")
+            UpdateStateMachine.installFailed(current, "err"),
         )
         assertEquals(
             UpdateState.Error("missing", UpdateRetry.RECHECK, "20261225-1924"),
-            UpdateStateMachine.installFailed(current, "missing", UpdateRetry.RECHECK)
+            UpdateStateMachine.installFailed(current, "missing", UpdateRetry.RECHECK),
         )
         assertNull(UpdateStateMachine.installFinished(UpdateState.ReadyToInstall("v")))
         assertNull(UpdateStateMachine.installFailed(UpdateState.Downloading(0, "v"), "x"))
@@ -116,13 +116,86 @@ class UpdateStateMachineTest {
     fun `startCheck is blocked by an install failure awaiting retry`() {
         // 待安装包还在时，回到前台触发的自动检查不能把状态冲掉（否则会删包重下）
         assertNull(
-            UpdateStateMachine.startCheck(UpdateState.Error("install failed", UpdateRetry.REINSTALL, "v"))
+            UpdateStateMachine.startCheck(UpdateState.Error("install failed", UpdateRetry.REINSTALL, "v")),
+        )
+        assertNull(
+            UpdateStateMachine.startCheck(UpdateState.PermissionRequired("v", "allow unknown sources")),
         )
         // 检查/下载失败的 Error 仍允许自动重查
         assertEquals(
             UpdateState.Checking,
-            UpdateStateMachine.startCheck(UpdateState.Error("check failed", UpdateRetry.RECHECK))
+            UpdateStateMachine.startCheck(UpdateState.Error("check failed", UpdateRetry.RECHECK)),
         )
+    }
+
+    @Test
+    fun `checkFailed tags background check failures as silent on main screen`() {
+        assertEquals(
+            UpdateState.Error("offline", UpdateRetry.RECHECK, silentOnMain = true),
+            UpdateStateMachine.checkFailed(UpdateState.Checking, "offline", silentOnMain = true),
+        )
+        assertEquals(
+            UpdateState.Error("offline", UpdateRetry.RECHECK, silentOnMain = false),
+            UpdateStateMachine.checkFailed(UpdateState.Checking, "offline", silentOnMain = false),
+        )
+    }
+
+    @Test
+    fun `permission required transitions from installing and supports retry and auto resume`() {
+        val installing = UpdateState.Installing("20261225-1924")
+        val permission = UpdateStateMachine.installNeedsPermission(installing, "allow unknown apps")
+        assertEquals(UpdateState.PermissionRequired("20261225-1924", "allow unknown apps"), permission)
+        assertNull(UpdateStateMachine.installNeedsPermission(UpdateState.ReadyToInstall("v"), "msg"))
+
+        // PermissionRequired 可直接重试安装，不重新下载
+        assertEquals(
+            UpdateState.Installing("20261225-1924"),
+            UpdateStateMachine.startRetryInstall(permission!!),
+        )
+        assertNull(UpdateStateMachine.startRetryInstall(UpdateState.PermissionRequired(" ", "msg")))
+
+        // 仅在已授权时自动续装，未授权返回不循环
+        assertTrue(UpdateStateMachine.shouldAutoResumeInstall(permission, canRequestPackageInstalls = true))
+        assertFalse(UpdateStateMachine.shouldAutoResumeInstall(permission, canRequestPackageInstalls = false))
+        assertFalse(UpdateStateMachine.shouldAutoResumeInstall(UpdateState.Idle, canRequestPackageInstalls = true))
+        assertFalse(
+            UpdateStateMachine.shouldAutoResumeInstall(
+                UpdateState.Error("err", UpdateRetry.REINSTALL, "v"),
+                canRequestPackageInstalls = true,
+            ),
+        )
+    }
+
+    @Test
+    fun `dismissError clears recheck to idle and restores reinstall or permission to ready when apk exists`() {
+        val recheck = UpdateState.Error("network", UpdateRetry.RECHECK)
+        assertEquals(UpdateState.Idle, UpdateStateMachine.dismissError(recheck, hasVerifiedApk = true))
+        assertEquals(UpdateState.Idle, UpdateStateMachine.dismissError(recheck, hasVerifiedApk = false))
+
+        val reinstall = UpdateState.Error("installer failed", UpdateRetry.REINSTALL, "20261225-1924")
+        assertEquals(
+            UpdateState.ReadyToInstall("20261225-1924"),
+            UpdateStateMachine.dismissError(reinstall, hasVerifiedApk = true),
+        )
+        assertEquals(UpdateState.Idle, UpdateStateMachine.dismissError(reinstall, hasVerifiedApk = false))
+        assertEquals(
+            UpdateState.Idle,
+            UpdateStateMachine.dismissError(
+                UpdateState.Error("installer failed", UpdateRetry.REINSTALL, null),
+                hasVerifiedApk = true,
+            ),
+        )
+
+        val permission = UpdateState.PermissionRequired("20261225-1924", "allow")
+        assertEquals(
+            UpdateState.ReadyToInstall("20261225-1924"),
+            UpdateStateMachine.dismissError(permission, hasVerifiedApk = true),
+        )
+        assertEquals(UpdateState.Idle, UpdateStateMachine.dismissError(permission, hasVerifiedApk = false))
+
+        assertNull(UpdateStateMachine.dismissError(UpdateState.Idle, hasVerifiedApk = true))
+        assertNull(UpdateStateMachine.dismissError(UpdateState.ReadyToInstall("v"), hasVerifiedApk = true))
+        assertNull(UpdateStateMachine.dismissError(UpdateState.Downloading(50, "v"), hasVerifiedApk = true))
     }
 
     // ─── 版本判定 ───
@@ -131,20 +204,20 @@ class UpdateStateMachineTest {
     fun `checkDisposition treats newer timestamp as update and equal or older as up to date`() {
         assertEquals(
             CheckDisposition.NEWER,
-            UpdatePolicy.checkDisposition("20261225-1924", "20261117-2247")
+            UpdatePolicy.checkDisposition("20261225-1924", "20261117-2247"),
         )
         assertEquals(
             CheckDisposition.UP_TO_DATE,
-            UpdatePolicy.checkDisposition("20261225-1924", "20261225-1924")
+            UpdatePolicy.checkDisposition("20261225-1924", "20261225-1924"),
         )
         assertEquals(
             CheckDisposition.UP_TO_DATE,
-            UpdatePolicy.checkDisposition("20261225-1923", "20261225-1924")
+            UpdatePolicy.checkDisposition("20261225-1923", "20261225-1924"),
         )
         // 历史语义化版本装机的老用户也能被日期版本识别为有更新
         assertEquals(
             CheckDisposition.NEWER,
-            UpdatePolicy.checkDisposition("20261225-1924", "1.0.3")
+            UpdatePolicy.checkDisposition("20261225-1924", "1.0.3"),
         )
     }
 

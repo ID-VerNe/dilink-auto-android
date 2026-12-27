@@ -77,7 +77,7 @@ def main() -> int:
     notes = ""
     if args.notes_file:
         notes = Path(args.notes_file).read_text(encoding="utf-8").strip()
-    published_at = args.published_at or dt.datetime.now(dt.timezone.utc).strftime(
+    published_at = args.published_at or dt.datetime.now(dt.UTC).strftime(
         "%Y-%m-%dT%H:%M:%SZ"
     )
     try:

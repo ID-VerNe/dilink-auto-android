@@ -39,7 +39,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -261,7 +260,7 @@ fun CarShell(service: CarConnectionService) {
             title = {
                 Text(
                     stringResource(R.string.action_disconnect_confirm_title),
-                    color = Color.White,
+                    color = MaterialTheme.colorScheme.onSurface,
                     style = MaterialTheme.typography.titleLarge,
                 )
             },
@@ -281,7 +280,7 @@ fun CarShell(service: CarConnectionService) {
                     },
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.error,
-                        contentColor = Color.White,
+                        contentColor = MaterialTheme.colorScheme.onError,
                     ),
                     modifier = Modifier.heightIn(min = 48.dp),
                 ) {
@@ -298,13 +297,13 @@ fun CarShell(service: CarConnectionService) {
                 ) {
                     Text(
                         stringResource(R.string.action_cancel),
-                        color = Color.White,
+                        color = MaterialTheme.colorScheme.onSurface,
                         style = MaterialTheme.typography.labelLarge,
                     )
                 }
             },
             containerColor = MaterialTheme.colorScheme.surface,
-            titleContentColor = Color.White,
+            titleContentColor = MaterialTheme.colorScheme.onSurface,
             textContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }

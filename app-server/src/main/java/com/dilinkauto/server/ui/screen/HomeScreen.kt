@@ -86,13 +86,6 @@ import com.dilinkauto.server.service.CarConnectionService
 import com.dilinkauto.server.ui.LabeledSwitchRow
 import com.dilinkauto.server.ui.ScreenTitle
 import com.dilinkauto.server.ui.adaptiveMinHeight
-import com.dilinkauto.server.ui.theme.CommunicationColor
-import com.dilinkauto.server.ui.theme.MusicColor
-import com.dilinkauto.server.ui.theme.NavBarBackgroundColor
-import com.dilinkauto.server.ui.theme.NavigationColor
-import com.dilinkauto.server.ui.theme.OtherColor
-import com.dilinkauto.server.ui.theme.OutlineBorderColor
-import com.dilinkauto.server.ui.theme.PinnedColor
 import com.dilinkauto.server.ui.theme.carColors
 import kotlinx.coroutines.delay
 import kotlin.math.max
@@ -544,11 +537,12 @@ fun AppTile(
         AppCategory.OTHER -> Icons.Default.Apps
     }
 
+    val carColors = MaterialTheme.carColors
     val categoryColor = when (data.category) {
-        AppCategory.NAVIGATION -> NavigationColor
-        AppCategory.MUSIC -> MusicColor
-        AppCategory.COMMUNICATION -> CommunicationColor
-        AppCategory.OTHER -> OtherColor
+        AppCategory.NAVIGATION -> carColors.categoryNavigation
+        AppCategory.MUSIC -> carColors.categoryMusic
+        AppCategory.COMMUNICATION -> carColors.categoryCommunication
+        AppCategory.OTHER -> carColors.categoryOther
     }
 
     // O(1) HashMap lookup — bitmap prepared by prepareAll() before grid renders.
@@ -624,14 +618,14 @@ fun AppTile(
                         .offset(x = 4.dp, y = (-4).dp)
                         .size(22.dp)
                         .clip(CircleShape)
-                        .background(NavBarBackgroundColor)
-                        .border(1.dp, OutlineBorderColor, CircleShape),
+                        .background(MaterialTheme.carColors.navBarBackground)
+                        .border(1.dp, MaterialTheme.carColors.outlineBorder, CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         imageVector = Icons.Default.PushPin,
                         contentDescription = stringResource(R.string.pinned_badge_desc),
-                        tint = PinnedColor,
+                        tint = MaterialTheme.carColors.pinned,
                         modifier = Modifier.size(13.dp),
                     )
                 }

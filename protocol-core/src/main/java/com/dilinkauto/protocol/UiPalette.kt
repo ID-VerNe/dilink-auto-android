@@ -28,7 +28,7 @@ object UiPalette {
     // 浅色主题（日间强光驾驶）共享色板：主色与文本对比度均满足 ≥ 4.5:1
     val LIGHT_PRIMARY: Int = 0xFF00639B.toInt()
     val LIGHT_ON_PRIMARY: Int = 0xFFFFFFFF.toInt()
-    val LIGHT_SECONDARY: Int = 0xFF1A73E8.toInt()
+    val LIGHT_SECONDARY: Int = 0xFF1565C0.toInt()
     val LIGHT_BACKGROUND: Int = 0xFFF2F5F9.toInt()
     val LIGHT_SURFACE: Int = 0xFFFFFFFF.toInt()
     val LIGHT_ON_BACKGROUND: Int = 0xFF111827.toInt()
