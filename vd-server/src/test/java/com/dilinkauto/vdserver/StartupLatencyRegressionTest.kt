@@ -207,16 +207,15 @@ Offscreen Hierarchy
         val creator = newCreator(patchedClock, execShell = {}, execOut = patchedExecOut)
 
         dpc.saveCurrentIme()
-        val movedTask = router.prepareStartupDisplay(7)
+        router.prepareStartupDisplay(7)
         router.ensureDisplayHasContent(7)
         creator.ensureDtaAttached(targetDisplayId = 7)
 
         assertEquals("优化后热启动最多 4 次子进程 fork: $patchedForks", 4, patchedForks.size)
         assertEquals("优化后热启动不得有任何诊断 sleep", 0L, patchedClock.totalSleepMs())
-        assertEquals("moveTopApp 仍应正常搬运顶层应用", 2048, movedTask)
         assertEquals(
-            "home 迁入与顶层应用搬运顺序保持同步一致",
-            listOf("am display move-stack 1 7", "am display move-stack 2048 7"),
+            "issue #530：启动期只迁入 home 任务，不得预搬物理屏顶层应用（2048 号 task 不得被搬进 VD）",
+            listOf("am display move-stack 1 7"),
             patchedExecs,
         )
     }
@@ -340,35 +339,76 @@ Offscreen Hierarchy
     }
 
     @Test
-    fun `prepareStartupDisplay preserves moveTopApp skip rules for launcher systemui and self`() {
-        val cases = listOf(
-            "com.android.launcher3/.Launcher" to 10,
-            "com.android.systemui/.recents.RecentsActivity" to 11,
-            "com.dilinkauto.client/.MainActivity" to 12,
-        )
-        for ((component, taskId) in cases) {
-            val execs = mutableListOf<String>()
-            val dump = """
+    fun `prepareStartupDisplay only migrates home task and never moves physical top app into vd`() {
+        // issue #530 墓碑：Display #0 顶层是普通应用（微信 Task 2048）时，启动期绝不能把它
+        // 预搬进 VD（旧实现发出 `am display move-stack 2048 7`，会让车机在手机切走车机应用后
+        // 回落到该无关旧应用）；只允许迁入 home 任务保证 VD 非空（issue #17）。
+        val execs = mutableListOf<String>()
+        val dump = """
 Display #0 (activities from top to bottom):
-  * Task{t1 #$taskId type=standard U=0 visible=true}
-    * ActivityRecord{a1 u0 $component t$taskId}
+  * Task{t1 #2048 type=standard A=10232:com.tencent.mm U=0 visible=true}
+    * ActivityRecord{a1 u0 com.tencent.mm/.plugin.wallet_index.ui.WalletBrandUI t2048}
+  * Task{h01 #1 type=home A=10001:com.meizu.flyme.launcher U=0 visible=false}
+    * ActivityRecord{h1 u0 com.meizu.flyme.launcher/.Launcher t1}
 Display #7 (activities from top to bottom):
-  * Task{h1 #1 type=home U=0 visible=false}
 """
-            val router = CarCommandRouter(
-                exec = { execs += it },
-                execOut = { dump },
-                displayId = { 7 },
-                onStackEmpty = {},
-                setDisplayPower = {},
-                requestSyncFrame = {},
-                repairLayerTree = {},
-                sdkInt = { 34 },
-            )
-            val moved = router.prepareStartupDisplay(7)
-            assertNull("应跳过 $component", moved)
-            assertTrue("不应移动 $component: $execs", execs.isEmpty())
-        }
+        val router = CarCommandRouter(
+            exec = { execs += it },
+            execOut = { dump },
+            displayId = { 7 },
+            onStackEmpty = {},
+            setDisplayPower = {},
+            requestSyncFrame = {},
+            repairLayerTree = {},
+            sdkInt = { 34 },
+        )
+        router.prepareStartupDisplay(7)
+        assertEquals(
+            "只迁入 home 任务 1，不得搬运物理屏顶层应用 2048",
+            listOf("am display move-stack 1 7"),
+            execs,
+        )
+        assertFalse("启动期不得出现顶层应用 taskId", execs.any { it.contains("2048") })
+    }
+
+    @Test
+    fun `prepareStartupDisplay stays no-op when vd already has a task or below api 29`() {
+        val nonEmptyExecs = mutableListOf<String>()
+        val nonEmptyDump = """
+Display #0 (activities from top to bottom):
+  * Task{t1 #2048 type=standard A=10232:com.tencent.mm U=0 visible=true}
+    * ActivityRecord{a1 u0 com.tencent.mm/.plugin.wallet_index.ui.WalletBrandUI t2048}
+  * Task{h01 #1 type=home A=10001:com.meizu.flyme.launcher U=0 visible=false}
+    * ActivityRecord{h1 u0 com.meizu.flyme.launcher/.Launcher t1}
+Display #7 (activities from top to bottom):
+  * Task{v1 #9 type=home A=10001:com.meizu.flyme.launcher U=0 visible=true}
+"""
+        val nonEmptyRouter = CarCommandRouter(
+            exec = { nonEmptyExecs += it },
+            execOut = { nonEmptyDump },
+            displayId = { 7 },
+            onStackEmpty = {},
+            setDisplayPower = {},
+            requestSyncFrame = {},
+            repairLayerTree = {},
+            sdkInt = { 34 },
+        )
+        nonEmptyRouter.prepareStartupDisplay(7)
+        assertTrue("VD 已有 task 时不得发出 move-stack: $nonEmptyExecs", nonEmptyExecs.isEmpty())
+
+        val oldApiExecs = mutableListOf<String>()
+        val oldApiRouter = CarCommandRouter(
+            exec = { oldApiExecs += it },
+            execOut = { nonEmptyDump },
+            displayId = { 7 },
+            onStackEmpty = {},
+            setDisplayPower = {},
+            requestSyncFrame = {},
+            repairLayerTree = {},
+            sdkInt = { 28 },
+        )
+        oldApiRouter.prepareStartupDisplay(7)
+        assertTrue("API < 29 不得发出 move-stack: $oldApiExecs", oldApiExecs.isEmpty())
     }
 
     @Test
