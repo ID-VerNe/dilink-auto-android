@@ -21,11 +21,17 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.awt.event.InputEvent
 import java.awt.event.KeyEvent as AwtKeyEvent
@@ -35,6 +41,9 @@ import java.awt.event.KeyEvent as AwtKeyEvent
  * 与 [Palette.FocusRing] 在所有桌面底色上的 WCAG 2.2 SC 1.4.11 对比度。
  */
 class UiPrimitivesTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
 
     @Test
     fun `Tab 按下时向下一个控件移动焦点并消费事件`() {
@@ -114,6 +123,7 @@ class UiPrimitivesTest {
             "Accent" to Palette.Accent,
             "ButtonActive" to Palette.ButtonActive,
             "Button" to Palette.Button,
+            "InputSurface" to Palette.InputSurface,
             "Rail" to Palette.Rail,
             "Backdrop" to Palette.Backdrop,
         )
@@ -145,6 +155,7 @@ class UiPrimitivesTest {
                     NumericTextField(
                         value = dpiValue,
                         onValueChange = { dpiValue = it },
+                        contentDescription = "DPI 覆盖",
                         modifier = Modifier
                             .width(84.dp)
                             .focusRequester(dpiFocusRequester)
@@ -204,6 +215,115 @@ class UiPrimitivesTest {
         } finally {
             scene.close()
         }
+    }
+
+    @Test
+    fun `TextInputField 在 Compose 场景中按 Tab 与 Shift+Tab 穿越焦点且不写入制表符`() {
+        val hostFocusRequester = FocusRequester()
+        var hostValue = "192.168.43.1"
+        var hostFocused = false
+        var buttonFocused = false
+
+        val scene = ImageComposeScene(width = 480, height = 220, density = Density(1f)) {
+            CompositionLocalProvider(LocalIndication provides DesktopFocusIndication) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Palette.Backdrop)
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    TextInputField(
+                        value = hostValue,
+                        onValueChange = { hostValue = it },
+                        contentDescription = "手机 IP 地址",
+                        placeholder = "例如 192.168.43.1",
+                        modifier = Modifier
+                            .width(240.dp)
+                            .focusRequester(hostFocusRequester)
+                            .onFocusChanged { hostFocused = it.isFocused || it.hasFocus },
+                    )
+                    ActionButton(
+                        label = "测试连接",
+                        onClick = {},
+                        modifier = Modifier.onFocusChanged { buttonFocused = it.isFocused || it.hasFocus },
+                    )
+                    LaunchedEffect(Unit) {
+                        hostFocusRequester.requestFocus()
+                    }
+                }
+            }
+        }
+        try {
+            scene.render()
+            assertTrue("初始焦点应落在主机 IP TextInputField 上", hostFocused)
+            assertFalse("按 Tab 前按钮不应持有焦点", buttonFocused)
+
+            val dummySource = object : java.awt.Component() {}
+            fun sendTab(shift: Boolean = false) {
+                val modifiers = if (shift) InputEvent.SHIFT_DOWN_MASK else 0
+                val tabEvent = AwtKeyEvent(
+                    dummySource,
+                    AwtKeyEvent.KEY_PRESSED,
+                    System.currentTimeMillis(),
+                    modifiers,
+                    AwtKeyEvent.VK_TAB,
+                    '\t',
+                )
+                scene.sendKeyEvent(KeyEvent(tabEvent))
+            }
+
+            sendTab(shift = false)
+            scene.render()
+
+            assertFalse("按 Tab 后 TextInputField 应释放焦点", hostFocused)
+            assertTrue("按 Tab 后焦点应移至测试连接按钮", buttonFocused)
+            assertEquals("Tab 不得向 TextInputField 写入制表符", "192.168.43.1", hostValue)
+
+            sendTab(shift = true)
+            scene.render()
+
+            assertTrue("按 Shift+Tab 后焦点应回到 TextInputField", hostFocused)
+            assertFalse("按 Shift+Tab 后按钮应释放焦点", buttonFocused)
+            assertEquals("Shift+Tab 不得修改 TextInputField 文本", "192.168.43.1", hostValue)
+        } finally {
+            scene.close()
+        }
+    }
+
+    @Test
+    fun `TextInputField 与 NumericTextField 暴露无障碍名称与错误语义`() {
+        val hostErrorText = "请输入合法的 IP 地址或主机名"
+        val dpiErrorText = "DPI 数值超出范围"
+        composeRule.setContent {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextInputField(
+                    value = "bad host",
+                    onValueChange = {},
+                    contentDescription = "手机 IP 地址",
+                    errorMessage = hostErrorText,
+                )
+                TextInputField(
+                    value = "192.168.43.1",
+                    onValueChange = {},
+                    contentDescription = "备用 IP 地址",
+                    errorMessage = null,
+                )
+                NumericTextField(
+                    value = "240",
+                    onValueChange = {},
+                    contentDescription = "DPI 覆盖",
+                    errorMessage = dpiErrorText,
+                )
+            }
+        }
+
+        composeRule.onNodeWithContentDescription("手机 IP 地址")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Error, hostErrorText))
+        composeRule.onNodeWithContentDescription("备用 IP 地址")
+            .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.Error))
+        composeRule.onNodeWithContentDescription("DPI 覆盖")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Error, dpiErrorText))
     }
 
     private fun contrastRatio(a: Color, b: Color): Double {
