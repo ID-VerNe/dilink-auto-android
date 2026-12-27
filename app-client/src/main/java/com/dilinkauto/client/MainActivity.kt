@@ -83,7 +83,8 @@ class MainActivity : ComponentActivity() {
         // already-running service is harmless but noisy. The stop flag is what keeps
         // a restore-launched recreate from PhoneDisplayRestorer) from resurrecting a service the user just stopped
         // (audit A-L21).
-        if (onboardingCompleted && !userStopped &&
+        if (onboardingCompleted &&
+            !userStopped &&
             ConnectionService.serviceState.value == com.dilinkauto.client.service.SessionState.IDLE
         ) {
             startConnectionService()
