@@ -61,6 +61,7 @@ import com.dilinkauto.protocol.MediaMetadata
 import com.dilinkauto.protocol.PlaybackState
 import com.dilinkauto.server.R
 import com.dilinkauto.server.ui.AccessibleSurfaceButton
+import com.dilinkauto.server.ui.adaptiveMinHeight
 import com.dilinkauto.server.ui.theme.carColors
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -398,7 +399,7 @@ fun NowPlayingBar(
         Row(
             modifier = modifier
                 .fillMaxWidth()
-                .height(HomeLayoutBudget.NOW_PLAYING_BAR_HEIGHT_DP.dp)
+                .adaptiveMinHeight(HomeLayoutBudget.NOW_PLAYING_BAR_HEIGHT_DP.dp)
                 .background(backgroundColor)
                 .padding(horizontal = 16.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -418,7 +419,7 @@ fun NowPlayingBar(
                     text = trackSummary,
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }

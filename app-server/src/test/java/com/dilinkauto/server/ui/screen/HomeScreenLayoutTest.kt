@@ -98,6 +98,42 @@ class HomeScreenLayoutTest {
         )
     }
 
+    @Test
+    fun `utility header compact media bar and AC button adopt adaptiveMinHeight`() {
+        val headerBody = homeSrc.substringAfter("private fun HomeUtilityHeader(")
+            .substringBefore("data class AppTileData(")
+        assertTrue(
+            "HomeUtilityHeader 必须使用 adaptiveMinHeight 替代固定高度",
+            headerBody.contains(".adaptiveMinHeight(HomeLayoutBudget.UTILITY_HEADER_HEIGHT_DP.dp)"),
+        )
+        assertFalse(
+            "HomeUtilityHeader 的 LabeledSwitchRow 不得锁死 titleMaxLines = 1",
+            headerBody.contains("titleMaxLines = 1"),
+        )
+
+        val compactBar = nowPlayingSrc.substringAfter("if (!showProgress) {")
+            .substringBefore("Spacer(Modifier.width(8.dp))")
+        assertTrue(
+            "精简 NowPlayingBar 必须使用 adaptiveMinHeight 替代固定高度",
+            compactBar.contains(".adaptiveMinHeight(HomeLayoutBudget.NOW_PLAYING_BAR_HEIGHT_DP.dp)"),
+        )
+        assertTrue(
+            "精简 NowPlayingBar 曲目摘要须允许最多 2 行",
+            compactBar.contains("maxLines = 2"),
+        )
+
+        val acSheetSrc = sourceOf("app-server/src/main/java/com/dilinkauto/server/ui/screen/AcControlSheet.kt")
+        val actionButton = acSheetSrc.substringAfter("private fun AcActionButton(")
+        assertTrue(
+            "AcActionButton 必须使用 adaptiveMinHeight 替代固定高度",
+            actionButton.contains(".adaptiveMinHeight(AcControlLayout.ACTION_BUTTON_HEIGHT_DP.dp)"),
+        )
+        assertFalse(
+            "AcActionButton 文本不得锁死 maxLines = 1",
+            actionButton.contains("maxLines = 1"),
+        )
+    }
+
     private fun sourceOf(relativePath: String): String {
         var dir: File? = File(".").absoluteFile
         while (dir != null) {

@@ -86,6 +86,7 @@ import com.dilinkauto.server.data.PinnedAppsRepository
 import com.dilinkauto.server.service.CarConnectionService
 import com.dilinkauto.server.ui.LabeledSwitchRow
 import com.dilinkauto.server.ui.ScreenTitle
+import com.dilinkauto.server.ui.adaptiveMinHeight
 import com.dilinkauto.server.ui.theme.carColors
 import kotlinx.coroutines.delay
 import kotlin.math.max
@@ -199,6 +200,7 @@ fun HomeContent(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         style = MaterialTheme.typography.bodyLarge,
                         textAlign = TextAlign.Center,
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                     )
                 }
             } else if (sessionConnected && appList.isNotEmpty()) {
@@ -251,7 +253,7 @@ private fun HomeUtilityHeader(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = HomeLayoutBudget.UTILITY_HEADER_HEIGHT_DP.dp)
+            .adaptiveMinHeight(HomeLayoutBudget.UTILITY_HEADER_HEIGHT_DP.dp)
             .padding(horizontal = 16.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
@@ -335,7 +337,6 @@ private fun HomeUtilityHeader(
                 modifier = Modifier.weight(1f, fill = false),
                 titleStyle = MaterialTheme.typography.labelLarge,
                 titleColor = MaterialTheme.colorScheme.onSurface,
-                titleMaxLines = 1,
                 leadingContent = {
                     Icon(
                         imageVector = if (hidden) Icons.Default.VisibilityOff else Icons.Default.Visibility,

@@ -3,12 +3,14 @@ package com.dilinkauto.server.ui.screen
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -42,8 +44,10 @@ import androidx.compose.ui.unit.dp
 import com.dilinkauto.server.R
 import com.dilinkauto.server.data.ManualConnectState
 import com.dilinkauto.server.service.CarConnectionService
+import com.dilinkauto.server.ui.AdaptiveScrollColumn
 import com.dilinkauto.server.ui.ScreenTitle
 import com.dilinkauto.server.ui.SectionHeading
+import com.dilinkauto.server.ui.adaptiveMinHeight
 import com.dilinkauto.server.ui.theme.carColors
 
 /**
@@ -65,9 +69,12 @@ fun ConnectionStatus(
         modifier = modifier.fillMaxSize(),
         contentAlignment = Alignment.Center,
     ) {
-        Column(
+        AdaptiveScrollColumn(
             horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.widthIn(max = 500.dp),
+            contentPadding = PaddingValues(vertical = 16.dp),
+            modifier = Modifier
+                .widthIn(max = 500.dp)
+                .imePadding(),
         ) {
             when (state) {
                 CarConnectionService.State.IDLE -> {
@@ -187,6 +194,7 @@ fun ManualConnectBox(onConnect: (String) -> Unit, compact: Boolean = false) {
     // binds to its default and writes the last-used address back through it.
     val manualConnect = remember(context) { ManualConnectState(context) }
     var ipAddress by remember { mutableStateOf(manualConnect.defaultIp) }
+    var ipError by remember { mutableStateOf(false) }
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -206,26 +214,34 @@ fun ManualConnectBox(onConnect: (String) -> Unit, compact: Boolean = false) {
             ) {
                 OutlinedTextField(
                     value = ipAddress,
-                    onValueChange = { ipAddress = it },
+                    onValueChange = {
+                        ipAddress = it
+                        ipError = false
+                    },
                     label = { Text(stringResource(R.string.manual_connect_ip_label)) },
+                    isError = ipError,
+                    supportingText = ipError.takeIf { it }?.let {
+                        {
+                            Text(
+                                text = stringResource(R.string.status_blank_host),
+                                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Assertive },
+                            )
+                        }
+                    },
                     singleLine = true,
                     modifier = Modifier.weight(1f),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = MaterialTheme.colorScheme.onSurface,
-                        unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
-                        focusedBorderColor = MaterialTheme.colorScheme.primary,
-                        unfocusedBorderColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    ),
+                    colors = manualConnectTextFieldColors(),
                 )
                 Button(
                     onClick = {
                         val ip = ipAddress.trim()
-                        if (ip.isNotBlank()) {
+                        ipError = ip.isBlank()
+                        if (!ipError) {
                             manualConnect.remember(ip)
                             onConnect(ip)
                         }
                     },
-                    modifier = Modifier.height(if (compact) 48.dp else 56.dp),
+                    modifier = Modifier.adaptiveMinHeight(if (compact) 48.dp else 56.dp),
                     shape = RoundedCornerShape(12.dp),
                 ) {
                     Text(stringResource(R.string.manual_connect_button))
@@ -234,3 +250,11 @@ fun ManualConnectBox(onConnect: (String) -> Unit, compact: Boolean = false) {
         }
     }
 }
+
+@Composable
+private fun manualConnectTextFieldColors() = OutlinedTextFieldDefaults.colors(
+    focusedTextColor = MaterialTheme.colorScheme.onSurface,
+    unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+    focusedBorderColor = MaterialTheme.colorScheme.primary,
+    unfocusedBorderColor = MaterialTheme.colorScheme.onSurfaceVariant,
+)
