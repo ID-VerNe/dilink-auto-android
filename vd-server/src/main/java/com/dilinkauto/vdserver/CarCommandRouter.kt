@@ -424,30 +424,28 @@ internal class CarCommandRouter(
 
     /**
      * 启动期虚拟屏任务准备（同步执行，供 `PipelineServer.bindAndAccept` 调用）：
-     * 仅执行一次 `dumpsys activity activities`，复用于 [ensureHomeTaskInDisplay] 与 [moveTopApp]，
-     * 并跳过启动期 400ms / 300ms 诊断 sleep 与冗余回读。
+     * 仅执行一次 `dumpsys activity activities`，只迁入物理屏 home 任务（issue #17）保证
+     * VD 段里有 task，跳过启动期 400ms / 300ms 诊断 sleep 与冗余回读。
+     *
+     * issue #530：**不再**预搬物理屏顶层应用（旧实现额外调用
+     * `moveTopAppFromDump(0, id, dump, probe = false)`）。预搬的当前前台应用会成为
+     * VD 栈底「地板」：当用户在手机上切到车机正在显示的应用、系统把该 task 跨 display
+     * 迁回 display 0 后，VD 顶层回落到这个无关旧应用，车机画面自动跳到别的应用。
+     * VD 初始只保留 home/launcher，应用一律由车机 `LAUNCH_APP` /
+     * [ensureDisplayHasContent] 白名单路径启动。
      *
      * @param id 目标虚拟屏 displayId。
-     * @return [moveTopApp] 实际迁入的 task id（未迁移时为 null）。
      */
-    fun prepareStartupDisplay(id: Int): Int? {
+    fun prepareStartupDisplay(id: Int) {
+        if (id < 0) return
         val api = sdkInt()
-        return when {
-            id < 0 -> null
-            api < 29 -> {
-                PipeLog.log("homeTask: skipped, am display move-stack requires API 29")
-                PipeLog.log("moveTopApp: skipping, am display move-stack requires API 29 (current $api)")
-                null
-            }
-            else -> {
-                val dump = execOut("dumpsys activity activities 2>/dev/null")
-                if (dump != null) {
-                    ensureHomeTaskFromDump(id, dump, verify = false)
-                    moveTopAppFromDump(0, id, dump, probe = false)
-                } else {
-                    null
-                }
-            }
+        if (api < 29) {
+            PipeLog.log("homeTask: skipped, am display move-stack requires API 29")
+            return
+        }
+        val dump = execOut("dumpsys activity activities 2>/dev/null")
+        if (dump != null) {
+            ensureHomeTaskFromDump(id, dump, verify = false)
         }
     }
 
