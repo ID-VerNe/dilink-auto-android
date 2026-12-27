@@ -24,8 +24,14 @@ internal object PipeLog {
     /** 与 `FileLog` / `CarLogWriter` 的毫秒时间格式保持一致。 */
     private val CLOCK_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm:ss.SSS")
 
-    fun log(msg: String) { println("[Pipeline] $msg"); System.out.flush() }
-    fun err(msg: String) { System.err.println("[Pipeline] $msg"); System.err.flush() }
+    fun log(msg: String) {
+        println("[Pipeline] $msg")
+        System.out.flush()
+    }
+    fun err(msg: String) {
+        System.err.println("[Pipeline] $msg")
+        System.err.flush()
+    }
 
     /**
      * issue #64：带时钟的诊断行。
@@ -36,6 +42,35 @@ internal object PipeLog {
      */
     fun logClock(msg: String) {
         log("${LocalTime.now().format(CLOCK_FORMAT)} $msg")
+    }
+
+    /**
+     * 单遍有界空白折叠，用于截断后的日志预览。
+     *
+     * 语义与 `input.trim().replace(Regex("\\s+"), " ").take(maxChars)` 一致，
+     * 但不编译正则且达到 [maxChars] 立即停止扫描，将临时内存控制在 `O(maxChars)`。
+     * 折叠后的空格延迟到下一个非空白字符到来时才写入，保证末尾空白不会被输出；
+     * 若折叠空格本身恰好是第 [maxChars] 个字符且后方仍有非空白字符，则按相同截断口径保留该空格。
+     */
+    internal fun summarizeForLog(input: CharSequence, maxChars: Int): String {
+        if (maxChars <= 0 || input.isEmpty()) return ""
+        val out = StringBuilder(minOf(input.length, maxChars))
+        var pendingSpace = false
+        var index = 0
+        while (index < input.length && out.length < maxChars) {
+            val ch = input[index]
+            if (ch.isWhitespace()) {
+                if (out.isNotEmpty()) pendingSpace = true
+            } else if (pendingSpace) {
+                out.append(' ')
+                pendingSpace = false
+                if (out.length < maxChars) out.append(ch)
+            } else {
+                out.append(ch)
+            }
+            index++
+        }
+        return out.toString()
     }
 }
 
@@ -70,8 +105,9 @@ internal object ShellExec {
                     out.flush()
                 }
             }
+        } catch (e: Exception) {
+            PipeLog.err("sh> write failed: ${e.message} (cmd=$cmd)")
         }
-        catch (e: Exception) { PipeLog.err("sh> write failed: ${e.message} (cmd=$cmd)") }
     }
 
     /**
@@ -85,7 +121,7 @@ internal object ShellExec {
     fun execShellOutput(
         cmd: String,
         timeoutMs: Long = DEFAULT_EXEC_TIMEOUT_MS,
-        processStarter: (String) -> Process = { c -> ProcessBuilder("sh", "-c", c).redirectErrorStream(true).start() }
+        processStarter: (String) -> Process = { c -> ProcessBuilder("sh", "-c", c).redirectErrorStream(true).start() },
     ): String? = try {
         val p = processStarter(cmd)
         val outBuilder = StringBuilder()
@@ -110,8 +146,8 @@ internal object ShellExec {
         } else {
             readerThread.join(500)
             val o = outBuilder.toString()
-            val summary = o.trim().replace(Regex("\\s+"), " ")
-            PipeLog.log("sh# $cmd -> exit=${p.exitValue()} out='${summary.take(OUTPUT_SUMMARY_CHARS)}'")
+            val summary = PipeLog.summarizeForLog(o, OUTPUT_SUMMARY_CHARS)
+            PipeLog.log("sh# $cmd -> exit=${p.exitValue()} out='$summary'")
             o
         }
     } catch (e: Exception) {
@@ -138,8 +174,7 @@ internal object ShellExec {
                         PipeLog.log("sh<$name| $line")
                         onLine?.invoke(line)
                     }
-                }
-                catch (_: Exception) {}
+                } catch (_: Exception) {}
             }
         }
     }
