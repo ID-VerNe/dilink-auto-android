@@ -39,6 +39,7 @@ s = s.replace('deadline2=$((SECONDS + 180))', 'deadline2=$((SECONDS + 0))')
 s = s.replace('local st t0=', 'local st=UNKNOWN t0=')
 open(sys.argv[2], 'w', encoding='utf-8', newline='\n').write(s)
 PY
+  # shellcheck source=/dev/null
   . "$TMPD/ops-baseline.sh"
   BASELINE_COPY=1
 fi
@@ -85,6 +86,7 @@ dcar() {
   esac
   return 0
 }
+# shellcheck disable=SC2329 # 覆盖 devices.sh::dphone 供 ops.sh 间接调用
 dphone() { echo "PHONE $*" >> "$TRACE"; }
 accept_auth_dialog() { return 0; }
 car_state_now() { cat "$STATE"; }

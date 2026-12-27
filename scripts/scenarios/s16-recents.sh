@@ -64,14 +64,14 @@ scenario_setup() {
 }
 
 scenario_ops() {
-  local out uixml="/sdcard/DiLinkAuto/ui-e2e-${E2E_SCENARIO_ID:-s16}.xml" ui i rb
+  local out uixml="/sdcard/DiLinkAuto/ui-e2e-${E2E_SCENARIO_ID:-s16}.xml" ui rb
   # 建流时基线：画面方差 + 焦点窗口
   out=$(screencap_variance car "$E2E_RUN_DIR/$E2E_SCENARIO_ID/screencap-before" 1.0)
   S16_SD_BEFORE=$out
   S16_FOCUS_BEFORE=$(_s16_a_focus)
   log_step "动作前：stddev=${out:-采集失败} focus=[${S16_FOCUS_BEFORE:-无}]"
   # 1) 设计稿路径：uiautomator dump 找 "Recent" 页签（text 或 content-desc）
-  for i in 1 2; do
+  for _ in 1 2; do
     ui=$(timeout 10 adb -s "$CAR_SERIAL" shell "uiautomator dump $uixml && cat $uixml" 2>/dev/null | tr -d '\r')
     echo "$ui" | grep -q '<hierarchy' && break
     sleep 1

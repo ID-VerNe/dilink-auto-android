@@ -87,7 +87,11 @@ _resolve_github_api_ip() {
 GITHUB_API_IP="${GITHUB_API_IP:-}"
 if [ -z "$GITHUB_API_IP" ]; then
   GITHUB_API_IP=$(_resolve_github_api_ip)
-  [ -n "$GITHUB_API_IP" ] && log_ok "api.github.com → $GITHUB_API_IP" || log_err "Cannot resolve api.github.com"
+  if [ -n "$GITHUB_API_IP" ]; then
+    log_ok "api.github.com → $GITHUB_API_IP"
+  else
+    log_err "Cannot resolve api.github.com"
+  fi
 fi
 
 # Make an authenticated GitHub API call (replaces gh CLI which can't resolve DNS)
@@ -132,7 +136,8 @@ get_pending_comments() {
 
   PENDING_COMMENTS="$filtered"
   NEW_LAST_ID=$(echo "$filtered" | tail -1 | cut -d'|' -f1)
-  local count=$(echo "$filtered" | wc -l | tr -d ' ')
+  local count
+  count=$(echo "$filtered" | wc -l | tr -d ' ')
   echo "[comments] Found $count pending user comment(s), last_id=$last_id → new_last_id=$NEW_LAST_ID"
   return 0
 }
@@ -244,7 +249,7 @@ if [ "$EVENT" = "issues" ]; then
   AGENT_SESSION_ID=$(cat /proc/sys/kernel/random/uuid 2>/dev/null || uuidgen 2>/dev/null || echo "issue-${ISSUE_NUM}-$(date +%s)")
   log_step "Claude: $CLAUDE_BIN --session-id $AGENT_SESSION_ID"
   set +e
-  OUTPUT=$(timeout 7200 $CLAUDE_BIN --dangerously-skip-permissions --session-id "$AGENT_SESSION_ID" -p "Start by reading /tmp/agent-prompt-${ISSUE_NUM}.txt and complete the task described there." 2>&1)
+  OUTPUT=$(timeout 7200 "$CLAUDE_BIN" --dangerously-skip-permissions --session-id "$AGENT_SESSION_ID" -p "Start by reading /tmp/agent-prompt-${ISSUE_NUM}.txt and complete the task described there." 2>&1)
   CLAUDE_EXIT=$?
   set -e
   echo "--- Claude Code output ---"
@@ -460,9 +465,9 @@ ${COMBINED_COMMENT}
 Start by reading /tmp/agent-prompt-${ISSUE_NUM}.txt for full context, then complete ALL of the user's requests above, in order.
 EOFMSG
     log_step "Claude: $CLAUDE_BIN --resume $SESSION_ID"
-    echo "[resume prompt] $(cat /tmp/resume-msg-${ISSUE_NUM}.txt | head -1)"
+    echo "[resume prompt] $(head -1 "/tmp/resume-msg-${ISSUE_NUM}.txt")"
     set +e
-    OUTPUT=$(timeout 600 $CLAUDE_BIN --dangerously-skip-permissions --resume "$SESSION_ID" -p "$(cat /tmp/resume-msg-${ISSUE_NUM}.txt)" 2>&1)
+    OUTPUT=$(timeout 600 "$CLAUDE_BIN" --dangerously-skip-permissions --resume "$SESSION_ID" -p "$(cat "/tmp/resume-msg-${ISSUE_NUM}.txt")" 2>&1)
     CLAUDE_EXIT=$?
     set -e
     echo "--- Claude output (resume) ---"
@@ -489,7 +494,7 @@ EOFMSG
     AGENT_SESSION_ID=$(cat /proc/sys/kernel/random/uuid 2>/dev/null || uuidgen 2>/dev/null || echo "issue-${ISSUE_NUM}-$(date +%s)")
     log_step "Claude: $CLAUDE_BIN --session-id $AGENT_SESSION_ID"
     set +e
-    OUTPUT=$(timeout 7200 $CLAUDE_BIN --dangerously-skip-permissions --session-id "$AGENT_SESSION_ID" -p "Start by reading /tmp/agent-prompt-${ISSUE_NUM}.txt and complete the task described there." 2>&1)
+    OUTPUT=$(timeout 7200 "$CLAUDE_BIN" --dangerously-skip-permissions --session-id "$AGENT_SESSION_ID" -p "Start by reading /tmp/agent-prompt-${ISSUE_NUM}.txt and complete the task described there." 2>&1)
     CLAUDE_EXIT=$?
     set -e
     echo "--- Claude output (fresh) ---"

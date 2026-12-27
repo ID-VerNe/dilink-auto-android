@@ -44,7 +44,7 @@ internal object ActivityDumpParser {
             "|ActivityTaskSupervisor state:" +
             "|[ \\t]*Display: mDisplayId=" +
             "|[ \\t]*ResumedActivity:" +
-            ")"
+            ")",
     )
 
     /** [TASK_HEADER_RE] 的两段字面量，供 [taskHeaderMatcher] 内插单个 id 时复用同一模式。 */
@@ -150,7 +150,7 @@ internal object ActivityDumpParser {
      */
     fun summarizeDisplay(section: String?, maxChars: Int = HEAL_DUMP_LOG_CHARS): String {
         if (section == null) return "<no section>"
-        return section.trim().replace(Regex("\\s+"), " ").take(maxChars)
+        return PipeLog.summarizeForLog(section, maxChars)
     }
 
     /**

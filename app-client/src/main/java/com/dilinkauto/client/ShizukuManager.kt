@@ -36,18 +36,16 @@ object ShizukuManager {
 
     private var listenersRegistered = false
 
+    @androidx.annotation.VisibleForTesting
+    internal var permissionStatusProvider: () -> Boolean = {
+        Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED
+    }
+
     fun init(context: Context) {
         if (listenersRegistered) return
         listenersRegistered = true
 
         try {
-            isInstalled = try {
-                context.packageManager.getPackageInfo(ShizukuNav.SHIZUKU_PACKAGE, 0)
-                true
-            } catch (_: PackageManager.NameNotFoundException) {
-                false
-            }
-
             Shizuku.addBinderReceivedListener {
                 FileLog.i(TAG, "Shizuku binder received")
                 checkPermission()
@@ -65,15 +63,38 @@ object ShizukuManager {
                 }
             }
 
-            if (isInstalled) checkPermission()
+            refreshInstallStatus(context)
         } catch (e: Exception) {
             Log.w(TAG, "Shizuku init failed: ${e.message}")
         }
     }
 
+    /**
+     * Re-query [PackageManager] for [ShizukuNav.SHIZUKU_PACKAGE], update [isInstalled],
+     * and refresh permission status when installed without registering duplicate listeners.
+     */
+    fun refreshInstallStatus(context: Context): Boolean {
+        val installed = try {
+            context.packageManager.getPackageInfo(ShizukuNav.SHIZUKU_PACKAGE, 0)
+            true
+        } catch (_: PackageManager.NameNotFoundException) {
+            false
+        } catch (e: Exception) {
+            Log.w(TAG, "Shizuku install check failed: ${e.message}")
+            false
+        }
+        isInstalled = installed
+        if (installed) {
+            checkPermission()
+        } else {
+            isAvailable = false
+        }
+        return installed
+    }
+
     fun checkPermission(): Boolean {
         isAvailable = try {
-            Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED
+            permissionStatusProvider()
         } catch (e: Exception) {
             false
         }

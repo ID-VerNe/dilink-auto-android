@@ -131,7 +131,7 @@ class ActivityDumpParserTest {
 
         assertTrue(
             "引用行不得被当成 task 头",
-            ActivityDumpParser.taskHeaders(onlyRefs).isEmpty()
+            ActivityDumpParser.taskHeaders(onlyRefs).isEmpty(),
         )
     }
 
@@ -218,5 +218,49 @@ class ActivityDumpParserTest {
         assertTrue("缩进的同名文字不得构成上界", section.contains("#178"))
         assertTrue("行首全局标记之后的内容不得进入段内", !section.contains("Task{aaa #1"))
         assertEquals(listOf(178), ActivityDumpParser.taskIdsInSection(section))
+    }
+
+    @Test
+    fun `summarizeDisplay handles null and whitespace edge cases identically to legacy regex`() {
+        assertEquals("<no section>", ActivityDumpParser.summarizeDisplay(null))
+        assertEquals("<no section>", ActivityDumpParser.summarizeDisplay(null, maxChars = 0))
+
+        val cases = listOf(
+            Triple("", 20, ""),
+            Triple("   \t\r\n  ", 20, ""),
+            Triple("  Display #9\t\n  Task{1}  ", 100, "Display #9 Task{1}"),
+            Triple("ab\t\r\n cd", 3, "ab "),
+            Triple("ab\t\r\n ", 3, "ab"),
+            Triple("ab   cd", 2, "ab"),
+            Triple("Display #9", 0, ""),
+            Triple("Display #9", -1, ""),
+        )
+        for ((section, maxChars, expected) in cases) {
+            val actual = ActivityDumpParser.summarizeDisplay(section, maxChars)
+            val legacy = if (maxChars <= 0) "" else section.trim().replace(Regex("\\s+"), " ").take(maxChars)
+            assertEquals("section='$section' maxChars=$maxChars", expected, actual)
+            assertEquals("legacy parity section='$section' maxChars=$maxChars", legacy, actual)
+        }
+    }
+
+    @Test
+    fun `summarizeDisplay matches legacy regex on one megabyte synthetic dumpsys`() {
+        val chunk =
+            "  * Task{bbb222 #178 type=standard\tA=10001:com.example}\r\n" +
+                "    Resumed: ActivityRecord{22 u0 com.example/.Main t178}\n\n"
+        val sb = StringBuilder(1024 * 1024 + chunk.length)
+        sb.append("  \n\tDisplay #9 (activities from top to bottom):\r\n")
+        while (sb.length < 1024 * 1024) {
+            sb.append(chunk)
+        }
+        sb.append("   \t\n")
+        val largeSection = sb.toString()
+
+        val expectedDefault =
+            largeSection.trim().replace(Regex("\\s+"), " ").take(ActivityDumpParser.HEAL_DUMP_LOG_CHARS)
+        assertEquals(expectedDefault, ActivityDumpParser.summarizeDisplay(largeSection))
+
+        val expectedShort = largeSection.trim().replace(Regex("\\s+"), " ").take(400)
+        assertEquals(expectedShort, ActivityDumpParser.summarizeDisplay(largeSection, maxChars = 400))
     }
 }
