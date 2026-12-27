@@ -213,4 +213,26 @@
     <string name="car_install_ip_label">IP-адрес автомобиля</string>
     <string name="car_install_ip_hint">Оставьте пустым для автоопределения</string>
     <string name="car_ip_hint">н-р 192.168.43.100</string>
+    <!-- Readiness banner & Settings recovery -->
+    <string name="action_settings_attention">Настройки, требуются разрешения</string>
+    <string name="readiness_permissions_needed_title">Требуются разрешения</string>
+    <string name="readiness_missing_one">Отсутствует 1 разрешение: %1$s. Предоставьте его для стабильной трансляции и отображения элементов управления.</string>
+    <string name="readiness_missing_multiple">Отсутствуют %1$d разрешения: %2$s. Предоставьте их для стабильной трансляции и отображения элементов управления.</string>
+    <string name="readiness_list_and">%1$s и %2$s</string>
+    <string name="readiness_fix_in_settings">Исправить в настройках</string>
+    <string name="perm_notifications">Уведомления</string>
+    <string name="perm_notifications_desc">Показывает элементы управления во время трансляции</string>
+    <string name="perm_missing_state">Не предоставлено</string>
+    <string name="samsung_guide_subtitle">Настройка Автоблокировки, батареи и хранилища One UI</string>
+    <string name="samsung_guide_expanded_state">Развернуто</string>
+    <string name="samsung_guide_collapsed_state">Свернуто</string>
+    <string name="samsung_guide_step_autoblocker_title">1. Отключите Автоблокировку</string>
+    <string name="samsung_guide_step_autoblocker_desc">Откройте «Безопасность и конфиденциальность → Автоблокировка» и отключите её, чтобы не блокировались USB ADB и установка на авто.</string>
+    <string name="samsung_guide_open_security">Открыть настройки безопасности</string>
+    <string name="samsung_guide_step_battery_title">2. Разрешите работу батареи без ограничений</string>
+    <string name="samsung_guide_step_battery_desc">Выберите для DiLink Auto режим «Без ограничений», чтобы One UI не останавливал трансляцию при выключенном экране.</string>
+    <string name="samsung_guide_open_battery">Открыть настройки батареи</string>
+    <string name="samsung_guide_step_storage_title">3. Проверьте доступ ко всем файлам</string>
+    <string name="samsung_guide_step_storage_desc">Проверьте доступ ко всем файлам в особых правах, если вашей сборке One UI требуется развертывание через хранилище.</string>
+    <string name="samsung_guide_open_storage">Открыть доступ к файлам</string>
 </resources>

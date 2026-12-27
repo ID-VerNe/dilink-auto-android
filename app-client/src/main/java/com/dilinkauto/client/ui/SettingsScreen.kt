@@ -1,5 +1,7 @@
 package com.dilinkauto.client.ui
 
+import android.os.Build
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
@@ -9,7 +11,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -18,8 +22,11 @@ import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.BatterySaver
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.TouchApp
@@ -33,17 +40,20 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
@@ -51,14 +61,19 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import com.dilinkauto.client.R
 import com.dilinkauto.client.ShizukuManager
 import com.dilinkauto.client.service.ConnectionService
 import com.dilinkauto.client.service.IdleExitPolicy
 
+private const val SETTINGS_POLL_INTERVAL_MS = 2000L
+
 /**
  * Settings screen: permissions, debug, about.
  */
+@Suppress("FunctionNaming", "LongMethod", "LongParameterList", "CyclomaticComplexMethod")
 @Composable
 fun SettingsScreen(
     onBack: () -> Unit,
@@ -67,15 +82,34 @@ fun SettingsScreen(
     onOpenAccessibility: () -> Unit,
     onOpenDeveloperOptions: () -> Unit,
     onOpenAllowlist: () -> Unit,
+    onOpenNotifications: () -> Unit = {},
+    focusTarget: SettingsFocusTarget? = null,
+    showNotificationsRow: Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU,
 ) {
     val context = LocalContext.current
     val pkg = context.packageName
+    val lifecycleOwner = LocalLifecycleOwner.current
     var permissionsKey by remember { mutableIntStateOf(0) }
 
-    // Periodic re-check
+    // Immediate re-check when returning from system settings or permission prompts.
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                ShizukuManager.refreshInstallStatus(context)
+                permissionsKey++
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    // Periodic re-check (including Shizuku package installation and permission status).
     LaunchedEffect(Unit) {
+        ShizukuManager.refreshInstallStatus(context)
+        permissionsKey++
         while (true) {
-            kotlinx.coroutines.delay(2000)
+            kotlinx.coroutines.delay(SETTINGS_POLL_INTERVAL_MS)
+            ShizukuManager.refreshInstallStatus(context)
             permissionsKey++
         }
     }
@@ -84,6 +118,18 @@ fun SettingsScreen(
     val hasAllFiles = remember(permissionsKey) { PermissionChecker.hasAllFilesAccess() }
     val hasBattery = remember(permissionsKey) { PermissionChecker.hasBatteryExemption(context, pkg) }
     val hasAccessibility = remember(permissionsKey) { PermissionChecker.hasAccessibility(context, pkg) }
+    val hasNotifications = remember(permissionsKey) { PermissionChecker.hasNotificationPermission(context) }
+    val isSamsung = remember { isSamsungDevice() }
+    var samsungGuideExpanded by rememberSaveable(focusTarget) {
+        mutableStateOf(focusTarget == SettingsFocusTarget.SAMSUNG_GUIDE)
+    }
+    val scrollState = rememberScrollState()
+    LaunchedEffect(focusTarget) {
+        if (focusTarget == SettingsFocusTarget.SAMSUNG_GUIDE) {
+            samsungGuideExpanded = true
+            scrollState.animateScrollTo(0)
+        }
+    }
     // 初值必须反映「真的会不会落盘」，而不是「偏好里存了什么」（issue #72）：
     // release 下用户没设过开关时，旧写法显示「开」，运行时却按 BuildConfig.DEBUG
     // 关掉了日志，整段导航一行都没记。
@@ -137,9 +183,21 @@ fun SettingsScreen(
         // Scrollable content
         AdaptiveScrollColumn(
             modifier = Modifier.fillMaxWidth(),
+            scrollState = scrollState,
             contentPadding = PaddingValues(horizontal = 24.dp),
         ) {
             Spacer(Modifier.height(16.dp))
+
+            if (isSamsung) {
+                SamsungSetupGuideCard(
+                    expanded = samsungGuideExpanded,
+                    onToggleExpanded = { samsungGuideExpanded = !samsungGuideExpanded },
+                    onOpenSecuritySettings = { PermissionIntents.openSecuritySettings(context) },
+                    onOpenBatteryExemption = onOpenBatteryExemption,
+                    onOpenAllFilesAccess = onOpenAllFilesAccess,
+                )
+                Spacer(Modifier.height(24.dp))
+            }
 
             // Permissions
             SectionHeading(
@@ -160,10 +218,35 @@ fun SettingsScreen(
                 icon = if (hasBattery) Icons.Default.CheckCircle else Icons.Default.BatterySaver,
                 title = stringResource(R.string.perm_battery),
                 description = if (hasBattery) stringResource(R.string.perm_granted) else stringResource(R.string.perm_battery_granted),
-                stateDescription = if (hasBattery) stringResource(R.string.perm_granted) else null,
+                stateDescription = if (hasBattery) {
+                    stringResource(R.string.perm_granted)
+                } else {
+                    stringResource(R.string.perm_missing_state)
+                },
+                needsAttention = !hasBattery,
                 onClick = onOpenBatteryExemption,
             )
             Spacer(Modifier.height(8.dp))
+
+            if (showNotificationsRow) {
+                SetupItem(
+                    icon = if (hasNotifications) Icons.Default.CheckCircle else Icons.Default.Notifications,
+                    title = stringResource(R.string.perm_notifications),
+                    description = if (hasNotifications) {
+                        stringResource(R.string.perm_granted)
+                    } else {
+                        stringResource(R.string.perm_notifications_desc)
+                    },
+                    stateDescription = if (hasNotifications) {
+                        stringResource(R.string.perm_granted)
+                    } else {
+                        stringResource(R.string.perm_missing_state)
+                    },
+                    needsAttention = !hasNotifications,
+                    onClick = onOpenNotifications,
+                )
+                Spacer(Modifier.height(8.dp))
+            }
 
             SetupItem(
                 icon = if (hasAccessibility) Icons.Default.CheckCircle else Icons.Default.TouchApp,
@@ -218,9 +301,11 @@ fun SettingsScreen(
                 // and a ripple, so a branch that falls through is a control that
                 // lies about being interactive (audit UX-13).
                 onClick = {
+                    val installedNow = ShizukuManager.refreshInstallStatus(context)
+                    val availableNow = ShizukuManager.isAvailable
                     when {
-                        shizukuAvailable -> ShizukuNav.openShizukuApp(context)
-                        shizukuInstalled -> {
+                        availableNow -> ShizukuNav.openShizukuApp(context)
+                        installedNow -> {
                             ShizukuManager.requestPermission()
                             ShizukuNav.openShizukuApp(context)
                             permissionsKey++
@@ -349,6 +434,119 @@ fun SettingsScreen(
     }
 }
 
+@Suppress("FunctionNaming", "LongMethod")
+@Composable
+private fun SamsungSetupGuideCard(
+    expanded: Boolean,
+    onToggleExpanded: () -> Unit,
+    onOpenSecuritySettings: () -> Unit,
+    onOpenBatteryExemption: () -> Unit,
+    onOpenAllFilesAccess: () -> Unit,
+) {
+    val expandStateDesc = if (expanded) {
+        stringResource(R.string.samsung_guide_expanded_state)
+    } else {
+        stringResource(R.string.samsung_guide_collapsed_state)
+    }
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(1.dp, ReadinessColors.AmberBorder),
+        colors = CardDefaults.cardColors(containerColor = ReadinessColors.CardBackground),
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(role = Role.Button, onClick = onToggleExpanded)
+                    .semantics { stateDescription = expandStateDesc }
+                    .padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    Icons.Default.Info,
+                    contentDescription = null,
+                    tint = ReadinessColors.AmberAccent,
+                    modifier = Modifier.size(24.dp),
+                )
+                Spacer(Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        stringResource(R.string.samsung_settings_guide),
+                        fontWeight = FontWeight.Medium,
+                        color = Color.White,
+                    )
+                    Text(
+                        stringResource(R.string.samsung_guide_subtitle),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = ReadinessColors.MutedSubtitle,
+                    )
+                }
+                Icon(
+                    if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                    contentDescription = null,
+                    tint = ReadinessColors.AmberAccent,
+                )
+            }
+
+            if (expanded) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+                ) {
+                    SamsungGuideStep(
+                        title = stringResource(R.string.samsung_guide_step_autoblocker_title),
+                        description = stringResource(R.string.samsung_guide_step_autoblocker_desc),
+                        actionLabel = stringResource(R.string.samsung_guide_open_security),
+                        onAction = onOpenSecuritySettings,
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    SamsungGuideStep(
+                        title = stringResource(R.string.samsung_guide_step_battery_title),
+                        description = stringResource(R.string.samsung_guide_step_battery_desc),
+                        actionLabel = stringResource(R.string.samsung_guide_open_battery),
+                        onAction = onOpenBatteryExemption,
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    SamsungGuideStep(
+                        title = stringResource(R.string.samsung_guide_step_storage_title),
+                        description = stringResource(R.string.samsung_guide_step_storage_desc),
+                        actionLabel = stringResource(R.string.samsung_guide_open_storage),
+                        onAction = onOpenAllFilesAccess,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Suppress("FunctionNaming")
+@Composable
+private fun SamsungGuideStep(
+    title: String,
+    description: String,
+    actionLabel: String,
+    onAction: () -> Unit,
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Text(title, fontWeight = FontWeight.Medium, color = Color.White)
+        Spacer(Modifier.height(4.dp))
+        Text(description, style = MaterialTheme.typography.bodySmall, color = ReadinessColors.MutedSubtitle)
+        TextButton(
+            onClick = onAction,
+            contentPadding = PaddingValues(horizontal = 0.dp, vertical = 4.dp),
+        ) {
+            Text(
+                actionLabel,
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
+    }
+}
+
+@Suppress("FunctionNaming", "LongParameterList")
 @Composable
 fun SetupItem(
     icon: ImageVector,
@@ -356,7 +554,11 @@ fun SetupItem(
     description: String,
     onClick: () -> Unit,
     stateDescription: String? = null,
+    needsAttention: Boolean = false,
 ) {
+    val containerColor = if (needsAttention) ReadinessColors.CardBackground else MaterialTheme.colorScheme.surface
+    val border = if (needsAttention) BorderStroke(1.dp, ReadinessColors.AmberBorder) else null
+    val iconTint = if (needsAttention) ReadinessColors.AmberAccent else MaterialTheme.colorScheme.primary
     Card(
         onClick = onClick,
         modifier = Modifier
@@ -368,7 +570,8 @@ fun SetupItem(
                 }
             },
         shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = border,
+        colors = CardDefaults.cardColors(containerColor = containerColor),
     ) {
         Row(
             modifier = Modifier
@@ -376,7 +579,7 @@ fun SetupItem(
                 .padding(16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            Icon(icon, contentDescription = null, tint = iconTint)
             Spacer(Modifier.width(16.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(title, fontWeight = FontWeight.Medium, color = Color.White)
