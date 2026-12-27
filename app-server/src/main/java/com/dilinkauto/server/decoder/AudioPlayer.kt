@@ -395,6 +395,8 @@ class AudioPlayer(
             // 一帧的节拍：1024 samples / 采样率。48 kHz → 21 333 333 ns（不是 20 ms）。
             val frameNanos = PCM_SAMPLES_PER_FRAME.toLong() * 1_000_000_000L / firstConfig.sampleRate
             val silence = ByteArray(pcmFrameBytes)
+            // 播放线程独占的解码输出复用缓冲，仅在解码器输出变大时扩容，避免每帧堆分配。
+            val pcmScratch = PcmScratch(ByteArray(pcmFrameBytes))
             // AudioTrack 的**实际**容量（帧）。ROM 会把请求值向上取整，水位必须按实际值算，
             // 否则「已满不补」的闸门会提前或延后失效（issue #164）。
             val trackBufferFrames = track.bufferSizeInFrames.coerceAtLeast(1)
@@ -463,7 +465,7 @@ class AudioPlayer(
                         } else {
                             inputDropValue++
                         }
-                        val bytes = drainDecoder(dec, trk, info)
+                        val bytes = drainDecoder(dec, trk, info, pcmScratch)
                         wroteBytesThisTick += bytes
                         writtenTrackFrames += (bytes / pcmFrameBytes).toLong()
                     }
@@ -692,7 +694,12 @@ class AudioPlayer(
     }
 
     /** 排空解码输出并把 PCM 写进 AudioTrack；返回本拍**实际写入的字节数**（issue #164）。 */
-    private fun drainDecoder(codec: MediaCodec, track: AudioTrack, info: MediaCodec.BufferInfo): Int {
+    private fun drainDecoder(
+        codec: MediaCodec,
+        track: AudioTrack,
+        info: MediaCodec.BufferInfo,
+        scratch: PcmScratch,
+    ): Int {
         var wrote = 0
         while (true) {
             val outId = try {
@@ -710,11 +717,11 @@ class AudioPlayer(
                 if (outBuf != null && info.size > 0) {
                     outBuf.position(info.offset)
                     outBuf.limit(info.offset + info.size)
-                    val pcm = ByteArray(info.size)
-                    outBuf.get(pcm)
+                    val pcm = scratch.ensureCapacity(info.size)
+                    outBuf.get(pcm, 0, info.size)
                     // issue #194：输出侧同时累计 outZero 与窗口 RMS；`silence` 就是这里的 outZero。
-                    diag.onOutput(pcm)
-                    wrote += writePcm(track, pcm)
+                    diag.onOutput(pcm, info.size)
+                    wrote += writePcm(track, pcm, info.size)
                 }
                 try {
                     codec.releaseOutputBuffer(outId, false)
@@ -730,12 +737,22 @@ class AudioPlayer(
     }
 
     /** 写一段 PCM 进 track；返回实际写入的字节数（`write` 出错返回负数时按 0 计）。 */
-    private fun writePcm(track: AudioTrack, pcm: ByteArray): Int = try {
-        val n = track.write(pcm, 0, pcm.size)
+    private fun writePcm(track: AudioTrack, pcm: ByteArray, len: Int = pcm.size): Int = try {
+        val n = track.write(pcm, 0, len)
         if (n > 0) n else 0
     } catch (e: Exception) {
         logE("AudioTrack.write failed: ${e.message}")
         0
+    }
+
+    /** 播放线程局部复用的 PCM 缓冲容器（仅在 `info.size` 超过当前长度时扩容）。 */
+    private class PcmScratch(private var bytes: ByteArray) {
+        fun ensureCapacity(minSize: Int): ByteArray {
+            if (bytes.size < minSize) {
+                bytes = ByteArray(minSize)
+            }
+            return bytes
+        }
     }
 
     /**

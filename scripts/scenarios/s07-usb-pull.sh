@@ -68,8 +68,11 @@ scenario_asserts() {
   [ "${PHYSICAL_OPS:-off}" = "on" ] || { ok "S07 SKIPPED(manual)：PHYSICAL_OPS=off，无人工物理动作"; return 0; }
   local rc=0
   # 熄灭窗口的 A 侧存续观测（必要不充分；充分性由下面插回后的日志面断言补全）
-  [ "${S07_WINDOW_NONBLACK:-0}" = "1" ] && ok "熄灭窗口 A 侧画面非纯黑" \
-    || { bad "熄灭窗口 A 侧画面纯黑——会话在拔线期间出过画面中断"; rc=1; }
+  if [ "${S07_WINDOW_NONBLACK:-0}" = "1" ]; then
+    ok "熄灭窗口 A 侧画面非纯黑"
+  else
+    bad "熄灭窗口 A 侧画面纯黑——会话在拔线期间出过画面中断"; rc=1
+  fi
   # 插回后：双端 STREAMING（会话全程未断，不需要任何重连）
   wait_state_eq car   STREAMING 30 || { bad "插回后 car 未在 STREAMING（$(car_state_now)）"; rc=1; }
   wait_state_eq phone STREAMING 30 || { bad "插回后 phone 未在 STREAMING（$(phone_state_now)）"; rc=1; }

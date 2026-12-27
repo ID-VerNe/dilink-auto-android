@@ -191,10 +191,111 @@ class AudioPlayerPolicyTest {
     }
 
     @Test
+    fun `rx diag onOutput ignores dirty bytes at or after len`() {
+        val diag = AudioRxDiag()
+        // 复用缓冲场景：前 4 字节为全零静音，尾部残留上一帧非零样本。
+        val silentPrefixWithDirtyTail = byteArrayOf(0x00, 0x00, 0x00, 0x00, 0xFF.toByte(), 0x7F)
+        diag.onOutput(silentPrefixWithDirtyTail, len = 4)
+        assertEquals(1L, diag.outFrames)
+        assertEquals(1L, diag.outZero)
+        assertEquals(0, diag.windowRmsMax)
+
+        // 前 4 字节为恒定小端 256，尾部残留满幅样本 32767 —— RMS 必须只算前 4 字节。
+        val activePrefixWithDirtyTail = byteArrayOf(
+            0x00,
+            0x01,
+            0x00,
+            0x01,
+            0xFF.toByte(),
+            0x7F,
+            0xFF.toByte(),
+            0x7F,
+        )
+        diag.onOutput(activePrefixWithDirtyTail, len = 4)
+        assertEquals(2L, diag.outFrames)
+        assertEquals(1L, diag.outZero)
+        assertEquals(256, diag.windowRmsMax)
+        assertEquals(pcm16Rms(activePrefixWithDirtyTail, 4), diag.windowRmsMax)
+    }
+
+    @Test
+    fun `rx diag onOutput handles odd len and zero or out of range len`() {
+        val diag = AudioRxDiag()
+        // len = 0 与负 len：即使数组本身非零，有效区间为空 → 判静音、RMS 为 0。
+        val nonZero = byteArrayOf(0xFF.toByte(), 0x7F, 0x01)
+        diag.onOutput(nonZero, len = 0)
+        assertEquals(1L, diag.outZero)
+        assertEquals(0, diag.windowRmsMax)
+
+        diag.onOutput(nonZero, len = -5)
+        assertEquals(2L, diag.outZero)
+        assertEquals(0, diag.windowRmsMax)
+
+        // 奇数 len = 1：单字节为 0 → 静音；非 0 → 非静音且不触发除零。
+        diag.onOutput(byteArrayOf(0x00, 0x7F), len = 1)
+        assertEquals(3L, diag.outZero)
+        assertEquals(0, diag.windowRmsMax)
+
+        diag.onOutput(byteArrayOf(0x01, 0x00), len = 1)
+        assertEquals(3L, diag.outZero)
+        assertEquals(0, diag.windowRmsMax)
+
+        // 奇数 len = 3：前两字节全 0、末尾落单字节非 0 → 标记非静音，RMS 仍只计完整样本。
+        diag.onOutput(byteArrayOf(0x00, 0x00, 0x01, 0x7F), len = 3)
+        assertEquals(3L, diag.outZero)
+        assertEquals(0, diag.windowRmsMax)
+
+        // 奇数 len = 3：前两字节为 256、末尾落单字节 0x7F 被忽略于 RMS，同时尾部脏字节不参与。
+        diag.onOutput(byteArrayOf(0x00, 0x01, 0x7F, 0xFF.toByte()), len = 3)
+        assertEquals(3L, diag.outZero)
+        assertEquals(256, diag.consumeWindowRmsMax())
+
+        // len 超出数组长度：钳位到 pcm.size。
+        val fullScale = byteArrayOf(0x00, 0x80.toByte())
+        diag.onOutput(fullScale, len = 10)
+        assertEquals(3L, diag.outZero)
+        assertEquals(32768, diag.consumeWindowRmsMax())
+    }
+
+    @Test
+    fun `rx diag onOutput matches isPcmSilent and pcm16Rms across representative buffers`() {
+        val cases = listOf(
+            ByteArray(0) to 0,
+            ByteArray(4096) to 4096,
+            ByteArray(4096).also { it[4095] = 0x7F } to 4094,
+            ByteArray(4096).also { it[0] = 0x01 } to 4096,
+            ByteArray(4096).also {
+                it[2048] = 0xFF.toByte()
+                it[2049] = 0x7F
+            } to 4096,
+            ByteArray(4096).also {
+                it[4094] = 0x00
+                it[4095] = 0x80.toByte()
+            } to 4096,
+            byteArrayOf(0x00, 0x01, 0xFF.toByte(), 0xFF.toByte(), 0x05) to 5,
+            byteArrayOf(0x00, 0x00, 0x00, 0x00, 0x05) to 5,
+            byteArrayOf(0x00, 0x00, 0x00, 0x00, 0x00) to 5,
+        )
+        for ((buf, len) in cases) {
+            val diag = AudioRxDiag()
+            diag.onOutput(buf, len)
+            val slice = buf.copyOf(len.coerceIn(0, buf.size))
+            val expectedZero = if (isPcmSilent(slice)) 1L else 0L
+            val expectedRms = pcm16Rms(slice)
+            assertEquals("outZero mismatch for len=$len", expectedZero, diag.outZero)
+            assertEquals("windowRmsMax mismatch for len=$len", expectedRms, diag.windowRmsMax)
+        }
+    }
+
+    @Test
     fun `rx diag line is separately greppable`() {
         val line = audioRxDiagLine(
-            inFrames = 2554, inZero = 0, inMin = 300, inMax = 420,
-            outZero = 2538, outRmsMax = 812,
+            inFrames = 2554,
+            inZero = 0,
+            inMin = 300,
+            inMax = 420,
+            outZero = 2538,
+            outRmsMax = 812,
         )
         assertEquals(
             "AudioDiag rx inFrames=2554 inZero=0 inMin=300 inMax=420 outZero=2538 outRmsMax=812",
@@ -229,8 +330,11 @@ class AudioPlayerPolicyTest {
             "AudioTrack buffer: 12288 frames ≈ 256ms " +
                 "(49152B; requested=49152B/12288 frames, min=8224)",
             audioTrackBufferLine(
-                frames = 12288, sampleRate = 48000, channelCount = 2,
-                requestedBytes = 49152, minBytes = 8224,
+                frames = 12288,
+                sampleRate = 48000,
+                channelCount = 2,
+                requestedBytes = 49152,
+                minBytes = 8224,
             ),
         )
     }
@@ -240,15 +344,21 @@ class AudioPlayerPolicyTest {
         // 实车请求 12 个 PCM 块 = 49152B，换算成 AudioTrack 帧（2ch × 2B）就是 12288 帧，
         // 与 `bufferSizeInFrames` 同口径。旧实现打 12（49152/4096），是 1024 口径的指纹。
         val stereo = audioTrackBufferLine(
-            frames = 12288, sampleRate = 48000, channelCount = 2,
-            requestedBytes = 49152, minBytes = 8224,
+            frames = 12288,
+            sampleRate = 48000,
+            channelCount = 2,
+            requestedBytes = 49152,
+            minBytes = 8224,
         )
         assertTrue(stereo.contains("(49152B; requested=49152B/12288 frames"))
 
         // 单声道：49152B = 24576 帧（按 PCM 块算会得到 24，差 1024 倍）。
         val mono = audioTrackBufferLine(
-            frames = 24576, sampleRate = 48000, channelCount = 1,
-            requestedBytes = 49152, minBytes = 4112,
+            frames = 24576,
+            sampleRate = 48000,
+            channelCount = 1,
+            requestedBytes = 49152,
+            minBytes = 4112,
         )
         assertTrue(mono.contains("(49152B; requested=49152B/24576 frames"))
     }
