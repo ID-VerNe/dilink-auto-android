@@ -305,7 +305,7 @@ private fun HomeUtilityHeader(
         } else {
             LabeledSwitchRow(
                 checked = !hidden,
-                onCheckedChange = { visible -> service.setPhoneScreenHidden(!visible) },
+                onCheckedChange = onCheckedChange,
                 title = stringResource(
                     if (hidden) {
                         R.string.phone_screen_status_hidden
