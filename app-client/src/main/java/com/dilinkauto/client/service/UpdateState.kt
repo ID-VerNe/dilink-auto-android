@@ -125,12 +125,11 @@ internal object UpdatePolicy {
         enabled: Boolean,
         lastCheckMs: Long,
         nowMs: Long,
-        cooldownMs: Long = CHECK_COOLDOWN_MS
-    ): Boolean {
-        if (!enabled) return false
-        if (lastCheckMs <= 0L) return true
-        if (nowMs < lastCheckMs) return true
-        return nowMs - lastCheckMs >= cooldownMs
+        cooldownMs: Long = CHECK_COOLDOWN_MS,
+    ): Boolean = when {
+        !enabled -> false
+        lastCheckMs <= 0L || nowMs < lastCheckMs -> true
+        else -> nowMs - lastCheckMs >= cooldownMs
     }
 
     /** 已下载字节数占总大小的百分比（0..100；大小未知时返回 0）。 */
@@ -158,6 +157,24 @@ data class PendingUpdateMeta(val version: String, val sizeBytes: Long, val sha25
 internal object UpdatePendingPolicy {
     private val SHA256_HEX = Regex("""^[0-9a-fA-F]{64}$""")
 
+    /**
+     * 哈希计算前的廉价元数据/版本/大小预校验：任一条件不满足即可直接跳过昂贵的 SHA-256 流式读取。
+     */
+    fun canRestoreMetadata(
+        meta: PendingUpdateMeta?,
+        apkExists: Boolean,
+        apkSize: Long,
+        installedVersion: String,
+    ): Boolean =
+        meta != null &&
+            apkExists &&
+            meta.version.isNotBlank() &&
+            meta.sizeBytes > 0L &&
+            SHA256_HEX.matches(meta.sha256) &&
+            // 已安装版本不低于待安装版本（相等 = 系统安装器已装成功；更新 = 外部已装更新版本）→ 不恢复。
+            !(installedVersion.isNotBlank() && compareVersions(installedVersion, meta.version) >= 0) &&
+            apkSize == meta.sizeBytes
+
     fun restore(
         meta: PendingUpdateMeta?,
         apkExists: Boolean,
@@ -165,12 +182,9 @@ internal object UpdatePendingPolicy {
         apkSha256: String?,
         installedVersion: String,
     ): UpdateState? {
-        if (meta == null || !apkExists) return null
-        if (meta.version.isBlank() || meta.sizeBytes <= 0L || !SHA256_HEX.matches(meta.sha256)) return null
-        // 已安装版本不低于待安装版本（相等 = 系统安装器已装成功；更新 = 外部已装更新版本）→ 不恢复。
-        if (installedVersion.isNotBlank() && compareVersions(installedVersion, meta.version) >= 0) return null
-        if (apkSize != meta.sizeBytes) return null
-        if (apkSha256 == null || !apkSha256.equals(meta.sha256, ignoreCase = true)) return null
-        return UpdateState.ReadyToInstall(meta.version)
+        if (!canRestoreMetadata(meta, apkExists, apkSize, installedVersion)) return null
+        val pending = meta ?: return null
+        if (apkSha256 == null || !apkSha256.equals(pending.sha256, ignoreCase = true)) return null
+        return UpdateState.ReadyToInstall(pending.version)
     }
 }
