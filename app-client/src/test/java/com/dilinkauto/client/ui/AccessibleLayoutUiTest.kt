@@ -19,12 +19,14 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -36,6 +38,7 @@ import com.dilinkauto.client.AllowlistLoadingIndicator
 import com.dilinkauto.client.AllowlistScreen
 import com.dilinkauto.client.R
 import com.dilinkauto.client.service.InstallStatus
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -175,19 +178,16 @@ class AccessibleLayoutUiTest {
     }
 
     @Test
-    fun carSetupInstallSectionRendersInstallAndRetryButtonsAt200PercentScale() {
+    fun carSetupInstallSectionRendersErrorAndDismissWithoutInlineRetryAt200PercentScale() {
+        val errorMessage = "安装失败"
         composeRule.setContent {
             DiLinkAutoTheme {
                 CompositionLocalProvider(LocalDensity provides Density(density = 1f, fontScale = 2.0f)) {
                     Box(Modifier.size(width = 360.dp, height = 320.dp)) {
                         AdaptiveScrollColumn {
                             CarSetupInstallSection(
-                                installStatus = "安装失败",
+                                installStatus = errorMessage,
                                 installStatusKind = InstallStatus.ERROR,
-                                onInstallOnCar = {},
-                                onSkip = {},
-                                carInstallBtn = res(R.string.onboarding_car_install_btn),
-                                carSkipBtn = res(R.string.onboarding_skip_btn),
                             )
                         }
                     }
@@ -195,7 +195,53 @@ class AccessibleLayoutUiTest {
             }
         }
 
-        composeRule.onNodeWithText(res(R.string.car_app_retry)).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText(errorMessage).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText(res(R.string.updates_dismiss_btn)).performScrollTo().assertIsDisplayed()
+        composeRule.onAllNodesWithText(res(R.string.car_app_retry)).assertCountEquals(0)
+    }
+
+    @Test
+    fun onboardingCarSetupErrorRendersSingleWorkingRetryInBottomBarAt200PercentScale() {
+        var retryClicks = 0
+        val errorMessage = "安装失败"
+        composeRule.setContent {
+            DiLinkAutoTheme {
+                CompositionLocalProvider(LocalDensity provides Density(density = 1f, fontScale = 2.0f)) {
+                    Box(Modifier.size(width = 360.dp, height = 640.dp)) {
+                        OnboardingScreen(
+                            onComplete = {},
+                            onInstallOnCar = { retryClicks++ },
+                            installStatus = errorMessage,
+                            installStatusKind = InstallStatus.ERROR,
+                        )
+                    }
+                }
+            }
+        }
+
+        val carSetupTitle = res(R.string.onboarding_car_setup_title)
+        val continueLabel = res(R.string.onboarding_continue)
+        val skipLabel = res(R.string.onboarding_skip_btn)
+        repeat(6) {
+            if (composeRule.onAllNodesWithText(carSetupTitle).fetchSemanticsNodes().isNotEmpty()) {
+                return@repeat
+            }
+            if (composeRule.onAllNodesWithText(skipLabel).fetchSemanticsNodes().isNotEmpty()) {
+                composeRule.onNodeWithText(skipLabel).performScrollTo().performClick()
+            } else if (composeRule.onAllNodesWithText(continueLabel).fetchSemanticsNodes().isNotEmpty()) {
+                composeRule.onNodeWithText(continueLabel).performScrollTo().performClick()
+            }
+            composeRule.waitForIdle()
+        }
+
+        composeRule.onNodeWithText(carSetupTitle).assertIsDisplayed()
+        // 仅底栏渲染一个可用的重试按钮，不再出现内联重复按钮
+        val retryLabel = res(R.string.car_app_retry)
+        composeRule.onAllNodesWithText(retryLabel).assertCountEquals(1)
+        composeRule.onNodeWithText(retryLabel).performScrollTo().assertIsDisplayed().performClick()
+        assertEquals(1, retryClicks)
+        // 底栏跳过按钮在 200% 字体缩放下依然可滚动触达
+        composeRule.onNodeWithText(skipLabel).performScrollTo().assertIsDisplayed()
     }
 
     @Test

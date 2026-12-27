@@ -72,6 +72,20 @@ object PermissionIntents {
         }
     }
 
+    /** Open device security settings (with fallback to system settings) for OEM controls like Samsung Auto Blocker. */
+    fun openSecuritySettings(context: Context): Boolean = try {
+        context.startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS))
+        true
+    } catch (_: Exception) {
+        try {
+            context.startActivity(Intent(Settings.ACTION_SETTINGS))
+            true
+        } catch (e: Exception) {
+            FileLog.w("PermissionIntents", "Security settings request failed: ${e.message}")
+            false
+        }
+    }
+
     /** Open developer options, falling back to the raw settings action. */
     fun openDeveloperOptions(context: Context): Boolean = try {
         context.startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS))

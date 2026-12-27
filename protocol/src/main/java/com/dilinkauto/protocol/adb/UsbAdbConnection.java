@@ -5,6 +5,7 @@ import android.hardware.usb.*;
 import android.util.Log;
 
 import java.io.*;
+import java.nio.charset.StandardCharsets;
 import java.security.*;
 import java.security.spec.*;
 import java.util.concurrent.*;
@@ -27,6 +28,8 @@ public class UsbAdbConnection {
 
     /** stdin 写完后等命令结束（读满 → sha256sum → mv）的整体预算（issue #470）。 */
     private static final long INPUT_TIMEOUT_MS = 60_000L;
+    private static final long SHELL_TIMEOUT_MS = 30_000L;
+    private static final long POLL_SLICE_MS = 5_000L;
 
     private final Context context;
     private UsbDeviceConnection connection;
@@ -192,26 +195,15 @@ public class UsbAdbConnection {
         // The deadline prevents an indefinite hang when the device disappears
         // without sending A_CLSE (USB unplugged mid-stream): streamClosed stays
         // false and the queue poll would otherwise block forever.
-        long deadline = System.currentTimeMillis() + 30_000;
         StringBuilder sb = new StringBuilder();
-        while (!Boolean.TRUE.equals(streamClosed.get(localId)) && System.currentTimeMillis() < deadline) {
-            try {
-                byte[] data = queue.poll(5, TimeUnit.SECONDS);
-                if (data != null) {
-                    sb.append(new String(data));
-                } else if (Boolean.TRUE.equals(streamClosed.get(localId))) {
-                    break;
-                }
-            } catch (InterruptedException e) { break; }
+        boolean streamDidClose = false;
+        try {
+            streamDidClose = collectStreamOutput(localId, queue, SHELL_TIMEOUT_MS, sb);
+        } catch (InterruptedException e) {
+            drainRemaining(queue, sb);
         }
-        if (!Boolean.TRUE.equals(streamClosed.get(localId))) {
+        if (!streamDidClose) {
             logW("shell timed out after 30s: " + command);
-        }
-
-        // Drain remaining
-        byte[] remaining;
-        while ((remaining = queue.poll()) != null) {
-            sb.append(new String(remaining));
         }
 
         cleanup(localId);
@@ -280,28 +272,10 @@ public class UsbAdbConnection {
                 }
             }
 
-            long deadline = System.currentTimeMillis() + timeoutMs;
             StringBuilder sb = new StringBuilder();
-            while (!Boolean.TRUE.equals(streamClosed.get(localId)) && System.currentTimeMillis() < deadline) {
-                try {
-                    byte[] data = queue.poll(5, TimeUnit.SECONDS);
-                    if (data != null) {
-                        sb.append(new String(data));
-                    } else if (Boolean.TRUE.equals(streamClosed.get(localId))) {
-                        break;
-                    }
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                    return null;
-                }
-            }
-            if (!Boolean.TRUE.equals(streamClosed.get(localId))) {
+            if (!collectStreamOutput(localId, queue, timeoutMs, sb)) {
                 logW("shellWithInput timed out after " + timeoutMs + "ms: " + command);
                 return null;
-            }
-            byte[] remaining;
-            while ((remaining = queue.poll()) != null) {
-                sb.append(new String(remaining));
             }
             return sb.toString();
         } catch (InterruptedException e) {
@@ -388,7 +362,7 @@ public class UsbAdbConnection {
 
     // ─── Internal ───
 
-    private synchronized void sendRaw(byte[] data) {
+    synchronized void sendRaw(byte[] data) {
         UsbDeviceConnection conn = connection;
         if (conn == null || endpointOut == null) return;
         try {
@@ -484,7 +458,7 @@ public class UsbAdbConnection {
         log("readLoop exited");
     }
 
-    private void handleMessage(int command, int arg0, int arg1, byte[] data) {
+    void handleMessage(int command, int arg0, int arg1, byte[] data) {
         switch (command) {
             case AdbProtocol.A_CNXN:
                 // Connection established — AUTH succeeded, key was accepted
@@ -534,6 +508,11 @@ public class UsbAdbConnection {
             case AdbProtocol.A_CLSE:
                 // Stream closed by device
                 streamClosed.put(arg1, true);
+                // 投递零长度唤醒哨兵，解除 shell()/shellWithInput() 在 queue.poll() 上的阻塞
+                BlockingQueue<byte[]> closedQueue = streamData.get(arg1);
+                if (closedQueue != null) {
+                    closedQueue.offer(new byte[0]);
+                }
                 // 唤醒可能正在等 A_OKAY 的 stdin 写入方，避免对端提前关流时白等到超时
                 Semaphore closedSignal = streamOkays.get(arg1);
                 if (closedSignal != null) {
@@ -593,6 +572,48 @@ public class UsbAdbConnection {
         UsbAdbKeyStore.KeyResult result = UsbAdbKeyStore.getOrCreateKeyPair(context, this::log, this::logW);
         this.keyDiagInfo = result.getDiagInfo();
         return result.getKeyPair();
+    }
+
+    /**
+     * 轮询并排空 shell 流输出，直到流关闭或达到 {@code timeoutMs} 上限。
+     * 忽略零长度唤醒哨兵（{@code byte[0]}），单次等待不超过剩余超时预算，
+     * 并在流关闭后排空队列中残余的非空数据块。
+     *
+     * @return {@code true} 表示观测到流关闭；{@code false} 表示超时未关闭。
+     */
+    private boolean collectStreamOutput(
+            int localId,
+            BlockingQueue<byte[]> queue,
+            long timeoutMs,
+            StringBuilder out
+    ) throws InterruptedException {
+        long deadline = System.currentTimeMillis() + timeoutMs;
+        while (!closed && !Boolean.TRUE.equals(streamClosed.get(localId))) {
+            long remainingMs = deadline - System.currentTimeMillis();
+            if (remainingMs <= 0) {
+                break;
+            }
+            byte[] data = queue.poll(Math.min(POLL_SLICE_MS, remainingMs), TimeUnit.MILLISECONDS);
+            if (data != null) {
+                if (data.length > 0) {
+                    out.append(new String(data, StandardCharsets.UTF_8));
+                }
+            } else if (Boolean.TRUE.equals(streamClosed.get(localId))) {
+                break;
+            }
+        }
+        boolean streamDidClose = Boolean.TRUE.equals(streamClosed.get(localId));
+        drainRemaining(queue, out);
+        return streamDidClose;
+    }
+
+    private void drainRemaining(BlockingQueue<byte[]> queue, StringBuilder out) {
+        byte[] remaining;
+        while ((remaining = queue.poll()) != null) {
+            if (remaining.length > 0) {
+                out.append(new String(remaining, StandardCharsets.UTF_8));
+            }
+        }
     }
 
     private void cleanup(int localId) {

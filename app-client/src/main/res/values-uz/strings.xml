@@ -132,7 +132,7 @@
     <string name="car_install_status_failed">Muvaffaqiyatsiz: %s</string>
     <string name="car_install_status_error">Xato: %s</string>
     <string name="car_install_status_car_apk_not_found">Avtomobil APK topilmadi</string>
-    <string name="car_install_status_auth_needed">Avtorizatsiya talab qilinadi — Avtomobil ekranidagi USB nosozliklarni tuzatish dialogini qabul qiling, so\'ngra Qayta urinish uchun Davom etish tugmasini bosing</string>
+    <string name="car_install_status_auth_needed">Avtorizatsiya talab qilinadi — Avtomobil ekranidagi USB nosozliklarni tuzatish dialogini qabul qiling, so\'ngra Qayta urinish tugmasini bosing</string>
     <string name="car_install_status_invalid_ip">Noto\'g\'ri IP manzil: %1$s</string>
     <string name="car_install_status_already_in_progress">O\'rnatish allaqachon davom etmoqda</string>
 
@@ -204,6 +204,10 @@
     <string name="update_check_failed">Yangilanishlarni tekshirish muvaffaqiyatsiz: %1$s</string>
     <string name="update_install_failed">O‘rnatish muvaffaqiyatsiz: %1$s</string>
     <string name="update_unknown_sources_required">Avval noma’lum ilovalarni o‘rnatishga ruxsat bering — ruxsat sahifasi ochiq; so‘ng «Qayta urinish» tugmasini bosing</string>
+    <string name="updates_permission_title">O‘rnatish ruxsati kerak</string>
+    <string name="updates_permission_desc">DiLink Auto uchun noma’lum ilovalarni o‘rnatishga ruxsat bering. Bu yerga qaytsangiz, v%1$s o‘rnatilishi avtomatik davom etadi.</string>
+    <string name="updates_open_settings_btn">Sozlamalarni ochish</string>
+    <string name="updates_error_title">Yangilash muvaffaqiyatsiz</string>
     <string name="onboarding_car_installing">Avtomobil ilovasi o\'rnatilmoqda…</string>
     <string name="manual_ip">IP qo\'lda</string>
     <string name="car_install_ip_label">Avtomobil IP manzili</string>
@@ -216,4 +220,26 @@
     <string name="allowlist_loading">Ilovalar yuklanmoqda</string>
     <string name="disclosure_expanded">Yoyilgan</string>
     <string name="disclosure_collapsed">Yig\'ilgan</string>
+    <!-- Readiness banner & Settings recovery -->
+    <string name="action_settings_attention">Sozlamalar, ruxsatlar kerak</string>
+    <string name="readiness_permissions_needed_title">Ruxsatlar kerak</string>
+    <string name="readiness_missing_one">1 ta ruxsat yetishmayapti: %1$s. Barqaror uzatish va boshqaruv tugmalari ko\'rinishi uchun ruxsat bering.</string>
+    <string name="readiness_missing_multiple">%1$d ta ruxsat yetishmayapti: %2$s. Barqaror uzatish va boshqaruv tugmalari ko\'rinishi uchun ruxsat bering.</string>
+    <string name="readiness_list_and">%1$s va %2$s</string>
+    <string name="readiness_fix_in_settings">Sozlamalarda tuzatish</string>
+    <string name="perm_notifications">Bildirishnomalar</string>
+    <string name="perm_notifications_desc">Uzatish vaqtida boshqaruv tugmalarini ko\'rsatadi</string>
+    <string name="perm_missing_state">Berilmagan</string>
+    <string name="samsung_guide_subtitle">One UI Auto Blocker, batareya va xotira bosqichlari</string>
+    <string name="samsung_guide_expanded_state">Yoyilgan</string>
+    <string name="samsung_guide_collapsed_state">Yig\'ilgan</string>
+    <string name="samsung_guide_step_autoblocker_title">1. Auto Blocker funksiyasini o\'chiring</string>
+    <string name="samsung_guide_step_autoblocker_desc">Xavfsizlik va maxfiylik → Auto Blocker bo\'limini ochib o\'chiring, shunda USB ADB bloklanmaydi.</string>
+    <string name="samsung_guide_open_security">Xavfsizlik sozlamalarini ochish</string>
+    <string name="samsung_guide_step_battery_title">2. Cheklovsiz batareya ruxsatini bering</string>
+    <string name="samsung_guide_step_battery_desc">Ekran o\'chganda One UI uzatishni to\'xtatmasligi uchun DiLink Auto batareyasini Cheklovsiz qilib belgilang.</string>
+    <string name="samsung_guide_open_battery">Batareya sozlamalarini ochish</string>
+    <string name="samsung_guide_step_storage_title">3. Barcha fayllarga ruxsatni tekshiring</string>
+    <string name="samsung_guide_step_storage_desc">One UI versiyangiz talab qilsa, maxsus ruxsatlarda Barcha fayllarga kirishni tekshiring.</string>
+    <string name="samsung_guide_open_storage">Fayllarga ruxsatni ochish</string>
 </resources>

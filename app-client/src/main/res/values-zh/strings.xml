@@ -141,7 +141,7 @@
     <string name="car_install_status_failed">失败：%s</string>
     <string name="car_install_status_error">错误：%s</string>
     <string name="car_install_status_car_apk_not_found">未找到内置的车机端 APK</string>
-    <string name="car_install_status_auth_needed">需要授权 — 请在车机屏幕上点击接受 USB 调试授权弹窗，然后点击继续重试</string>
+    <string name="car_install_status_auth_needed">需要授权 — 请在车机屏幕上点击接受 USB 调试授权弹窗，然后点击重试</string>
     <string name="car_install_status_invalid_ip">无效的 IP 地址：%1$s</string>
     <string name="car_install_status_already_in_progress">安装正在进行中</string>
 
@@ -204,7 +204,11 @@
     <string name="update_signature_mismatch">更新包签名与当前应用不一致</string>
     <string name="update_check_failed">检查更新失败：%1$s</string>
     <string name="update_install_failed">安装失败：%1$s</string>
-    <string name="update_unknown_sources_required">請先允許「安裝未知應用」——授權頁已開啟，完成後點「重試」</string>
+    <string name="update_unknown_sources_required">请先允许「安装未知应用」——授权页已打开，完成后点「重试」</string>
+    <string name="updates_permission_title">需要安装权限</string>
+    <string name="updates_permission_desc">请允许 DiLink Auto 安装未知应用。授予权限后返回本页面将自动继续安装 v%1$s。</string>
+    <string name="updates_open_settings_btn">打开设置</string>
+    <string name="updates_error_title">更新失败</string>
     <string name="onboarding_car_installing">正在安装车机端应用…</string>
     <string name="manual_ip">手动 IP</string>
     <string name="car_install_ip_label">车机 IP 地址</string>
@@ -217,4 +221,26 @@
     <string name="allowlist_loading">正在加载应用列表</string>
     <string name="disclosure_expanded">已展开</string>
     <string name="disclosure_collapsed">已折叠</string>
+    <!-- Readiness banner & Settings recovery -->
+    <string name="action_settings_attention">设置，缺少必要权限</string>
+    <string name="readiness_permissions_needed_title">需要权限</string>
+    <string name="readiness_missing_one">缺少 1 项权限：%1$s。授予后可保持稳定投屏并显示前台控制项。</string>
+    <string name="readiness_missing_multiple">缺少 %1$d 项权限：%2$s。授予后可保持稳定投屏并显示前台控制项。</string>
+    <string name="readiness_list_and">%1$s和%2$s</string>
+    <string name="readiness_fix_in_settings">前往设置修复</string>
+    <string name="perm_notifications">通知权限</string>
+    <string name="perm_notifications_desc">投屏时显示前台停止与显隐控制</string>
+    <string name="perm_missing_state">未授予</string>
+    <string name="samsung_guide_subtitle">One UI 自动拦截器、电池与存储配置步骤</string>
+    <string name="samsung_guide_expanded_state">已展开</string>
+    <string name="samsung_guide_collapsed_state">已折叠</string>
+    <string name="samsung_guide_step_autoblocker_title">1. 关闭自动拦截器</string>
+    <string name="samsung_guide_step_autoblocker_desc">打开「安全和隐私 → 自动拦截器」并将其关闭，避免拦截 USB ADB 与车机端安装。</string>
+    <string name="samsung_guide_open_security">打开安全设置</string>
+    <string name="samsung_guide_step_battery_title">2. 授予无限制电池权限</string>
+    <string name="samsung_guide_step_battery_desc">将 DiLink Auto 的电池使用设为「无限制」，防止 One UI 在息屏后中断投屏。</string>
+    <string name="samsung_guide_open_battery">打开电池设置</string>
+    <string name="samsung_guide_step_storage_title">3. 检查所有文件访问权限</string>
+    <string name="samsung_guide_step_storage_desc">若当前 One UI 版本需要旧版存储部署，请在特殊应用权限中确认已开启所有文件访问。</string>
+    <string name="samsung_guide_open_storage">打开文件访问设置</string>
 </resources>

@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """DiLink 桌面端实机调试用 Windows UI 自动化辅助。
 
 子命令：
@@ -24,11 +23,11 @@ user32 = ctypes.windll.user32
 # ── DPI 感知，保证坐标 == 物理像素 ──
 try:
     ctypes.windll.shcore.SetProcessDpiAwareness(2)
-except Exception:
+except (AttributeError, OSError):
     try:
         user32.SetProcessDPIAware()
-    except Exception:
-        pass
+    except (AttributeError, OSError) as exc:
+        print(f"DPI 感知设置失败，继续使用默认坐标: {exc}", file=sys.stderr)
 
 
 def shot(path):
