@@ -65,6 +65,7 @@ import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.WindowPlacement
 import androidx.compose.ui.window.rememberWindowState
 import com.dilinkauto.desktop.DesktopApp
+import com.dilinkauto.desktop.SessionError
 import com.dilinkauto.desktop.SessionState
 import com.dilinkauto.desktop.display.Screens
 import kotlinx.coroutines.delay
@@ -284,9 +285,10 @@ fun DesktopWindow(app: DesktopApp, onClose: () -> Unit) {
                             phoneHost = phoneHost.orEmpty(),
                             reachedStreaming = false,
                             streamingDurationSeconds = null,
-                            error = "已主动断开连接",
+                            error = SessionError.UserDisconnected(),
                             logNotice = logNotice,
                             onReconnect = { app.restart(dpiOverride = null, hwaccelEnabled = null) },
+                            onOpenConnectionSetup = { view = DesktopView.SETUP },
                             onOpenLog = ::openLog,
                             onOpenDisplaySettings = { view = DesktopView.DISPLAY },
                             modifier = Modifier.fillMaxSize(),
@@ -348,6 +350,7 @@ fun DesktopWindow(app: DesktopApp, onClose: () -> Unit) {
                                     error = lastError,
                                     logNotice = logNotice,
                                     onReconnect = { app.restart(dpiOverride = null, hwaccelEnabled = null) },
+                                    onOpenConnectionSetup = { view = DesktopView.SETUP },
                                     onOpenLog = ::openLog,
                                     onOpenDisplaySettings = { view = DesktopView.DISPLAY },
                                     modifier = Modifier.fillMaxSize(),

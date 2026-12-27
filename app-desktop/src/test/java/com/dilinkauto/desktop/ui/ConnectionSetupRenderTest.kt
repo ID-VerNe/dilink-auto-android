@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Density
+import com.dilinkauto.desktop.SessionChannel
+import com.dilinkauto.desktop.SessionError
 import com.dilinkauto.desktop.SessionState
 import com.dilinkauto.desktop.config.ProbeResult
 import com.dilinkauto.desktop.display.DesktopScreen
@@ -116,9 +118,13 @@ class ConnectionSetupRenderTest {
                 phoneHost = "192.168.43.1",
                 reachedStreaming = true,
                 streamingDurationSeconds = 125L,
-                error = "连接超时，手机端已断开",
+                error = SessionError.ChannelDisconnected(
+                    channel = SessionChannel.CONTROL,
+                    technicalDetail = "连接超时，手机端已断开",
+                ),
                 logNotice = null,
                 onReconnect = {},
+                onOpenConnectionSetup = {},
                 onOpenLog = {},
                 onOpenDisplaySettings = {},
             )
@@ -131,9 +137,13 @@ class ConnectionSetupRenderTest {
                 phoneHost = "192.168.43.1",
                 reachedStreaming = true,
                 streamingDurationSeconds = 125L,
-                error = "连接超时",
+                error = SessionError.ChannelDisconnected(
+                    channel = SessionChannel.VIDEO,
+                    technicalDetail = "连接超时",
+                ),
                 logNotice = null,
                 onReconnect = {},
+                onOpenConnectionSetup = {},
                 onOpenLog = {},
                 onOpenDisplaySettings = {},
             )

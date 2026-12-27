@@ -65,6 +65,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.dilinkauto.desktop.SessionError
 import com.dilinkauto.desktop.SessionState
 import com.dilinkauto.desktop.apps.AppEntry
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -569,7 +570,7 @@ internal fun ActionButton(
 internal val NoSessionEnded = MutableStateFlow(false)
 internal val NoHardwareDecode = MutableStateFlow(false)
 internal val NoApps = MutableStateFlow(emptyList<AppEntry>())
-internal val NoLastError = MutableStateFlow<String?>(null)
+internal val NoLastError = MutableStateFlow<SessionError?>(null)
 internal val NoState = MutableStateFlow(SessionState.IDLE)
 internal val NoFirstFrameReceived = MutableStateFlow(false)
 internal val NoReachedStreaming = MutableStateFlow(false)

@@ -265,6 +265,9 @@ class DesktopAppTest {
             val res = appMissingLog.openLogFile()
             assertTrue("日志文件不存在时应返回 Unavailable 并给出路径", res is DesktopApp.LogOpenResult.Unavailable)
             assertEquals(missingLog.absolutePath, res.path)
+            val reason = (res as DesktopApp.LogOpenResult.Unavailable).reason
+            assertFalse("缺失日志提示不得要求编辑 config.json：$reason", reason.contains("config.json"))
+            assertFalse("缺失日志提示不得暴露 log_enabled：$reason", reason.contains("log_enabled"))
         } finally {
             appMissingLog.stop()
         }
@@ -333,6 +336,10 @@ class DesktopAppTest {
                 session.state.value == SessionState.DISCONNECTED
             }
             assertFalse("部署失败（未到过 STREAMING）不得触发自动关窗", session.sessionEnded.value)
+            assertTrue(
+                "未开启 dev_mode 应记录 DeveloperModeDisabled，实际=${session.lastError.value}",
+                session.lastError.value is SessionError.DeveloperModeDisabled,
+            )
             assertTrue(
                 "日志里应有 dev_mode 提示",
                 synchronized(logLines) { logLines.any { it.contains("dev_mode") } },

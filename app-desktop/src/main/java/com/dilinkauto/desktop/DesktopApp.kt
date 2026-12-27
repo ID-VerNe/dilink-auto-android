@@ -5,6 +5,7 @@ import com.dilinkauto.desktop.apps.AppEntry
 import com.dilinkauto.desktop.config.DesktopPaths
 import com.dilinkauto.desktop.config.DesktopSettings
 import com.dilinkauto.desktop.config.DesktopSettingsStore
+import com.dilinkauto.desktop.deploy.AdbDeploy
 import com.dilinkauto.desktop.deploy.AdbDeployer
 import com.dilinkauto.desktop.display.KeepAwake
 import com.dilinkauto.desktop.input.InputSender
@@ -100,8 +101,8 @@ class DesktopApp(
         val streamingDurationSeconds: StateFlow<Long?>,
         /** 当前是否真在用硬解；回退软解后变 false（Phase 5b）。 */
         val hardwareDecode: StateFlow<Boolean>,
-        /** 会话异常终止或中断的原因（恢复卡片显示用）；取消/主动停机保持 null。 */
-        val lastError: StateFlow<String?>,
+        /** 会话异常终止或中断的结构化原因（恢复卡片显示用）；取消/主动停机保持 null。 */
+        val lastError: StateFlow<SessionError?>,
         private val input: InputSender,
     ) {
         /** 输入通道当前是否已连接（供 UI 响应式启用/禁用手机导航控制按钮）。 */
@@ -312,7 +313,7 @@ class DesktopApp(
         if (!target.isFile) {
             return LogOpenResult.Unavailable(
                 path = path,
-                reason = "日志文件尚未生成（请确认 config.json 中 log_enabled 为 true）",
+                reason = "日志文件尚未生成，请在建立连接或出现运行记录后再试",
             )
         }
         val opened = runCatching { openFileWithOs(target) }.getOrDefault(false)
@@ -393,7 +394,7 @@ class DesktopApp(
         val streamingDurationFlow = MutableStateFlow<Long?>(null)
         val hardwareFlow = MutableStateFlow(hwaccel)
         // 恢复卡片显示用：runSession 的 catch 与推流中断原因统一汇聚到 lastError。
-        val errorFlow = MutableStateFlow<String?>(null)
+        val errorFlow = MutableStateFlow<SessionError?>(null)
         service.onSessionError = { errorFlow.value = it }
         val reachedStreaming = java.util.concurrent.atomic.AtomicBoolean(false)
         val streamingStartedAtNanos = java.util.concurrent.atomic.AtomicLong(0L)
@@ -529,23 +530,53 @@ class DesktopApp(
             log.warn(
                 TAG,
                 "手机无 Shizuku（method=${response.connectionMethod}）且未开启 dev_mode —— " +
-                    "无法部署 VD server。请在「连接设置」或「显示」页开启 ADB 开发者模式后重试",
+                    "无法部署 VD server。请前往「连接」页开启 ADB 开发者模式后重试",
             )
-            throw IOException(
-                "未开启 ADB 开发者模式（dev_mode），无法部署 VD server（手机无 Shizuku）。" +
-                    "请点击「连接设置」开启后重试。",
+            throw SessionErrorException(
+                SessionError.DeveloperModeDisabled(
+                    connectionMethod = response.connectionMethod,
+                    technicalDetail = "手机未启用 Shizuku（method=${response.connectionMethod}），且本机未开启 ADB 开发者模式",
+                ),
             )
         }
-        // 对端可控字段的白名单校验（audit D-01，CRITICAL）与 11 参数映射统一由
-        // AdbDeployer.deployFromHandshake 执行；vdWidth/vdHeight 的钳制由 AdbDeploy.plan
-        // 统一走 clampVdDimension（audit D-M4）。
-        adbDeployer.deployFromHandshake(
-            config = config,
-            response = response,
-            localHost = localHost,
-            failureMessage = "ADB 部署 VD server 失败（详见上面的 adb 日志）—— " +
-                "请确认手机已开「无线调试」、与 PC 同网段，且 PC 上有 adb.exe",
-            log = { log.info("adb", it) },
+        // 对端可控字段的白名单校验（audit D-01，CRITICAL）先映射为结构化 SessionError；
+        // 校验通过后由 AdbDeployer.deployFromHandshake 统一执行 11 参数映射与部署，
+        // vdWidth/vdHeight 的钳制由 AdbDeploy.plan 统一走 clampVdDimension（audit D-M4）。
+        validateAdbField(AdbValidationField.ADB_PORT) { AdbDeploy.checkAdbPort(response.adbPort) }
+        validateAdbField(AdbValidationField.JAR_PATH) { AdbDeploy.sanitizeJarPath(response.vdServerJarPath) }
+        validateAdbField(AdbValidationField.JAR_SHA256) { AdbDeploy.checkJarSha256(response.vdServerJarSha256) }
+        try {
+            adbDeployer.deployFromHandshake(
+                config = config,
+                response = response,
+                localHost = localHost,
+                failureMessage = "ADB 部署 VD server 失败（详见上面的 adb 日志）—— " +
+                    "请确认手机已开「无线调试」、与 PC 同网段，且 PC 上有 adb.exe",
+                log = { log.info("adb", it) },
+            )
+        } catch (e: IOException) {
+            throw SessionErrorException(
+                SessionError.AdbDeployFailed(
+                    host = config.phoneHost,
+                    adbPort = response.adbPort,
+                    technicalDetail = "ADB 部署投屏服务失败（${config.phoneHost}:${response.adbPort}）",
+                ),
+                e,
+            )
+        }
+    }
+
+    private inline fun <T> validateAdbField(field: AdbValidationField, block: () -> T): T = try {
+        block()
+    } catch (e: IOException) {
+        val detail = e.message ?: "ADB 字段校验失败：$field"
+        log.warn(TAG, detail)
+        throw SessionErrorException(
+            SessionError.InvalidAdbValidationField(
+                field = field,
+                technicalDetail = detail,
+            ),
+            e,
         )
     }
 

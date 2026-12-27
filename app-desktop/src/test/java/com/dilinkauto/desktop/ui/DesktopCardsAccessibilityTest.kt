@@ -16,6 +16,8 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
@@ -25,6 +27,8 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.dilinkauto.desktop.DesktopApp
+import com.dilinkauto.desktop.SessionChannel
+import com.dilinkauto.desktop.SessionError
 import com.dilinkauto.desktop.SessionState
 import com.dilinkauto.desktop.config.ProbeResult
 import org.junit.Assert.assertTrue
@@ -269,9 +273,13 @@ class DesktopCardsAccessibilityTest {
                         phoneHost = "192.168.43.1",
                         reachedStreaming = true,
                         streamingDurationSeconds = 95L,
-                        error = "连接超时",
+                        error = SessionError.ChannelDisconnected(
+                            channel = SessionChannel.CONTROL,
+                            technicalDetail = "控制通道连接超时",
+                        ),
                         logNotice = null,
                         onReconnect = {},
+                        onOpenConnectionSetup = {},
                         onOpenLog = {},
                         onOpenDisplaySettings = {},
                     )
@@ -283,14 +291,14 @@ class DesktopCardsAccessibilityTest {
         composeRule.onAllNodesWithText("!").assertCountEquals(0)
 
         val reconnect = composeRule.onNodeWithText("重新连接").performScrollTo()
-        val openLog = composeRule.onNodeWithText("打开日志").performScrollTo()
+        val connect = composeRule.onNode(hasText("连接") and hasClickAction()).performScrollTo()
         val settings = composeRule.onNodeWithText("显示设置").performScrollTo()
 
         reconnect.assert(hasButtonRole).assertIsDisplayed()
-        openLog.assert(hasButtonRole).assertIsDisplayed()
+        connect.assert(hasButtonRole).assertIsDisplayed()
         settings.assert(hasButtonRole).assertIsDisplayed()
 
-        // 窄视口 + 200% 字体缩放下，三个按钮通过 FlowRow 自动折行（不横向溢出 320dp）
+        // 窄视口 + 200% 字体缩放下，恢复按钮通过 FlowRow 自动折行（不横向溢出 320dp）
         val reconnectBounds = reconnect.getBoundsInRoot()
         val settingsBounds = settings.getBoundsInRoot()
         val reconnectHeight = reconnectBounds.bottom - reconnectBounds.top
@@ -299,7 +307,7 @@ class DesktopCardsAccessibilityTest {
             reconnectBounds.right <= 320.dp,
         )
         assertTrue(
-            "第三个按钮应自动折行到下一行，实际 top=${settingsBounds.top} vs first top=${reconnectBounds.top}",
+            "后续按钮应自动折行到下一行，实际 top=${settingsBounds.top} vs first top=${reconnectBounds.top}",
             settingsBounds.top > reconnectBounds.top,
         )
         assertTrue(
