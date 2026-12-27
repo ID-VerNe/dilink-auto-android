@@ -35,10 +35,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.dilinkauto.protocol.AppCategory
 import com.dilinkauto.server.ServerApp
-import com.dilinkauto.server.ui.theme.CommunicationColor
-import com.dilinkauto.server.ui.theme.MusicColor
-import com.dilinkauto.server.ui.theme.NavigationColor
-import com.dilinkauto.server.ui.theme.OtherColor
+import com.dilinkauto.server.ui.theme.carColors
 
 @Composable
 fun NavActionButton(
@@ -146,10 +143,10 @@ fun DockShortcutButton(
         AppCategory.OTHER -> Icons.Default.Apps
     }
     val categoryColor = when (shortcut.category) {
-        AppCategory.NAVIGATION -> NavigationColor
-        AppCategory.MUSIC -> MusicColor
-        AppCategory.COMMUNICATION -> CommunicationColor
-        AppCategory.OTHER -> OtherColor
+        AppCategory.NAVIGATION -> MaterialTheme.carColors.categoryNavigation
+        AppCategory.MUSIC -> MaterialTheme.carColors.categoryMusic
+        AppCategory.COMMUNICATION -> MaterialTheme.carColors.categoryCommunication
+        AppCategory.OTHER -> MaterialTheme.carColors.categoryOther
     }
 
     Box(

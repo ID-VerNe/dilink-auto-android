@@ -53,6 +53,14 @@ fun resolveDarkTheme(mode: CarThemeMode, systemInDarkTheme: Boolean): Boolean = 
  * 大触控目标、高对比度、低干扰，日间强光与夜间暗光均可清晰辨识。
  */
 
+/** WCAG 2.2 AA 浅色主题高对比度色值常量（仅文件内使用，不对外暴露）。 */
+private const val LIGHT_OUTLINE_HEX = 0xFF64748BL
+private const val LIGHT_WARNING_HEX = 0xFF92400EL
+private const val LIGHT_CATEGORY_NAVIGATION_HEX = 0xFF1B6E35L
+private const val LIGHT_CATEGORY_MUSIC_HEX = 0xFFAD1457L
+private const val LIGHT_CATEGORY_COMMUNICATION_HEX = 0xFF1565C0L
+private const val LIGHT_CATEGORY_OTHER_HEX = 0xFF4B5563L
+
 val CarDark = darkColorScheme(
     primary = Color(UiPalette.PRIMARY),
     onPrimary = Color(UiPalette.ON_PRIMARY),
@@ -67,6 +75,7 @@ val CarDark = darkColorScheme(
     onSurfaceVariant = Color(UiPalette.ON_SURFACE_VARIANT),
     outline = Color(UiPalette.OUTLINE),
     error = Color(0xFFEF5350),
+    onError = Color(UiPalette.ON_PRIMARY),
 )
 
 val CarLight = lightColorScheme(
@@ -83,7 +92,7 @@ val CarLight = lightColorScheme(
     onSurfaceVariant = Color(0xFF4B5563),
     error = Color(0xFFC62828),
     onError = Color(0xFFFFFFFF),
-    outline = Color(0xFFCBD5E1),
+    outline = Color(LIGHT_OUTLINE_HEX),
 )
 
 /**
@@ -112,30 +121,46 @@ data class CarExtendedColors(
     val info: Color,
     /** 置顶图标语义色（黄/琥珀）。 */
     val pinned: Color,
+    /** 导航类应用占位图标色。 */
+    val categoryNavigation: Color,
+    /** 音乐类应用占位图标色。 */
+    val categoryMusic: Color,
+    /** 通讯类应用占位图标色。 */
+    val categoryCommunication: Color,
+    /** 其他类应用占位图标色。 */
+    val categoryOther: Color,
 )
 
 val CarDarkExtendedColors = CarExtendedColors(
     navBarBackground = Color(0xFF0A0E14),
     chipUnselected = Color(0xFF21262D),
     cardElevated = Color(0xFF1A2332),
-    outlineBorder = Color(0xFF2A2F3A),
+    outlineBorder = Color(UiPalette.OUTLINE),
     divider = Color(0xFFFFFFFF).copy(alpha = 0.1f),
     success = Color(0xFF4CAF50),
     warning = Color(0xFFFFA726),
     info = Color(0xFF64B5F6),
     pinned = Color(0xFFFFD54F),
+    categoryNavigation = Color(0xFF4CAF50),
+    categoryMusic = Color(0xFFE91E63),
+    categoryCommunication = Color(0xFF2196F3),
+    categoryOther = Color(0xFF9E9E9E),
 )
 
 val CarLightExtendedColors = CarExtendedColors(
     navBarBackground = Color(0xFFE4EAF1),
     chipUnselected = Color(0xFFE5EAF0),
     cardElevated = Color(0xFFEAF0F7),
-    outlineBorder = Color(0xFFCBD5E1),
+    outlineBorder = Color(LIGHT_OUTLINE_HEX),
     divider = Color(0xFF111827).copy(alpha = 0.12f),
     success = Color(0xFF1B7A3D),
-    warning = Color(0xFFB45309),
+    warning = Color(LIGHT_WARNING_HEX),
     info = Color(0xFF0277BD),
-    pinned = Color(0xFFB45309),
+    pinned = Color(LIGHT_WARNING_HEX),
+    categoryNavigation = Color(LIGHT_CATEGORY_NAVIGATION_HEX),
+    categoryMusic = Color(LIGHT_CATEGORY_MUSIC_HEX),
+    categoryCommunication = Color(LIGHT_CATEGORY_COMMUNICATION_HEX),
+    categoryOther = Color(LIGHT_CATEGORY_OTHER_HEX),
 )
 
 val LocalCarColors = staticCompositionLocalOf { CarDarkExtendedColors }
@@ -186,36 +211,3 @@ fun CarTheme(
         )
     }
 }
-
-// App category colors (图标占位色，在深浅底色下均具辨识度)
-val NavigationColor = Color(0xFF4CAF50)
-val MusicColor = Color(0xFFE91E63)
-val CommunicationColor = Color(0xFF2196F3)
-val OtherColor = Color(0xFF9E9E9E)
-
-// ── Semantic state colors (audit R3-DRY-06) ──
-// 新调用点请优先使用 MaterialTheme.carColors 下的自适应语义色。
-
-/** Streaming / success indicators (green). */
-val SuccessColor = Color(0xFF4CAF50)
-
-/** Connecting / pending / attention / dev-mode highlights (amber). */
-val WarningColor = Color(0xFFFFA726)
-
-/** Informational icon tint (blue). */
-val InfoColor = Color(0xFF64B5F6)
-
-/** Pinned-item icon tint (yellow). */
-val PinnedColor = Color(0xFFFFD54F)
-
-/** Chrome background of the persistent nav bars / now-playing bar — one step darker than [CarDark]'s background. */
-val NavBarBackgroundColor = Color(0xFF0A0E14)
-
-/** Unselected choice-chip container. */
-val ChipUnselectedColor = Color(0xFF21262D)
-
-/** Elevated card container used by the settings screen. */
-val CardElevatedColor = Color(0xFF1A2332)
-
-/** Unfocused text-field border. */
-val OutlineBorderColor = Color(UiPalette.OUTLINE)
