@@ -1406,9 +1406,6 @@
     </issue>
 
     <issue
-    </issue>
-
-    <issue
         id="UnusedResources"
         message="The resource `R.string.app_manage_hint` appears to be unused"
         errorLine1="    &lt;string name=&quot;app_manage_hint&quot;>Long-press an app to pin, uninstall, or see info&lt;/string>"
