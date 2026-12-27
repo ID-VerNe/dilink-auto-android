@@ -34,7 +34,7 @@ internal enum class KeyboardAction { SHOW, HIDE, NONE }
  */
 internal fun keyboardActionOnBarVisible(
     barVisible: Boolean,
-    wasBarVisible: Boolean
+    wasBarVisible: Boolean,
 ): KeyboardAction = when {
     barVisible && !wasBarVisible -> KeyboardAction.SHOW
     !barVisible && wasBarVisible -> KeyboardAction.HIDE
@@ -50,3 +50,53 @@ internal fun canSendText(draft: String): Boolean {
 /** 发送被服务层接受（已入队）后清空草稿，否则保留草稿供重试。 */
 internal fun draftAfterSendAccepted(draft: String, accepted: Boolean): String =
     if (accepted) "" else draft
+
+/**
+ * 镜像页（[Screen.APP]）底部浮层槽位仲裁状态。
+ *
+ * [CarTextInputOverlay] 与 [NowPlayingOverlay] 共享底部居中区域：文本输入条展开时
+ * 暂存当前 [MiniPlayerMode] 并压制迷你播放器，避免输入条被高 zIndex 播放器遮挡；
+ * 输入条收起后无损恢复此前形态。
+ */
+internal data class MirrorBottomOverlayState(
+    val activeMiniPlayerMode: MiniPlayerMode = MiniPlayerMode.COMPACT,
+    val suspendedMiniPlayerMode: MiniPlayerMode? = null,
+    val nowPlayingVisible: Boolean = true,
+)
+
+/**
+ * 按镜像页文本输入条可见性仲裁底部浮层：
+ * - 输入条可见时暂存先前的 [MiniPlayerMode]（重复进入保持首次暂存值），并隐藏迷你播放器；
+ * - 输入条关闭且此前处于压制态时，恢复暂存的 [MiniPlayerMode] 并重新展示迷你播放器；
+ * - 其余情况保持当前模式并允许展示迷你播放器。
+ */
+internal fun arbitrateMirrorBottomOverlay(
+    current: MirrorBottomOverlayState,
+    textInputBarVisible: Boolean,
+): MirrorBottomOverlayState = when {
+    textInputBarVisible -> {
+        val savedMode = current.suspendedMiniPlayerMode ?: current.activeMiniPlayerMode
+        current.copy(
+            suspendedMiniPlayerMode = savedMode,
+            nowPlayingVisible = false,
+        )
+    }
+    current.suspendedMiniPlayerMode != null -> {
+        MirrorBottomOverlayState(
+            activeMiniPlayerMode = current.suspendedMiniPlayerMode,
+            suspendedMiniPlayerMode = null,
+            nowPlayingVisible = true,
+        )
+    }
+    else -> current.copy(nowPlayingVisible = true)
+}
+
+/** 更新用户手动切换的迷你播放器形态；若正处于压制态则同步更新待恢复形态。 */
+internal fun updateMirrorMiniPlayerMode(
+    current: MirrorBottomOverlayState,
+    mode: MiniPlayerMode,
+): MirrorBottomOverlayState = if (current.suspendedMiniPlayerMode != null) {
+    current.copy(suspendedMiniPlayerMode = mode)
+} else {
+    current.copy(activeMiniPlayerMode = mode)
+}
