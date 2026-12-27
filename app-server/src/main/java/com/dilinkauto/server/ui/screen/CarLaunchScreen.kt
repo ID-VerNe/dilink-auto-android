@@ -77,10 +77,6 @@ import com.dilinkauto.server.ui.LabeledSwitchRow
 import com.dilinkauto.server.ui.ScreenTitle
 import com.dilinkauto.server.ui.SectionHeading
 import com.dilinkauto.server.ui.theme.CarThemeMode
-import com.dilinkauto.server.ui.theme.CardElevatedColor
-import com.dilinkauto.server.ui.theme.OutlineBorderColor
-import com.dilinkauto.server.ui.theme.SuccessColor
-import com.dilinkauto.server.ui.theme.WarningColor
 import com.dilinkauto.server.ui.theme.carColors
 
 /**
@@ -305,7 +301,7 @@ internal fun BrandingSection(compact: Boolean = false) {
                 .size(if (compact) 48.dp else 56.dp)
                 .clip(RoundedCornerShape(12.dp))
                 .background(MaterialTheme.colorScheme.surface)
-                .border(1.dp, OutlineBorderColor, RoundedCornerShape(12.dp)),
+                .border(1.dp, MaterialTheme.carColors.outlineBorder, RoundedCornerShape(12.dp)),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
@@ -371,9 +367,9 @@ private fun ConnectionStatusCard(
                         .size(12.dp)
                         .background(
                             when (state) {
-                                CarConnectionService.State.STREAMING -> SuccessColor
-                                CarConnectionService.State.CONNECTED -> WarningColor
-                                CarConnectionService.State.CONNECTING -> WarningColor
+                                CarConnectionService.State.STREAMING -> MaterialTheme.carColors.success
+                                CarConnectionService.State.CONNECTED -> MaterialTheme.carColors.warning
+                                CarConnectionService.State.CONNECTING -> MaterialTheme.carColors.warning
                                 else -> MaterialTheme.colorScheme.primary
                             },
                             RoundedCornerShape(6.dp),
@@ -501,8 +497,8 @@ private fun ConnectionStatusCard(
                         .fillMaxWidth()
                         .heightIn(min = if (compact) 48.dp else 56.dp),
                     shape = RoundedCornerShape(10.dp),
-                    color = CardElevatedColor,
-                    border = BorderStroke(1.dp, OutlineBorderColor),
+                    color = MaterialTheme.carColors.cardElevated,
+                    border = BorderStroke(1.dp, MaterialTheme.carColors.outlineBorder),
                 ) {
                     Row(
                         modifier = Modifier
@@ -549,16 +545,17 @@ private fun ConnectionStatusCard(
 
 @Composable
 private fun WirelessModeBadge() {
+    val warningColor = MaterialTheme.carColors.warning
     Box(
         modifier = Modifier
             .clip(RoundedCornerShape(50))
-            .background(WarningColor.copy(alpha = 0.16f))
-            .border(1.dp, WarningColor.copy(alpha = 0.6f), RoundedCornerShape(50))
+            .background(warningColor.copy(alpha = 0.16f))
+            .border(1.dp, warningColor.copy(alpha = 0.6f), RoundedCornerShape(50))
             .padding(horizontal = 8.dp, vertical = 3.dp),
     ) {
         Text(
             text = stringResource(R.string.wireless_mode_badge),
-            color = WarningColor,
+            color = warningColor,
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
@@ -777,9 +774,14 @@ private fun LaunchSettingsDrawerBody(
                 },
                 titleStyle = MaterialTheme.typography.titleSmall,
                 titleColor = MaterialTheme.colorScheme.onSurface,
-                descriptionColor = if (devMode) WarningColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                descriptionColor = if (devMode) {
+                    MaterialTheme.carColors.warning
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
                 switchColors = SwitchDefaults.colors(
-                    checkedTrackColor = WarningColor,
+                    checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
+                    checkedTrackColor = MaterialTheme.carColors.warning,
                 ),
             )
 
@@ -817,11 +819,12 @@ private fun LaunchSettingsDrawerBody(
                 descriptionColor = when {
                     audioSwitch.blockReason == AudioSwitchBlockReason.PHONE_UNSUPPORTED ->
                         MaterialTheme.colorScheme.onSurfaceVariant
-                    audioSwitch.checked -> SuccessColor
+                    audioSwitch.checked -> MaterialTheme.carColors.success
                     else -> MaterialTheme.colorScheme.onSurfaceVariant
                 },
                 switchColors = SwitchDefaults.colors(
-                    checkedTrackColor = SuccessColor,
+                    checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
+                    checkedTrackColor = MaterialTheme.carColors.success,
                 ),
             )
 

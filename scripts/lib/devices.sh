@@ -138,8 +138,7 @@ unlock_device() {
   local serial=$1 pin=$2 label=$3
 
   # 0) 先看是不是已经解锁了（幂等）
-  _keyguard_state "$serial"
-  if [ "$?" = "0" ] && \
+  if _keyguard_state "$serial" && \
      [ "$(adb -s "$serial" shell "dumpsys power | grep -oE 'mWakefulness=Awake'" 2>/dev/null | tr -d '\r\n')" = "mWakefulness=Awake" ]; then
     log_ok "$label 已解锁（幂等跳过）"
     return 0
@@ -164,8 +163,8 @@ unlock_device() {
   fi
 
   # 3) 断言真的解锁了（硬失败，见 .plan §4：input 失败是静默的）
-  local i locked=2
-  for i in $(seq 1 10); do
+  local _ locked=2
+  for _ in $(seq 1 10); do
     _keyguard_state "$serial"; locked=$?
     [ "$locked" = "0" ] && break
     sleep 1
@@ -289,7 +288,11 @@ preflight() {
     dphone 'am force-stop com.dilinkauto.client' 2>/dev/null
     sleep 2
     listen9637=$(dphone 'if ss -ltn 2>/dev/null | grep -q ":9637"; then echo Y; else echo N; fi' 2>/dev/null | tr -d '\r\n ')
-    [ "$listen9637" = "N" ] && log_ok "9637 已释放" || log_err "9637 仍被占用"
+    if [ "$listen9637" = "N" ]; then
+      log_ok "9637 已释放"
+    else
+      log_err "9637 仍被占用"
+    fi
   fi
   return 0
 }
@@ -399,7 +402,7 @@ a_to_b_reachable() { # <port>
   out=$(timeout 8 adb -s "$CAR_SERIAL" shell "echo | nc -w 2 $PHONE_IP $1" 2>&1); rc=$?
   # 2026-11-28 实测（issue #173）：Android 9 车机 PATH 里没有 nc，只有 toybox 内建，
   # adb 透传 rc=127。不回落会把「没有探测工具」误判成「端口不可达」而卡住 preflight。
-  if [ "$rc" = "127" ] || printf '%s' "$out" | grep -q 'nc: not found'; then
+  if [ "$rc" = "127" ] || grep -q 'nc: not found' <<< "$out"; then
     out=$(timeout 8 adb -s "$CAR_SERIAL" shell "echo | toybox nc -w 2 $PHONE_IP $1" 2>&1); rc=$?
   fi
   case "$rc" in
@@ -552,7 +555,7 @@ accept_auth_dialog() {
   while [ "$SECONDS" -lt "$deadline" ]; do
     local ui
     ui=$(timeout 10 adb -s "$serial" shell "uiautomator dump /sdcard/ui_auth.xml && cat /sdcard/ui_auth.xml" 2>/dev/null | tr -d '\r')
-    if echo "$ui" | grep -q '允许 USB 调试\|允许调试\|ALLOW USB'; then
+    if grep -q '允许 USB 调试\|允许调试\|ALLOW USB' <<< "$ui"; then
       handled=1
       local cb
       cb=$(echo "$ui" | grep -oE 'text="一律允许[^"]*"[^>]*checkable="true"[^>]*checked="false"[^>]*bounds="\[[0-9,]+\]\[[0-9,]+\]"' | head -1 | grep -oE 'bounds="\[[0-9,]+\]\[[0-9,]+\]"')
@@ -577,7 +580,7 @@ accept_auth_dialog() {
       sleep 2
       local ui2
       ui2=$(timeout 10 adb -s "$serial" shell "uiautomator dump /sdcard/ui_auth.xml && cat /sdcard/ui_auth.xml" 2>/dev/null | tr -d '\r')
-      if ! echo "$ui2" | grep -q '允许 USB 调试\|允许调试\|ALLOW USB'; then
+      if ! grep -q '允许 USB 调试\|允许调试\|ALLOW USB' <<< "$ui2"; then
         log_ok "授权框已处理并消失（$serial）"
         adb -s "$serial" shell rm -f /sdcard/ui_auth.xml > /dev/null 2>&1
         return 0
@@ -594,7 +597,9 @@ accept_auth_dialog() {
 # 调用顺序：parse_roles → preflight → 装 APK → ensure_tcp_adb → 解锁 →
 #           preflight_extended → op_neutral → 场景循环
 check_pkg_installed() { # <serial> <pkg> → 0=已装
-  adb -s "$1" shell pm path "$2" 2>/dev/null | grep -q '^package:'
+  local pkg_out
+  pkg_out=$(adb -s "$1" shell pm path "$2" 2>/dev/null)
+  grep -q '^package:' <<< "$pkg_out"
 }
 
 preflight_extended() {

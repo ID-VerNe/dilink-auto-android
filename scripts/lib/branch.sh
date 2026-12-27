@@ -49,7 +49,7 @@ branch_name() {
     # Release template: body contains ### Version field
     RELEASE_VERSION=$(echo "$ISSUE_BODY" | awk '/### Version/{v=1; next} v && /^[0-9]+\.[0-9]+\.[0-9]+/{print $1; exit} /^[[:space:]]*$/{next} {v=0}' | head -1 || true)
     if [ -n "$RELEASE_VERSION" ]; then
-      RELEASE_TARGET="main"
+      export RELEASE_TARGET="main"
       echo "release/v${RELEASE_VERSION}"
       return
     fi

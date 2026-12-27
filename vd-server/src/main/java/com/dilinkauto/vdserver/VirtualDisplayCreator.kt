@@ -104,7 +104,9 @@ internal class VirtualDisplayCreator(
         if (vd == null) return null
         if (displayId < 0) {
             err("VirtualDisplay created with invalid displayId: $displayId")
-            try { vd.release() } catch (_: Exception) {}
+            try {
+                vd.release()
+            } catch (_: Exception) {}
             return null
         }
         return vd
@@ -129,8 +131,14 @@ internal class VirtualDisplayCreator(
             val bldCtor = bldClass.getDeclaredConstructor(String::class.java, Int::class.javaPrimitiveType, Int::class.javaPrimitiveType, Int::class.javaPrimitiveType)
             bldCtor.isAccessible = true
             val bld = bldCtor.newInstance("DiLinkAutoVD", displayWidth, displayHeight, dpi)
-            bldClass.getDeclaredMethod("setSurface", Surface::class.java).apply { isAccessible = true; invoke(bld, surface) }
-            bldClass.getDeclaredMethod("setFlags", Int::class.javaPrimitiveType).apply { isAccessible = true; invoke(bld, VD_FLAGS) }
+            bldClass.getDeclaredMethod("setSurface", Surface::class.java).apply {
+                isAccessible = true
+                invoke(bld, surface)
+            }
+            bldClass.getDeclaredMethod("setFlags", Int::class.javaPrimitiveType).apply {
+                isAccessible = true
+                invoke(bld, VD_FLAGS)
+            }
             // issue #153-PA：让 VD 的合成节拍与目标 fps 一致，避免内容按物理屏
             // 60/90Hz 反复触发合成。隐藏 Builder 上该方法在部分 ROM 不存在 ——
             // 缺失时只记日志、VD 照常创建，绝不阻断建屏。
@@ -148,23 +156,40 @@ internal class VirtualDisplayCreator(
                 dmgClass.getDeclaredMethod("createVirtualDisplay", cfgClass, cbClass, String::class.java)
             }
             createVd.isAccessible = true
-            val vd = (if (createVd.parameterCount == 4) createVd.invoke(dmg, cfg, null, null, "com.android.shell")
-                else createVd.invoke(dmg, cfg, null, "com.android.shell")) as? VirtualDisplay
+            val vd = (
+                if (createVd.parameterCount == 4) {
+                    createVd.invoke(dmg, cfg, null, null, "com.android.shell")
+                } else {
+                    createVd.invoke(dmg, cfg, null, "com.android.shell")
+                }
+                ) as? VirtualDisplay
             if (vd != null) {
-                displayId = try { vd.display.displayId } catch (_: Exception) { findDisplayId("DiLinkAutoVD") }
+                displayId = try {
+                    vd.display.displayId
+                } catch (_: Exception) {
+                    findDisplayId("DiLinkAutoVD")
+                }
                 log("VD via DisplayManagerGlobal: id=$displayId")
             }
             return vd
-        } catch (e: Exception) { err("DisplayManagerGlobal: ${e.message}"); return null }
+        } catch (e: Exception) {
+            err("DisplayManagerGlobal: ${e.message}")
+            return null
+        }
     }
 
     private fun createViaDisplayManager(surface: Surface): VirtualDisplay? {
         try {
             log("DisplayManager...")
             val ctor = DisplayManager::class.java.getDeclaredConstructor(android.content.Context::class.java)
-            ctor.isAccessible = true; val dm = ctor.newInstance(FakeContext.get())
+            ctor.isAccessible = true
+            val dm = ctor.newInstance(FakeContext.get())
             val vd = dm.createVirtualDisplay("DiLinkAutoVD", displayWidth, displayHeight, dpi, surface, VD_FLAGS)
-            displayId = try { vd.display.displayId } catch (_: Exception) { findDisplayId("DiLinkAutoVD") }
+            displayId = try {
+                vd.display.displayId
+            } catch (_: Exception) {
+                findDisplayId("DiLinkAutoVD")
+            }
             log("VD via DisplayManager: id=$displayId")
             if (shouldApplyRefreshRate(refreshRate)) {
                 // issue #203：公开的 createVirtualDisplay 没有刷新率形参，VD 的显示模式只能
@@ -191,7 +216,10 @@ internal class VirtualDisplayCreator(
                 }
             }
             return vd
-        } catch (e: Exception) { err("DisplayManager: ${e.message}"); return null }
+        } catch (e: Exception) {
+            err("DisplayManager: ${e.message}")
+            return null
+        }
     }
 
     /**
@@ -212,9 +240,15 @@ internal class VirtualDisplayCreator(
      *   显式传入是为 issue #19 的回归钉子留的接缝（测试里不能写 [displayId] 字段）。
      */
     fun ensureDtaAttached(targetDisplayId: Int = displayId) {
-        if (targetDisplayId < 0) { err("DTA check skipped: display id unknown"); return }
+        if (targetDisplayId < 0) {
+            err("DTA check skipped: display id unknown")
+            return
+        }
         when (isDtaAttachedUnderDisplay(targetDisplayId)) {
-            true -> { log("DTA attached — no repair needed"); return }
+            true -> {
+                log("DTA attached — no repair needed")
+                return
+            }
             false -> log("DTA orphaned in Offscreen Hierarchy — repairing via rotation round-trip")
             null -> log("DTA check inconclusive — applying preventive rotation round-trip")
         }
@@ -223,7 +257,10 @@ internal class VirtualDisplayCreator(
             sleepMs(1500)
             execShell("wm user-rotation -d $targetDisplayId lock 0")
             sleepMs(1500)
-            if (isDtaAttachedUnderDisplay(targetDisplayId) == true) { log("DTA repair OK (round ${round + 1})"); return }
+            if (isDtaAttachedUnderDisplay(targetDisplayId) == true) {
+                log("DTA repair OK (round ${round + 1})")
+                return
+            }
             err("DTA still orphaned after repair round ${round + 1}")
         }
         err("DTA repair failed after 2 rounds — car may show a black screen")
@@ -237,14 +274,8 @@ internal class VirtualDisplayCreator(
     private fun isDtaAttachedUnderDisplay(targetDisplayId: Int): Boolean? {
         val injected = layersAttached
         if (injected != null) return injected()
-        val dump = execShellOutput("dumpsys SurfaceFlinger") ?: return null
-        val start = dump.indexOf("Display $targetDisplayId name=")
-        if (start < 0) return null
-        // 区段终点 = 下一个 display 行 / Offscreen Hierarchy 段，取更早者
-        val nextDisplay = Regex("Display \\d+ name=").find(dump, start + 1)?.range?.first ?: -1
-        val offscreen = dump.indexOf("Offscreen Hierarchy", start)
-        val end = listOf(nextDisplay, offscreen).filter { it > start }.minOrNull() ?: dump.length
-        return dump.substring(start, end).contains("DefaultTaskDisplayArea")
+        val dump = execShellOutput(DTA_SURFACE_FLINGER_COMMAND)
+        return parseDtaAttached(dump, targetDisplayId)
     }
 
     /**
@@ -260,7 +291,10 @@ internal class VirtualDisplayCreator(
      * 复位由 PipelineServer teardown 里的 `wm user-rotation -d <id> free` 负责。
      */
     fun lockLandscapeRotation(targetDisplayId: Int = displayId) {
-        if (targetDisplayId < 0) { err("rotation lock skipped: display id unknown"); return }
+        if (targetDisplayId < 0) {
+            err("rotation lock skipped: display id unknown")
+            return
+        }
         execShell("wm user-rotation -d $targetDisplayId lock 0")
         log("Locked VD rotation to 0 (landscape) — portrait apps keep the car's aspect ratio")
     }
@@ -275,7 +309,8 @@ internal class VirtualDisplayCreator(
             // 2147483647 = "永不息屏"哨兵，常量集中在 SessionScreenTimeout（audit S-M10）：
             // DisplayPowerController 读快照/恢复时必须能认出我们自己写的这个值。上次会话
             // 被 SIGKILL / Runtime.halt(1) 异常杀死时，settings 里留着的就是它。
-            execShell("settings put system screen_off_timeout ${SessionScreenTimeout.SESSION_TIMEOUT_SENTINEL}"); log("Screen timeout disabled")
+            execShell("settings put system screen_off_timeout ${SessionScreenTimeout.SESSION_TIMEOUT_SENTINEL}")
+            log("Screen timeout disabled")
             execShell("settings put system lift_wakeup_enabled 0")
             execShell("settings put system proximity_wakeup_enabled 0")
         } catch (_: Exception) {}
@@ -285,6 +320,29 @@ internal class VirtualDisplayCreator(
         val out = execShellOutput("dumpsys display 2>/dev/null | grep -A 5 '$name' | grep 'mDisplayId=' | head -1")?.trim() ?: return -1
         return Regex("mDisplayId=(\\d+)").find(out)?.groupValues?.get(1)?.toIntOrNull() ?: -1
     }
+}
+
+/**
+ * 在 shell 侧过滤 `dumpsys SurfaceFlinger` 输出，仅保留各 Display 区段头、
+ * `DefaultTaskDisplayArea` 与 `Offscreen Hierarchy` 行，避免启动期回传数百 KB 至数 MB 完整 dump。
+ */
+internal const val DTA_SURFACE_FLINGER_COMMAND =
+    "dumpsys SurfaceFlinger 2>/dev/null | grep -E 'Display [0-9]+ name=|DefaultTaskDisplayArea|Offscreen Hierarchy'"
+
+/**
+ * 解析 SurfaceFlinger 层树（完整或经 [DTA_SURFACE_FLINGER_COMMAND] 过滤），判断目标 display
+ * 子树内是否挂有 `DefaultTaskDisplayArea`。
+ *
+ * @return true = 健康；false = 孤立在 Offscreen Hierarchy 或缺失；null = dump 不可用或未找到目标 display 段。
+ */
+internal fun parseDtaAttached(dump: String?, targetDisplayId: Int): Boolean? {
+    val start = dump?.indexOf("Display $targetDisplayId name=") ?: -1
+    if (dump == null || start < 0) return null
+    // 区段终点 = 下一个 display 行 / Offscreen Hierarchy 段，取更早者
+    val nextDisplay = Regex("Display \\d+ name=").find(dump, start + 1)?.range?.first ?: -1
+    val offscreen = dump.indexOf("Offscreen Hierarchy", start)
+    val end = listOf(nextDisplay, offscreen).filter { it > start }.minOrNull() ?: dump.length
+    return dump.substring(start, end).contains("DefaultTaskDisplayArea")
 }
 
 /**
@@ -404,4 +462,3 @@ internal fun applySurfaceFrameRate(
         false
     }
 }
-
