@@ -6,13 +6,12 @@ import android.os.Build
 import android.util.Log
 import com.dilinkauto.server.BuildConfig
 import com.dilinkauto.server.service.BydPermissionContext
-import com.dilinkauto.server.service.shouldGrantBydPermission
 import java.lang.reflect.Field
 import java.lang.reflect.Modifier
-import java.lang.reflect.Proxy as JavaProxy
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.roundToInt
+import java.lang.reflect.Proxy as JavaProxy
 
 /**
  * 车机侧 BYDAuto 车辆数据探针：issue #188 立单，issue #195 增补对照实验。
@@ -984,4 +983,3 @@ internal fun decideSubscribeVerdict(evidence: BydSubscribeEvidence): String {
 /** 解析 `ok:<int>`；`err:` / `skip(...)` 一律 `null`（= 该 lane 没拿到数）。 */
 internal fun parseProbeInt(raw: String?): Int? =
     raw?.removePrefix("ok:")?.trim()?.toIntOrNull()
-

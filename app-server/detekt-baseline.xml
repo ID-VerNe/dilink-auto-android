@@ -678,15 +678,11 @@
     <ID>UnusedParameter:BydVehicleProbeTest.kt$SubscribingDevice$area: Int</ID>
     <ID>UnusedParameter:BydVehicleProbeTest.kt$SubscribingDevice.Companion$context: android.content.Context</ID>
     <ID>UnusedParameter:BydVehicleProbeTest.kt$ThrowingDevice.Companion$context: android.content.Context</ID>
-    <ID>UnusedPrivateMember:CarAdbTrackerDetachTest.kt$CarAdbTrackerDetachTest$private fun getField(obj: Any, name: String): Any?</ID>
-    <ID>UnusedPrivateMember:CarAdbTrackerDetachTest.kt$CarAdbTrackerDetachTest$private fun setField(obj: Any, name: String, value: Any?)</ID>
-    <ID>UnusedPrivateProperty:AltitudeProvider.kt$AltitudeProvider$private val scope: CoroutineScope</ID>
     <ID>UnusedPrivateProperty:BydVehicleProbeTest.kt$MixedContextDevice$private val mContext: android.content.Context</ID>
     <ID>UnusedPrivateProperty:BydVehicleProbeTest.kt$MixedContextDevice$private val mOther: android.content.Context</ID>
     <ID>UnusedPrivateProperty:BydVehicleProbeTest.kt$RealDeniedDevice$private val mContext: android.content.Context</ID>
     <ID>UnusedPrivateProperty:BydVehicleProbeTest.kt$StoredContextDevice$private val mContext: android.content.Context</ID>
     <ID>UnusedPrivateProperty:BydVehicleProbeTest.kt$SwappedContextDevice$private val mContext: android.content.Context</ID>
-    <ID>UnusedPrivateProperty:HomeScreen.kt$val onTogglePhoneScreen = remember(service) { { service.setPhoneScreenHidden(!service.phoneScreenHidden.value) } }</ID>
     <ID>UseCheckOrError:AudioFocusPolicyTest.kt$AudioFocusPolicyTest.&lt;no name provided&gt;$throw IllegalStateException("simulated AudioManager failure")</ID>
     <ID>UseCheckOrError:CodecLifecycleLedgerTest.kt$CodecLifecycleLedgerTest$throw IllegalStateException("release")</ID>
     <ID>UseCheckOrError:CodecLifecycleLedgerTest.kt$CodecLifecycleLedgerTest$throw IllegalStateException("stop")</ID>

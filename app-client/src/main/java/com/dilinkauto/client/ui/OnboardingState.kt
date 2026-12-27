@@ -124,7 +124,9 @@ internal class OnboardingState(
         suppressAutoAdvance = false
         pollJob?.cancel()
         pollJob = scope.launch {
-            for (i in 0..30) {
+            var attempt = 0
+            while (attempt <= 30) {
+                attempt++
                 delay(300)
                 val granted = when (stepId) {
                     OnboardingStepId.ALL_FILES -> PermissionChecker.hasAllFilesAccess()

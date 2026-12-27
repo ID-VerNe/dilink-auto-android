@@ -9,7 +9,6 @@ import android.content.pm.PackageManager
 import android.hardware.display.DisplayManager
 import android.os.Build
 import android.os.Process
-import java.lang.reflect.Constructor
 
 /**
  * Fake Context for use in app_process.
@@ -24,13 +23,13 @@ class FakeContext private constructor() : ContextWrapper(SYSTEM_CONTEXT) {
     companion object {
         private const val PACKAGE_NAME = "com.android.shell"
 
-        private lateinit var ACTIVITY_THREAD: Any
-        private lateinit var ACTIVITY_THREAD_CLASS: Class<*>
+        private lateinit var activityThread: Any
+        private lateinit var activityThreadClass: Class<*>
 
         private val SYSTEM_CONTEXT: Context by lazy {
             try {
-                val method = ACTIVITY_THREAD_CLASS.getDeclaredMethod("getSystemContext")
-                method.invoke(ACTIVITY_THREAD) as Context
+                val method = activityThreadClass.getDeclaredMethod("getSystemContext")
+                method.invoke(activityThread) as Context
             } catch (e: Exception) {
                 System.err.println("[FakeContext] getSystemContext failed: ${e.message}")
                 throw RuntimeException(e)
@@ -43,21 +42,21 @@ class FakeContext private constructor() : ContextWrapper(SYSTEM_CONTEXT) {
                     android.os.Looper.prepareMainLooper()
                 }
 
-                ACTIVITY_THREAD_CLASS = Class.forName("android.app.ActivityThread")
+                activityThreadClass = Class.forName("android.app.ActivityThread")
 
-                val ctor = ACTIVITY_THREAD_CLASS.getDeclaredConstructor()
+                val ctor = activityThreadClass.getDeclaredConstructor()
                 ctor.isAccessible = true
-                ACTIVITY_THREAD = ctor.newInstance()
+                activityThread = ctor.newInstance()
 
-                ACTIVITY_THREAD_CLASS
+                activityThreadClass
                     .getDeclaredField("sCurrentActivityThread")
                     .apply { isAccessible = true }
-                    .set(null, ACTIVITY_THREAD)
+                    .set(null, activityThread)
 
-                ACTIVITY_THREAD_CLASS
+                activityThreadClass
                     .getDeclaredField("mSystemThread")
                     .apply { isAccessible = true }
-                    .setBoolean(ACTIVITY_THREAD, true)
+                    .setBoolean(activityThread, true)
 
                 if (Build.VERSION.SDK_INT >= 31) {
                     fillConfigurationController()
@@ -75,12 +74,12 @@ class FakeContext private constructor() : ContextWrapper(SYSTEM_CONTEXT) {
                 val activityThreadInternalClass = Class.forName("android.app.ActivityThreadInternal")
                 val ctor = configControllerClass.getDeclaredConstructor(activityThreadInternalClass)
                 ctor.isAccessible = true
-                val configController = ctor.newInstance(ACTIVITY_THREAD)
+                val configController = ctor.newInstance(activityThread)
 
-                ACTIVITY_THREAD_CLASS
+                activityThreadClass
                     .getDeclaredField("mConfigurationController")
                     .apply { isAccessible = true }
-                    .set(ACTIVITY_THREAD, configController)
+                    .set(activityThread, configController)
             } catch (t: Throwable) {
                 System.err.println("[FakeContext] fillConfigurationController failed (non-fatal): ${t.message}")
             }
@@ -100,10 +99,10 @@ class FakeContext private constructor() : ContextWrapper(SYSTEM_CONTEXT) {
                     .apply { isAccessible = true }
                     .set(appBindData, appInfo)
 
-                ACTIVITY_THREAD_CLASS
+                activityThreadClass
                     .getDeclaredField("mBoundApplication")
                     .apply { isAccessible = true }
-                    .set(ACTIVITY_THREAD, appBindData)
+                    .set(activityThread, appBindData)
             } catch (t: Throwable) {
                 System.err.println("[FakeContext] fillAppInfo failed (non-fatal): ${t.message}")
             }

@@ -25,7 +25,6 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -34,13 +33,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.toComposeImageBitmap
-import androidx.compose.ui.input.key.isShiftPressed
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.key.type
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -316,44 +309,13 @@ private fun AppSearchField(
     onValueChange: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val focusManager = LocalFocusManager.current
-    val shape = RoundedCornerShape(8.dp)
-    Box(
-        modifier = modifier
-            .height(36.dp)
-            .accessibleFocusRing(shape)
-            .clip(shape)
-            .background(Palette.InputSurface)
-            .border(1.dp, Palette.Divider, shape)
-            .padding(horizontal = 12.dp),
-        contentAlignment = Alignment.CenterStart,
-    ) {
-        if (value.isEmpty()) {
-            BasicText(
-                text = "搜索应用",
-                style = TextStyle(color = Palette.TextDim, fontSize = 13.sp),
-                modifier = Modifier.clearAndSetSemantics {},
-            )
-        }
-        BasicTextField(
-            value = value,
-            onValueChange = onValueChange,
-            singleLine = true,
-            textStyle = TextStyle(color = Palette.Text, fontSize = 13.sp),
-            cursorBrush = SolidColor(Palette.Accent),
-            modifier = Modifier
-                .fillMaxWidth()
-                .semantics { contentDescription = "搜索应用" }
-                .onPreviewKeyEvent { event ->
-                    handleTabFocusTraversal(
-                        key = event.key,
-                        eventType = event.type,
-                        isShiftPressed = event.isShiftPressed,
-                        moveFocus = focusManager::moveFocus,
-                    )
-                },
-        )
-    }
+    TextInputField(
+        value = value,
+        onValueChange = onValueChange,
+        contentDescription = "搜索应用",
+        placeholder = "搜索应用",
+        modifier = modifier,
+    )
 }
 
 @Suppress("FunctionNaming")
