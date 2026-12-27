@@ -1,6 +1,5 @@
 package com.dilinkauto.vdserver
 
-import android.opengl.EGL14
 import android.opengl.EGLDisplay
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -18,7 +17,7 @@ class GlPipelineResourceTest {
             encodeHeight = 1080,
             fps = 30,
             frameIntervalNanos = 33_333_333L,
-            bitrate = 8_000_000
+            bitrate = 8_000_000,
         )
 
         val dummyDisplay = EGLDisplay::class.java.getDeclaredConstructor().apply { isAccessible = true }.newInstance()
@@ -33,7 +32,7 @@ class GlPipelineResourceTest {
             deleteTextures = { deletedTexture.set(it) },
             terminateDisplay = {
                 if (it === dummyDisplay) terminatedDisplay.set(true)
-            }
+            },
         )
 
         assertEquals("必须释放着色器程序", 101, deletedProgram.get())
@@ -48,7 +47,7 @@ class GlPipelineResourceTest {
         pipeline.cleanup(
             deleteProgram = { deletedProgram.set(it) },
             deleteTextures = { deletedTexture.set(it) },
-            terminateDisplay = { terminatedDisplay.set(true) }
+            terminateDisplay = { terminatedDisplay.set(true) },
         )
 
         assertEquals(0, deletedProgram.get())

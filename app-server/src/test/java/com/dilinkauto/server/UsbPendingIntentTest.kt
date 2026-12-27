@@ -1,13 +1,8 @@
 package com.dilinkauto.server
 
-import android.content.Intent
 import android.hardware.usb.UsbDevice
-import android.hardware.usb.UsbManager
-import android.os.Parcelable
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
-import java.lang.reflect.Constructor
 
 class UsbPendingIntentTest {
 

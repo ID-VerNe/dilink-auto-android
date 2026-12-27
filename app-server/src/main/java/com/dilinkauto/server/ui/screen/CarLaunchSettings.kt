@@ -198,39 +198,11 @@ internal fun SettingSection(
 
         // Preset chips — FlowRow so a longer translation or a narrow viewport
         // wraps onto a second line instead of overflowing the card edge.
-        FlowRow(
-            modifier = Modifier
-                .fillMaxWidth()
-                .selectableGroup(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            presets.forEach { (label, value) ->
-                val isSelected = selectedPresetValue == value
-                Button(
-                    onClick = { onValueChange(value) },
-                    shape = RoundedCornerShape(8.dp),
-                    border = if (isSelected) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.carColors.chipUnselected,
-                        // 选中态严格使用 onPrimary，避免浅色主色按钮上出现低对比度文字（audit UX-03）。
-                        contentColor = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    ),
-                    // 车机触控下限 48dp，使用 sizeIn/widthIn/heightIn 允许大字号缩放时自适应增高不裁字。
-                    modifier = Modifier
-                        .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
-                        .widthIn(min = 48.dp)
-                        .heightIn(min = 48.dp)
-                        .semantics {
-                            selected = isSelected
-                            role = Role.RadioButton
-                        },
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                ) {
-                    Text(label, style = MaterialTheme.typography.labelSmall, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal)
-                }
-            }
-        }
+        SelectableRadioChipRow(
+            options = presets,
+            selectedValue = selectedPresetValue,
+            onSelect = onValueChange,
+        )
 
         Spacer(Modifier.height(4.dp))
         Text(
@@ -255,27 +227,79 @@ internal fun SettingSection(
 }
 
 /**
+ * 可选单选芯片组：统一提供 `selectableGroup()`、`Role.RadioButton`、`selected` 状态与
+ * `48dp` 最小可扩展触控高度（WCAG 2.2 SC 4.1.2 / SC 1.4.4），供 [SettingSection] 与 [ThemeModeSection] 共用。
+ */
+@Suppress("FunctionNaming")
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun <T> SelectableRadioChipRow(
+    options: List<Pair<String, T>>,
+    selectedValue: T,
+    onSelect: (T) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    FlowRow(
+        modifier = modifier
+            .fillMaxWidth()
+            .selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        options.forEach { (label, value) ->
+            val isSelected = selectedValue == value
+            Button(
+                onClick = { onSelect(value) },
+                shape = RoundedCornerShape(8.dp),
+                border = if (isSelected) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.carColors.chipUnselected,
+                    // 选中态严格使用 onPrimary，避免浅色主色按钮上出现低对比度文字（audit UX-03）。
+                    contentColor = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                ),
+                // 车机触控下限 48dp，使用 sizeIn/widthIn/heightIn 允许大字号缩放时自适应增高不裁字。
+                modifier = Modifier
+                    .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                    .widthIn(min = 48.dp)
+                    .heightIn(min = 48.dp)
+                    .semantics {
+                        selected = isSelected
+                        role = Role.RadioButton
+                    },
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+            ) {
+                Text(
+                    label,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                )
+            }
+        }
+    }
+}
+
+/**
  * 昼夜主题一键切换行（自动 / 浅色 / 深色）。
  *
- * 复用与 [SettingSection] 一致的芯片按钮视觉与 onPrimary 高对比度规则，
+ * 复用与 [SettingSection] 一致的 [SelectableRadioChipRow] 单选芯片语义、onPrimary 高对比度与 48dp 可扩展高度，
  * 选中后立即写入 [com.dilinkauto.server.service.CarPrefs.themeMode] 并触发全界面重组。
  */
-@OptIn(ExperimentalLayoutApi::class)
+@Suppress("FunctionNaming")
 @Composable
 internal fun ThemeModeSection(
     selectedMode: CarThemeMode,
     onModeChange: (CarThemeMode) -> Unit,
 ) {
     val options = listOf(
-        CarThemeMode.AUTO to stringResource(R.string.theme_mode_auto),
-        CarThemeMode.LIGHT to stringResource(R.string.theme_mode_light),
-        CarThemeMode.DARK to stringResource(R.string.theme_mode_dark),
+        stringResource(R.string.theme_mode_auto) to CarThemeMode.AUTO,
+        stringResource(R.string.theme_mode_light) to CarThemeMode.LIGHT,
+        stringResource(R.string.theme_mode_dark) to CarThemeMode.DARK,
     )
-    val currentLabel = options.first { it.first == selectedMode }.second
+    val currentLabel = options.first { it.second == selectedMode }.first
 
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
+            SectionHeading(
                 stringResource(R.string.theme_mode_title),
                 color = MaterialTheme.colorScheme.onSurface,
                 style = MaterialTheme.typography.titleSmall,
@@ -286,6 +310,7 @@ internal fun ThemeModeSection(
                 color = MaterialTheme.carColors.warning,
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.Bold,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             )
         }
         Spacer(Modifier.height(2.dp))
@@ -295,54 +320,10 @@ internal fun ThemeModeSection(
             style = MaterialTheme.typography.bodySmall,
         )
         Spacer(Modifier.height(8.dp))
-        FlowRow(
-            modifier = Modifier
-                .fillMaxWidth()
-                .selectableGroup(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            options.forEach { (mode, label) ->
-                ThemeModeChip(
-                    label = label,
-                    isSelected = selectedMode == mode,
-                    onClick = { onModeChange(mode) },
-                )
-            }
-        }
-    }
-}
-
-@Suppress("FunctionNaming")
-@Composable
-private fun ThemeModeChip(
-    label: String,
-    isSelected: Boolean,
-    onClick: () -> Unit,
-) {
-    Button(
-        onClick = onClick,
-        shape = RoundedCornerShape(8.dp),
-        border = if (isSelected) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-        colors = ButtonDefaults.buttonColors(
-            containerColor = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.carColors.chipUnselected,
-            contentColor = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-        ),
-        // 与 SettingSection 对齐：车机触控下限 48dp，允许 200% 字体缩放自适应增高不裁字。
-        modifier = Modifier
-            .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
-            .widthIn(min = 48.dp)
-            .heightIn(min = 48.dp)
-            .semantics {
-                selected = isSelected
-                role = Role.RadioButton
-            },
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-    ) {
-        Text(
-            label,
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+        SelectableRadioChipRow(
+            options = options,
+            selectedValue = selectedMode,
+            onSelect = onModeChange,
         )
     }
 }

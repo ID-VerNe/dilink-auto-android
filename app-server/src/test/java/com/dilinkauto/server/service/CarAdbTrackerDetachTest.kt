@@ -1,12 +1,10 @@
 package com.dilinkauto.server.service
 
-import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbManager
 import com.dilinkauto.protocol.adb.UsbAdbConnection
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -29,9 +27,10 @@ class CarAdbTrackerDetachTest {
 
     private class FakeDetachIntent(
         private val actionStr: String,
-        private val device: UsbDevice?
+        private val device: UsbDevice?,
     ) : Intent(actionStr) {
         override fun getAction(): String = actionStr
+
         @Suppress("UNCHECKED_CAST")
         override fun <T : android.os.Parcelable?> getParcelableExtra(name: String?): T? {
             if (name == UsbManager.EXTRA_DEVICE) {
@@ -51,7 +50,7 @@ class CarAdbTrackerDetachTest {
 
     private fun createTracker(
         context: Context,
-        onUsbDetachedMidSession: () -> Unit = {}
+        onUsbDetachedMidSession: () -> Unit = {},
     ): CarAdbTracker {
         val carPrefs = allocateInstance(CarPrefs::class.java)
         return CarAdbTracker(
@@ -89,35 +88,6 @@ class CarAdbTrackerDetachTest {
             cls = cls.superclass
         }
         return dev
-    }
-
-    private fun setField(obj: Any, name: String, value: Any?) {
-        var cls: Class<*>? = obj.javaClass
-        while (cls != null) {
-            try {
-                val f = cls.getDeclaredField(name)
-                f.isAccessible = true
-                f.set(obj, value)
-                return
-            } catch (_: NoSuchFieldException) {
-                cls = cls.superclass
-            }
-        }
-        throw NoSuchFieldException(name)
-    }
-
-    private fun getField(obj: Any, name: String): Any? {
-        var cls: Class<*>? = obj.javaClass
-        while (cls != null) {
-            try {
-                val f = cls.getDeclaredField(name)
-                f.isAccessible = true
-                return f.get(obj)
-            } catch (_: NoSuchFieldException) {
-                cls = cls.superclass
-            }
-        }
-        throw NoSuchFieldException(name)
     }
 
     @Test

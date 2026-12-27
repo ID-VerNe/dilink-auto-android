@@ -1,7 +1,6 @@
 package com.dilinkauto.vdserver
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.concurrent.CopyOnWriteArrayList
@@ -35,14 +34,17 @@ Display #7 (activities from top to bottom):
             },
             displayId = { 7 },
             repairLayerTree = { layerRepairs.incrementAndGet() },
-            healVerifyMs = 10L
+            healVerifyMs = 10L,
         )
 
         healer.healDisplay()
         waitFor { layerRepairs.get() > 0 }
-        assertTrue("已可见时不执行 am start 或 move-stack", execOuts.none {
-            it.startsWith("am start") || it.startsWith("am display move-stack")
-        })
+        assertTrue(
+            "已可见时不执行 am start 或 move-stack",
+            execOuts.none {
+                it.startsWith("am start") || it.startsWith("am display move-stack")
+            },
+        )
         assertEquals(1, layerRepairs.get())
     }
 
@@ -61,15 +63,15 @@ Display #7 (activities from top to bottom):
             },
             displayId = { 7 },
             repairLayerTree = { layerRepairs.incrementAndGet() },
-            healVerifyMs = 10L
+            healVerifyMs = 10L,
         )
 
         healer.healDisplay()
         waitFor { execOuts.any { it.startsWith("am start --display 7 --task") } }
         assertTrue(
             execOuts.contains(
-                "am start --display 7 --task 34033 -n 'com.autonavi.minimap/com.autonavi.map.activity.SplashActivity'"
-            )
+                "am start --display 7 --task 34033 -n 'com.autonavi.minimap/com.autonavi.map.activity.SplashActivity'",
+            ),
         )
     }
 

@@ -27,7 +27,7 @@ class ConnectionBackpressureTest {
             var rejectedCount = 0
             val dummyPayload = ByteArray(1024) { 1 }
 
-            for (i in 0 until 200) {
+            repeat(200) {
                 val accepted = clientConn.sendVideo(VideoMsg.FRAME, dummyPayload)
                 if (accepted) {
                     acceptedCount++

@@ -1,6 +1,5 @@
 package com.dilinkauto.client.service
 
-import android.content.Context
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import com.dilinkauto.client.FileLog
@@ -17,7 +16,7 @@ import com.dilinkauto.client.FileLog
  */
 internal class AllowlistSeeder(
     private val packagesKey: String = AllowlistRepository.KEY_PACKAGES,
-    private val configuredKey: String = AllowlistRepository.KEY_CONFIGURED
+    private val configuredKey: String = AllowlistRepository.KEY_CONFIGURED,
 ) {
 
     /**
@@ -46,13 +45,13 @@ internal class AllowlistSeeder(
 
         /** Common map apps pre-seeded on first run. */
         val DEFAULT_MAP_PACKAGES = setOf(
-            "com.baidu.BaiduMap",            // Baidu Maps
-            "com.autonavi.minimap",          // AMap (Gaode)
+            "com.baidu.BaiduMap", // Baidu Maps
+            "com.autonavi.minimap", // AMap (Gaode)
             "com.google.android.apps.maps", // Google Maps
-            "com.waze",                      // Waze
-            "com.soso.map",                  // Sogou Map
-            "com.tencent.map",               // Tencent Map
-            "com.mapabc.mapabc"              // Mapabc
+            "com.waze", // Waze
+            "com.soso.map", // Sogou Map
+            "com.tencent.map", // Tencent Map
+            "com.mapabc.mapabc", // Mapabc
         )
     }
 }

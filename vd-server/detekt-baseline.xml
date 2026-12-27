@@ -242,7 +242,7 @@
     <ID>ReturnCount:AdaptiveBitrate.kt$AdaptiveBitrate$fun onFrameWritten(writeNanos: Long): Boolean</ID>
     <ID>ReturnCount:AudioPipeline.kt$AudioPipeline$@SuppressLint("MissingPermission") private fun createRecord(): AudioRecord?</ID>
     <ID>ReturnCount:AudioPipeline.kt$AudioPipeline$fun start(): Boolean</ID>
-    <ID>ReturnCount:AudioPipeline.kt$AudioPipeline$private fun queuePcm( enc: MediaCodec, pcm: ByteArray, len: Int, frameIndex: Long, pacingSilence: Boolean )</ID>
+    <ID>ReturnCount:AudioPipeline.kt$AudioPipeline$private fun queuePcm( enc: MediaCodec, pcm: ByteArray, len: Int, frameIndex: Long, pacingSilence: Boolean, )</ID>
     <ID>ReturnCount:AudioSendPacer.kt$AudioSendPacer$fun tryAcquire(nowNanos: Long): Boolean</ID>
     <ID>ReturnCount:CarCommandRouter.kt$CarCommandRouter$fun dispatch(f: FrameCodec.Frame)</ID>
     <ID>ReturnCount:CarCommandRouter.kt$CarCommandRouter$fun ensureDisplayHasContent(id: Int)</ID>
@@ -314,8 +314,6 @@
     <ID>TooManyFunctions:CarCommandRouter.kt$CarCommandRouter</ID>
     <ID>TooManyFunctions:DisplayPowerController.kt$DisplayPowerController</ID>
     <ID>TooManyFunctions:PipelineServer.kt$PipelineServer</ID>
-    <ID>UnusedParameter:GlPipelineFrameFormatTest.kt$GlPipelineFrameFormatTest$payloadSize: Int</ID>
-    <ID>UnusedPrivateProperty:CarCommandRouter.kt$CarCommandRouter$attempt</ID>
     <ID>UseCheckOrError:VirtualDisplayRefreshRateTest.kt$VirtualDisplayRefreshRateTest.ThrowingBuilder$throw IllegalStateException("setRefreshRate($r) rejected by ROM")</ID>
     <ID>WildcardImport:TouchInjector.kt$import com.dilinkauto.protocol.*</ID>
   </CurrentIssues>

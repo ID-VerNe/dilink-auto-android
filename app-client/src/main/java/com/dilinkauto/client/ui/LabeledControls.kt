@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
@@ -16,14 +17,19 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchColors
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.dilinkauto.client.R
 
 /**
  * 合并无障碍语义的开关行：整行通过 [Modifier.toggleable] 暴露 [Role.Switch] 与开关状态，
@@ -121,5 +127,34 @@ fun LabeledRadioRow(
         )
         Spacer(Modifier.width(8.dp))
         Text(text = label)
+    }
+}
+
+/**
+ * 可展开/折叠区域的共享披露按钮：通过 [stateDescription] 向无障碍服务暴露当前
+ * 展开或折叠状态（WCAG 2.2 SC 4.1.2）。
+ */
+@Suppress("FunctionNaming")
+@Composable
+fun DisclosureTextButton(
+    expanded: Boolean,
+    onClick: () -> Unit,
+    label: String,
+    modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = ButtonDefaults.TextButtonContentPadding,
+) {
+    val stateText = stringResource(
+        if (expanded) R.string.disclosure_expanded else R.string.disclosure_collapsed,
+    )
+    TextButton(
+        onClick = onClick,
+        modifier = modifier.semantics { stateDescription = stateText },
+        contentPadding = contentPadding,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.primary,
+        )
     }
 }

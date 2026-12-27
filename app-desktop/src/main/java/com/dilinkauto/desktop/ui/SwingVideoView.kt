@@ -13,12 +13,16 @@ import java.awt.event.KeyEvent
 import java.awt.event.MouseAdapter
 import java.awt.event.MouseEvent
 import java.awt.event.MouseMotionAdapter
+import java.awt.event.MouseWheelEvent
+import java.awt.event.MouseWheelListener
 import java.awt.image.BufferedImage
 import java.awt.image.DataBufferByte
 import java.awt.image.DataBufferInt
 import javax.accessibility.AccessibleContext
 import javax.accessibility.AccessibleRole
 import javax.swing.JComponent
+import javax.swing.Timer
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
@@ -38,9 +42,12 @@ import kotlin.math.roundToInt
  *
  * 键盘无障碍（WCAG 2.2 SC 2.1.1 / 2.1.2 / 2.4.7 / 1.4.11）：
  *  - 开启 `isFocusable` 与 `focusTraversalKeysEnabled`，保证 `Tab` / `Shift+Tab` 可顺畅进出 AWT 组件；
- *  - 持有键盘焦点时绘制 2px `#FFFFFF` 焦点边框与归一化准星（鼠标用户未聚焦时不遮挡画面）；
+ *  - 区分输入模态：鼠标点击获取焦点后快捷键立即可用但不绘制准星；`Tab` 切入或按下方向键时
+ *    绘制 2px `#FFFFFF` 焦点边框与归一化准星；
+ *  - 鼠标支持左键点击/拖拽、滚轮纵向滑动（EDT 合并串行化）、右键返回、中键主页；
  *  - 方向键（`Shift+方向键` 精细步进）移动准星，`Enter`/`Space` 发送点击，
- *    `PageUp`/`PageDown` 发送纵向滑动，`Escape` 触发返回，`Alt+Home` 触发主页，`F11` 切换全屏。
+ *    `PageUp`/`PageDown` 发送纵向滑动，`Escape` 触发返回，`Alt+Home` 触发主页，
+ *    `F11` 切换全屏，`F1` 切换快捷键面板。
  */
 class SwingVideoView(
     private val onTouchDown: (Float, Float) -> Unit = { _, _ -> },
@@ -50,6 +57,10 @@ class SwingVideoView(
     private val onGoHome: () -> Unit = {},
     @Volatile var onToggleFullscreen: () -> Unit = {},
 ) : JComponent() {
+
+    /** 切换快捷键参考抽屉回调（由宿主 `SwingPanel` 注入，处理 AWT 焦点下的 F1）。 */
+    @Volatile
+    var onToggleShortcuts: () -> Unit = {}
 
     /**
      * 写缓冲串行锁：若多个非 EDT 线程并发调用 [setFrame]，用它保护 [writeBuffer]
@@ -82,6 +93,30 @@ class SwingVideoView(
     /** 手势是否已开始（左键在内容区内按下）。 */
     private var dragging = false
 
+    /**
+     * 滚轮事件合并状态（仅在 EDT 读写）：
+     * 快速连续滚动时在 [WHEEL_COALESCE_DELAY_MS] 内累加刻度，统一串行派发一次
+     * `TOUCH_DOWN → TOUCH_MOVE_BATCH → TOUCH_UP`，避免单指 `InputSender` 序列重叠。
+     */
+    private var pendingWheelRotation: Int = 0
+    private var pendingWheelAnchor: Letterbox.Normalized? = null
+    private val wheelCoalesceTimer = Timer(WHEEL_COALESCE_DELAY_MS) {
+        flushPendingWheelSwipe()
+    }.apply {
+        isRepeats = false
+    }
+
+    /**
+     * 焦点是否处于键盘导航模态（Tab 切入或按下方向键）。
+     * 鼠标点击获取焦点时为 false，使快捷键立即可用且不在画面上叠加准星；
+     * 键盘导航时为 true，按 WCAG 2.2 SC 2.4.7 绘制 2px 纯白焦点边框与准星。
+     */
+    internal var keyboardFocusMode: Boolean = false
+        private set
+
+    /** 标记紧随其后的 focusGained 来自鼠标点击，防止误判为 Tab 键盘聚焦。 */
+    private var pendingPointerFocus: Boolean = false
+
     /** 键盘准星的归一化坐标（0..1，相对视频内容区），默认居中。 */
     internal var reticleX: Float = 0.5f
         private set
@@ -90,6 +125,13 @@ class SwingVideoView(
 
     /** 测试专用：无头环境下无法获取真实 AWT 窗口焦点时，用于验证焦点边框与准星绘制。 */
     internal var forceFocusOverlayForTest: Boolean = false
+
+    /** 测试专用：无头环境下模拟 `isFocusOwner == true`，用于验证鼠标/键盘模态下的绘制差异。 */
+    internal var simulateFocusOwnerForTest: Boolean = false
+
+    /** 测试专用：记录点击画布时调用 `requestFocusInWindow()` 的次数。 */
+    internal var pointerFocusRequestsForTest: Int = 0
+        private set
 
     init {
         isOpaque = true
@@ -104,11 +146,11 @@ class SwingVideoView(
 
         addFocusListener(object : FocusAdapter() {
             override fun focusGained(e: FocusEvent) {
-                repaint()
+                handleFocusGained()
             }
 
             override fun focusLost(e: FocusEvent) {
-                repaint()
+                handleFocusLost()
             }
         })
 
@@ -120,18 +162,11 @@ class SwingVideoView(
 
         addMouseListener(object : MouseAdapter() {
             override fun mousePressed(e: MouseEvent) {
-                if (e.button != MouseEvent.BUTTON1) return
-                val n = normalizedOrNull(e.x, e.y) ?: return
-                dragging = true
-                onTouchDown(n.x, n.y)
+                handleMousePressed(e)
             }
 
             override fun mouseReleased(e: MouseEvent) {
-                if (e.button != MouseEvent.BUTTON1 || !dragging) return
-                dragging = false
-                // 抬起时即使指针已在黑边上也继续上报（clamp），避免手机侧手指卡住。
-                val n = normalizedClamped(e.x, e.y)
-                onTouchUp(n.x, n.y)
+                handleMouseReleased(e)
             }
         })
         addMouseMotionListener(object : MouseMotionAdapter() {
@@ -141,6 +176,127 @@ class SwingVideoView(
                 onTouchMove(n.x, n.y)
             }
         })
+        addMouseWheelListener(
+            MouseWheelListener { e ->
+                handleMouseWheelMoved(e)
+            },
+        )
+    }
+
+    override fun removeNotify() {
+        clearPendingWheel()
+        super.removeNotify()
+    }
+
+    /** 处理焦点获得：来自鼠标点击时保持非键盘模态，来自 Tab 等键盘导航时显示边框与准星。 */
+    internal fun handleFocusGained() {
+        if (pendingPointerFocus) {
+            pendingPointerFocus = false
+            keyboardFocusMode = false
+        } else {
+            keyboardFocusMode = true
+        }
+        repaint()
+    }
+
+    /** 处理焦点失去：复位键盘模态与待定鼠标聚焦标记。 */
+    internal fun handleFocusLost() {
+        pendingPointerFocus = false
+        keyboardFocusMode = false
+        repaint()
+    }
+
+    /**
+     * 处理鼠标按下事件；与 `MouseAdapter` 分离以便单测直接校验左键拖拽、右键返回、中键主页与点击聚焦。
+     */
+    internal fun handleMousePressed(e: MouseEvent) {
+        requestPointerFocus()
+        when (e.button) {
+            MouseEvent.BUTTON1 -> {
+                val n = normalizedOrNull(e.x, e.y)
+                if (n != null) {
+                    clearPendingWheel()
+                    dragging = true
+                    onTouchDown(n.x, n.y)
+                }
+            }
+
+            MouseEvent.BUTTON3 -> {
+                if (!dragging && normalizedOrNull(e.x, e.y) != null) {
+                    onGoBack()
+                }
+            }
+
+            MouseEvent.BUTTON2 -> {
+                if (!dragging && normalizedOrNull(e.x, e.y) != null) {
+                    onGoHome()
+                }
+            }
+        }
+    }
+
+    /** 处理鼠标抬起事件；仅在左键拖拽中才补发 `onTouchUp`。 */
+    internal fun handleMouseReleased(e: MouseEvent) {
+        if (e.button != MouseEvent.BUTTON1 || !dragging) return
+        dragging = false
+        // 抬起时即使指针已在黑边上也继续上报（clamp），避免手机侧手指卡住。
+        val n = normalizedClamped(e.x, e.y)
+        onTouchUp(n.x, n.y)
+    }
+
+    /**
+     * 处理鼠标滚轮事件：在指针所处的视频内容区坐标上累加垂直刻度，
+     * 通过 EDT 定时器合并后串行派发纵向触摸滑动；左键拖拽中或黑边区域忽略。
+     */
+    internal fun handleMouseWheelMoved(e: MouseWheelEvent) {
+        if (dragging || e.wheelRotation == 0) return
+        val anchor = normalizedOrNull(e.x, e.y) ?: return
+        pendingWheelRotation += e.wheelRotation
+        pendingWheelAnchor = anchor
+        wheelCoalesceTimer.restart()
+    }
+
+    /**
+     * 将合并后的滚轮刻度串行转换为一次完整触摸滑动（`DOWN → MOVE×4 → UP`）。
+     * 由 [wheelCoalesceTimer] 在 EDT 上调用，也对单测可见以便确定性验证。
+     */
+    internal fun flushPendingWheelSwipe() {
+        wheelCoalesceTimer.stop()
+        val ticks = pendingWheelRotation
+        val anchor = pendingWheelAnchor
+        pendingWheelRotation = 0
+        pendingWheelAnchor = null
+        if (dragging || ticks == 0 || anchor == null) return
+        val span = (abs(ticks) * WHEEL_SWIPE_STEP_SPAN)
+            .coerceIn(WHEEL_SWIPE_MIN_SPAN, WHEEL_SWIPE_MAX_SPAN)
+        performVerticalSwipe(
+            scrollDown = ticks > 0,
+            anchorX = anchor.x,
+            anchorY = anchor.y,
+            span = span,
+        )
+    }
+
+    private fun clearPendingWheel() {
+        wheelCoalesceTimer.stop()
+        pendingWheelRotation = 0
+        pendingWheelAnchor = null
+    }
+
+    /** 以指针模态请求 AWT 焦点：使快捷键立即可用，但不触发键盘准星与焦点边框。 */
+    private fun requestPointerFocus() {
+        val wasKeyboard = keyboardFocusMode
+        keyboardFocusMode = false
+        if (!isFocusOwner) {
+            pointerFocusRequestsForTest++
+            pendingPointerFocus = true
+            if (!requestFocusInWindow()) {
+                pendingPointerFocus = false
+            }
+        }
+        if (wasKeyboard) {
+            repaint()
+        }
     }
 
     /**
@@ -203,26 +359,38 @@ class SwingVideoView(
                 onToggleFullscreen()
                 e.consume()
             }
+
+            KeyEvent.VK_F1 -> {
+                onToggleShortcuts()
+                e.consume()
+            }
         }
     }
 
     private fun moveReticle(dx: Float, dy: Float) {
+        keyboardFocusMode = true
         reticleX = (reticleX + dx).coerceIn(0f, 1f)
         reticleY = (reticleY + dy).coerceIn(0f, 1f)
         repaint()
     }
 
-    /** 在当前准星横坐标处执行纵向触摸滑动（含中间 MOVE 步进，确保 Android 手势识别生效）。 */
-    private fun performVerticalSwipe(scrollDown: Boolean) {
-        val x = reticleX
+    /** 在指定归一化坐标处执行纵向触摸滑动（含中间 MOVE 步进，确保 Android 手势识别生效）。 */
+    private fun performVerticalSwipe(
+        scrollDown: Boolean,
+        anchorX: Float = reticleX,
+        anchorY: Float = reticleY,
+        span: Float = SWIPE_SPAN,
+    ) {
+        val x = anchorX.coerceIn(0f, 1f)
+        val halfSpan = span / 2f
         val startY: Float
         val endY: Float
         if (scrollDown) {
-            startY = (reticleY + SWIPE_HALF_SPAN).coerceIn(0.25f, 0.90f)
-            endY = (startY - SWIPE_SPAN).coerceIn(0.10f, 0.75f)
+            startY = (anchorY + halfSpan).coerceIn(0.25f, 0.90f)
+            endY = (startY - span).coerceIn(0.10f, 0.75f)
         } else {
-            startY = (reticleY - SWIPE_HALF_SPAN).coerceIn(0.10f, 0.75f)
-            endY = (startY + SWIPE_SPAN).coerceIn(0.25f, 0.90f)
+            startY = (anchorY - halfSpan).coerceIn(0.10f, 0.75f)
+            endY = (startY + span).coerceIn(0.25f, 0.90f)
         }
         onTouchDown(x, startY)
         for (step in 1..SWIPE_MOVE_STEPS) {
@@ -272,7 +440,8 @@ class SwingVideoView(
             } else {
                 null
             }
-            if (isFocusOwner || forceFocusOverlayForTest) {
+            val effectivelyFocused = isFocusOwner || simulateFocusOwnerForTest
+            if ((effectivelyFocused && keyboardFocusMode) || forceFocusOverlayForTest) {
                 paintFocusBorder(g2)
                 paintReticle(g2, fitted)
             }
@@ -402,8 +571,10 @@ class SwingVideoView(
         if (srcRaster.minX != 0 || srcRaster.minY != 0 || dstRaster.minX != 0 || dstRaster.minY != 0) {
             return false
         }
-        if (srcRaster.sampleModelTranslateX != 0 || srcRaster.sampleModelTranslateY != 0 ||
-            dstRaster.sampleModelTranslateX != 0 || dstRaster.sampleModelTranslateY != 0
+        if (srcRaster.sampleModelTranslateX != 0 ||
+            srcRaster.sampleModelTranslateY != 0 ||
+            dstRaster.sampleModelTranslateX != 0 ||
+            dstRaster.sampleModelTranslateY != 0
         ) {
             return false
         }
@@ -447,12 +618,17 @@ class SwingVideoView(
         internal const val ACCESSIBLE_NAME = "手机镜像画面"
 
         /** 镜像视频视图的无障碍交互说明。 */
-        internal const val ACCESSIBLE_DESCRIPTION = "可交互的手机投屏显示区域，支持鼠标点击和拖拽操作手机"
+        internal const val ACCESSIBLE_DESCRIPTION =
+            "可交互的手机投屏显示区域，支持鼠标左键点击和拖拽、滚轮滑动、右键返回、中键主页，" +
+                "以及键盘方向键移动准星、Enter/Space 点击、PageUp/PageDown 翻页、Esc 返回、Alt+Home 主页、F11 全屏、F1 快捷键面板"
 
         private const val RETICLE_STEP_COARSE = 0.05f
         private const val RETICLE_STEP_FINE = 0.01f
         private const val SWIPE_SPAN = 0.35f
-        private const val SWIPE_HALF_SPAN = SWIPE_SPAN / 2f
+        private const val WHEEL_COALESCE_DELAY_MS = 24
+        private const val WHEEL_SWIPE_STEP_SPAN = 0.16f
+        private const val WHEEL_SWIPE_MIN_SPAN = 0.16f
+        private const val WHEEL_SWIPE_MAX_SPAN = 0.55f
         private const val SWIPE_MOVE_STEPS = 4
         private const val FOCUS_BORDER_PX = 2
         private const val RETICLE_RADIUS_PX = 8
