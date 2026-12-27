@@ -204,6 +204,10 @@
     <string name="update_check_failed">Помилка перевірки оновлень: %1$s</string>
     <string name="update_install_failed">Помилка встановлення: %1$s</string>
     <string name="update_unknown_sources_required">Спершу дозвольте встановлення невідомих програм — сторінка дозволу вже відкрита; потім натисніть «Повторити»</string>
+    <string name="updates_permission_title">Потрібен дозвіл на встановлення</string>
+    <string name="updates_permission_desc">Дозвольте встановлення невідомих програм для DiLink Auto. Після повернення сюди встановлення v%1$s продовжиться автоматично.</string>
+    <string name="updates_open_settings_btn">Відкрити налаштування</string>
+    <string name="updates_error_title">Помилка оновлення</string>
     <string name="onboarding_car_installing">Встановлення додатку авто…</string>
     <string name="manual_ip">IP вручну</string>
     <string name="car_install_ip_label">IP-адреса автомобіля</string>

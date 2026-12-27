@@ -204,6 +204,10 @@
     <string name="update_check_failed">Échec de la recherche de mise à jour : %1$s</string>
     <string name="update_install_failed">Échec de l’installation : %1$s</string>
     <string name="update_unknown_sources_required">Autorisez d’abord l’installation d’applications inconnues — la page d’autorisation est ouverte ; touchez « Réessayer » ensuite</string>
+    <string name="updates_permission_title">Autorisation d’installation requise</string>
+    <string name="updates_permission_desc">Autorisez l’installation d’applications inconnues pour DiLink Auto. L’installation de la v%1$s reprendra automatiquement à votre retour.</string>
+    <string name="updates_open_settings_btn">Ouvrir les paramètres</string>
+    <string name="updates_error_title">Échec de la mise à jour</string>
     <string name="onboarding_car_installing">Installation de l\'application voiture…</string>
     <string name="manual_ip">IP manuelle</string>
     <string name="car_install_ip_label">Adresse IP de la voiture</string>

@@ -204,6 +204,10 @@
     <string name="update_check_failed">Ошибка проверки обновлений: %1$s</string>
     <string name="update_install_failed">Ошибка установки: %1$s</string>
     <string name="update_unknown_sources_required">Сначала разрешите установку неизвестных приложений — страница разрешения уже открыта; затем нажмите «Повторить»</string>
+    <string name="updates_permission_title">Требуется разрешение на установку</string>
+    <string name="updates_permission_desc">Разрешите установку неизвестных приложений для DiLink Auto. После возврата сюда установка v%1$s продолжится автоматически.</string>
+    <string name="updates_open_settings_btn">Открыть настройки</string>
+    <string name="updates_error_title">Ошибка обновления</string>
     <string name="onboarding_car_installing">Установка приложения авто…</string>
     <string name="manual_ip">IP вручную</string>
     <string name="car_install_ip_label">IP-адрес автомобиля</string>

@@ -85,6 +85,71 @@ class UpdateWiringTest {
             "checkForUpdate 的成功/失败/版本为空分支都要记录检查时间戳，现有 $attempts 处（应为 4）",
             attempts >= 4,
         )
+        assertTrue(
+            "后台自动检查失败必须标记 silentOnMain = !force，避免污染主界面横幅",
+            check.contains("silentOnMain = !force"),
+        )
+    }
+
+    @Test
+    fun `MainUpdateBanner renders Error and PermissionRequired with shared retry and dismiss wiring`() {
+        val banner = ui.substringAfter("fun MainUpdateBanner").substringBefore("fun AboutUpdateSection")
+        val about = ui.substringAfter("fun AboutUpdateSection")
+
+        assertTrue(
+            "MainUpdateBanner 必须处理 PermissionRequired 状态",
+            banner.contains("is UpdateState.PermissionRequired ->"),
+        )
+        assertTrue("MainUpdateBanner 必须处理 Error 状态", banner.contains("is UpdateState.Error ->"))
+        assertTrue("MainUpdateBanner 必须对 silentOnMain 后台失败保持静默", banner.contains("if (s.silentOnMain) return"))
+        assertTrue("MainUpdateBanner 必须复用共享重试分发函数", banner.contains("dispatchUpdateRetry(s.retry)"))
+        assertTrue("MainUpdateBanner 必须提供忽略错误入口", banner.contains("UpdateManager.dismissError()"))
+        assertTrue(
+            "MainUpdateBanner 权限引导卡必须提供打开系统设置入口",
+            banner.contains("UpdateManager.openUnknownSourcesPermissionSettings()"),
+        )
+        assertTrue("AboutUpdateSection 必须复用共享重试分发函数", about.contains("dispatchUpdateRetry(s.retry)"))
+        assertFalse("AboutUpdateSection 不得静默吞掉后台检查失败", about.contains("silentOnMain"))
+    }
+
+    @Test
+    fun `MainActivity onResume triggers UpdateManager onAppResumed for unknown-sources auto-resume`() {
+        val activity = sourceOf("app-client/src/main/java/com/dilinkauto/client/MainActivity.kt")
+        val onResume = activity.substringAfter("override fun onResume()").substringBefore("override fun onNewIntent")
+        val resumeIdx = onResume.indexOf("UpdateManager.onAppResumed()")
+        val checkIdx = onResume.indexOf("UpdateManager.checkForUpdate(force = false)")
+        assertTrue("MainActivity.onResume 必须调用 UpdateManager.onAppResumed()", resumeIdx >= 0)
+        assertTrue("onAppResumed() 必须在自动检查前执行", resumeIdx < checkIdx)
+
+        val onAppResumed = manager
+            .substringAfter("fun onAppResumed()")
+            .substringBefore("internal fun setStateForTest")
+        assertTrue(
+            "onAppResumed() 必须检查 canRequestPackageInstalls()",
+            onAppResumed.contains("canRequestPackageInstalls()"),
+        )
+        assertTrue(
+            "onAppResumed() 必须经 shouldAutoResumeInstall 判定后再调用 installUpdate()",
+            onAppResumed.contains("UpdateStateMachine.shouldAutoResumeInstall") &&
+                onAppResumed.contains("installUpdate()"),
+        )
+    }
+
+    @Test
+    fun `values-zh unknown sources string uses Simplified Chinese matching values-zh-rCN`() {
+        val zh = sourceOf("app-client/src/main/res/values-zh/strings.xml")
+        val zhCn = sourceOf("app-client/src/main/res/values-zh-rCN/strings.xml")
+        val lineRegex = Regex("""<string name="update_unknown_sources_required">([^<]+)</string>""")
+        val zhVal = lineRegex.find(zh)?.groupValues?.get(1)
+        val zhCnVal = lineRegex.find(zhCn)?.groupValues?.get(1)
+        assertTrue(
+            "values-zh 与 values-zh-rCN 都必须包含 update_unknown_sources_required",
+            zhVal != null && zhCnVal != null,
+        )
+        assertTrue(
+            "values-zh 必须使用简体中文并与 values-zh-rCN 一致，实际：$zhVal vs $zhCnVal",
+            zhVal == zhCnVal,
+        )
     }
 
     /** Gradle 测试工作目录不保证是仓库根，向上找到含源文件的目录。 */

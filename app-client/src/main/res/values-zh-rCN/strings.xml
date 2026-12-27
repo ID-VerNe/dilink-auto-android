@@ -205,6 +205,10 @@
     <string name="update_check_failed">检查更新失败：%1$s</string>
     <string name="update_install_failed">安装失败：%1$s</string>
     <string name="update_unknown_sources_required">请先允许「安装未知应用」——授权页已打开，完成后点「重试」</string>
+    <string name="updates_permission_title">需要安装权限</string>
+    <string name="updates_permission_desc">请允许 DiLink Auto 安装未知应用。授予权限后返回本页面将自动继续安装 v%1$s。</string>
+    <string name="updates_open_settings_btn">打开设置</string>
+    <string name="updates_error_title">更新失败</string>
     <string name="onboarding_car_installing">正在安装车机端应用…</string>
     <string name="manual_ip">手动 IP</string>
     <string name="car_install_ip_label">车机 IP 地址</string>
