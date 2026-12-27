@@ -928,6 +928,19 @@ class ConnectionService : Service() {
                         launchUserUninstallPrompt(pkg)
                     }
                 }
+                // issue #527：VD 前台应用变化 → ControlMsg.APP_STARTED（payload 与 lifecycle 同编码）
+                // 回传车机，供导航栏快捷入口排除当前正在镜像的前台应用。
+                it.onForegroundApp = { pkg ->
+                    val c = controlConnection
+                    if (c?.isConnected == true) {
+                        try {
+                            c.sendControl(ControlMsg.APP_STARTED, VdLifecycle.encodeForegroundApp(pkg))
+                            FileLog.i(TAG, "Sent foreground app to car: ${pkg ?: "<none>"}")
+                        } catch (e: Exception) {
+                            FileLog.w(TAG, "Failed to send foreground app: ${e.javaClass.simpleName}: ${e.message}")
+                        }
+                    }
+                }
                 it.startListening(VirtualDisplayClient.SERVER_PORT)
                 vdClient = it
                 FileLog.i(TAG, "VD lifecycle channel open on 127.0.0.1:${VirtualDisplayClient.SERVER_PORT}")

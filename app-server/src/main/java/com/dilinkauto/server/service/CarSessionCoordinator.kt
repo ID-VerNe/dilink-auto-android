@@ -26,6 +26,7 @@ import com.dilinkauto.protocol.SettingsFormat
 import com.dilinkauto.protocol.SyncRequestGate
 import com.dilinkauto.protocol.TextInput
 import com.dilinkauto.protocol.VdDeploy
+import com.dilinkauto.protocol.VdLifecycle
 import com.dilinkauto.protocol.VdDeployArgs
 import com.dilinkauto.protocol.VdSessionAuth
 import com.dilinkauto.protocol.VideoConfig
@@ -313,6 +314,14 @@ internal class CarSessionCoordinator(
      */
     private val _textInputState = MutableStateFlow(TextInput.STATE_UNSUPPORTED)
     val textInputState: StateFlow<Int> = _textInputState.asStateFlow()
+
+    /**
+     * issue #527：VD 当前前台应用包名（phone 端经 `ControlMsg.APP_STARTED` 回报）；
+     * `null` = 未上报/无前台（VD home、空栈或已断开）。车机仅在镜像页据此隐藏对应的
+     * 导航栏快捷入口，避免把正在显示的应用列为「快捷启动」。
+     */
+    private val _foregroundApp = MutableStateFlow<String?>(null)
+    val foregroundApp: StateFlow<String?> = _foregroundApp.asStateFlow()
 
     private val _vdStackEmpty = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     val vdStackEmpty: SharedFlow<Unit> = _vdStackEmpty.asSharedFlow()
@@ -677,6 +686,7 @@ internal class CarSessionCoordinator(
         sessionAuthToken = ""
         handshakeLifecycleToken = ""
         _phoneName.value = ""
+        _foregroundApp.value = null
         _videoReady.value = false
         surfaceWait.reset()
         setStatusMessage(R.string.status_connect_cancelled)
@@ -1133,6 +1143,7 @@ internal class CarSessionCoordinator(
                 _phoneAudioSupported.value = phoneSupportsAudio(response.supportedFeatures)
                 _phoneTextInputSupported.value = phoneSupportsTextInput(response.supportedFeatures)
                 _textInputState.value = TextInput.STATE_UNSUPPORTED
+                _foregroundApp.value = null
                 carLogSend(
                     "Peer features=0x${response.supportedFeatures.toString(16)} " +
                         "audioSupported=${_phoneAudioSupported.value} " +
@@ -1192,9 +1203,19 @@ internal class CarSessionCoordinator(
                     carLogSend("ERROR: phoneHost is null when VD_PORTS_BOUND received")
                 }
             }
-            ControlMsg.APP_STARTED -> {}
+            ControlMsg.APP_STARTED -> {
+                // issue #527：VD 前台应用（payload 同 VdLifecycle.MSG_APP_FOREGROUND）；坏帧只丢并留痕。
+                val state = VdLifecycle.decodeForegroundApp(frame.payload)
+                if (state == null) {
+                    carLogSend("Malformed APP_STARTED ignored (len=${frame.payload.size})", "W")
+                } else {
+                    _foregroundApp.value = state.packageName
+                    carLogSend("Foreground app=${state.packageName ?: "<none>"}")
+                }
+            }
             ControlMsg.VD_STACK_EMPTY -> {
                 carLogSend("VD stack empty — switching to home")
+                _foregroundApp.value = null
                 _vdStackEmpty.tryEmit(Unit)
             }
             ControlMsg.TEXT_INPUT_STATE -> {
@@ -1439,6 +1460,7 @@ internal class CarSessionCoordinator(
         _phoneName.value = ""
         _phoneTextInputSupported.value = false
         _textInputState.value = TextInput.STATE_UNSUPPORTED
+        _foregroundApp.value = null
         _videoReady.value = false
         surfaceWait.reset()
         videoFrameCount = 0

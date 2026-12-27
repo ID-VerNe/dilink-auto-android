@@ -142,6 +142,8 @@ fun CarShell(service: CarConnectionService) {
     // 时间/天气/电量/空调/视频就绪/状态文案/应用详情与文本输入等流全部下沉到叶子宿主。
     val state by service.state.collectAsState()
     val appList by service.appList.collectAsState()
+    // issue #527：VD 当前前台应用（phone 端回报），仅在镜像页用于隐藏同包快捷入口；切换很低频。
+    val foregroundApp by service.foregroundApp.collectAsState()
     val hasApps = appList.isNotEmpty()
     val isConnected = state == CarConnectionService.State.STREAMING ||
         state == CarConnectionService.State.CONNECTED
@@ -250,12 +252,15 @@ fun CarShell(service: CarConnectionService) {
     }
     val onDisconnect = remember { { showDisconnectConfirm = true } }
 
-    val dockShortcuts = remember(appList, pinnedApps, recentApps) {
+    // issue #527：镜像页上排除正在显示的前台应用；主页网格覆盖镜像时不隐藏（保留快捷回看）。
+    val visibleForeground = if (currentScreen == Screen.APP) foregroundApp else null
+    val dockShortcuts = remember(appList, pinnedApps, recentApps, visibleForeground) {
         NavBarLayout.selectShortcuts(
             apps = appList,
             pinnedPackages = pinnedApps,
             recentPackages = recentApps,
             maxSlots = NavBarLayout.MAX_SHORTCUT_SLOTS,
+            foregroundPackage = visibleForeground,
         )
     }
 

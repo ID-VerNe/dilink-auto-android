@@ -40,6 +40,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  * @param allowedPackages 车机可见应用的包名集合（issue #21，来自部署端 argv）。空集合 =
  *   部署端没下传，建屏恢复不做白名单过滤（车机/桌面 ADB 路径的既有行为）。
  */
+@Suppress("LongParameterList")
 internal class CarCommandRouter(
     private val exec: (String) -> Unit,
     private val execOut: (String) -> String?,
@@ -70,9 +71,35 @@ internal class CarCommandRouter(
      * 弹出系统卸载确认框（仅限白名单内的应用）。
      */
     private val onRequestUninstall: (String) -> Unit = {},
+    /**
+     * issue #527：已知改变 VD 顶层（前台）应用时上报最新包名（`null` = 无前台/VD home），
+     * 由 phone 端经 `ControlMsg.APP_STARTED` 转给车机，供导航栏快捷入口排除前台应用。
+     * 去重后只在变化时回调；默认 no-op 保证既有单测构造不变。
+     */
+    private val onForegroundApp: (String?) -> Unit = {},
 ) {
     /** 注入的等待函数：生产用 [Thread.sleep]，单测可替换为假时钟统计模拟 sleep 时长。 */
     internal var sleepMs: (Long) -> Unit = { Thread.sleep(it) }
+
+    /** issue #527：前台包名上次上报值（含「已上报过无前台」态），避免重复刷帧。 */
+    private var hasReportedForeground = false
+    private var lastForegroundPackage: String? = null
+
+    /**
+     * 上报 VD 前台包名变化（去重）。回调失败只记日志，绝不影响命令路径。
+     * @param packageName 前台应用包名；`null` 表示当前无前台应用（VD home / 空栈）。
+     */
+    @Synchronized
+    private fun notifyForegroundApp(packageName: String?) {
+        if (hasReportedForeground && lastForegroundPackage == packageName) return
+        hasReportedForeground = true
+        lastForegroundPackage = packageName
+        try {
+            onForegroundApp(packageName)
+        } catch (e: Exception) {
+            PipeLog.err("foreground report failed: ${e.message}")
+        }
+    }
 
     private val healer = VdDisplayHealer(execOut, displayId, repairLayerTree)
 
@@ -257,7 +284,20 @@ internal class CarCommandRouter(
                 val sec = ActivityDumpParser.displaySection(execOut("dumpsys activity activities 2>/dev/null") ?: "", id)
                 val empty = sec == null || sec.lines().none { it.contains("Task{") }
                 PipeLog.log("checkStackEmpty: display=$id empty=$empty")
-                if (empty) onStackEmpty()
+                if (empty) {
+                    notifyForegroundApp(null)
+                    onStackEmpty()
+                } else {
+                    // issue #527：Back/Home 后按顶层组件更新前台包名；VD home（SELF_PACKAGE 的
+                    // VirtualDisplayHomeActivity）视为无前台；解析不到顶层时保持上次结果不猜。
+                    val topComponent = sec?.let { ActivityDumpParser.TOP_ACTIVITY_RE.find(it) }?.groupValues?.get(1)
+                    val topPackage = topComponent?.substringBefore('/')?.takeIf { it.isNotEmpty() }
+                    when {
+                        topPackage == null -> Unit
+                        topPackage == SELF_PACKAGE -> notifyForegroundApp(null)
+                        else -> notifyForegroundApp(topPackage)
+                    }
+                }
             } catch (e: Exception) {
                 PipeLog.err("checkStackEmpty: ${e.message}")
             } finally {
@@ -359,6 +399,8 @@ internal class CarCommandRouter(
                     "ensureContent: fallback am start -> " +
                         (fbOut?.trim()?.replace(Regex("\\s+"), " ")?.take(200) ?: "<no output>"),
                 )
+                // issue #527：降级启动的 fallback 应用即 VD 前台，立即上报（fillLaunchedApp 确认后仍会再报，去重）。
+                notifyForegroundApp(fallback.packageName)
                 // 铺满与层树复查复用 launchApp 的后台链路（异步，不阻塞建屏线程）。
                 fillLaunchedApp(fallback.packageName)
                 return
@@ -369,6 +411,8 @@ internal class CarCommandRouter(
             val after = ActivityDumpParser.displaySection(execOut("dumpsys activity activities 2>/dev/null") ?: "", id)
             if (after != null && ActivityDumpParser.isTopTaskVisible(after)) {
                 PipeLog.log("ensureContent: restored ${target.packageName} (Task ${target.taskId}) on display=$id")
+                // issue #527：自愈恢复把目标任务拉回 VD 前台，上报该前台应用。
+                notifyForegroundApp(target.packageName)
                 fillTask(target.taskId, id)
             } else {
                 PipeLog.err("ensureContent: ${target.packageName} did not become display $id's visible task (after='${ActivityDumpParser.summarizeDisplay(after)}')")
@@ -523,6 +567,8 @@ internal class CarCommandRouter(
                 if (target != null) {
                     val out = execOut("am start --display $id --task ${target.taskId} -n ${VdDeploy.shellQuote(target.component)}")
                     PipeLog.log("quickSwitch: am start -> ${out?.trim()?.replace(Regex("\\s+"), " ")?.take(200) ?: "<no output>"}")
+                    // issue #527：快速切换目标是明确的前台应用，立即上报。
+                    notifyForegroundApp(target.packageName)
                     // 旧会话遗留的小窗任务切回前台时同样铺满（新任务由 launchApp 铺满）。
                     fillTask(target.taskId, id)
                     // 跨 display 迁移 + resize 同样是脱同步的触发形态（issue #19）。
@@ -569,6 +615,8 @@ internal class CarCommandRouter(
                     if (taskId == null) {
                         PipeLog.log("launchApp: fill skipped — '$pkg' never became display $id's top task")
                     } else {
+                        // issue #527：顶层已确认是刚启动的包，上报真实前台（供车机隐藏快捷入口）。
+                        notifyForegroundApp(pkg)
                         fillTask(taskId, id)
                         // issue #19：DTA 被踢出层树就发生在这次 resize 之后约 1.6s
                         // （创建期那次检查必然读到健康），所以 fill 完必须再查一次。

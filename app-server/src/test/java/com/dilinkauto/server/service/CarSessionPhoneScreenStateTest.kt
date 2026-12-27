@@ -4,6 +4,7 @@ import com.dilinkauto.protocol.Channel
 import com.dilinkauto.protocol.ControlMsg
 import com.dilinkauto.protocol.FrameCodec
 import com.dilinkauto.protocol.PhoneScreenState
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -49,6 +50,7 @@ class CarSessionPhoneScreenStateTest {
     private fun newCoordinator(onHidden: (Boolean) -> Unit): CarSessionCoordinator {
         val coordinator = allocateInstance(CarSessionCoordinator::class.java)
         setField(coordinator, "logWriter", CarLogWriter("test-345", { 0L }, { null }))
+        setField(coordinator, "_foregroundApp", MutableStateFlow<String?>(null))
         setField(coordinator, "onPhoneScreenHidden", onHidden)
         return coordinator
     }

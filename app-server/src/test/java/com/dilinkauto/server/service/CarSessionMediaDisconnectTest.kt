@@ -111,6 +111,7 @@ class CarSessionMediaDisconnectTest {
         setField(coordinator, "_mediaMetadata", mediaMetadataFlow)
         setField(coordinator, "_playbackState", playbackStateFlow)
         setField(coordinator, "logWriter", CarLogWriter("test-media") { null })
+        setField(coordinator, "_foregroundApp", MutableStateFlow<String?>(null))
         setField(coordinator, "videoDecoder", VideoDecoder())
         setField(coordinator, "audioPlayer", AudioPlayer())
         setField(coordinator, "audioExecutor", newAudioExecutor())

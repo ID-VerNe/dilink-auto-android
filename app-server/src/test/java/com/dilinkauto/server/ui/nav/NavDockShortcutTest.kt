@@ -138,6 +138,68 @@ class NavDockShortcutTest {
         )
     }
 
+    @Test
+    fun `selectShortcuts 前台应用在最近列表被跳过且后续最近补位`() {
+        val shortcuts = NavBarLayout.selectShortcuts(
+            apps = sampleApps,
+            pinnedPackages = setOf("com.nav.maps"),
+            recentPackages = listOf("com.chat.msg", "com.music.player", "com.podcast.fm"),
+            foregroundPackage = "com.chat.msg",
+        )
+        assertEquals(
+            listOf("com.nav.maps", "com.music.player", "com.podcast.fm"),
+            shortcuts.map { it.packageName },
+        )
+    }
+
+    @Test
+    fun `selectShortcuts 前台应用同时置顶时也被跳过且其它置顶保留`() {
+        val shortcuts = NavBarLayout.selectShortcuts(
+            apps = sampleApps,
+            pinnedPackages = setOf("com.chat.msg", "com.nav.maps", "com.music.player"),
+            recentPackages = listOf("com.chat.msg", "com.podcast.fm"),
+            foregroundPackage = "com.chat.msg",
+        )
+        assertEquals(
+            listOf("com.music.player", "com.nav.maps", "com.podcast.fm"),
+            shortcuts.map { it.packageName },
+        )
+        assertEquals(listOf(true, true, false), shortcuts.map { it.isPinned })
+    }
+
+    @Test
+    fun `selectShortcuts 前台应用不消费槽位且无可用候选时不补其他应用`() {
+        val shortcuts = NavBarLayout.selectShortcuts(
+            apps = sampleApps,
+            pinnedPackages = emptySet(),
+            recentPackages = listOf("com.chat.msg"),
+            maxSlots = 3,
+            foregroundPackage = "com.chat.msg",
+        )
+        assertTrue("唯一的最近应用是当前前台时快捷槽应为空", shortcuts.isEmpty())
+    }
+
+    @Test
+    fun `selectShortcuts 前台为 null 时行为与未传入一致`() {
+        val args = Triple(
+            sampleApps,
+            setOf("com.nav.maps", "com.chat.msg"),
+            listOf("com.chat.msg", "com.music.player", "com.podcast.fm"),
+        )
+        val baseline = NavBarLayout.selectShortcuts(args.first, args.second, args.third)
+        val explicitNull = NavBarLayout.selectShortcuts(
+            args.first,
+            args.second,
+            args.third,
+            foregroundPackage = null,
+        )
+        assertEquals(baseline.map { it.packageName }, explicitNull.map { it.packageName })
+        assertEquals(
+            listOf("com.chat.msg", "com.nav.maps", "com.music.player"),
+            explicitNull.map { it.packageName },
+        )
+    }
+
     // ─── 横屏左栏自适应槽位计算 ───
 
     @Test
@@ -324,6 +386,18 @@ class NavDockShortcutTest {
         assertTrue("CarShell 必须在启动应用时记录 recentApps", shellSrc.contains("NavBarLayout.recordAppLaunch("))
         assertTrue("CarShell 必须通过 NavBarLayout.selectShortcuts 生成快捷列表", shellSrc.contains("NavBarLayout.selectShortcuts("))
         assertTrue("CarShell 必须使用 canNavigateToRecent 保护 Recent 动作", shellSrc.contains("NavBarLayout.canNavigateToRecent("))
+        assertTrue(
+            "CarShell 必须收集 service.foregroundApp（issue #527）",
+            shellSrc.contains("service.foregroundApp.collectAsState()"),
+        )
+        assertTrue(
+            "CarShell 必须把镜像页前台应用传给 selectShortcuts（issue #527）",
+            shellSrc.contains("foregroundPackage = visibleForeground"),
+        )
+        assertTrue(
+            "CarShell 仅在镜像页隐藏前台应用（主页网格保留回看）",
+            shellSrc.contains("if (currentScreen == Screen.APP) foregroundApp else null"),
+        )
         assertTrue("PersistentNavBar 必须使用自适应左栏槽位计算", navBarSrc.contains("NavBarLayout.maxRailShortcutSlots("))
         assertTrue("PersistentBottomNavBar 必须使用自适应底栏槽位计算", navBarSrc.contains("NavBarLayout.maxBottomBarShortcutSlots("))
         assertTrue("DockShortcutButton 必须复用 ServerApp.iconCache.getPrepared", componentsSrc.contains("ServerApp.iconCache.getPrepared("))
