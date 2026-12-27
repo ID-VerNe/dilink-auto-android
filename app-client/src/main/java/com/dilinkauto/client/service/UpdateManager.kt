@@ -257,7 +257,7 @@ object UpdateManager {
                 val current = BuildConfig.VERSION_NAME
                 if (current.isBlank()) {
                     recordCheckAttempt(p)
-                    failCheck(app.getString(R.string.update_no_version))
+                    failCheck(app.getString(R.string.update_no_version), silentOnMain = !force)
                     return@launch
                 }
                 when (UpdatePolicy.checkDisposition(manifest.version, current)) {
@@ -283,13 +283,13 @@ object UpdateManager {
                 // 失败也记冷却（issue #396 OBS-4），避免离线时每次回前台都重新打网络。
                 recordCheckAttempt(p)
                 FileLog.e(TAG, "Update check failed", e)
-                failCheck(checkErrorMessage(e, app))
+                failCheck(checkErrorMessage(e, app), silentOnMain = !force)
             }
         }
     }
 
-    private fun failCheck(message: String) {
-        transition { UpdateStateMachine.checkFailed(it, message) }
+    private fun failCheck(message: String, silentOnMain: Boolean = false) {
+        transition { UpdateStateMachine.checkFailed(it, message, silentOnMain = silentOnMain) }
     }
 
     private fun checkErrorMessage(e: Exception, app: Context): String = when (e) {
@@ -554,12 +554,15 @@ object UpdateManager {
                 FileLog.i(TAG, "System installer launched")
                 transition { UpdateStateMachine.installReturnedToReady(it) }
             }
-            // issue #396 OBS-3：未授予「安装未知应用」时已跳到授权页，留在 Error(REINSTALL)，
-            // 用户授权后点「重试」直接重走安装，不用重新下载。
+            // issue #396 OBS-3：未授予「安装未知应用」时已跳到授权页，进入 PermissionRequired，
+            // 用户授权后返回前台自动续装，或手动点「打开设置 / 重试」直接重走安装。
             SystemInstallResult.UnknownSourcesSettingsOpened -> {
                 FileLog.w(TAG, "Unknown-sources permission missing, opened app settings")
                 transition {
-                    UpdateStateMachine.installFailed(it, app.getString(R.string.update_unknown_sources_required))
+                    UpdateStateMachine.installNeedsPermission(
+                        it,
+                        app.getString(R.string.update_unknown_sources_required),
+                    )
                 }
             }
             is SystemInstallResult.Failed -> {
@@ -568,6 +571,57 @@ object UpdateManager {
                     UpdateStateMachine.installFailed(it, app.getString(R.string.update_installer_error, result.reason))
                 }
             }
+        }
+    }
+
+    /**
+     * 忽略当前错误或权限提示：
+     * - [UpdateRetry.RECHECK] 错误清回 [UpdateState.Idle]；
+     * - [UpdateRetry.REINSTALL] 错误与 [UpdateState.PermissionRequired] 在本地已校验包仍在时
+     *   恢复为 [UpdateState.ReadyToInstall]，否则清理元数据并回到 [UpdateState.Idle]。
+     */
+    fun dismissError() {
+        val app = appContext
+        val apk = downloadedFile ?: app?.let { File(it.filesDir, APK_NAME) }
+        val hasApk = apk?.exists() == true
+        val updated = transition { UpdateStateMachine.dismissError(it, hasApk) }
+        if (updated is UpdateState.Idle && !hasApk) {
+            downloadedFile = null
+            clearPendingMeta(prefs)
+        }
+    }
+
+    /** 重新打开本应用的「安装未知应用」系统授权页，不改变当前状态。 */
+    fun openUnknownSourcesPermissionSettings() {
+        val app = appContext ?: return
+        if (!openUnknownSourcesSettings(app)) {
+            FileLog.w(TAG, "Failed to reopen unknown-sources permission settings")
+        }
+    }
+
+    /**
+     * 前台恢复钩子（由 MainActivity.onResume 调用）：
+     * 若当前正等待「安装未知应用」权限且用户已在系统设置中授予，则自动续装本地已校验包；
+     * 若用户未授予权限直接返回，则保持当前提示态，避免陷入无限跳设置循环。
+     */
+    fun onAppResumed() {
+        val app = appContext ?: return
+        val canInstall = try {
+            app.packageManager.canRequestPackageInstalls()
+        } catch (e: Exception) {
+            FileLog.w(TAG, "Checking canRequestPackageInstalls failed: ${e.message}")
+            false
+        }
+        if (UpdateStateMachine.shouldAutoResumeInstall(_updateState.value, canInstall)) {
+            FileLog.i(TAG, "Unknown-sources permission granted on resume — resuming install")
+            installUpdate()
+        }
+    }
+
+    /** 仅用于同模块单测设置状态。 */
+    internal fun setStateForTest(state: UpdateState) {
+        synchronized(stateLock) {
+            _updateState.value = state
         }
     }
 

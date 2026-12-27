@@ -1,14 +1,20 @@
 package com.dilinkauto.desktop.deploy
 
 import com.dilinkauto.desktop.DesktopConfig
+import com.dilinkauto.protocol.HandshakeResponse
+import com.dilinkauto.protocol.Ports
 import com.dilinkauto.protocol.VdDeploy
+import com.dilinkauto.protocol.VdDeployArgs
+import com.dilinkauto.protocol.VdLifecycle
 import com.dilinkauto.protocol.VdSessionAuth
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Test
+import java.io.IOException
 import java.util.concurrent.CopyOnWriteArrayList
 
 /**
@@ -302,5 +308,160 @@ class AdbDeployerTest {
         val ok = deployer(runner).deploy(config(), 5555, VdDeploy.JAR_PATH, validSha, authToken = "") {}
         assertFalse(ok)
         assertTrue(runner.calls.isEmpty())
+    }
+
+    private fun handshakeResponse(
+        adbPort: Int = Ports.ADB_PORT,
+        vdServerJarPath: String = VdDeploy.JAR_PATH,
+        vdServerJarSha256: String = validSha,
+        lifecycleToken: String = "",
+    ) = HandshakeResponse(
+        accepted = true,
+        deviceName = "TestPhone",
+        displayWidth = 1080,
+        displayHeight = 2400,
+        adbPort = adbPort,
+        vdServerJarPath = vdServerJarPath,
+        vdWidth = 1920,
+        vdHeight = 1080,
+        allowedPackages = setOf("com.example.allowed"),
+        vdServerJarSha256 = vdServerJarSha256,
+        sessionAuthToken = testAuthToken,
+        lifecycleToken = lifecycleToken,
+    )
+
+    @Test
+    fun `deployFromHandshake 拒绝非法 adbPort 且不执行任何 adb 命令`() = runBlocking {
+        val runner = FakeRunner()
+        val response = handshakeResponse(adbPort = 4444)
+
+        try {
+            deployer(runner).deployFromHandshake(
+                config = config(),
+                response = response,
+                localHost = "192.168.1.10",
+                failureMessage = "custom failure",
+                log = {},
+            )
+            fail("应抛出 IOException")
+        } catch (e: IOException) {
+            assertTrue("异常应指出 adb 端口非法: ${e.message}", e.message.orEmpty().contains("adb 端口非法"))
+        }
+        assertTrue("拒绝非法端口时不得执行 adb 命令", runner.calls.isEmpty())
+    }
+
+    @Test
+    fun `deployFromHandshake 拒绝敌意 vdServerJarPath 且不执行任何 adb 命令`() = runBlocking {
+        val runner = FakeRunner()
+        val response = handshakeResponse(vdServerJarPath = "/sdcard/DiLinkAuto/vd-server.jar")
+
+        try {
+            deployer(runner).deployFromHandshake(
+                config = config(),
+                response = response,
+                localHost = "192.168.1.10",
+                failureMessage = "custom failure",
+                log = {},
+            )
+            fail("应抛出 IOException")
+        } catch (e: IOException) {
+            assertTrue("异常应指出路径不在白名单: ${e.message}", e.message.orEmpty().contains("白名单"))
+        }
+        assertTrue("拒绝敌意路径时不得执行 adb 命令", runner.calls.isEmpty())
+    }
+
+    @Test
+    fun `deployFromHandshake 拒绝非法 vdServerJarSha256 且不执行任何 adb 命令`() = runBlocking {
+        val runner = FakeRunner()
+        val response = handshakeResponse(vdServerJarSha256 = "not-a-valid-sha256")
+
+        try {
+            deployer(runner).deployFromHandshake(
+                config = config(),
+                response = response,
+                localHost = "192.168.1.10",
+                failureMessage = "custom failure",
+                log = {},
+            )
+            fail("应抛出 IOException")
+        } catch (e: IOException) {
+            assertTrue("异常应指出 SHA-256 非法: ${e.message}", e.message.orEmpty().contains("SHA-256"))
+        }
+        assertTrue("拒绝非法摘要时不得执行 adb 命令", runner.calls.isEmpty())
+    }
+
+    @Test
+    fun `deployFromHandshake 空白 localHost 回退 CAR_HOST_ANY 且空 lifecycleToken 映射为 null`() = runBlocking {
+        val runner = FakeRunner()
+        val logs = mutableListOf<String>()
+        val response = handshakeResponse(lifecycleToken = "").copy(
+            vdWidth = 1600,
+            vdHeight = 900,
+            allowedPackages = setOf("com.example.nav"),
+        )
+
+        deployer(runner).deployFromHandshake(
+            config = config(),
+            response = response,
+            localHost = "   ",
+            failureMessage = "custom failure",
+            log = { logs += it },
+        )
+
+        val argsLine = logs.first { it.contains("app_process 参数") }
+        val args = argsLine.substringAfter("app_process 参数").trim().split(" ")
+        assertEquals("1600", args[0])
+        assertEquals("900", args[1])
+        assertEquals(VdDeployArgs.CAR_HOST_ANY, args[8])
+        assertEquals("com.example.nav", args[9])
+        val launchCmd = runner.launchCall().args[3]
+        assertFalse(
+            "空 lifecycleToken 不应注入环境变量: $launchCmd",
+            launchCmd.contains(VdLifecycle.ENV_LIFECYCLE_TOKEN),
+        )
+    }
+
+    @Test
+    fun `deployFromHandshake 透传非空 localHost 与 lifecycleToken`() = runBlocking {
+        val runner = FakeRunner()
+        val logs = mutableListOf<String>()
+        val lifecycleToken = VdLifecycle.encodeAuthTokenHex(VdLifecycle.generateAuthToken())
+        val response = handshakeResponse(lifecycleToken = lifecycleToken)
+
+        deployer(runner).deployFromHandshake(
+            config = config(),
+            response = response,
+            localHost = "192.168.1.42",
+            failureMessage = "custom failure",
+            log = { logs += it },
+        )
+
+        val argsLine = logs.first { it.contains("app_process 参数") }
+        val args = argsLine.substringAfter("app_process 参数").trim().split(" ")
+        assertEquals("192.168.1.42", args[8])
+        val launchCmd = runner.launchCall().args[3]
+        assertTrue(
+            "非空 lifecycleToken 应注入环境变量: $launchCmd",
+            launchCmd.contains("${VdLifecycle.ENV_LIFECYCLE_TOKEN}='$lifecycleToken'"),
+        )
+    }
+
+    @Test
+    fun `deployFromHandshake 在 deploy 返回 false 时抛出调用方定制 IOException`() = runBlocking {
+        val runner = FakeRunner(connectResult = false)
+        val expectedMessage = "自定义部署失败文案"
+
+        try {
+            deployer(runner).deployFromHandshake(
+                config = config(),
+                response = handshakeResponse(),
+                localHost = null,
+                failureMessage = expectedMessage,
+                log = {},
+            )
+            fail("deploy 返回 false 时应抛出 IOException")
+        } catch (e: IOException) {
+            assertEquals(expectedMessage, e.message)
+        }
     }
 }

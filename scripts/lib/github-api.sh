@@ -29,7 +29,10 @@ status() {
   _status_id=""
   [ -f "$STATE_FILE" ] && _status_id=$(jq -r '.status_comment_id // ""' "$STATE_FILE" 2>/dev/null || true)
 
-  _resolve=$(_resolve_flag)
+  local -a _resolve_args=()
+  if [ -n "${GITHUB_API_IP:-}" ]; then
+    _resolve_args=(--resolve "api.github.com:443:${GITHUB_API_IP}")
+  fi
 
   _status_http_code=""
   if [ -n "$_status_id" ] && [ "$_status_id" != "null" ]; then
@@ -37,7 +40,7 @@ status() {
       -H "Authorization: Bearer ${GITHUB_TOKEN}" \
       -H "Accept: application/vnd.github+json" \
       -H "Content-Type: application/json" \
-      ${_resolve} \
+      "${_resolve_args[@]}" \
       "https://api.github.com/repos/${REPO}/issues/comments/${_status_id}" \
       -d "@${_status_body_file}" 2>/dev/null || echo "000")
     if [ "$_status_http_code" != "200" ]; then
@@ -51,7 +54,7 @@ status() {
       -H "Authorization: Bearer ${GITHUB_TOKEN}" \
       -H "Accept: application/vnd.github+json" \
       -H "Content-Type: application/json" \
-      ${_resolve} \
+      "${_resolve_args[@]}" \
       "https://api.github.com/repos/${REPO}/issues/${ISSUE_NUM}/comments" \
       -d "@${_status_body_file}" 2>/dev/null)
     _status_http_code=$(echo "$_status_resp" | tail -1)

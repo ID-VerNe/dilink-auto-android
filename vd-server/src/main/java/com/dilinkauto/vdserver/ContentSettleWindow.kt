@@ -19,7 +19,7 @@ internal class ContentSettleWindow(
     /** 注入的时钟（纳秒）：生产用 `System.nanoTime`，单测用假时钟。 */
     private val nanoTime: () -> Long = { System.nanoTime() },
     /** 注入的等待：生产 `Thread.sleep`，单测只推进假时钟。 */
-    private val sleep: (Long) -> Unit = { Thread.sleep(it) }
+    private val sleep: (Long) -> Unit = { Thread.sleep(it) },
 ) {
     companion object {
         /** 默认沉降窗口：500ms（issue #202 修复候选 C 给出的量级）。 */
@@ -37,12 +37,25 @@ internal class ContentSettleWindow(
     fun awaitContent(probe: () -> Boolean): Boolean {
         if (settleMs <= 0L) return false
         if (probe()) return true
+        return pollUntilDeadline(probe)
+    }
+
+    /**
+     * 调用方刚刚已探测过一次且未可见时使用：跳过窗口入口的零延迟重复探测，
+     * 直接进入首次轮询等待。
+     */
+    fun awaitContentAfterInitialCheck(probe: () -> Boolean): Boolean =
+        if (settleMs <= 0L) false else pollUntilDeadline(probe)
+
+    private fun pollUntilDeadline(probe: () -> Boolean): Boolean {
         val deadline = nanoTime() + settleMs * 1_000_000L
-        while (true) {
+        var visible = false
+        while (!visible) {
             val remainingMs = (deadline - nanoTime()) / 1_000_000L
-            if (remainingMs <= 0L) return false
+            if (remainingMs <= 0L) break
             sleep(minOf(pollMs, remainingMs))
-            if (probe()) return true
+            visible = probe()
         }
+        return visible
     }
 }
