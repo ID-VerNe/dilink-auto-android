@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.AccessibilityDelegateCompat
@@ -55,6 +56,9 @@ import com.dilinkauto.server.service.CarConnectionService
  * default z-order — surface below the window hierarchy — renders the nav bar
  * above the video correctly.
  */
+/** 供单测统计 [MirrorContent] 实际应用可见性变更次数的探针；生产环境恒为 null。 */
+internal val LocalMirrorUpdateProbe = staticCompositionLocalOf<((Boolean) -> Unit)?> { null }
+
 @Composable
 internal fun MirrorContent(
     service: CarConnectionService,
@@ -63,11 +67,15 @@ internal fun MirrorContent(
 ) {
     // update 与触摸回调之间共享的页面状态；两者都在主线程，不需要额外同步。
     val touchState = remember { MirrorTouchState() }
+    val updateProbe = LocalMirrorUpdateProbe.current
 
     Box(Modifier.fillMaxSize()) {
         AndroidView(
             factory = { context -> createMirrorContainer(context, service, touchState) },
             update = { container ->
+                // 仅在 visible 实际变化时更新 View/无障碍属性与服务可见性回调，避免父级重组在主线程空转。
+                if (container.lastAppliedVisible == visible) return@AndroidView
+                container.lastAppliedVisible = visible
                 touchState.onAppScreen = visible
                 // 仅在镜像页可见时对无障碍服务可见，避免 HOME 页被透明代理抢占 TalkBack 焦点。
                 container.touchProxy.updateAccessibility(visible)
@@ -78,19 +86,17 @@ internal fun MirrorContent(
                     if (visible) View.IMPORTANT_FOR_ACCESSIBILITY_YES else View.IMPORTANT_FOR_ACCESSIBILITY_NO
                 // issue #267：visibility 变化是 surface 创建/销毁的直接触发器，去重后打一条，
                 // 用于和 `[Screen]` 切页、`[FirstFrame] decor first draw` 对齐。
-                if (container.lastReportedVisible != visible) {
-                    container.lastReportedVisible = visible
-                    if (com.dilinkauto.server.BuildConfig.DEBUG) {
-                        service.carLogSend(
-                            "[Trace] t=${android.os.SystemClock.uptimeMillis()} " +
-                                "[SurfaceView] visibility=${if (visible) "VISIBLE" else "INVISIBLE"}",
-                        )
-                    }
+                if (com.dilinkauto.server.BuildConfig.DEBUG) {
+                    service.carLogSend(
+                        "[Trace] t=${android.os.SystemClock.uptimeMillis()} " +
+                            "[SurfaceView] visibility=${if (visible) "VISIBLE" else "INVISIBLE"}",
+                    )
                 }
                 // issue #229：把壳层页面状态上报给 service —— 首连等 Surface 期间
                 // `waiting for surface` 日志才能带上「镜像页是否可见」这一真正归因
                 // （用户停在 HOME 磁贴页没点应用，SurfaceView INVISIBLE → surface 永不创建）。
                 service.onMirrorScreenVisibilityChanged(visible)
+                updateProbe?.invoke(visible)
             },
             modifier = Modifier
                 .fillMaxSize(),
@@ -122,8 +128,8 @@ private class MirrorContainer(
     val touchProxy: MirrorTouchProxy,
 ) : FrameLayout(context) {
 
-    /** issue #267：上一次上报给日志的可见性，避免每帧重复打。 */
-    var lastReportedVisible: Boolean? = null
+    /** 上一次已应用到子 View、无障碍与日志的可见性，避免相同 visible 重组重复执行 update。 */
+    var lastAppliedVisible: Boolean? = null
 
     init {
         contentDescription = context.getString(R.string.mirror_display_a11y)
