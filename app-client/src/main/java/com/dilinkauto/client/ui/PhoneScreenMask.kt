@@ -1,6 +1,7 @@
 package com.dilinkauto.client.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
@@ -28,6 +29,7 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -35,6 +37,7 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
 import com.dilinkauto.client.R
 import com.dilinkauto.protocol.UiPalette
 import kotlinx.coroutines.delay
@@ -108,6 +111,15 @@ fun PhoneScreenMask(onReveal: () -> Unit) {
             },
         contentAlignment = Alignment.Center,
     ) {
+        if (wasFocused) {
+            // 夜间防眩光持久焦点框（#7A7A7A 对纯黑 4.89:1），提示文 2 秒淡出后仍保持可见（WCAG 2.2 SC 2.4.7 / 1.4.11）。
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .border(width = MASK_FOCUS_BORDER_WIDTH, color = Color(UiPalette.MASK_HINT))
+                    .testTag(PHONE_SCREEN_MASK_FOCUS_BORDER_TAG),
+            )
+        }
         if (showHint) {
             Text(
                 text = hint,
@@ -132,5 +144,9 @@ internal fun isPhoneScreenMaskRevealKey(key: Key, type: KeyEventType): Boolean {
 }
 
 internal val MASK_HINT_COLOR = Color(0xFF8E8E8E)
+
+internal const val PHONE_SCREEN_MASK_FOCUS_BORDER_TAG = "phone_screen_mask_focus_border"
+
+private val MASK_FOCUS_BORDER_WIDTH = 2.dp
 
 private const val MASK_HINT_DURATION_MS = 2_000L

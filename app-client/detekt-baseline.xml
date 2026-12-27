@@ -384,9 +384,6 @@
     <ID>TooManyFunctions:VirtualDisplayClient.kt$VirtualDisplayClient</ID>
     <ID>UnusedPrivateMember:AllowlistScreen.kt$private fun loadAllowlistIconPainter(pm: PackageManager, pkg: String): BitmapPainter?</ID>
     <ID>UnusedPrivateProperty:AllowlistScreen.kt$val iconCache = remember { AllowlistIconCache&lt;BitmapPainter&gt;() }</ID>
-    <ID>UnusedPrivateProperty:CarAppInstaller.kt$CarAppInstaller$private val privKey: File = File(context.filesDir, "adbkey")</ID>
-    <ID>UnusedPrivateProperty:CarAppInstaller.kt$CarAppInstaller$private val pubKey: File = File(context.filesDir, "adbkey.pub")</ID>
-    <ID>UnusedPrivateProperty:OnboardingState.kt$OnboardingState$i</ID>
     <ID>UseCheckOrError:TextInputBridgeCoreTest.kt$TextInputBridgeCoreTest.FakeTarget$throw IllegalStateException("boom")</ID>
     <ID>WildcardImport:AdversarialM2Test.kt$import org.junit.Assert.*</ID>
   </CurrentIssues>

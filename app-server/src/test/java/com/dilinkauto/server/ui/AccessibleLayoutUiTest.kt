@@ -8,11 +8,14 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -43,8 +46,10 @@ import com.dilinkauto.server.ui.screen.HomeLayoutBudget
 import com.dilinkauto.server.ui.screen.HowToConnect
 import com.dilinkauto.server.ui.screen.NowPlayingBar
 import com.dilinkauto.server.ui.screen.SettingSection
+import com.dilinkauto.server.ui.screen.ThemeModeSection
 import com.dilinkauto.server.ui.screen.WifiAdbSetupCard
 import com.dilinkauto.server.ui.theme.CarTheme
+import com.dilinkauto.server.ui.theme.CarThemeMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -347,5 +352,38 @@ class AccessibleLayoutUiTest {
         val height = bounds.bottom - bounds.top
         assertTrue("200% 缩放下精简媒体栏曲目文本应正常展开而不被压扁，实际=$height", height >= 24.dp)
         assertTrue(HomeLayoutBudget.NOW_PLAYING_BAR_HEIGHT_DP == 52)
+    }
+
+    @Test
+    fun themeModeSectionButtonsMeet48DpFloorAndScaleAt200PercentFontSize() {
+        val isRadioButton = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton)
+        composeRule.setContent {
+            CarTheme {
+                CompositionLocalProvider(LocalDensity provides Density(density = 1f, fontScale = 2.0f)) {
+                    Box(Modifier.size(width = 400.dp, height = 333.dp)) {
+                        ThemeModeSection(
+                            selectedMode = CarThemeMode.DARK,
+                            onModeChange = {},
+                        )
+                    }
+                }
+            }
+        }
+
+        val labels = listOf(
+            res(R.string.theme_mode_auto),
+            res(R.string.theme_mode_light),
+            res(R.string.theme_mode_dark),
+        )
+        labels.forEach { label ->
+            val node = composeRule.onNode(hasText(label) and isRadioButton)
+            node.assertIsDisplayed()
+            val bounds = node.getBoundsInRoot()
+            val width = bounds.right - bounds.left
+            val height = bounds.bottom - bounds.top
+            assertTrue("ThemeModeSection 按钮[$label] 宽必须 >= 48dp，实测=$width", width >= 48.dp)
+            assertTrue("ThemeModeSection 按钮[$label] 高必须 >= 48dp，实测=$height", height >= 48.dp)
+        }
+        composeRule.onNode(hasText(res(R.string.theme_mode_dark)) and isRadioButton).assertIsSelected()
     }
 }

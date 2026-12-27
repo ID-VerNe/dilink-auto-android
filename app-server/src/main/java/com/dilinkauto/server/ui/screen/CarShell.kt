@@ -1,3 +1,5 @@
+@file:Suppress("TooManyFunctions")
+
 package com.dilinkauto.server.ui.screen
 
 import android.util.Log
@@ -59,6 +61,7 @@ import com.dilinkauto.server.ui.InfoBar
 import com.dilinkauto.server.ui.InfoChip
 import com.dilinkauto.server.ui.InfoChipColumn
 import com.dilinkauto.server.ui.InfoChipList
+import com.dilinkauto.server.ui.ScreenTitle
 import com.dilinkauto.server.ui.nav.DockAppShortcut
 import com.dilinkauto.server.ui.nav.NavBarLayout
 import com.dilinkauto.server.ui.nav.PersistentBottomNavBar
@@ -104,6 +107,13 @@ internal class TextInputUiHolder(
             visible = onAppScreen,
             phoneSupported = phoneSupported,
             textInputState = textInputState,
+        )
+
+    fun barVisible(onAppScreen: Boolean): Boolean =
+        textInputBarVisible(
+            visible = onAppScreen,
+            entryVisible = entryVisible(onAppScreen),
+            requested = requested,
         )
 
     fun toggleRequested() {
@@ -183,8 +193,10 @@ fun CarShell(service: CarConnectionService) {
     // 将置顶与会话内最近启动应用状态上提到 CarShell，使主页网格与常驻导航栏共享同一份数据源。
     val pinnedRepo = remember(localContext) { PinnedAppsRepository(localContext) }
     var pinnedApps by remember { mutableStateOf(pinnedRepo.load()) }
-    val togglePin: (String) -> Unit = { pkg ->
-        pinnedApps = pinnedRepo.toggle(pkg)
+    val togglePin: (String) -> Unit = remember(pinnedRepo) {
+        { pkg ->
+            pinnedApps = pinnedRepo.toggle(pkg)
+        }
     }
     var recentApps by remember { mutableStateOf<List<String>>(emptyList()) }
 
@@ -211,11 +223,13 @@ fun CarShell(service: CarConnectionService) {
         }
     }
 
-    val launchApp: (String) -> Unit = { pkg ->
-        Log.i(TAG, "launchApp clicked: $pkg -> switch to Screen.APP")
-        recentApps = NavBarLayout.recordAppLaunch(recentApps, pkg)
-        service.launchApp(pkg)
-        currentScreen = Screen.APP
+    val launchApp: (String) -> Unit = remember(service) {
+        { pkg ->
+            Log.i(TAG, "launchApp clicked: $pkg -> switch to Screen.APP")
+            recentApps = NavBarLayout.recordAppLaunch(recentApps, pkg)
+            service.launchApp(pkg)
+            currentScreen = Screen.APP
+        }
     }
     val onBack = remember(service) { { service.goBack() } }
     val onHome = remember(service) {
@@ -226,13 +240,15 @@ fun CarShell(service: CarConnectionService) {
     }
     // 安全门禁：未就绪（videoReady=false）或当前会话尚无先前应用时，停留在主页而不切入等待视频转圈遮罩。
     // 直接读 StateFlow.value（不在此处 collectAsState），避免视频就绪流触发壳层重组。
-    val onRecent: () -> Unit = {
-        val videoReady = service.videoReady.value
-        if (NavBarLayout.canNavigateToRecent(videoReady = videoReady, hasPriorApp = recentApps.isNotEmpty())) {
-            service.goRecent()
-            currentScreen = Screen.APP
-        } else {
-            Log.i(TAG, "onRecent ignored: videoReady=$videoReady, hasPriorApp=${recentApps.isNotEmpty()}")
+    val onRecent: () -> Unit = remember(service) {
+        {
+            val videoReady = service.videoReady.value
+            if (NavBarLayout.canNavigateToRecent(videoReady = videoReady, hasPriorApp = recentApps.isNotEmpty())) {
+                service.goRecent()
+                currentScreen = Screen.APP
+            } else {
+                Log.i(TAG, "onRecent ignored: videoReady=$videoReady, hasPriorApp=${recentApps.isNotEmpty()}")
+            }
         }
     }
     val onDisconnect = remember { { showDisconnectConfirm = true } }
@@ -258,8 +274,8 @@ fun CarShell(service: CarConnectionService) {
         AlertDialog(
             onDismissRequest = { showDisconnectConfirm = false },
             title = {
-                Text(
-                    stringResource(R.string.action_disconnect_confirm_title),
+                ScreenTitle(
+                    text = stringResource(R.string.action_disconnect_confirm_title),
                     color = MaterialTheme.colorScheme.onSurface,
                     style = MaterialTheme.typography.titleLarge,
                 )
@@ -717,8 +733,9 @@ private fun AcControlSheetHost(
  * (Column) layouts in [CarShell] so the two branches differ only in nav-bar
  * placement.
  */
+@Suppress("FunctionNaming", "LongParameterList")
 @Composable
-private fun CarContentArea(
+internal fun CarContentArea(
     service: CarConnectionService,
     currentScreen: Screen,
     isConnected: Boolean,
@@ -728,87 +745,151 @@ private fun CarContentArea(
     pinnedRepo: PinnedAppsRepository,
     textInputHolder: TextInputUiHolder,
     modifier: Modifier = Modifier,
-) {
-    // 媒体元数据/播放态只在内容区读取，避免整壳层随歌曲进度重组。
-    val mediaMetadata by service.mediaMetadata.collectAsState()
-    val playbackState by service.playbackState.collectAsState()
-    var miniPlayerMode by remember { mutableStateOf(MiniPlayerMode.COMPACT) }
-    var homeBarCollapsed by remember { mutableStateOf(false) }
-    val showMedia = shouldShowNowPlaying(isConnected, mediaMetadata)
-
-    val onPlayPause = remember(service) {
-        {
-            val action = if (service.playbackState.value?.state == PlaybackState.PLAYING) {
-                MediaAction.PAUSE
-            } else {
-                MediaAction.PLAY
-            }
-            service.sendMediaAction(action)
-        }
-    }
-    val onNext = remember(service) { { service.sendMediaAction(MediaAction.NEXT) } }
-    val onPrevious = remember(service) { { service.sendMediaAction(MediaAction.PREVIOUS) } }
-    val onSeek: (Long) -> Unit = remember(service) { { positionMs -> service.seekMedia(positionMs) } }
-
-    Box(modifier = modifier) {
+    mirrorContent: @Composable (CarConnectionService, Boolean) -> Unit = { svc, visible ->
         MirrorContent(
-            service = service,
+            service = svc,
             textInputHolder = textInputHolder,
-            visible = currentScreen == Screen.APP,
+            visible = visible,
         )
+    },
+    homeContent: @Composable (CarConnectionService, Modifier) -> Unit = { svc, homeModifier ->
+        HomeContent(
+            service = svc,
+            onAppClick = launchApp,
+            pinnedApps = pinnedApps,
+            onTogglePin = onTogglePin,
+            pinnedRepo = pinnedRepo,
+            modifier = homeModifier,
+        )
+    },
+) {
+    Box(modifier = modifier) {
+        mirrorContent(service, currentScreen == Screen.APP)
         if (currentScreen == Screen.APP) {
             VideoWaitOverlay(service = service)
+            OverlayNowPlayingHost(
+                service = service,
+                isConnected = isConnected,
+                textInputHolder = textInputHolder,
+            )
         } else {
             Column(Modifier.fillMaxSize()) {
-                HomeContent(
-                    service = service,
-                    onAppClick = launchApp,
-                    pinnedApps = pinnedApps,
-                    onTogglePin = onTogglePin,
-                    pinnedRepo = pinnedRepo,
-                    modifier = Modifier.weight(1f),
-                )
-                val homeMetadata = mediaMetadata
-                if (showMedia && homeMetadata != null) {
-                    if (!homeBarCollapsed) {
-                        NowPlayingBar(
-                            metadata = homeMetadata,
-                            playbackState = playbackState,
-                            onPlayPause = onPlayPause,
-                            onNext = onNext,
-                            onPrevious = onPrevious,
-                            onSeek = onSeek,
-                            onCollapse = { homeBarCollapsed = true },
-                            showProgress = false,
-                        )
-                    } else {
-                        Box(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                            contentAlignment = Alignment.CenterEnd,
-                        ) {
-                            NowPlayingCollapsedChip(
-                                metadata = homeMetadata,
-                                onExpand = { homeBarCollapsed = false },
-                            )
-                        }
-                    }
-                }
+                homeContent(service, Modifier.weight(1f))
+                DockedNowPlayingHost(service = service, isConnected = isConnected)
             }
         }
-        val overlayMetadata = mediaMetadata
-        if (currentScreen == Screen.APP && showMedia && overlayMetadata != null) {
-            NowPlayingOverlay(
-                metadata = overlayMetadata,
-                playbackState = playbackState,
-                mode = miniPlayerMode,
-                onModeChange = { miniPlayerMode = it },
-                onPlayPause = onPlayPause,
-                onNext = onNext,
-                onPrevious = onPrevious,
-                onSeek = onSeek,
+    }
+}
+
+/** 媒体播控稳定回调容器，供主页停靠条与镜像页浮层叶子宿主复用。 */
+@Stable
+private class MediaControlCallbacks(
+    val onPlayPause: () -> Unit,
+    val onNext: () -> Unit,
+    val onPrevious: () -> Unit,
+    val onSeek: (Long) -> Unit,
+) {
+    companion object {
+        @Composable
+        fun rememberFor(service: CarConnectionService): MediaControlCallbacks =
+            remember(service) {
+                MediaControlCallbacks(
+                    onPlayPause = {
+                        val action = if (service.playbackState.value?.state == PlaybackState.PLAYING) {
+                            MediaAction.PAUSE
+                        } else {
+                            MediaAction.PLAY
+                        }
+                        service.sendMediaAction(action)
+                    },
+                    onNext = { service.sendMediaAction(MediaAction.NEXT) },
+                    onPrevious = { service.sendMediaAction(MediaAction.PREVIOUS) },
+                    onSeek = { positionMs -> service.seekMedia(positionMs) },
+                )
+            }
+    }
+}
+
+/** 主页底部停靠媒体条叶子宿主：独立收集媒体元数据与播放态，不触发镜像与主页网格重组。 */
+@Suppress("FunctionNaming")
+@Composable
+private fun DockedNowPlayingHost(
+    service: CarConnectionService,
+    isConnected: Boolean,
+) {
+    val mediaMetadata by service.mediaMetadata.collectAsState()
+    val metadata = mediaMetadata
+    if (!shouldShowNowPlaying(isConnected, metadata) || metadata == null) return
+
+    var homeBarCollapsed by remember { mutableStateOf(false) }
+    val onCollapse = remember { { homeBarCollapsed = true } }
+    val onExpand = remember { { homeBarCollapsed = false } }
+
+    if (!homeBarCollapsed) {
+        val playbackState by service.playbackState.collectAsState()
+        val callbacks = MediaControlCallbacks.rememberFor(service)
+        NowPlayingBar(
+            metadata = metadata,
+            playbackState = playbackState,
+            onPlayPause = callbacks.onPlayPause,
+            onNext = callbacks.onNext,
+            onPrevious = callbacks.onPrevious,
+            onSeek = callbacks.onSeek,
+            onCollapse = onCollapse,
+            showProgress = false,
+        )
+    } else {
+        Box(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+            contentAlignment = Alignment.CenterEnd,
+        ) {
+            NowPlayingCollapsedChip(
+                metadata = metadata,
+                onExpand = onExpand,
             )
         }
     }
+}
+
+/** 镜像页迷你播放器浮层叶子宿主：独立收集媒体元数据与播放态，不触发镜像层重组。 */
+@Suppress("FunctionNaming")
+@Composable
+private fun OverlayNowPlayingHost(
+    service: CarConnectionService,
+    isConnected: Boolean,
+    textInputHolder: TextInputUiHolder,
+) {
+    val mediaMetadata by service.mediaMetadata.collectAsState()
+    val metadata = mediaMetadata
+    // 浮层与文本输入条共用底部槽位：输入条可见时让位并记住迷你播放器模式，输入条收起后恢复。
+    var mirrorOverlayState by remember { mutableStateOf(MirrorBottomOverlayState()) }
+    val resolvedOverlayState = arbitrateMirrorBottomOverlay(
+        current = mirrorOverlayState,
+        textInputBarVisible = textInputHolder.barVisible(onAppScreen = true),
+    )
+    LaunchedEffect(resolvedOverlayState) {
+        if (mirrorOverlayState != resolvedOverlayState) {
+            mirrorOverlayState = resolvedOverlayState
+        }
+    }
+    if (!shouldShowNowPlaying(isConnected, metadata) || metadata == null) return
+    if (!resolvedOverlayState.nowPlayingVisible) return
+
+    val playbackState by service.playbackState.collectAsState()
+    val callbacks = MediaControlCallbacks.rememberFor(service)
+
+    NowPlayingOverlay(
+        metadata = metadata,
+        playbackState = playbackState,
+        mode = resolvedOverlayState.activeMiniPlayerMode,
+        onModeChange = { mode ->
+            mirrorOverlayState = updateMirrorMiniPlayerMode(mirrorOverlayState, mode)
+        },
+        onPlayPause = callbacks.onPlayPause,
+        onNext = callbacks.onNext,
+        onPrevious = callbacks.onPrevious,
+        onSeek = callbacks.onSeek,
+    )
 }
 
 /** 视频首帧等待遮罩叶子组件：独立收集 `videoReady` 与 `statusMessage`，不重组镜像与主页。 */

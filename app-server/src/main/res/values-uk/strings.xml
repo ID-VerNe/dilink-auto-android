@@ -23,12 +23,71 @@
     <!-- How to Connect -->
     <string name="how_to_connect_title">Як підключитися</string>
 
-    <!-- Connection Mode (WiFi ADB / USB ADB) -->
+    <!-- Connection Mode (Wireless / USB) -->
     <string name="dev_mode_title">Режим WiFi ADB</string>
     <string name="dev_mode_desc_on">WiFi ADB (авто підключається до телефону через Wi-Fi — USB-кабель не потрібен)</string>
     <string name="dev_mode_desc_off">USB ADB (авто підключається до телефону через USB-кабель)</string>
     <string name="wifi_adb_setup_title">Налаштування WiFi ADB</string>
     <string name="wifi_adb_setup_desc">Спочатку налаштуйте бездротовий ADB на телефоні — див. додаток DiLink Auto на телефоні.</string>
+    <string name="wireless_mode_badge">Бездротовий</string>
+
+    <!-- Launch Settings Drawer -->
+    <string name="launch_settings_button_title">Налаштування екрана та підключення</string>
+    <string name="launch_settings_drawer_title">Налаштування екрана та підключення</string>
+    <string name="launch_settings_close">Закрити налаштування</string>
+    <string name="launch_settings_summary">%1$s · %2$s · %3$d FPS</string>
+    <string name="launch_settings_summary_audio_on">Звук увімк.</string>
+    <string name="launch_settings_summary_audio_off">Звук вимк.</string>
+    <string name="launch_settings_summary_scale_auto">Автомасштаб</string>
+    <string name="launch_settings_summary_scale_dpi">%1$d DPI</string>
+
+    <!-- Audio mirroring (issue #72, Refs #13) -->
+    <string name="audio_mirror_title">Передача звуку</string>
+    <string name="audio_mirror_desc_on">Телефон залишається без звуку під час трансляції — звук відтворюється в авто</string>
+    <string name="audio_mirror_desc_off">Звук не передається в авто</string>
+    <string name="audio_mirror_unsupported">Телефон не підтримує передачу звуку (потрібен Android 11 або новіший)</string>
+
+    <!-- Display Scale (DPI) -->
+    <string name="startup_dpi_title">Масштаб екрана (DPI)</string>
+    <string name="startup_dpi_desc">Авто підбирає розмір тексту й піктограм для екрана авто</string>
+    <string name="startup_dpi_hint">Більші значення збільшують текст і кнопки (120–480). Надто високі значення можуть стискати інтерфейс деяких застосунків.</string>
+    <string name="dpi_hint_static">Значення поза 120–480 або вище межі екрана автоматично використовують Авто</string>
+    <string name="dpi_hint_basis">(за минулою сесією)</string>
+    <string name="dpi_hint_auto">У минулій сесії: %1$d DPI; межа екрана: %2$d DPI %3$s</string>
+    <string name="dpi_hint_in_range">У минулій сесії: %1$d DPI; межа екрана: %2$d DPI, буде застосовано %3$d DPI %4$s</string>
+    <string name="dpi_hint_over_cap">У минулій сесії: %1$d DPI; межа екрана: %2$d DPI, %3$d DPI перевищує межу — використовується Авто %4$s</string>
+    <string name="dpi_hint_invalid">У минулій сесії: %1$d DPI; межа екрана: %2$d DPI, %3$d DPI поза діапазоном — використовується Авто %4$s</string>
+
+    <!-- Video Quality (Bitrate) -->
+    <string name="video_bitrate_title">Якість відео (Бітрейт)</string>
+    <string name="video_bitrate_desc">Нижчі значення покращують стабільність при слабкому Wi-Fi або на повільному ГУ</string>
+    <string name="video_bitrate_hint">Рекомендовано: 2,5–4 Мбіт/с для плавної роботи на стандартному екрані авто</string>
+
+    <!-- Frame Rate (FPS) -->
+    <string name="video_fps_title">Частота кадрів (FPS)</string>
+    <string name="video_fps_desc">Нижча частота зменшує затримку й зберігає чутливість екрана авто</string>
+    <string name="video_fps_hint">24 FPS поєднує плавність із меншим навантаженням на мережу та процесор</string>
+    <string name="video_fps_hint_measured">Виміряно: %1$s FPS у поточному потоці (ціль %2$d FPS)</string>
+
+    <!-- Keyboard compatibility mode (issue #153 PB) -->
+    <string name="vd_area_tier_title">Режим сумісності клавіатури</string>
+    <string name="vd_area_tier_desc_off">Стандартний режим: оптимізована область екрана для плавної роботи. Застосується під час наступного підключення.</string>
+    <string name="vd_area_tier_desc_on">Режим сумісності: покращує видимість екранної клавіатури за трохи більшого навантаження. Застосується під час наступного підключення.</string>
+
+    <!-- Setting Presets -->
+    <string name="preset_auto">Авто</string>
+    <string name="preset_dpi_160">160 (Стандарт)</string>
+    <string name="preset_bitrate_2m">2M (Найшвидший)</string>
+    <string name="preset_bitrate_2_5m">2.5M (Рекомендовано)</string>
+    <string name="preset_bitrate_3m">3M (Баланс)</string>
+    <string name="preset_bitrate_4m">4M (За замовч.)</string>
+    <string name="preset_bitrate_6m">6M (Висока якість)</string>
+    <string name="preset_fps_20">20 FPS (Еко)</string>
+    <string name="preset_fps_24">24 FPS (Рекомендовано)</string>
+    <string name="preset_fps_30">30 FPS (Плавно)</string>
+    <string name="preset_fps_60">60 FPS (Висока)</string>
+    <string name="fps_value">%1$d FPS</string>
+    <string name="manual_custom_hint">Власний</string>
 
     <!-- Manual Connect -->
     <string name="manual_connect_label">Або підключитися вручну за IP</string>
@@ -41,6 +100,10 @@
 
     <!-- Connection Status -->
     <string name="status_ready_to_connect">Готовий до підключення</string>
+    <string name="status_disconnected_by_user">Відключено в цій сесії — натисніть «Підключити зараз», щоб підключитися знову</string>
+    <string name="reconnect_button">Перепідключити</string>
+    <string name="reconnect_button_after_disconnect">Підключити зараз</string>
+    <string name="cancel_connect_button">Скасувати підключення</string>
     <string name="status_connecting">Підключення…</string>
     <string name="status_connected">Підключено</string>
     <string name="status_streaming">Трансляція</string>
@@ -65,6 +128,7 @@
     <string name="status_waiting_wifi">Очікування WiFi…</string>
     <string name="status_tcp_adb_failed">Помилка TCP ADB підключення</string>
     <string name="status_tcp_adb_connected">TCP ADB підключено</string>
+    <string name="status_connecting_tcp_adb">Підключення TCP ADB до %s…</string>
     <string name="status_connecting_usb">Підключення USB… Перевірте діалог авторизації на телефоні</string>
     <string name="status_usb_failed">Помилка USB підключення — перевірте діалог авторизації на телефоні</string>
     <string name="status_usb_connected">USB підключено</string>
@@ -72,29 +136,112 @@
     <string name="status_starting_vd">Запуск віртуального дисплея…</string>
     <string name="status_vd_failed">Помилка VD сервера</string>
     <string name="status_waiting_video">Очікування відеопотоку…</string>
+    <string name="status_no_adb">Підключіть телефон до USB-порту авто</string>
+    <string name="status_no_phone_ip">Не вдалося визначити IP-адресу телефона</string>
+    <string name="status_blank_host">Спочатку введіть адресу телефона</string>
+    <string name="status_bad_port">Порт має бути в межах 1–65535</string>
+    <string name="status_manual_connect_failed">Не вдалося підключитися до %1$s</string>
+    <string name="status_connect_cancelled">Підключення скасовано</string>
+
+    <!-- App Context Actions -->
     <string name="action_uninstall">Видалити</string>
     <string name="action_app_info">Відомості</string>
-    <string name="home_allowlist_empty">No apps allowed. Open the phone app and select apps in Settings > Car app allowlist.</string>
+    <string name="action_cancel">Скасувати</string>
+    <string name="action_ok">ОК</string>
+
+    <!-- App Info dialog -->
+    <string name="app_info_package">Пакет</string>
+    <string name="app_info_version">Версія</string>
+    <string name="app_info_version_code">Код версії</string>
+    <string name="app_info_target_sdk">Цільовий SDK</string>
+    <string name="app_info_installed">Встановлено</string>
+
+    <!-- Destructive action confirmation -->
+    <string name="action_uninstall_confirm_title">Видалити %1$s?</string>
+    <string name="action_uninstall_confirm_body">Застосунок буде видалено з вашого телефона. Цю дію неможливо скасувати.</string>
+    <string name="action_disconnect">Відключити</string>
+    <string name="action_disconnect_confirm_title">Відключити телефон?</string>
+    <string name="action_disconnect_confirm_body">Активну трансляцію буде зупинено, а автоперепідключення призупинено, доки ви не натиснете «Перепідключити».</string>
+
+    <!-- Now playing transport -->
+    <string name="now_playing_previous">Назад</string>
+    <string name="now_playing_play">Грати</string>
+    <string name="now_playing_pause">Пауза</string>
+    <string name="now_playing_next">Далі</string>
+    <string name="now_playing_expand">Розгорнути медіаплеєр</string>
+    <string name="now_playing_collapse">Згорнути медіаплеєр</string>
+    <string name="now_playing_restore">Показати медіаплеєр</string>
+    <string name="now_playing_seek">Хід відтворення</string>
+
+    <!-- Home screen copy -->
+    <string name="search_apps">Пошук застосунків</string>
+    <string name="clear_search">Очистити пошук</string>
+    <string name="no_apps_match">Немає застосунків, що відповідають «%1$s»</string>
+    <string name="pin_to_top">Закріпити вгорі</string>
+    <string name="unpin_from_top">Відкріпити</string>
+    <string name="app_manage_hint">Утримуйте застосунок, щоб закріпити, видалити або переглянути відомості</string>
+    <string name="searching_for_phone">Пошук телефона</string>
+    <string name="phone_hint">Переконайтеся, що DiLink Auto запущено на телефоні\nта обидва пристрої підключено до однієї мережі</string>
+    <string name="connecting">Підключення</string>
+    <string name="connected_waiting_for_data">Підключено — очікування даних</string>
+    <string name="home_allowlist_empty">Немає дозволених застосунків. Відкрийте застосунок на телефоні й виберіть застосунки в Налаштування &gt; Білий список застосунків авто.</string>
+
+    <!-- AC quick control (issue #278-PA) -->
+    <string name="ac_title">Клімат</string>
+    <string name="ac_chip_off">Вимк.</string>
+    <string name="ac_chip_a11y">Клімат-контроль, %1$s</string>
+    <string name="ac_state_on">Увімк.</string>
+    <string name="ac_state_off">Вимк.</string>
+    <string name="ac_write_failed">Налаштування не застосовано, спробуйте ще раз</string>
+    <string name="ac_temp_down">Знизити температуру</string>
+    <string name="ac_temp_up">Підвищити температуру</string>
+    <!-- AC full control (issue #278-PB) -->
+    <string name="ac_action_turn_on">Увімкнути</string>
+    <string name="ac_action_turn_off">Вимкнути</string>
+    <string name="ac_wind_level">Обдув</string>
+    <string name="ac_wind_up">Збільшити обдув</string>
+    <string name="ac_wind_down">Зменшити обдув</string>
+    <string name="ac_wind_mode">Потік</string>
+    <string name="ac_wind_mode_face">Обличчя</string>
+    <string name="ac_wind_mode_face_foot">Обличчя+Ноги</string>
+    <string name="ac_wind_mode_foot">Ноги</string>
+    <string name="ac_wind_mode_foot_defrost">Ноги+Скло</string>
+    <string name="ac_wind_mode_defrost">Обігрів скла</string>
+    <string name="ac_wind_mode_face_foot_defrost">Обличчя+Ноги+Скло</string>
+    <string name="ac_wind_mode_face_defrost">Обличчя+Скло</string>
+    <string name="ac_cycle">Циркуляція</string>
+    <string name="ac_cycle_inner">Внутр.</string>
+    <string name="ac_cycle_outer">Зовніш.</string>
+    <string name="ac_ventilation">Вентил.</string>
+    <string name="ac_compressor">A/C</string>
+
+    <!-- Text input bridge (issue #337) -->
+    <string name="ime_input_button">Введення</string>
+    <string name="ime_send">Надіслати</string>
+    <string name="ime_delete_phone">Видалити</string>
+    <string name="ime_done">Готово</string>
+    <string name="ime_search">Пошук</string>
+    <string name="ime_collapse">Приховати</string>
+    <string name="ime_input_hint">Введіть текст для телефона</string>
+    <string name="ime_input_not_ready">Поле введення на телефоні не готове. Спочатку торкніться поля введення на екрані трансляції.</string>
 
     <!-- Phone screen black mask (issue #338) -->
     <string name="phone_screen_title">Екран телефона</string>
     <string name="phone_screen_hidden_desc">Приховано чорною маскою (трансляція триває)</string>
     <string name="phone_screen_shown_desc">Видно на телефоні — вимкніть, щоб приховати</string>
+    <string name="phone_screen_status_hidden">Екран телефона · Приховано</string>
+    <string name="phone_screen_status_shown">Екран телефона · Увімк.</string>
+    <string name="pinned_badge_desc">Закріплено</string>
+
+    <string name="theme_mode_title">Тема</string>
+    <string name="theme_mode_desc">Дотримуватися системного денного/нічного режиму або примусово Світла / Темна</string>
+    <string name="theme_mode_auto">Авто</string>
+    <string name="theme_mode_light">Світла</string>
+    <string name="theme_mode_dark">Темна</string>
 
     <!-- Accessibility semantics -->
     <string name="app_state_pinned">Закріплено</string>
     <string name="mirror_touch_surface_desc">Дзеркальний екран телефона</string>
     <string name="mirror_touch_surface_role">Сенсорний екран</string>
-    <string name="cancel_connect_button">Скасувати підключення</string>
-    <string name="status_manual_connect_failed">Не вдалося підключитися до %1$s</string>
-    <string name="theme_mode_title">Тема</string>
-    <string name="theme_mode_dark">Темна</string>
-    <string name="now_playing_seek">Хід відтворення</string>
-    <string name="ac_chip_a11y">Клімат-контроль, %1$s</string>
-    <string name="now_playing_restore">Показати медіаплеєр</string>
-    <string name="theme_mode_desc">Дотримуватися системного денного/нічного режиму або примусово Світла / Темна</string>
-    <string name="theme_mode_auto">Авто</string>
-    <string name="theme_mode_light">Світла</string>
-    <string name="status_connect_cancelled">Підключення скасовано</string>
     <string name="mirror_display_a11y">Дзеркальний екран телефона — торкніться або проведіть для взаємодії</string>
 </resources>

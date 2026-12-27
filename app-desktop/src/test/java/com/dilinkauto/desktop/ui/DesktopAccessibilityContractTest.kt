@@ -79,6 +79,67 @@ class DesktopAccessibilityContractTest {
         )
     }
 
+    @Test
+    fun shortcutDrawerIsDockedBesideSwingPanelAndUsesButtonRoleForClose() {
+        val shortcutDrawerSrc = sourceOf("app-desktop/src/main/java/com/dilinkauto/desktop/ui/ShortcutDrawer.kt")
+        assertTrue(
+            "ShortcutDrawer 关闭按钮必须声明 Role.Button",
+            shortcutDrawerSrc.contains(".clickable(role = Role.Button, onClick = onClose)"),
+        )
+        assertTrue(
+            "DesktopWindow 主视频容器必须使用 weight(1f) 与停靠式 ShortcutDrawer 并列排布（audit WIN-01）",
+            desktopWindowSrc.contains("Box(Modifier.weight(1f).fillMaxHeight())") &&
+                desktopWindowSrc.contains("ShortcutDrawer("),
+        )
+    }
+
+    @Test
+    fun productionViewsDoNotCallRawBasicTextFieldOutsideUiPrimitives() {
+        val uiDir = dirOf("app-desktop/src/main/java/com/dilinkauto/desktop/ui")
+        val offenders = uiDir
+            .listFiles { file -> file.isFile && file.extension == "kt" && file.name != "UiPrimitives.kt" }
+            .orEmpty()
+            .filter { it.readText().contains("BasicTextField(") }
+            .map { it.name }
+        assertTrue(
+            "桌面端生产视图不得绕过 UiPrimitives 直接调用 BasicTextField，违规文件：$offenders",
+            offenders.isEmpty(),
+        )
+    }
+
+    @Test
+    fun textInputPrimitivesBindFocusRingTabTraversalAndAccessibilitySemantics() {
+        val numericBlock = uiPrimitivesSrc.substringAfter("internal fun NumericTextField(")
+            .substringBefore("internal fun ScreenTitle(")
+        assertTrue("NumericTextField 必须绑定 accessibleFocusRing", numericBlock.contains(".accessibleFocusRing(shape)"))
+        assertTrue("NumericTextField 必须委托 handleTabFocusTraversal", numericBlock.contains("handleTabFocusTraversal("))
+        assertTrue(
+            "NumericTextField 必须设置 contentDescription 语义",
+            numericBlock.contains("this.contentDescription = contentDescription"),
+        )
+        assertTrue("NumericTextField 必须在出错时声明 error(errorMessage)", numericBlock.contains("error(errorMessage)"))
+
+        val textBlock = uiPrimitivesSrc.substringAfter("internal fun TextInputField(")
+            .substringBefore("internal fun ActionButton(")
+        assertTrue("TextInputField 外层容器必须绑定 accessibleFocusRing", textBlock.contains(".accessibleFocusRing(shape)"))
+        assertTrue("TextInputField 必须委托 handleTabFocusTraversal", textBlock.contains("handleTabFocusTraversal("))
+        assertTrue(
+            "TextInputField 必须设置 contentDescription 语义",
+            textBlock.contains("this.contentDescription = contentDescription"),
+        )
+        assertTrue("TextInputField 必须在出错时声明 error(errorMessage)", textBlock.contains("error(errorMessage)"))
+    }
+
+    private fun dirOf(relativePath: String): File {
+        var dir: File? = File(".").absoluteFile
+        while (dir != null) {
+            val candidate = File(dir, relativePath)
+            if (candidate.isDirectory) return candidate
+            dir = dir.parentFile
+        }
+        error("找不到目录 $relativePath —— 测试工作目录：${File(".").absolutePath}")
+    }
+
     private fun sourceOf(relativePath: String): String {
         var dir: File? = File(".").absoluteFile
         while (dir != null) {

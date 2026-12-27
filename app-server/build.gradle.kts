@@ -127,6 +127,7 @@ android {
     lint {
         abortOnError = true
         error += "UnusedResources"
+        error += "MissingTranslation"
         baseline = file("lint-baseline.xml")
     }
 }
