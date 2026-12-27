@@ -2,7 +2,6 @@ package com.dilinkauto.vdserver
 
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.nio.ByteBuffer
@@ -24,7 +23,7 @@ class LifecycleWriterTest {
                 buf.get(arr)
                 sent.add(arr)
                 latch.countDown()
-            }
+            },
         )
         writer.start()
 
@@ -55,7 +54,7 @@ class LifecycleWriterTest {
                 buf.get(arr)
                 sent.add(arr)
                 latch.countDown()
-            }
+            },
         )
         writer.start()
 
@@ -78,7 +77,7 @@ class LifecycleWriterTest {
                 val arr = ByteArray(buf.remaining())
                 buf.get(arr)
                 sent.add(arr)
-            }
+            },
         )
         writer.start()
 
@@ -103,7 +102,7 @@ class LifecycleWriterTest {
                 buf.get(arr)
                 sent.add(arr)
             },
-            log = { msg -> droppedLogs.add(msg) }
+            log = { msg -> droppedLogs.add(msg) },
         )
         writer.start()
 
@@ -125,7 +124,7 @@ class LifecycleWriterTest {
             writeBuffer = {
                 received.countDown()
                 unblock.await(2, TimeUnit.SECONDS)
-            }
+            },
         )
         writer.start()
 

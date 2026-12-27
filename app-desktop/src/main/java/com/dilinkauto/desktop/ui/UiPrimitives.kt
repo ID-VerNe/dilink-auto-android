@@ -326,7 +326,6 @@ internal fun CheckRow(
             .padding(horizontal = 4.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val boxShape = RoundedCornerShape(4.dp)
         Box(
             modifier = Modifier
                 .defaultMinSize(minWidth = 16.dp, minHeight = 16.dp)

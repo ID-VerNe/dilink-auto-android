@@ -69,8 +69,8 @@ class ServerAccessibilityTest {
 
     @Test
     fun `all server OutlinedTextField inputs expose persistent labels and SettingSection exposes contentDescription`() {
-        val homeField = homeSrc.substringAfter("OutlinedTextField(").substringBefore("colors =")
-        assertTrue("HomeScreen 搜索框必须提供持久 label", homeField.contains("label = {"))
+        val homeField = homeSrc.substringAfter("BasicTextField(").substringBefore("IconButton(")
+        assertTrue("HomeScreen 搜索框必须绑定语义 contentDescription", homeField.contains("contentDescription = searchLabel"))
 
         val imeField = imeOverlaySrc.substringAfter("OutlinedTextField(").substringBefore("keyboardActions =")
         assertTrue("CarTextInputOverlay 输入框必须提供持久 label", imeField.contains("label = {"))

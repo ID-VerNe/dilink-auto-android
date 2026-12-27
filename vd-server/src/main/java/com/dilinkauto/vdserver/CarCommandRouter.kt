@@ -554,7 +554,9 @@ internal class CarCommandRouter(
                 val id = displayId()
                 if (id >= 0) {
                     var taskId: Int? = null
-                    for (attempt in 1..FILL_RETRIES) {
+                    var attempts = 0
+                    while (attempts < FILL_RETRIES) {
+                        attempts++
                         val sec = ActivityDumpParser.displaySection(execOut("dumpsys activity activities 2>/dev/null") ?: "", id)
                         val m = sec?.let { ActivityDumpParser.TOP_ACTIVITY_RE.find(it) }
                         val comp = m?.groupValues?.get(1)

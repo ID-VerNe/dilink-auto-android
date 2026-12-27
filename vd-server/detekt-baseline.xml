@@ -314,8 +314,6 @@
     <ID>TooManyFunctions:CarCommandRouter.kt$CarCommandRouter</ID>
     <ID>TooManyFunctions:DisplayPowerController.kt$DisplayPowerController</ID>
     <ID>TooManyFunctions:PipelineServer.kt$PipelineServer</ID>
-    <ID>UnusedParameter:GlPipelineFrameFormatTest.kt$GlPipelineFrameFormatTest$payloadSize: Int</ID>
-    <ID>UnusedPrivateProperty:CarCommandRouter.kt$CarCommandRouter$attempt</ID>
     <ID>UseCheckOrError:VirtualDisplayRefreshRateTest.kt$VirtualDisplayRefreshRateTest.ThrowingBuilder$throw IllegalStateException("setRefreshRate($r) rejected by ROM")</ID>
     <ID>WildcardImport:TouchInjector.kt$import com.dilinkauto.protocol.*</ID>
   </CurrentIssues>

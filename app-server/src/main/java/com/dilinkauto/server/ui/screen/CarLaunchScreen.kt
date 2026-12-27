@@ -1,16 +1,9 @@
 package com.dilinkauto.server.ui.screen
 
-import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -56,22 +49,28 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.dilinkauto.protocol.SettingsFormat
 import com.dilinkauto.protocol.VdAreaTier
 import com.dilinkauto.server.R
 import com.dilinkauto.server.service.AudioSwitchBlockReason
 import com.dilinkauto.server.service.CarConnectionService
 import com.dilinkauto.server.service.audioSwitchState
+import com.dilinkauto.server.ui.AccessibleSurfaceButton
 import com.dilinkauto.server.ui.AdaptiveScrollColumn
 import com.dilinkauto.server.ui.InfoBar
 import com.dilinkauto.server.ui.InfoChipList
@@ -147,13 +146,22 @@ fun CarLaunchScreen(
     )
     val dpiNote = dpiHintText(DpiHint.of(startupDpi, effectiveVdDpi, effectiveVdSafeMaxDpi))
 
-    Box(
+    Column(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background),
     ) {
+        // 顶部信息条独占独立流式槽位，位于启动内容与设置抽屉之上，不随内容滚动且不与下层重叠。
+        if (infoContent != null) {
+            infoContent()
+        } else {
+            InfoBar(infoChips)
+        }
+
         BoxWithConstraints(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
             // issue #173 PA：窄屏内容列可滚动后，长列表必须从顶部起排；继续居中会在
             // 超高竖屏上把开头/结尾裁掉。宽屏 Row 是 fillMaxSize，对齐方式不影响它。
             contentAlignment = Alignment.TopCenter,
@@ -279,15 +287,6 @@ fun CarLaunchScreen(
                 onVdAreaTierChange = { service.carPrefs.vdAreaTier = it },
                 onDismiss = { showSettingsDrawer = false },
             )
-        }
-
-        // issue #39：连接页顶部信息条（时间）。固定在最顶层 overlay，不随内容滚动。
-        if (infoContent != null) {
-            Box(modifier = Modifier.align(Alignment.TopCenter)) {
-                infoContent()
-            }
-        } else {
-            InfoBar(infoChips, modifier = Modifier.align(Alignment.TopCenter))
         }
     }
 }
@@ -493,7 +492,7 @@ private fun ConnectionStatusCard(
                         .background(MaterialTheme.carColors.divider),
                 )
                 Spacer(Modifier.height(if (compact) 6.dp else 12.dp))
-                Surface(
+                AccessibleSurfaceButton(
                     onClick = onOpenSettings,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -570,8 +569,10 @@ private fun WirelessModeBadge() {
  * - Wide landscape displays: modal right-side drawer overlay.
  * - Narrow displays: Material3 [ModalBottomSheet].
  */
+@Suppress("FunctionNaming", "LongMethod", "LongParameterList")
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
-private fun LaunchSettingsDrawer(
+internal fun LaunchSettingsDrawer(
     visible: Boolean,
     isWide: Boolean,
     topInsetForInfoBar: Boolean,
@@ -594,33 +595,33 @@ private fun LaunchSettingsDrawer(
     onVdAreaTierChange: (Int) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    if (!visible) return
+
     if (isWide) {
-        BackHandler(enabled = visible, onBack = onDismiss)
-        AnimatedVisibility(
-            visible = visible,
-            enter = fadeIn(),
-            exit = fadeOut(),
+        // 宽屏使用平台级 Dialog 窗口隔离 TalkBack 与方向键焦点，防止焦点穿透到底层启动页（WCAG 2.2 SC 2.4.3）。
+        Dialog(
+            onDismissRequest = onDismiss,
+            properties = DialogProperties(
+                dismissOnBackPress = true,
+                usePlatformDefaultWidth = false,
+                decorFitsSystemWindows = false,
+            ),
         ) {
             Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.6f))
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = onDismiss,
-                    ),
-            )
-        }
-        Box(
-            modifier = Modifier.fillMaxSize(),
-            contentAlignment = Alignment.CenterEnd,
-        ) {
-            AnimatedVisibility(
-                visible = visible,
-                enter = slideInHorizontally(initialOffsetX = { it }),
-                exit = slideOutHorizontally(targetOffsetX = { it }),
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.CenterEnd,
             ) {
+                val closeSettingsLabel = stringResource(R.string.launch_settings_close)
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = 0.6f))
+                        .clickable(
+                            role = Role.Button,
+                            onClickLabel = closeSettingsLabel,
+                            onClick = onDismiss,
+                        ),
+                )
                 Surface(
                     modifier = Modifier
                         .fillMaxHeight()
@@ -654,7 +655,7 @@ private fun LaunchSettingsDrawer(
                 }
             }
         }
-    } else if (visible) {
+    } else {
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         ModalBottomSheet(
             onDismissRequest = onDismiss,
@@ -724,13 +725,11 @@ private fun LaunchSettingsDrawerBody(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                stringResource(R.string.launch_settings_drawer_title),
+            ScreenTitle(
+                text = stringResource(R.string.launch_settings_drawer_title),
                 style = MaterialTheme.typography.titleLarge,
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.weight(1f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
             )
             IconButton(
                 onClick = onDismiss,

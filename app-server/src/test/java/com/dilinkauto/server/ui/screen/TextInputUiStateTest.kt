@@ -52,4 +52,52 @@ class TextInputUiStateTest {
         assertEquals("", draftAfterSendAccepted("你好", accepted = true))
         assertEquals("你好", draftAfterSendAccepted("你好", accepted = false))
     }
+
+    @Test
+    fun `opening text input suppresses compact mini player and restores compact on close`() {
+        val initial = MirrorBottomOverlayState(activeMiniPlayerMode = MiniPlayerMode.COMPACT)
+
+        val suppressed = arbitrateMirrorBottomOverlay(initial, textInputBarVisible = true)
+        assertFalse(suppressed.nowPlayingVisible)
+        assertEquals(MiniPlayerMode.COMPACT, suppressed.suspendedMiniPlayerMode)
+
+        // 保持展开期间重复重组不丢失暂存模式
+        val stillSuppressed = arbitrateMirrorBottomOverlay(suppressed, textInputBarVisible = true)
+        assertFalse(stillSuppressed.nowPlayingVisible)
+        assertEquals(MiniPlayerMode.COMPACT, stillSuppressed.suspendedMiniPlayerMode)
+
+        val restored = arbitrateMirrorBottomOverlay(stillSuppressed, textInputBarVisible = false)
+        assertTrue(restored.nowPlayingVisible)
+        assertEquals(MiniPlayerMode.COMPACT, restored.activeMiniPlayerMode)
+        assertEquals(null, restored.suspendedMiniPlayerMode)
+    }
+
+    @Test
+    fun `opening text input suppresses expanded mini player and restores expanded on close`() {
+        val expanded = updateMirrorMiniPlayerMode(MirrorBottomOverlayState(), MiniPlayerMode.EXPANDED)
+        assertEquals(MiniPlayerMode.EXPANDED, expanded.activeMiniPlayerMode)
+        assertTrue(expanded.nowPlayingVisible)
+
+        val suppressed = arbitrateMirrorBottomOverlay(expanded, textInputBarVisible = true)
+        assertFalse(suppressed.nowPlayingVisible)
+        assertEquals(MiniPlayerMode.EXPANDED, suppressed.suspendedMiniPlayerMode)
+
+        val restored = arbitrateMirrorBottomOverlay(suppressed, textInputBarVisible = false)
+        assertTrue(restored.nowPlayingVisible)
+        assertEquals(MiniPlayerMode.EXPANDED, restored.activeMiniPlayerMode)
+        assertEquals(null, restored.suspendedMiniPlayerMode)
+    }
+
+    @Test
+    fun `opening text input suppresses collapsed mini player and restores collapsed on close`() {
+        val collapsed = updateMirrorMiniPlayerMode(MirrorBottomOverlayState(), MiniPlayerMode.COLLAPSED)
+        val suppressed = arbitrateMirrorBottomOverlay(collapsed, textInputBarVisible = true)
+        assertFalse(suppressed.nowPlayingVisible)
+        assertEquals(MiniPlayerMode.COLLAPSED, suppressed.suspendedMiniPlayerMode)
+
+        val restored = arbitrateMirrorBottomOverlay(suppressed, textInputBarVisible = false)
+        assertTrue(restored.nowPlayingVisible)
+        assertEquals(MiniPlayerMode.COLLAPSED, restored.activeMiniPlayerMode)
+        assertEquals(null, restored.suspendedMiniPlayerMode)
+    }
 }
