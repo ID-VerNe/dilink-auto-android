@@ -109,6 +109,12 @@ class ConnectionService : Service() {
      * null = 尚无显式指令；进入 STREAMING 时默认隐藏。断连/新会话清零。
      */
     @Volatile private var pendingPhoneScreenHidden: Boolean? = null
+
+    /** issue #529：手机侧显露（`phone_action`）30s 后自动重新遮罩的纯策略。 */
+    private val phoneScreenRevealPolicy = PhoneScreenRevealPolicy()
+
+    /** issue #529：自动重新遮罩的待触发任务；显式隐藏 / 离开 STREAMING 时取消。 */
+    private var phoneScreenRevealJob: Job? = null
     private var targetFps = VideoConfig.TARGET_FPS
     private var targetBitrate = VideoConfig.DEFAULT_BITRATE
     private var serviceRegistration: Discovery.ServiceRegistration? = null
@@ -667,6 +673,7 @@ class ConnectionService : Service() {
             carLogClock = null
             pendingPhoneScreenHidden = null
             _phoneScreenHidden.value = false
+            cancelPhoneScreenRevealAutoHide()
             resetCleanupGuard(sessionId)
             controlConnection = ctrl
             activeConnection = ctrl
@@ -1317,6 +1324,8 @@ class ConnectionService : Service() {
         // issue #338：会话结束立刻撤掉遮罩状态，WAITING/IDLE 下永远不会渲染黑遮罩。
         pendingPhoneScreenHidden = null
         _phoneScreenHidden.value = false
+        // issue #529：会话结束取消待触发的自动重新遮罩，不得跨会话残留。
+        cancelPhoneScreenRevealAutoHide()
         _serviceState.value = State.WAITING
         peerTextInputRequested = false
         val ime = savedDefaultIme
@@ -1382,6 +1391,7 @@ class ConnectionService : Service() {
         serviceRegistration = null
         pendingPhoneScreenHidden = null
         _phoneScreenHidden.value = false
+        cancelPhoneScreenRevealAutoHide()
         _serviceState.value = State.IDLE
     }
 
@@ -1432,6 +1442,15 @@ class ConnectionService : Service() {
     private fun setPhoneScreenHiddenState(hidden: Boolean, reason: String) {
         val changed = _phoneScreenHidden.value != hidden
         _phoneScreenHidden.value = hidden
+        // issue #529：只有手机侧显露（phone_action）才自动重新遮罩；隐藏、车机接管与
+        // 离开 STREAMING 都取消待触发任务并复位策略。
+        if (hidden) {
+            cancelPhoneScreenRevealAutoHide()
+        } else if (reason == "phone_action" && _serviceState.value == State.STREAMING) {
+            schedulePhoneScreenRevealAutoHide()
+        } else {
+            cancelPhoneScreenRevealAutoHide()
+        }
         if (changed) {
             FileLog.i(TAG, "Phone screen mask: hidden=$hidden ($reason)")
             // issue #345：手机端本地切换/进入 STREAMING 的初始态都要回传车机，避免开关不一致。
@@ -1446,6 +1465,32 @@ class ConnectionService : Service() {
                 },
             )
         }
+    }
+
+    /**
+     * issue #529：调度手机侧显露（`phone_action`）的自动重新遮罩 —— 30s 后经同一
+     * 单写入口写 `hidden=true (reveal_timeout)`（同步车机「Phone screen」开关与通知）。
+     * 每次新的显露重新计时，旧任务取消。
+     */
+    private fun schedulePhoneScreenRevealAutoHide() {
+        phoneScreenRevealJob?.cancel()
+        phoneScreenRevealPolicy.onPhoneReveal(SystemClock.elapsedRealtime())
+        phoneScreenRevealJob = serviceScope.launch {
+            delay(PhoneScreenRevealPolicy.DEFAULT_REVEAL_AUTO_HIDE_MS)
+            if (_serviceState.value == State.STREAMING &&
+                !_phoneScreenHidden.value &&
+                phoneScreenRevealPolicy.shouldAutoHide(SystemClock.elapsedRealtime())
+            ) {
+                setPhoneScreenHiddenState(hidden = true, reason = "reveal_timeout")
+            }
+        }
+    }
+
+    /** issue #529：取消自动重新遮罩并复位策略（显式隐藏 / 非 STREAMING / 会话清理）。 */
+    private fun cancelPhoneScreenRevealAutoHide() {
+        phoneScreenRevealJob?.cancel()
+        phoneScreenRevealJob = null
+        phoneScreenRevealPolicy.reset()
     }
 
     private fun acquireWakeLock() = notifier.acquireWakeLock()

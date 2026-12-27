@@ -1,0 +1,64 @@
+package com.dilinkauto.client.service
+
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+
+/**
+ * 源码级钉子（issue #529）：手机侧显露必须接入 30s 自动重新遮罩，且显式隐藏/离开
+ * STREAMING/会话清理要取消定时并复位策略（墓碑：防止再出现 `hidden=false (phone_action)`
+ * 后长期停在 `#0D1117` 全屏主界面）。
+ */
+class PhoneScreenRevealWiringTest {
+
+    private val source = sourceOf("app-client/src/main/java/com/dilinkauto/client/service/ConnectionService.kt")
+
+    @Test
+    fun `phone_action reveal schedules auto rehide and timeout writes reveal_timeout`() {
+        val stateWriter = source.substringAfter("private fun setPhoneScreenHiddenState(")
+            .substringBefore("private fun schedulePhoneScreenRevealAutoHide")
+        assertTrue(
+            "只有 phone_action 显露才启动自动重新遮罩",
+            stateWriter.contains("\"phone_action\"") &&
+                stateWriter.contains("schedulePhoneScreenRevealAutoHide()"),
+        )
+        assertTrue(
+            "显式隐藏 / 车机接管 / 非 STREAMING 必须取消定时并复位",
+            stateWriter.contains("cancelPhoneScreenRevealAutoHide()"),
+        )
+        val scheduler = source.substringAfter("private fun schedulePhoneScreenRevealAutoHide()")
+            .substringBefore("private fun cancelPhoneScreenRevealAutoHide")
+        assertTrue(
+            "调度必须用策略默认 30s 超时并写 reveal_timeout 原因",
+            scheduler.contains("delay(PhoneScreenRevealPolicy.DEFAULT_REVEAL_AUTO_HIDE_MS)") &&
+                scheduler.contains("reason = \"reveal_timeout\"") &&
+                scheduler.contains("phoneScreenRevealPolicy.shouldAutoHide("),
+        )
+        assertTrue(
+            "超时前必须复核仍在 STREAMING 且仍为显露态",
+            scheduler.contains("_serviceState.value == State.STREAMING") &&
+                scheduler.contains("!_phoneScreenHidden.value"),
+        )
+    }
+
+    @Test
+    fun `session teardown cancels pending reveal auto hide`() {
+        for (fn in listOf("private fun cleanupSession(", "private fun stopEverything(")) {
+            val body = source.substringAfter(fn).take(2_500)
+            assertTrue(
+                "$fn 必须取消自动重新遮罩定时器，避免跨会话残留",
+                body.contains("cancelPhoneScreenRevealAutoHide()"),
+            )
+        }
+    }
+
+    private fun sourceOf(relativePath: String): String {
+        var dir: File? = File(".").absoluteFile
+        while (dir != null) {
+            val candidate = File(dir, relativePath)
+            if (candidate.isFile) return candidate.readText()
+            dir = dir.parentFile
+        }
+        error("找不到 $relativePath —— 测试工作目录：${File(".").absolutePath}")
+    }
+}
