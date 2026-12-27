@@ -134,6 +134,48 @@ class CarShellRecompositionScopeTest {
         assertFalse(homeSrc.contains("onTogglePin = { togglePin(app.packageName) }"))
     }
 
+    @Test
+    fun `CarContentArea delegates media flows to leaf hosts and CarShell remembers navigation callbacks`() {
+        val contentAreaBody = extractFunctionBody(shellSrc, "fun CarContentArea(")
+        assertFalse(
+            "CarContentArea 不得直接收集 service.mediaMetadata",
+            contentAreaBody.contains("service.mediaMetadata.collectAsState"),
+        )
+        assertFalse(
+            "CarContentArea 不得直接收集 service.playbackState",
+            contentAreaBody.contains("service.playbackState.collectAsState"),
+        )
+        assertTrue(shellSrc.contains("private fun DockedNowPlayingHost("))
+        assertTrue(shellSrc.contains("private fun OverlayNowPlayingHost("))
+
+        val rootBody = extractFunctionBody(shellSrc, "fun CarShell(")
+        assertTrue(
+            "CarShell 的 togglePin 必须使用 remember(pinnedRepo)",
+            rootBody.contains("val togglePin: (String) -> Unit = remember(pinnedRepo)"),
+        )
+        assertTrue(
+            "CarShell 的 launchApp 必须使用 remember(service)",
+            rootBody.contains("val launchApp: (String) -> Unit = remember(service)"),
+        )
+        assertTrue(
+            "CarShell 的 onRecent 必须使用 remember(service)",
+            rootBody.contains("val onRecent: () -> Unit = remember(service)"),
+        )
+    }
+
+    @Test
+    fun `HomeUtilityHeader passes remembered onCheckedChange to LabeledSwitchRow`() {
+        val headerBody = extractFunctionBody(homeSrc, "private fun HomeUtilityHeader(")
+        assertTrue(
+            "HomeUtilityHeader 必须将 remembered onCheckedChange 传入 LabeledSwitchRow",
+            headerBody.contains("onCheckedChange = onCheckedChange"),
+        )
+        assertFalse(
+            "HomeUtilityHeader 不得在 LabeledSwitchRow 中传未记忆化的内联 lambda",
+            headerBody.contains("onCheckedChange = { visible -> service.setPhoneScreenHidden(!visible) }"),
+        )
+    }
+
     private fun extractFunctionBody(source: String, signaturePrefix: String): String {
         val start = source.indexOf(signaturePrefix)
         require(start >= 0) { "找不到函数签名: $signaturePrefix" }

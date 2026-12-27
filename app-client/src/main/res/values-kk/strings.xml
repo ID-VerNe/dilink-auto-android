@@ -213,6 +213,13 @@
     <string name="car_install_ip_label">Автокөлік IP мекенжайы</string>
     <string name="car_install_ip_hint">Автоматты анықтау үшін бос қалдырыңыз</string>
     <string name="car_ip_hint">мысалы, 192.168.43.100</string>
+    <string name="onboarding_step_progress">%1$d / %2$d қадам</string>
+    <string name="install_stage_done">Аяқталды</string>
+    <string name="install_stage_active">Орындалуда</string>
+    <string name="install_stage_pending">Күтілуде</string>
+    <string name="allowlist_loading">Қолданбалар жүктелуде</string>
+    <string name="disclosure_expanded">Жайылған</string>
+    <string name="disclosure_collapsed">Жиналған</string>
     <!-- Readiness banner & Settings recovery -->
     <string name="action_settings_attention">Баптаулар, рұқсаттар қажет</string>
     <string name="readiness_permissions_needed_title">Рұқсаттар қажет</string>

@@ -10,6 +10,8 @@ import java.awt.AlphaComposite
 import java.awt.Color
 import java.awt.event.InputEvent
 import java.awt.event.KeyEvent
+import java.awt.event.MouseEvent
+import java.awt.event.MouseWheelEvent
 import java.awt.image.BufferedImage
 
 /**
@@ -383,8 +385,193 @@ class SwingVideoViewTest {
         assertEquals("中心十字线应绘制白色准星", 0xFFFFFF, focused.getRGB(50, 40) and 0xFFFFFF)
     }
 
+    @Test
+    fun `鼠标滚轮在视频内容区上下滚动派发完整触摸滑动序列`() {
+        val events = mutableListOf<Triple<String, Float, Float>>()
+        val view = SwingVideoView(
+            onTouchDown = { x, y -> events += Triple("down", x, y) },
+            onTouchMove = { x, y -> events += Triple("move", x, y) },
+            onTouchUp = { x, y -> events += Triple("up", x, y) },
+        )
+        view.setSize(100, 100)
+        view.setFrame(image(100, 100, red))
+        assertTrue("必须注册 MouseWheelListener", view.mouseWheelListeners.isNotEmpty())
+
+        // 向下滚动（wheelRotation = +1）：手指从下往上滑（endY < startY）
+        view.handleMouseWheelMoved(wheelEvent(view, x = 30, y = 50, wheelRotation = 1))
+        view.flushPendingWheelSwipe()
+        assertEquals(listOf("down", "move", "move", "move", "move", "up"), events.map { it.first })
+        assertEquals(0.30f, events.first().second, 1e-2f)
+        assertTrue("向下滚动应产生向上滑动（endY < startY）", events.last().third < events.first().third)
+
+        events.clear()
+
+        // 向上滚动（wheelRotation = -1）：手指从上往下滑（endY > startY）
+        view.handleMouseWheelMoved(wheelEvent(view, x = 70, y = 50, wheelRotation = -1))
+        view.flushPendingWheelSwipe()
+        assertEquals(listOf("down", "move", "move", "move", "move", "up"), events.map { it.first })
+        assertEquals(0.70f, events.first().second, 1e-2f)
+        assertTrue("向上滚动应产生向下滑动（endY > startY）", events.last().third > events.first().third)
+    }
+
+    @Test
+    fun `快速连续滚轮刻度在单次刷新中合并为单段触摸序列且左键拖拽期间忽略滚轮`() {
+        val events = mutableListOf<Triple<String, Float, Float>>()
+        val view = SwingVideoView(
+            onTouchDown = { x, y -> events += Triple("down", x, y) },
+            onTouchMove = { x, y -> events += Triple("move", x, y) },
+            onTouchUp = { x, y -> events += Triple("up", x, y) },
+        )
+        view.setSize(100, 100)
+        view.setFrame(image(100, 100, red))
+
+        // 连续 3 次快速向下滚动合并为一次完整 DOWN → MOVE×4 → UP
+        repeat(3) {
+            view.handleMouseWheelMoved(wheelEvent(view, x = 50, y = 50, wheelRotation = 1))
+        }
+        view.flushPendingWheelSwipe()
+        assertEquals(1, events.count { it.first == "down" })
+        assertEquals(4, events.count { it.first == "move" })
+        assertEquals(1, events.count { it.first == "up" })
+        val coalescedSpan = events.first().third - events.last().third
+        assertTrue("多次刻度合并后滑动幅度应大于单刻度，实际=$coalescedSpan", coalescedSpan > 0.30f)
+
+        events.clear()
+
+        // 左键拖拽期间滚轮事件必须被忽略，避免与 InputSender 单指状态重叠
+        view.handleMousePressed(
+            mouseEvent(view, MouseEvent.MOUSE_PRESSED, x = 50, y = 50, button = MouseEvent.BUTTON1),
+        )
+        view.handleMouseWheelMoved(wheelEvent(view, x = 50, y = 50, wheelRotation = 1))
+        view.flushPendingWheelSwipe()
+        assertEquals(listOf("down"), events.map { it.first })
+
+        view.handleMouseReleased(
+            mouseEvent(view, MouseEvent.MOUSE_RELEASED, x = 50, y = 50, button = MouseEvent.BUTTON1),
+        )
+        assertEquals(listOf("down", "up"), events.map { it.first })
+    }
+
+    @Test
+    fun `右键返回与中键主页仅在视频内容区内生效`() {
+        var backCount = 0
+        var homeCount = 0
+        val view = SwingVideoView(
+            onGoBack = { backCount++ },
+            onGoHome = { homeCount++ },
+        )
+        // 200x100 容器放 100x100 画面：左右各有 50px 黑边，内容区为 x in [50, 150)
+        view.setSize(200, 100)
+        view.setFrame(image(100, 100, red))
+
+        // 黑边区域右键与中键不触发回调
+        view.handleMousePressed(
+            mouseEvent(view, MouseEvent.MOUSE_PRESSED, x = 10, y = 50, button = MouseEvent.BUTTON3),
+        )
+        view.handleMousePressed(
+            mouseEvent(view, MouseEvent.MOUSE_PRESSED, x = 10, y = 50, button = MouseEvent.BUTTON2),
+        )
+        assertEquals(0, backCount)
+        assertEquals(0, homeCount)
+
+        // 视频内容区内右键触发返回，中键触发主页
+        view.handleMousePressed(
+            mouseEvent(view, MouseEvent.MOUSE_PRESSED, x = 100, y = 50, button = MouseEvent.BUTTON3),
+        )
+        view.handleMousePressed(
+            mouseEvent(view, MouseEvent.MOUSE_PRESSED, x = 100, y = 50, button = MouseEvent.BUTTON2),
+        )
+        assertEquals(1, backCount)
+        assertEquals(1, homeCount)
+    }
+
+    @Test
+    fun `鼠标点击请求焦点但不绘制准星，Tab 聚焦与方向键显示边框与准星，F1 触发快捷键面板`() {
+        var shortcutsToggleCount = 0
+        val view = SwingVideoView().apply {
+            onToggleShortcuts = { shortcutsToggleCount++ }
+        }
+        view.setSize(100, 80)
+        view.setFrame(image(100, 80, Color.BLACK.rgb))
+
+        // 1. 鼠标点击：请求焦点、保持指针模态（不绘制边框与准星）
+        view.handleMousePressed(
+            mouseEvent(view, MouseEvent.MOUSE_PRESSED, x = 50, y = 40, button = MouseEvent.BUTTON1),
+        )
+        assertTrue("鼠标点击应调用 requestFocusInWindow()", view.pointerFocusRequestsForTest >= 1)
+        assertFalse("鼠标点击后不应进入键盘准星模态", view.keyboardFocusMode)
+
+        view.simulateFocusOwnerForTest = true
+        val pointerFocused = BufferedImage(100, 80, BufferedImage.TYPE_INT_RGB)
+        val gPointer = pointerFocused.createGraphics()
+        view.paint(gPointer)
+        gPointer.dispose()
+        assertEquals("指针聚焦时左上角不应绘制焦点边框", 0x000000, pointerFocused.getRGB(0, 0) and 0xFFFFFF)
+        assertEquals("指针聚焦时中心不应绘制准星", 0x000000, pointerFocused.getRGB(50, 40) and 0xFFFFFF)
+
+        // 2. 指针聚焦后按方向键：切换为键盘模态并绘制 2px 白色边框与准星
+        view.handleKeyPressed(keyEvent(view, KeyEvent.VK_RIGHT))
+        assertTrue("按方向键应进入键盘准星模态", view.keyboardFocusMode)
+        val arrowFocused = BufferedImage(100, 80, BufferedImage.TYPE_INT_RGB)
+        val gArrow = arrowFocused.createGraphics()
+        view.paint(gArrow)
+        gArrow.dispose()
+        assertEquals("方向键后左上角应绘制白色焦点边框", 0xFFFFFF, arrowFocused.getRGB(0, 0) and 0xFFFFFF)
+
+        // 3. 失焦后通过 Tab 切入（handleFocusGained）：直接进入键盘模态
+        view.handleFocusLost()
+        assertFalse(view.keyboardFocusMode)
+        view.handleFocusGained()
+        assertTrue("Tab 聚焦应进入键盘模态", view.keyboardFocusMode)
+
+        // 4. F1 触发快捷键面板回调并消费事件
+        val f1 = keyEvent(view, KeyEvent.VK_F1)
+        view.handleKeyPressed(f1)
+        assertTrue(f1.isConsumed)
+        assertEquals(1, shortcutsToggleCount)
+    }
+
+    @Test
+    fun `无障碍描述完整覆盖鼠标滚轮右键与键盘快捷键`() {
+        val view = SwingVideoView()
+        val description = view.accessibleContext.accessibleDescription
+        assertEquals(SwingVideoView.ACCESSIBLE_DESCRIPTION, description)
+        assertTrue(description.contains("滚轮"))
+        assertTrue(description.contains("右键"))
+        assertTrue(description.contains("方向键"))
+        assertTrue(description.contains("Esc"))
+        assertTrue(description.contains("F1"))
+    }
+
     private fun keyEvent(view: SwingVideoView, keyCode: Int, modifiers: Int = 0): KeyEvent =
         KeyEvent(view, KeyEvent.KEY_PRESSED, 0L, modifiers, keyCode, KeyEvent.CHAR_UNDEFINED)
+
+    private fun mouseEvent(
+        view: SwingVideoView,
+        id: Int,
+        x: Int,
+        y: Int,
+        button: Int,
+    ): MouseEvent = MouseEvent(view, id, 0L, 0, x, y, 1, false, button)
+
+    private fun wheelEvent(
+        view: SwingVideoView,
+        x: Int,
+        y: Int,
+        wheelRotation: Int,
+    ): MouseWheelEvent = MouseWheelEvent(
+        view,
+        MouseEvent.MOUSE_WHEEL,
+        0L,
+        0,
+        x,
+        y,
+        0,
+        false,
+        MouseWheelEvent.WHEEL_UNIT_SCROLL,
+        3,
+        wheelRotation,
+    )
 
     private fun image(
         width: Int,

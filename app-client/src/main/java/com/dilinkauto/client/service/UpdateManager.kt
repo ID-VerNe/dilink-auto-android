@@ -11,6 +11,7 @@ import com.dilinkauto.protocol.AppPrefs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -68,6 +69,11 @@ object UpdateManager {
     @Volatile
     private var downloadedFile: File? = null
 
+    @Volatile
+    private var restoreJob: Job? = null
+
+    private var restoreGeneration: Long = 0L
+
     /** 携带用户可见/可映射错误文案的内部失败。 */
     private sealed class UpdateFailure(message: String) : Exception(message) {
         class Http(val code: Int) : UpdateFailure("HTTP $code")
@@ -89,21 +95,42 @@ object UpdateManager {
         val p = app.getSharedPreferences(AppPrefs.FILE_NAME, Context.MODE_PRIVATE)
         prefs = p
         synchronized(stateLock) {
-            try {
-                File(app.filesDir, APK_TMP_NAME).delete()
-            } catch (_: Exception) {}
-            val apk = File(app.filesDir, APK_NAME)
-            val restored = restorePendingPackage(p, apk)
+            restoreJob?.cancel()
+            val generation = ++restoreGeneration
             latestManifest = null
-            downloadedFile = if (restored != null) apk else null
-            _updateState.value = restored ?: UpdateState.Idle
-            if (restored == null) {
+            downloadedFile = null
+            _updateState.value = UpdateState.Idle
+            restoreJob = scope.launch {
                 try {
-                    apk.delete()
+                    File(app.filesDir, APK_TMP_NAME).delete()
                 } catch (_: Exception) {}
-                clearPendingMeta(p)
+                if (!isCurrentRestoreGeneration(generation)) return@launch
+                val apk = File(app.filesDir, APK_NAME)
+                val restored = restorePendingPackage(p, apk)
+                val published = synchronized(stateLock) {
+                    if (restoreGeneration != generation) {
+                        false
+                    } else {
+                        downloadedFile = if (restored != null) apk else null
+                        _updateState.value = restored ?: UpdateState.Idle
+                        true
+                    }
+                }
+                if (published && restored == null) {
+                    try {
+                        apk.delete()
+                    } catch (_: Exception) {}
+                    clearPendingMeta(p)
+                }
             }
         }
+    }
+
+    private fun isCurrentRestoreGeneration(generation: Long): Boolean =
+        synchronized(stateLock) { restoreGeneration == generation }
+
+    internal suspend fun awaitStartupRestore() {
+        restoreJob?.join()
     }
 
     /** 读落盘元数据并交给 [UpdatePendingPolicy] 判定；一致才恢复 [UpdateState.ReadyToInstall]。 */
@@ -119,7 +146,15 @@ object UpdateManager {
             null
         }
         val exists = apk.exists()
-        val actualSha = if (meta != null && exists) {
+        val apkSize = if (exists) apk.length() else 0L
+        val actualSha = if (
+            UpdatePendingPolicy.canRestoreMetadata(
+                meta,
+                exists,
+                apkSize,
+                BuildConfig.VERSION_NAME,
+            )
+        ) {
             try {
                 sha256Hex(apk)
             } catch (e: Exception) {
@@ -132,12 +167,12 @@ object UpdateManager {
         val restored = UpdatePendingPolicy.restore(
             meta,
             exists,
-            apk.length(),
+            apkSize,
             actualSha,
             BuildConfig.VERSION_NAME,
         ) as? UpdateState.ReadyToInstall
         if (restored != null) {
-            FileLog.i(TAG, "Restored pending update ${restored.version}: ${apk.absolutePath} (${apk.length()} bytes)")
+            FileLog.i(TAG, "Restored pending update ${restored.version}: ${apk.absolutePath} ($apkSize bytes)")
         } else if (meta != null) {
             // 系统安装器成功 → 进程被替换重启后，已装版本 >= 待安装版本会走到这里（按无效残留清理）。
             FileLog.i(TAG, "Discarding pending update ${meta.version} (installed=${BuildConfig.VERSION_NAME}, exists=$exists)")
@@ -202,20 +237,21 @@ object UpdateManager {
     fun checkForUpdate(force: Boolean = false) {
         val app = appContext ?: return
         val p = prefs ?: return
-        if (!force &&
-            !UpdatePolicy.autoCheckAllowed(
-                enabled = isAutoCheckEnabled(),
-                lastCheckMs = p.getLong(KEY_LAST_CHECK_MS, 0L),
-                nowMs = System.currentTimeMillis(),
-                cooldownMs = UpdatePolicy.CHECK_COOLDOWN_MS,
-            )
-        ) {
-            return
-        }
-        if (transition { UpdateStateMachine.startCheck(it) } == null) return
-
-        FileLog.i(TAG, "Checking for update (force=$force)")
         scope.launch {
+            restoreJob?.join()
+            if (!force &&
+                !UpdatePolicy.autoCheckAllowed(
+                    enabled = isAutoCheckEnabled(),
+                    lastCheckMs = p.getLong(KEY_LAST_CHECK_MS, 0L),
+                    nowMs = System.currentTimeMillis(),
+                    cooldownMs = UpdatePolicy.CHECK_COOLDOWN_MS,
+                )
+            ) {
+                return@launch
+            }
+            if (transition { UpdateStateMachine.startCheck(it) } == null) return@launch
+
+            FileLog.i(TAG, "Checking for update (force=$force)")
             try {
                 val manifest = fetchLatestManifest()
                 val current = BuildConfig.VERSION_NAME

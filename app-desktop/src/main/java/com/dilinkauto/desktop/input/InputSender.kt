@@ -6,6 +6,9 @@ import com.dilinkauto.protocol.InputMsg
 import com.dilinkauto.protocol.LaunchAppMessage
 import com.dilinkauto.protocol.TouchEvent
 import com.dilinkauto.protocol.TouchMoveBatch
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import java.io.IOException
 
 /**
@@ -30,12 +33,21 @@ import java.io.IOException
  */
 class InputSender(private val clock: () -> Long = System::currentTimeMillis) {
 
+    private val _connected = MutableStateFlow(false)
+
+    /** 响应式输入通道连接状态，供 UI 监听启用或禁用手机控制按钮。 */
+    val connected: StateFlow<Boolean> = _connected.asStateFlow()
+
     /**
      * 帧发送通道。会话连上输入口后由会话层注入；断开时置空。
      * 参数为 (channel, messageType, payload)，与会话层的 `Connection.sendFrame` 一一对应。
      */
     @Volatile
     var transport: ((channel: Byte, messageType: Byte, payload: ByteArray) -> Unit)? = null
+        set(value) {
+            field = value
+            _connected.value = value != null
+        }
 
     /** 当前是否有按下的指针。未按下时不发 MOVE，避免手机侧出现无来源的移动。 */
     private var pressed = false

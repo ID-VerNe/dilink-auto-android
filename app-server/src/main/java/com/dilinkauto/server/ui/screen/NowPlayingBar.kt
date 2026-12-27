@@ -43,6 +43,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -358,6 +359,15 @@ private fun CompactMiniPlayer(
     }
 }
 
+/** 供单测统计 [NowPlayingBar] 头部与进度行重组次数的探针；生产环境恒为 null。 */
+internal interface NowPlayingRecompositionProbe {
+    fun onHeaderComposed()
+    fun onProgressComposed()
+}
+
+internal val LocalNowPlayingRecompositionProbe =
+    staticCompositionLocalOf<NowPlayingRecompositionProbe?> { null }
+
 /**
  * 完整媒体控制条：主页（[Screen.HOME]）停靠在底部，镜像页展开态（[MiniPlayerMode.EXPANDED]）
  * 作为浮层呈现。展示曲目信息、大触控目标的播控按钮，以及在 `durationMs > 0` 时展示
@@ -454,29 +464,6 @@ fun NowPlayingBar(
     }
     val hasDuration = metadata.durationMs > 0L
 
-    var isScrubbing by remember(metadata.title, metadata.durationMs) { mutableStateOf(false) }
-    var scrubPositionMs by remember(metadata.title, metadata.durationMs) { mutableLongStateOf(0L) }
-    var displayedPositionMs by remember(metadata.title, metadata.durationMs) {
-        mutableLongStateOf(interpolatePlaybackPositionMs(playbackState, 0L, metadata.durationMs))
-    }
-
-    LaunchedEffect(playbackState, metadata.durationMs, isScrubbing) {
-        displayedPositionMs = interpolatePlaybackPositionMs(playbackState, 0L, metadata.durationMs)
-        if (hasDuration && playbackState?.state == PlaybackState.PLAYING && !isScrubbing) {
-            val anchorElapsedMs = SystemClock.elapsedRealtime()
-            while (isActive) {
-                delay(250L)
-                val next = interpolatePlaybackPositionMs(
-                    playbackState = playbackState,
-                    elapsedSinceUpdateMs = SystemClock.elapsedRealtime() - anchorElapsedMs,
-                    durationMs = metadata.durationMs,
-                )
-                displayedPositionMs = next
-                if (next >= metadata.durationMs) break
-            }
-        }
-    }
-
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -487,6 +474,7 @@ fun NowPlayingBar(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            LocalNowPlayingRecompositionProbe.current?.onHeaderComposed()
             // Track info
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -555,48 +543,79 @@ fun NowPlayingBar(
 
         if (hasDuration) {
             Spacer(Modifier.height(4.dp))
-            val effectivePositionMs = (if (isScrubbing) scrubPositionMs else displayedPositionMs)
-                .coerceIn(0L, metadata.durationMs)
-            val seekLabel = stringResource(R.string.now_playing_seek)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text(
-                    text = formatMediaTime(effectivePositionMs),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Slider(
-                    value = effectivePositionMs.toFloat(),
-                    onValueChange = { newValue ->
-                        isScrubbing = true
-                        scrubPositionMs = newValue.toLong().coerceIn(0L, metadata.durationMs)
-                    },
-                    onValueChangeFinished = {
-                        val targetMs = scrubPositionMs.coerceIn(0L, metadata.durationMs)
-                        isScrubbing = false
-                        displayedPositionMs = targetMs
-                        onSeek(targetMs)
-                    },
-                    valueRange = 0f..metadata.durationMs.toFloat(),
-                    modifier = Modifier
-                        .weight(1f)
-                        .semantics { contentDescription = seekLabel },
-                    colors = SliderDefaults.colors(
-                        thumbColor = MaterialTheme.colorScheme.primary,
-                        activeTrackColor = MaterialTheme.colorScheme.primary,
-                        inactiveTrackColor = MaterialTheme.colorScheme.outline,
-                    ),
-                )
-                Text(
-                    text = formatMediaTime(metadata.durationMs),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+            NowPlayingProgressRow(
+                trackTitle = metadata.title,
+                durationMs = metadata.durationMs,
+                playbackState = playbackState,
+                onSeek = onSeek,
+            )
+        }
+    }
+}
+
+/**
+ * 展开态播放条的 4 Hz 进度行叶子组件：独立持有拖动状态与 250 ms 插值循环，
+ * 避免每秒 4 次进度刷新连带重组曲目标题与四个播控按钮。
+ */
+@Suppress("FunctionNaming")
+@Composable
+private fun NowPlayingProgressRow(
+    trackTitle: String,
+    durationMs: Long,
+    playbackState: PlaybackState?,
+    onSeek: (Long) -> Unit,
+) {
+    var isScrubbing by remember(trackTitle, durationMs) { mutableStateOf(false) }
+    var scrubPositionMs by remember(trackTitle, durationMs) { mutableLongStateOf(0L) }
+    var displayedPositionMs by remember(trackTitle, durationMs) {
+        mutableLongStateOf(interpolatePlaybackPositionMs(playbackState, 0L, durationMs))
+    }
+
+    LaunchedEffect(playbackState, durationMs, isScrubbing) {
+        displayedPositionMs = interpolatePlaybackPositionMs(playbackState, 0L, durationMs)
+        if (durationMs > 0L && playbackState?.state == PlaybackState.PLAYING && !isScrubbing) {
+            val anchorElapsedMs = SystemClock.elapsedRealtime()
+            while (isActive) {
+                delay(250L)
+                val elapsed = SystemClock.elapsedRealtime() - anchorElapsedMs
+                val next = interpolatePlaybackPositionMs(playbackState, elapsed, durationMs)
+                displayedPositionMs = next
+                if (next >= durationMs) break
             }
         }
+    }
+
+    val effectivePositionMs = (if (isScrubbing) scrubPositionMs else displayedPositionMs).coerceIn(0L, durationMs)
+    val seekLabel = stringResource(R.string.now_playing_seek)
+    val timeColor = MaterialTheme.colorScheme.onSurfaceVariant
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        LocalNowPlayingRecompositionProbe.current?.onProgressComposed()
+        Text(text = formatMediaTime(effectivePositionMs), style = MaterialTheme.typography.bodySmall, color = timeColor)
+        Slider(
+            value = effectivePositionMs.toFloat(),
+            onValueChange = { newValue ->
+                isScrubbing = true
+                scrubPositionMs = newValue.toLong().coerceIn(0L, durationMs)
+            },
+            onValueChangeFinished = {
+                val targetMs = scrubPositionMs.coerceIn(0L, durationMs)
+                isScrubbing = false
+                displayedPositionMs = targetMs
+                onSeek(targetMs)
+            },
+            valueRange = 0f..durationMs.toFloat(),
+            modifier = Modifier.weight(1f).semantics { contentDescription = seekLabel },
+            colors = SliderDefaults.colors(
+                thumbColor = MaterialTheme.colorScheme.primary,
+                activeTrackColor = MaterialTheme.colorScheme.primary,
+                inactiveTrackColor = MaterialTheme.colorScheme.outline,
+            ),
+        )
+        Text(text = formatMediaTime(durationMs), style = MaterialTheme.typography.bodySmall, color = timeColor)
     }
 }
 

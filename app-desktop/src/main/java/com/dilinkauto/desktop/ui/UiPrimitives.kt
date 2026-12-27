@@ -52,6 +52,8 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -140,23 +142,28 @@ internal fun handleTabFocusTraversal(
 }
 
 /**
- * 可复用的单行数字输入框：自带高对比度焦点环、数字过滤与 `Tab`/`Shift+Tab` 焦点穿越。
+ * 可复用的单行数字输入框：自带高对比度焦点环、数字过滤、`Tab`/`Shift+Tab` 焦点穿越，
+ * 以及必填无障碍名称与可选错误语义。
  */
 @Composable
+@Suppress("FunctionNaming", "LongParameterList")
 internal fun NumericTextField(
     value: String,
     onValueChange: (String) -> Unit,
+    contentDescription: String,
     maxDigits: Int = 3,
+    errorMessage: String? = null,
     modifier: Modifier = Modifier,
 ) {
     val focusManager = LocalFocusManager.current
     val shape = RoundedCornerShape(6.dp)
+    val borderColor = if (errorMessage != null) Palette.Error else Palette.Border
     BasicTextField(
         value = value,
         onValueChange = { input -> onValueChange(input.filter(Char::isDigit).take(maxDigits)) },
         singleLine = true,
         textStyle = TextStyle(color = Palette.Text, fontSize = 13.sp),
-        cursorBrush = SolidColor(Palette.Text),
+        cursorBrush = SolidColor(Palette.Accent),
         modifier = modifier
             .accessibleFocusRing(shape)
             .onPreviewKeyEvent { event ->
@@ -167,9 +174,16 @@ internal fun NumericTextField(
                     moveFocus = focusManager::moveFocus,
                 )
             }
+            .semantics {
+                this.contentDescription = contentDescription
+                if (errorMessage != null) {
+                    error(errorMessage)
+                }
+            }
             .clip(shape)
-            .background(Palette.Button)
-            .padding(horizontal = 8.dp, vertical = 6.dp),
+            .background(Palette.InputSurface)
+            .border(1.dp, borderColor, shape)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
     )
 }
 
@@ -304,20 +318,25 @@ internal fun ToggleSwitch(
     }
 }
 
-/** 无 material 依赖的单行输入框，带边框与占位提示。 */
+/** 无 material 依赖的单行输入框，自带高对比度焦点环、`Tab`/`Shift+Tab` 焦点穿越、边框、占位提示与无障碍语义。 */
 @Composable
+@Suppress("FunctionNaming", "LongParameterList")
 internal fun TextInputField(
     value: String,
     onValueChange: (String) -> Unit,
+    contentDescription: String,
     placeholder: String = "",
     isError: Boolean = false,
+    errorMessage: String? = null,
     modifier: Modifier = Modifier,
 ) {
+    val focusManager = LocalFocusManager.current
     val shape = RoundedCornerShape(8.dp)
-    val borderColor = if (isError) Palette.Error else Palette.Border
+    val borderColor = if (isError || errorMessage != null) Palette.Error else Palette.Border
     Box(
         modifier = modifier
             .height(40.dp)
+            .accessibleFocusRing(shape)
             .clip(shape)
             .background(Palette.InputSurface)
             .border(1.dp, borderColor, shape)
@@ -336,7 +355,22 @@ internal fun TextInputField(
             singleLine = true,
             textStyle = TextStyle(color = Palette.Text, fontSize = 14.sp),
             cursorBrush = SolidColor(Palette.Accent),
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .onPreviewKeyEvent { event ->
+                    handleTabFocusTraversal(
+                        key = event.key,
+                        eventType = event.type,
+                        isShiftPressed = event.isShiftPressed,
+                        moveFocus = focusManager::moveFocus,
+                    )
+                }
+                .semantics {
+                    this.contentDescription = contentDescription
+                    if (errorMessage != null) {
+                        error(errorMessage)
+                    }
+                },
         )
     }
 }
@@ -386,3 +420,4 @@ internal val NoState = MutableStateFlow(SessionState.IDLE)
 internal val NoFirstFrameReceived = MutableStateFlow(false)
 internal val NoReachedStreaming = MutableStateFlow(false)
 internal val NoStreamingDuration = MutableStateFlow<Long?>(null)
+internal val NoInputConnected = MutableStateFlow(false)

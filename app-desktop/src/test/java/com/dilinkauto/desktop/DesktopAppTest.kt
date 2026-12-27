@@ -569,6 +569,80 @@ class DesktopAppTest {
         }
     }
 
+    @Test
+    fun `disconnect 在 STREAMING 阶段停止会话关闭 adbDeployer 并保留 phoneHost`() {
+        val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+        val videoPort = freePort()
+        val inputPort = freePort()
+        val phone = StreamingPhone(scope, videoPort, inputPort)
+        val runner = CountingAdbRunner()
+        val app = newApp(
+            controlPort = phone.port,
+            videoPort = videoPort,
+            inputPort = inputPort,
+            adbDeployer = AdbDeployer(runner = runner, sleep = { _ -> }),
+        )
+        try {
+            app.start()
+            val session = awaitSession(app)
+            awaitCondition("会话进入 STREAMING 且输入通道就绪") {
+                session.state.value == SessionState.STREAMING && session.inputConnected.value
+            }
+
+            val startNs = System.nanoTime()
+            app.disconnect()
+            awaitCondition("disconnect 后会话清空") { app.session.value == null }
+            val elapsedMs = (System.nanoTime() - startNs) / 1_000_000L
+
+            assertTrue("STREAMING 断开应在 1 秒内完成，实际=${elapsedMs}ms", elapsedMs < 1_000L)
+            assertTrue("主动断开后 manuallyDisconnected 应为 true", app.manuallyDisconnected.value)
+            assertEquals("主动断开必须保留 phoneHost 以便一键重连", "127.0.0.1", app.phoneHost)
+            assertFalse("主动断开不得触发自动关窗", session.sessionEnded.value)
+            awaitCondition("主动断开必须关闭 adbDeployer（killAll）") { runner.killAllCalls.get() > 0 }
+
+            // 一键重连后应恢复会话并清零 manuallyDisconnected
+            app.restart(dpiOverride = null, hwaccelEnabled = null)
+            val reconnected = awaitSession(app)
+            assertEquals(2, reconnected.generation)
+            assertFalse("重连后 manuallyDisconnected 应重置为 false", app.manuallyDisconnected.value)
+        } finally {
+            app.stop()
+            phone.close()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun `disconnect 在 WAITING_VD 阶段 1 秒内中止等待并保留 phoneHost`() {
+        val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+        val phone = WaitingVdPhone(scope)
+        val runner = CountingAdbRunner()
+        val app = newApp(
+            controlPort = phone.port,
+            adbDeployer = AdbDeployer(runner = runner, sleep = { _ -> }),
+        )
+        try {
+            app.start()
+            val session = awaitSession(app)
+            awaitCondition("会话进入 WAITING_VD") { session.state.value == SessionState.WAITING_VD }
+
+            val startNs = System.nanoTime()
+            app.disconnect()
+            awaitCondition("disconnect 后会话清空") { app.session.value == null }
+            val elapsedMs = (System.nanoTime() - startNs) / 1_000_000L
+
+            assertTrue("WAITING_VD 取消应在 1 秒内完成，实际=${elapsedMs}ms", elapsedMs < 1_000L)
+            assertTrue("主动取消后 manuallyDisconnected 应为 true", app.manuallyDisconnected.value)
+            assertEquals("主动取消必须保留 phoneHost", "127.0.0.1", app.phoneHost)
+            assertFalse("主动取消不得触发自动关窗", session.sessionEnded.value)
+            awaitCondition("主动取消必须关闭 adbDeployer") { runner.killAllCalls.get() > 0 }
+        } finally {
+            app.stop()
+            phone.close()
+            scope.cancel()
+        }
+    }
+
     // ─── 辅助 ───
 
     private val configFile: File get() = File(tmp.root, "config.json")
@@ -820,6 +894,74 @@ private class NoShizukuPhone(
             delay(10)
         }
         return null
+    }
+
+    override fun close() {
+        runCatching { server.close() }
+        job.cancel()
+    }
+}
+
+private class CountingAdbRunner : AdbRunner {
+    val killAllCalls = java.util.concurrent.atomic.AtomicInteger(0)
+
+    override fun run(
+        args: List<String>,
+        waitForExit: Boolean,
+        timeoutMs: Long,
+        onOutput: (String) -> Unit,
+    ): Boolean = true
+
+    override fun killAll() {
+        killAllCalls.incrementAndGet()
+    }
+}
+
+/**
+ * 接受握手（SHIZUKU）但不发 VD_PORTS_BOUND 的假手机：使会话停留在 WAITING_VD，
+ * 用于验证 disconnect() 在等待虚拟显示阶段能立即中止。
+ */
+private class WaitingVdPhone(scope: CoroutineScope) : Closeable {
+    private val server = ServerSocketChannel.open().apply {
+        configureBlocking(false)
+        socket().reuseAddress = true
+        socket().bind(InetSocketAddress(0))
+    }
+
+    val port: Int get() = (server.localAddress as InetSocketAddress).port
+
+    private val job = scope.launch {
+        var accepted: SocketChannel? = null
+        while (currentCoroutineContext().isActive && accepted == null) {
+            accepted = try {
+                server.accept()
+            } catch (_: ClosedChannelException) {
+                null
+            }
+            if (accepted == null) delay(10)
+        }
+        val sock = accepted ?: return@launch
+        val conn = Connection(sock, scope)
+        conn.onFrames(Channel.CONTROL) { frame ->
+            if (frame.messageType != ControlMsg.HANDSHAKE_REQUEST) return@onFrames
+            conn.sendControl(
+                ControlMsg.HANDSHAKE_RESPONSE,
+                HandshakeResponse(
+                    accepted = true,
+                    deviceName = "WaitingVdPhone",
+                    displayWidth = 1280,
+                    displayHeight = 720,
+                    virtualDisplayId = 7,
+                    adbPort = Ports.ADB_PORT,
+                    connectionMethod = CONNECTION_METHOD_SHIZUKU,
+                    vdDpi = 240,
+                    vdServerJarSha256 = "0123456789abcdef".repeat(4),
+                    sessionAuthToken = VdSessionAuth.newAuthToken(),
+                    lifecycleToken = VdLifecycle.encodeAuthTokenHex(VdLifecycle.generateAuthToken()),
+                ).encode(),
+            )
+        }
+        conn.start(enableHeartbeat = false)
     }
 
     override fun close() {
