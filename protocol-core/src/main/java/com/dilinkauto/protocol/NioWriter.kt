@@ -2,14 +2,23 @@ package com.dilinkauto.protocol
 
 import java.io.IOException
 import java.nio.ByteBuffer
+import java.nio.channels.ClosedChannelException
+import java.nio.channels.IllegalBlockingModeException
+import java.nio.channels.IllegalSelectorException
+import java.nio.channels.SelectionKey
+import java.nio.channels.Selector
 import java.nio.channels.SocketChannel
+import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.locks.LockSupport
 
 /**
- * NIO 阻塞/自旋写工具类。
+ * NIO 非阻塞写工具类。
  *
  * 从 [FrameCodec] 抽离底层 SocketChannel 写入循环与超时控制，
- * 提供标准化的非阻塞 SocketChannel 完全写入支持。
+ * 提供标准化的非阻塞 SocketChannel 完全写入支持：
+ * - 常规有缓冲空间时直写快路径零额外开销；
+ * - 仅在 `channel.write` 返回 0 时懒创建临时 [Selector] 等待 [SelectionKey.OP_WRITE] 就绪，
+ *   避免背压期间高频自旋占用 CPU。
  */
 object NioWriter {
     /**
@@ -21,7 +30,11 @@ object NioWriter {
      * 只要有一次 `write > 0` 就重置 deadline，所以放宽它不会让「真死」的链路永远挂着。
      */
     const val WRITE_TIMEOUT_NS = 10_000_000_000L // 10 秒
-    const val WRITE_BACKOFF_NS = 100_000L // 100us — prevents tight spin on full buffer
+    const val WRITE_BACKOFF_NS = 100_000L // 100us — 非可注册测试通道的退避上限
+    private const val NANOS_PER_MS = 1_000_000L
+
+    /** 仅用于单测与基准统计零进展等待次数（仅慢路径 `write == 0` 触发，快路径零开销）。 */
+    internal val zeroWriteWaitCount = AtomicLong(0L)
 
     /**
      * Writes all remaining bytes from [buf] to [channel].
@@ -37,19 +50,18 @@ object NioWriter {
     @JvmStatic
     fun writeAll(channel: SocketChannel, buf: ByteBuffer, timeoutNs: Long) {
         var deadline = System.nanoTime() + timeoutNs
-        while (buf.hasRemaining()) {
-            val n = channel.write(buf)
-            if (n > 0) {
-                deadline = System.nanoTime() + timeoutNs // reset on progress
-            } else {
-                if (System.nanoTime() > deadline) {
-                    throw IOException(
-                        "Write timed out: ${buf.remaining()} bytes remaining, " +
-                            "send buffer full for ${timeoutNs / 1_000_000}ms",
-                    )
+        var waiter: WriteWaiter? = null
+        try {
+            while (buf.hasRemaining()) {
+                val n = channel.write(buf)
+                if (n > 0) {
+                    deadline = System.nanoTime() + timeoutNs // 有进展即重置 deadline
+                    continue
                 }
-                LockSupport.parkNanos(WRITE_BACKOFF_NS)
+                waiter = awaitOrTimeout(waiter, channel, deadline, timeoutNs, buf.remaining().toLong())
             }
+        } finally {
+            waiter?.close()
         }
     }
 
@@ -67,31 +79,152 @@ object NioWriter {
      */
     @JvmStatic
     fun writeAll(channel: SocketChannel, bufs: Array<ByteBuffer>, timeoutNs: Long) {
-        var index = 0
+        var index = advanceDrainedBuffers(bufs, 0)
+        var deadline = System.nanoTime() + timeoutNs
+        var waiter: WriteWaiter? = null
+        try {
+            while (index < bufs.size) {
+                val n = channel.write(bufs, index, bufs.size - index)
+                if (n > 0L) {
+                    deadline = System.nanoTime() + timeoutNs // 有进展即重置 deadline
+                    index = advanceDrainedBuffers(bufs, index)
+                    continue
+                }
+                waiter = awaitOrTimeout(waiter, channel, deadline, timeoutNs, remainingBytes(bufs, index))
+            }
+        } finally {
+            waiter?.close()
+        }
+    }
+
+    private fun awaitOrTimeout(
+        waiter: WriteWaiter?,
+        channel: SocketChannel,
+        deadline: Long,
+        timeoutNs: Long,
+        remaining: Long,
+    ): WriteWaiter {
+        val now = System.nanoTime()
+        if (now > deadline) {
+            throw writeTimeoutException(remaining, timeoutNs)
+        }
+        val activeWaiter = waiter ?: WriteWaiter(channel)
+        var handedOff = waiter != null
+        try {
+            activeWaiter.awaitWritable(deadline - now)
+            handedOff = true
+            return activeWaiter
+        } finally {
+            if (!handedOff) {
+                activeWaiter.close()
+            }
+        }
+    }
+
+    private fun advanceDrainedBuffers(bufs: Array<ByteBuffer>, startIndex: Int): Int {
+        var index = startIndex
         while (index < bufs.size && !bufs[index].hasRemaining()) {
             index++
         }
-        var deadline = System.nanoTime() + timeoutNs
-        while (index < bufs.size) {
-            val n = channel.write(bufs, index, bufs.size - index)
-            if (n > 0L) {
-                deadline = System.nanoTime() + timeoutNs // reset on progress
-                while (index < bufs.size && !bufs[index].hasRemaining()) {
-                    index++
-                }
+        return index
+    }
+
+    private fun remainingBytes(bufs: Array<ByteBuffer>, startIndex: Int): Long {
+        var remaining = 0L
+        for (i in startIndex until bufs.size) {
+            remaining += bufs[i].remaining()
+        }
+        return remaining
+    }
+
+    private fun writeTimeoutException(remaining: Long, timeoutNs: Long): IOException = IOException(
+        "Write timed out: $remaining bytes remaining, " +
+            "send buffer full for ${timeoutNs / NANOS_PER_MS}ms",
+    )
+
+    /**
+     * 零进展等待器：仅在首次 `channel.write` 返回 0 时懒创建，
+     * 优先注册临时 [Selector] 监听 [SelectionKey.OP_WRITE] 阻塞等待内核可写事件；
+     * 对不支持注册的测试替身（如 `ScriptedChannel` / `ScriptedGatheringChannel`）自动降级为有界退避，
+     * 且全程不修改通道的 blocking 模式，避免干扰共享通道上的 [NioReader]。
+     */
+    private class WriteWaiter(
+        private val channel: SocketChannel,
+    ) : AutoCloseable {
+        private var selector: Selector? = null
+        private var useFallback = false
+
+        fun awaitWritable(remainingNs: Long) {
+            checkOpenAndNotInterrupted()
+            zeroWriteWaitCount.incrementAndGet()
+            val sel = if (useFallback) null else ensureSelector()
+            if (sel == null) {
+                parkFallback(remainingNs)
             } else {
-                if (System.nanoTime() > deadline) {
-                    var remaining = 0L
-                    for (i in index until bufs.size) {
-                        remaining += bufs[i].remaining()
-                    }
-                    throw IOException(
-                        "Write timed out: $remaining bytes remaining, " +
-                            "send buffer full for ${timeoutNs / 1_000_000}ms",
-                    )
-                }
-                LockSupport.parkNanos(WRITE_BACKOFF_NS)
+                val waitMs = remainingNanosToWaitMs(remainingNs)
+                sel.select(waitMs)
+                sel.selectedKeys().clear()
+                checkOpenAndNotInterrupted()
             }
+        }
+
+        private fun ensureSelector(): Selector? {
+            if (selector == null) {
+                if (channel.isBlocking) {
+                    useFallback = true
+                } else {
+                    openAndRegisterSelector()
+                }
+            }
+            return selector
+        }
+
+        private fun openAndRegisterSelector() {
+            val opened = Selector.open()
+            var registered = false
+            try {
+                channel.register(opened, SelectionKey.OP_WRITE)
+                registered = true
+                selector = opened
+            } catch (_: IllegalSelectorException) {
+                useFallback = true
+            } catch (_: ClassCastException) {
+                useFallback = true
+            } catch (_: IllegalBlockingModeException) {
+                useFallback = true
+            } finally {
+                if (!registered) {
+                    closeQuietly(opened)
+                }
+            }
+        }
+
+        private fun remainingNanosToWaitMs(remainingNs: Long): Long {
+            val wholeMs = remainingNs / NANOS_PER_MS
+            val ceilMs = if (remainingNs % NANOS_PER_MS > 0L) wholeMs + 1L else wholeMs
+            return ceilMs.coerceAtLeast(1L)
+        }
+
+        private fun parkFallback(remainingNs: Long) {
+            val parkNs = minOf(WRITE_BACKOFF_NS, remainingNs).coerceAtLeast(1L)
+            LockSupport.parkNanos(parkNs)
+            checkOpenAndNotInterrupted()
+        }
+
+        private fun checkOpenAndNotInterrupted() {
+            if (!channel.isOpen || Thread.currentThread().isInterrupted) {
+                throw ClosedChannelException()
+            }
+        }
+
+        override fun close() {
+            val sel = selector ?: return
+            selector = null
+            closeQuietly(sel)
+        }
+
+        private fun closeQuietly(sel: Selector) {
+            runCatching { sel.close() }
         }
     }
 }

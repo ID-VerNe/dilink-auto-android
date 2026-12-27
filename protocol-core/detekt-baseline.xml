@@ -5,7 +5,6 @@
     <ID>ComplexCondition:VdDeploy.kt$VdDeploy$trimmed.contains("..") || trimmed.contains('\u0000') || trimmed.contains('\n') || trimmed.contains('\r')</ID>
     <ID>CyclomaticComplexMethod:Connection.kt$Connection$fun start( enableHeartbeat: Boolean = true, heartbeatIntervalMs: Long = HEARTBEAT_INTERVAL_MS, heartbeatTimeoutMs: Long = HEARTBEAT_TIMEOUT_MS, writeTimeoutMs: Long = this.writeTimeoutMs, )</ID>
     <ID>CyclomaticComplexMethod:TouchSequenceTest.kt$TouchSequenceTest.PipelineServerTouchStateMachine$fun injectTouch(action: Int, ptr: Int, x: Int, y: Int, pressure: Float, now: Long): Boolean</ID>
-    <ID>ImplicitDefaultLocale:WifiGatewayIp.kt$WifiGatewayIp$String.format( "%d.%d.%d.%d", gw and 0xFF, (gw shr 8) and 0xFF, (gw shr 16) and 0xFF, (gw shr 24) and 0xFF )</ID>
     <ID>LongMethod:Connection.kt$Connection$fun start( enableHeartbeat: Boolean = true, heartbeatIntervalMs: Long = HEARTBEAT_INTERVAL_MS, heartbeatTimeoutMs: Long = HEARTBEAT_TIMEOUT_MS, writeTimeoutMs: Long = this.writeTimeoutMs, )</ID>
     <ID>LongParameterList:TouchSequenceTest.kt$TouchSequenceTest.PipelineServerTouchStateMachine$(action: Int, ptr: Int, x: Int, y: Int, pressure: Float, now: Long)</ID>
     <ID>LongParameterList:VdDeploy.kt$VdDeploy$( jarPath: String, logPath: String, args: String, background: Boolean, expectedSha256: String? = null, authToken: String? = null, lifecycleTokenHex: String? = null, )</ID>
@@ -138,10 +137,6 @@
     <ID>MagicNumber:WeatherFormat.kt$WeatherFormat$300_000L</ID>
     <ID>MagicNumber:WeatherFormat.kt$WeatherFormat$30_000L</ID>
     <ID>MagicNumber:WeatherParser.kt$WeatherParser$200</ID>
-    <ID>MagicNumber:WifiGatewayIp.kt$WifiGatewayIp$0xFF</ID>
-    <ID>MagicNumber:WifiGatewayIp.kt$WifiGatewayIp$16</ID>
-    <ID>MagicNumber:WifiGatewayIp.kt$WifiGatewayIp$24</ID>
-    <ID>MagicNumber:WifiGatewayIp.kt$WifiGatewayIp$8</ID>
     <ID>MaxLineLength:AudioPayloadTest.kt$AudioPayloadTest$assertEquals(aac.size, AudioPayload.decodeFrame(AudioPayload.encodeFrame(AudioPayload.Frame(0L, aac))).data.size)</ID>
     <ID>MaxLineLength:Connection.kt$Connection$"Write timed out: $remaining bytes remaining, send buffer full for ${now - lastProgressAt}ms (timeout=${activeWriteTimeoutMs}ms)"</ID>
     <ID>MaxLineLength:Connection.kt$Connection$disconnectReason = "frame handler (ch=${frame.channel}, type=0x${Integer.toHexString(frame.messageType.toInt() and 0xFF)}): ${e.javaClass.simpleName}: ${e.message}"</ID>
@@ -172,7 +167,6 @@
     <ID>MaxLineLength:VdSessionAuth.kt$VdSessionAuth$throw IOException("vd-server rejected auth handshake (unexpected ack=0x${Integer.toHexString(ack.toInt() and 0xFF)})")</ID>
     <ID>NestedBlockDepth:H264NalParser.kt$H264NalParser$fun isKeyFrame(data: ByteArray): Boolean</ID>
     <ID>NestedBlockDepth:NioWriter.kt$NioWriter$@JvmStatic fun writeAll(channel: SocketChannel, bufs: Array&lt;ByteBuffer&gt;, timeoutNs: Long)</ID>
-    <ID>NestedBlockDepth:WifiGatewayIpTest.kt$WifiGatewayIpTest$@Test fun `every octet value round trips`()</ID>
     <ID>NewLineAtEndOfFile:DimAlign.kt$com.dilinkauto.protocol.DimAlign.kt</ID>
     <ID>NewLineAtEndOfFile:DimAlignTest.kt$com.dilinkauto.protocol.DimAlignTest.kt</ID>
     <ID>NewLineAtEndOfFile:DisplayPowerCodecTest.kt$com.dilinkauto.protocol.DisplayPowerCodecTest.kt</ID>

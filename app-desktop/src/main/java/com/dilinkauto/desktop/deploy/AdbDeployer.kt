@@ -1,6 +1,7 @@
 package com.dilinkauto.desktop.deploy
 
 import com.dilinkauto.desktop.DesktopConfig
+import com.dilinkauto.protocol.HandshakeResponse
 import com.dilinkauto.protocol.VdDeploy
 import com.dilinkauto.protocol.VdDeployArgs
 import com.dilinkauto.protocol.VdDeployExecutor
@@ -10,6 +11,7 @@ import com.dilinkauto.protocol.vdRunDeploySequence
 import com.dilinkauto.protocol.vdStopEngine
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
+import java.io.IOException
 
 /**
  * 无 Shizuku 时的 ADB 部署路径（Phase 5c）。
@@ -75,6 +77,42 @@ class AdbDeployer(
     @Volatile
     internal var lastSessionToken: String? = null
         private set
+
+    /**
+     * 基于握手响应执行白名单校验、参数映射与 ADB 部署（audit D-01）。
+     *
+     * 先在获取 [deployMutex] 之前顺序执行 `checkAdbPort` / `sanitizeJarPath` /
+     * `checkJarSha256`，确保对端可控字段被拒时直接向外抛出具体原因的 [IOException]
+     * （[deploy] 内部会捕获 [IOException] 并返回 `false`）。校验通过后映射全部 11 个
+     * 参数调用 [deploy]，返回 `false` 时抛出带调用方定制文案的 [IOException]。
+     */
+    internal suspend fun deployFromHandshake(
+        config: DesktopConfig,
+        response: HandshakeResponse,
+        localHost: String?,
+        failureMessage: String,
+        log: (String) -> Unit,
+    ) {
+        AdbDeploy.checkAdbPort(response.adbPort)
+        val jarPath = AdbDeploy.sanitizeJarPath(response.vdServerJarPath)
+        val jarSha256 = AdbDeploy.checkJarSha256(response.vdServerJarSha256)
+        val deployed = deploy(
+            config = config,
+            adbPort = response.adbPort,
+            jarPath = jarPath,
+            expectedSha256 = jarSha256,
+            phoneVdWidth = response.vdWidth,
+            phoneVdHeight = response.vdHeight,
+            carHost = localHost?.takeIf { it.isNotBlank() } ?: VdDeployArgs.CAR_HOST_ANY,
+            allowedPackages = response.allowedPackages,
+            authToken = response.sessionAuthToken,
+            lifecycleTokenHex = response.lifecycleToken.ifEmpty { null },
+            log = log,
+        )
+        if (!deployed) {
+            throw IOException(failureMessage)
+        }
+    }
 
     /**
      * 部署一次 VD server。返回 false 时上层应提示用户走 Shizuku 或检查 adb 环境；

@@ -80,6 +80,18 @@ class LiveRegionSemanticsTest {
             "MainUpdateBanner 下载进度必须使用 25% 里程碑节流与 clearAndSetSemantics",
             banner.contains("downloadProgressMilestone") && banner.contains("clearAndSetSemantics"),
         )
+        val bannerPermBranch = banner
+            .substringAfter("is UpdateState.PermissionRequired ->")
+            .substringBefore("is UpdateState.Error ->")
+        val bannerErrorBranch = banner.substringAfter("is UpdateState.Error ->")
+        assertTrue(
+            "MainUpdateBanner 权限引导态必须声明 LiveRegionMode.Assertive",
+            bannerPermBranch.contains("LiveRegionMode.Assertive"),
+        )
+        assertTrue(
+            "MainUpdateBanner 错误态必须声明 LiveRegionMode.Assertive",
+            bannerErrorBranch.contains("LiveRegionMode.Assertive"),
+        )
         assertTrue("AboutUpdateSection 必须声明 LiveRegionMode.Polite", about.contains("LiveRegionMode.Polite"))
         assertTrue(
             "AboutUpdateSection 下载进度必须使用 25% 里程碑节流与 clearAndSetSemantics",

@@ -1,6 +1,8 @@
 package com.dilinkauto.client.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,6 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BugReport
@@ -36,6 +39,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -64,6 +68,7 @@ import kotlinx.coroutines.withContext
 /**
  * Main phone screen: status, start/stop, car-install card, share-logs.
  */
+@Suppress("FunctionNaming", "LongMethod", "LongParameterList")
 @Composable
 fun MainScreen(
     onStartService: () -> Unit,
@@ -73,13 +78,29 @@ fun MainScreen(
     onShareLogs: () -> Unit,
     onHidePhoneScreen: () -> Unit = {},
     onDismissInstallStatus: () -> Unit = { ConnectionService.clearInstallStatus() },
+    onOpenSamsungGuide: () -> Unit = onOpenSettings,
 ) {
+    val context = LocalContext.current
+    val pkg = context.packageName
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var readinessTick by remember { mutableIntStateOf(0) }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                readinessTick++
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    val readiness = remember(readinessTick) { ReadinessSummary.check(context, pkg) }
+
     val serviceState by ConnectionService.serviceState.collectAsState()
     val installStatus by ConnectionService.installStatusFlow.collectAsState()
     val installStatusKind by ConnectionService.installStatusKindFlow.collectAsState()
     val phoneScreenHidden by ConnectionService.phoneScreenHidden.collectAsState()
     val isRunning = serviceState != com.dilinkauto.client.service.SessionState.IDLE
-    val isSamsung = remember { android.os.Build.MANUFACTURER.equals("samsung", ignoreCase = true) }
+    val isSamsung = remember { isSamsungDevice() }
     var samsungWarningDismissed by remember { mutableStateOf(false) }
 
     Column(
@@ -99,8 +120,28 @@ fun MainScreen(
                 ScreenTitle(stringResource(R.string.main_title), style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)
                 Text(stringResource(R.string.main_subtitle), style = MaterialTheme.typography.bodyMedium, color = Color.Gray)
             }
+            val settingsContentDesc = if (readiness.hasMissingPermissions) {
+                stringResource(R.string.action_settings_attention)
+            } else {
+                stringResource(R.string.action_settings)
+            }
             IconButton(onClick = onOpenSettings) {
-                Icon(Icons.Default.Settings, contentDescription = stringResource(R.string.action_settings), tint = Color.Gray)
+                Box {
+                    Icon(
+                        Icons.Default.Settings,
+                        contentDescription = settingsContentDesc,
+                        tint = Color.Gray,
+                    )
+                    if (readiness.hasMissingPermissions) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .size(10.dp)
+                                .background(ReadinessColors.AmberAccent, CircleShape)
+                                .border(1.5.dp, MaterialTheme.colorScheme.background, CircleShape),
+                        )
+                    }
+                }
             }
         }
 
@@ -130,7 +171,7 @@ fun MainScreen(
                         }
                         Spacer(Modifier.height(8.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            TextButton(onClick = onOpenSettings) {
+                            TextButton(onClick = onOpenSamsungGuide) {
                                 Text(stringResource(R.string.samsung_settings_guide), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
                             }
                             TextButton(onClick = { samsungWarningDismissed = true }) {
@@ -139,6 +180,14 @@ fun MainScreen(
                         }
                     }
                 }
+                Spacer(Modifier.height(24.dp))
+            }
+
+            if (readiness.hasMissingPermissions) {
+                PermissionsNeededCard(
+                    readiness = readiness,
+                    onFixInSettings = onOpenSettings,
+                )
                 Spacer(Modifier.height(24.dp))
             }
 
@@ -224,6 +273,87 @@ fun MainScreen(
             }
 
             Spacer(Modifier.height(32.dp))
+        }
+    }
+}
+
+@Composable
+private fun missingPermissionsDescription(readiness: ReadinessSummary): String {
+    val missingNames = readiness.missingPermissions.map { permission ->
+        when (permission) {
+            RequiredPermission.BATTERY -> stringResource(R.string.perm_battery)
+            RequiredPermission.NOTIFICATIONS -> stringResource(R.string.perm_notifications)
+        }
+    }
+    return when (missingNames.size) {
+        1 -> stringResource(R.string.readiness_missing_one, missingNames.first())
+        2 -> {
+            val joined = stringResource(R.string.readiness_list_and, missingNames[0], missingNames[1])
+            stringResource(R.string.readiness_missing_multiple, missingNames.size, joined)
+        }
+        else -> stringResource(
+            R.string.readiness_missing_multiple,
+            missingNames.size,
+            missingNames.joinToString(", "),
+        )
+    }
+}
+
+@Suppress("FunctionNaming")
+@Composable
+private fun PermissionsNeededCard(
+    readiness: ReadinessSummary,
+    onFixInSettings: () -> Unit,
+) {
+    val description = missingPermissionsDescription(readiness)
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(1.dp, ReadinessColors.AmberBorder),
+        colors = CardDefaults.cardColors(containerColor = ReadinessColors.CardBackground),
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.Top) {
+                Icon(
+                    Icons.Default.Info,
+                    contentDescription = null,
+                    tint = ReadinessColors.AmberAccent,
+                    modifier = Modifier.size(24.dp),
+                )
+                Spacer(Modifier.width(12.dp))
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .semantics(mergeDescendants = true) {
+                            liveRegion = LiveRegionMode.Polite
+                        },
+                ) {
+                    Text(
+                        stringResource(R.string.readiness_permissions_needed_title),
+                        fontWeight = FontWeight.Medium,
+                        color = Color.White,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        description,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = ReadinessColors.MutedSubtitle,
+                    )
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+            ) {
+                TextButton(onClick = onFixInSettings) {
+                    Text(
+                        stringResource(R.string.readiness_fix_in_settings),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
         }
     }
 }

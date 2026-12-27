@@ -53,8 +53,7 @@ import com.dilinkauto.server.service.AcControlState
 import com.dilinkauto.server.service.AcUiState
 import com.dilinkauto.server.service.AcWindMode
 import com.dilinkauto.server.ui.ScreenTitle
-import com.dilinkauto.server.ui.theme.ChipUnselectedColor
-import com.dilinkauto.server.ui.theme.OutlineBorderColor
+import com.dilinkauto.server.ui.theme.carColors
 import kotlinx.coroutines.delay
 
 /** 空调温度与风量播报防抖间隔，避免连按步进或高频轮询造成 TalkBack 语音排队。 */
@@ -163,7 +162,7 @@ internal fun AcControlSheet(
         Surface(
             shape = RoundedCornerShape(20.dp),
             color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, OutlineBorderColor),
+            border = BorderStroke(1.dp, MaterialTheme.carColors.outlineBorder),
             modifier = Modifier
                 .fillMaxWidth(0.92f)
                 .widthIn(max = 640.dp)
@@ -228,7 +227,7 @@ internal fun AcControlSheet(
                     )
                 }
 
-                Divider(color = OutlineBorderColor)
+                Divider(color = MaterialTheme.carColors.divider)
 
                 if (isTwoColumn) {
                     Row(
@@ -302,7 +301,7 @@ private fun AcSteppersColumn(
                 .fillMaxWidth()
                 .clip(cardShape)
                 .background(MaterialTheme.colorScheme.background.copy(alpha = 0.55f))
-                .border(1.dp, OutlineBorderColor, cardShape)
+                .border(1.dp, MaterialTheme.carColors.outlineBorder, cardShape)
                 .padding(horizontal = 10.dp, vertical = AcControlLayout.STEP_CARD_VERTICAL_PADDING_DP.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
@@ -340,7 +339,7 @@ private fun AcSteppersColumn(
                 .fillMaxWidth()
                 .clip(cardShape)
                 .background(MaterialTheme.colorScheme.background.copy(alpha = 0.55f))
-                .border(1.dp, OutlineBorderColor, cardShape)
+                .border(1.dp, MaterialTheme.carColors.outlineBorder, cardShape)
                 .padding(horizontal = 10.dp, vertical = AcControlLayout.STEP_CARD_VERTICAL_PADDING_DP.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
@@ -503,7 +502,11 @@ private fun AcStepButton(
             )
             .border(
                 1.dp,
-                MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 0.35f else 0.2f),
+                if (enabled) {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                } else {
+                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.2f)
+                },
                 CircleShape,
             )
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
@@ -522,7 +525,7 @@ private fun AcStepButton(
 
 /**
  * 胶囊动作按钮（开/关、出风、循环、通风、A/C）：48dp 高，
- * 区分激活态（primary 背景 + onPrimary 文案）、未激活可用态（ChipUnselectedColor + OutlineBorderColor）
+ * 区分激活态（primary 背景 + onPrimary 文案）、未激活可用态（carColors.chipUnselected + carColors.outlineBorder）
  * 与禁用态（透明背景 + 置灰文案），内置 12dp 水平内边距防止文字贴边。
  */
 @Composable
@@ -538,12 +541,12 @@ private fun AcActionButton(
     val visualState = AcControlLayout.actionVisualState(enabled = enabled, active = active)
     val backgroundColor = when (visualState) {
         AcActionVisualState.ACTIVE -> MaterialTheme.colorScheme.primary
-        AcActionVisualState.INACTIVE -> ChipUnselectedColor
+        AcActionVisualState.INACTIVE -> MaterialTheme.carColors.chipUnselected
         AcActionVisualState.DISABLED -> Color.Transparent
     }
     val borderColor = when (visualState) {
         AcActionVisualState.ACTIVE -> Color.Transparent
-        AcActionVisualState.INACTIVE -> OutlineBorderColor
+        AcActionVisualState.INACTIVE -> MaterialTheme.carColors.outlineBorder
         AcActionVisualState.DISABLED -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.2f)
     }
     val textColor = when (visualState) {
