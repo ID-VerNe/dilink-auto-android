@@ -207,4 +207,11 @@
     <string name="car_install_ip_label">Endereço IP do carro</string>
     <string name="car_install_ip_hint">Deixe em branco para auto-detectar</string>
     <string name="car_ip_hint">ex: 192.168.43.100</string>
+    <string name="onboarding_step_progress">Etapa %1$d de %2$d</string>
+    <string name="install_stage_done">Concluído</string>
+    <string name="install_stage_active">Em andamento</string>
+    <string name="install_stage_pending">Pendente</string>
+    <string name="allowlist_loading">Carregando aplicativos</string>
+    <string name="disclosure_expanded">Expandido</string>
+    <string name="disclosure_collapsed">Recolhido</string>
 </resources>

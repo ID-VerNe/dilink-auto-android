@@ -33,6 +33,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -175,13 +176,11 @@ internal fun CarSetupInstallSection(
             )
             Spacer(Modifier.height(4.dp))
         }
-        TextButton(onClick = onToggleManualIp) {
-            Text(
-                stringResource(R.string.manual_ip),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.primary,
-            )
-        }
+        DisclosureTextButton(
+            expanded = showManualIp,
+            onClick = onToggleManualIp,
+            label = stringResource(R.string.manual_ip),
+        )
     }
 }
 
@@ -208,6 +207,11 @@ internal fun ManualCarIpField(
                 text = errorText ?: stringResource(R.string.car_install_ip_hint),
                 color = if (errorText != null) InstallStatusVisuals.ErrorColor else Color.Gray,
                 style = MaterialTheme.typography.bodySmall,
+                modifier = if (errorText != null) {
+                    Modifier.semantics { liveRegion = LiveRegionMode.Assertive }
+                } else {
+                    Modifier
+                },
             )
         },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
@@ -249,8 +253,19 @@ fun InstallStageProgress(
                     index == stageIndex -> "active"
                     else -> "pending"
                 }
+                val stageStateDesc = stringResource(
+                    when (stageState) {
+                        "done" -> R.string.install_stage_done
+                        "active" -> R.string.install_stage_active
+                        else -> R.string.install_stage_pending
+                    },
+                )
                 Row(
-                    modifier = Modifier.padding(vertical = 2.dp),
+                    modifier = Modifier
+                        .padding(vertical = 2.dp)
+                        .semantics(mergeDescendants = true) {
+                            stateDescription = stageStateDesc
+                        },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box(modifier = Modifier.size(18.dp), contentAlignment = Alignment.Center) {

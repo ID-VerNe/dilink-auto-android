@@ -211,4 +211,11 @@
     <string name="car_install_ip_label">Car IP address</string>
     <string name="car_install_ip_hint">Leave empty to auto-detect</string>
     <string name="car_ip_hint">e.g. 192.168.43.100</string>
+    <string name="onboarding_step_progress">Step %1$d of %2$d</string>
+    <string name="install_stage_done">Completed</string>
+    <string name="install_stage_active">In progress</string>
+    <string name="install_stage_pending">Pending</string>
+    <string name="allowlist_loading">Loading apps</string>
+    <string name="disclosure_expanded">Expanded</string>
+    <string name="disclosure_collapsed">Collapsed</string>
 </resources>

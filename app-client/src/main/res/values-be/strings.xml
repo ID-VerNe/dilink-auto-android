@@ -209,4 +209,11 @@
     <string name="car_install_ip_label">IP-адрас аўтамабіля</string>
     <string name="car_install_ip_hint">Пакіньце пустым для аўтавызначэння</string>
     <string name="car_ip_hint">напрыклад, 192.168.43.100</string>
+    <string name="onboarding_step_progress">Крок %1$d з %2$d</string>
+    <string name="install_stage_done">Выканана</string>
+    <string name="install_stage_active">Выконваецца</string>
+    <string name="install_stage_pending">Чакае</string>
+    <string name="allowlist_loading">Загрузка праграм</string>
+    <string name="disclosure_expanded">Разгорнута</string>
+    <string name="disclosure_collapsed">Згорнута</string>
 </resources>

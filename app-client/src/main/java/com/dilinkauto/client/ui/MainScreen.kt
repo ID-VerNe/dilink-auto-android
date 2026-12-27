@@ -495,19 +495,18 @@ fun CarInstallCard(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    TextButton(
+                    DisclosureTextButton(
+                        expanded = showManualIp,
                         onClick = {
                             showManualIp = !showManualIp
                             if (!showManualIp) ipValidationError = null
                         },
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 2.dp),
-                    ) {
-                        Text(
-                            stringResource(R.string.manual_ip),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                    }
+                        label = stringResource(R.string.manual_ip),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                            horizontal = 4.dp,
+                            vertical = 2.dp,
+                        ),
+                    )
                     if (isError || isAuthNeeded) {
                         TextButton(
                             onClick = {

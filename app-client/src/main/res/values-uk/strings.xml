@@ -209,4 +209,11 @@
     <string name="car_install_ip_label">IP-адреса автомобіля</string>
     <string name="car_install_ip_hint">Залиште порожнім для автовиявлення</string>
     <string name="car_ip_hint">напр. 192.168.43.100</string>
+    <string name="onboarding_step_progress">Крок %1$d із %2$d</string>
+    <string name="install_stage_done">Завершено</string>
+    <string name="install_stage_active">Виконується</string>
+    <string name="install_stage_pending">Очікується</string>
+    <string name="allowlist_loading">Завантаження додатків</string>
+    <string name="disclosure_expanded">Розгорнуто</string>
+    <string name="disclosure_collapsed">Згорнуто</string>
 </resources>

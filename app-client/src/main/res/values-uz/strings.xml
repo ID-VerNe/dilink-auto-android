@@ -209,4 +209,11 @@
     <string name="car_install_ip_label">Avtomobil IP manzili</string>
     <string name="car_install_ip_hint">Avtoaniqlash uchun bo\'sh qoldiring</string>
     <string name="car_ip_hint">masalan, 192.168.43.100</string>
+    <string name="onboarding_step_progress">%1$d / %2$d-qadam</string>
+    <string name="install_stage_done">Tugallandi</string>
+    <string name="install_stage_active">Jarayonda</string>
+    <string name="install_stage_pending">Kutilmoqda</string>
+    <string name="allowlist_loading">Ilovalar yuklanmoqda</string>
+    <string name="disclosure_expanded">Yoyilgan</string>
+    <string name="disclosure_collapsed">Yig\'ilgan</string>
 </resources>
