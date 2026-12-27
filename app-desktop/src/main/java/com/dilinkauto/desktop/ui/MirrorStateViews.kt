@@ -533,29 +533,6 @@ private fun StepMarker(
 }
 
 @Composable
-private fun CardPrimaryButton(label: String, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(8.dp)
-    Box(
-        modifier = Modifier
-            .accessibleFocusRing(shape, showInnerGap = true)
-            .clip(shape)
-            .background(Palette.PrimaryContainer)
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 9.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        BasicText(
-            text = label,
-            style = TextStyle(
-                color = Palette.OnPrimaryContainer,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Medium,
-            ),
-        )
-    }
-}
-
-@Composable
 private fun CardSecondaryButton(label: String, onClick: () -> Unit) {
     val shape = RoundedCornerShape(8.dp)
     Box(
