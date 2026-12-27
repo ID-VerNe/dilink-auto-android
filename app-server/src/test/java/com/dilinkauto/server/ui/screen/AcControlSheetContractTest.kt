@@ -95,8 +95,9 @@ class AcControlSheetContractTest {
                 acSheetSrc.contains("MaterialTheme.colorScheme.onPrimary"),
         )
         assertTrue(
-            "未激活可用态必须使用 CarTheme 的 ChipUnselectedColor 与 OutlineBorderColor",
-            acSheetSrc.contains("ChipUnselectedColor") && acSheetSrc.contains("OutlineBorderColor"),
+            "未激活可用态必须使用 MaterialTheme.carColors 的 chipUnselected 与 outlineBorder",
+            acSheetSrc.contains("MaterialTheme.carColors.chipUnselected") &&
+                acSheetSrc.contains("MaterialTheme.carColors.outlineBorder"),
         )
         assertTrue(
             "电源按钮必须传入 active = started == true",

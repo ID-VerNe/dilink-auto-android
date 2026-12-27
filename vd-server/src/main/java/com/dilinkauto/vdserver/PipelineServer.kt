@@ -669,9 +669,9 @@ class PipelineServer(
             shell.exec("am start --display $displayId -a android.intent.action.MAIN -c android.intent.category.HOME")
             log("Home launched")
             // issue #17：上面这条 am start 对已存在的 launcher 任务只做 bring-to-front，
-            // VD 段里可能连一个 Task{ 都没有；把物理屏的 home 任务整条迁进来兜底。
-            carCommands.ensureHomeTaskInDisplay(displayId)
-            carCommands.moveTopApp(0, displayId)
+            // VD 段里可能连一个 Task{ 都没有；合并一次 dumpsys 完成 home 迁入与顶层应用搬运，
+            // 并跳过启动期诊断 sleep 与冗余回读。
+            carCommands.prepareStartupDisplay(displayId)
             // issue #345：必须在 moveTopApp 之后预热遮罩宿主（moveTopApp 会跳过自家 App，
             // 放前面会少搬用户原顶层 App）。此时客户端已进入 STREAMING，提前拉起让
             // Activity 冷启动与建屏/等车机 accept 并行；车机接入后再兜底拉一次前台。

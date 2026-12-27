@@ -38,6 +38,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -46,7 +47,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.painter.BitmapPainter
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -67,6 +70,13 @@ import kotlinx.coroutines.withContext
 
 /** 搜索无匹配播报防抖间隔，避免每敲一个字符都触发屏幕阅读器播报。 */
 private const val SEARCH_EMPTY_DEBOUNCE_MS = 400L
+
+/** 白名单列表项图标边长（dp / px 光栅化基准）。 */
+private const val ALLOWLIST_ICON_SIZE_DP = 28
+
+/** 测试标签前缀：区分已加载应用图标与回退占位图标，不影响 TalkBack 语义。 */
+internal const val ALLOWLIST_ICON_IMAGE_TAG_PREFIX = "allowlist_icon_image_"
+internal const val ALLOWLIST_ICON_FALLBACK_TAG_PREFIX = "allowlist_icon_fallback_"
 
 internal data class AllowRow(val pkg: String, val label: String)
 
@@ -285,26 +295,11 @@ fun AllowlistScreen(onBack: () -> Unit) {
                             descriptionColor = Color.Gray,
                             descriptionMaxLines = 1,
                             leadingContent = {
-                                val icon = remember(row.pkg) {
-                                    try {
-                                        pm.getApplicationIcon(row.pkg)
-                                    } catch (_: PackageManager.NameNotFoundException) {
-                                        null
-                                    }
-                                }
-                                if (icon != null) {
-                                    val bmp = remember(row.pkg) {
-                                        IconRenderer.toBitmap(icon, 28, rescale = false)
-                                    }
-                                    // 使用 Image 保留原始彩色图标，避免 Material 3 Icon 默认单色着色
-                                    Image(
-                                        painter = BitmapPainter(bmp.asImageBitmap()),
-                                        contentDescription = null,
-                                        modifier = Modifier.size(28.dp),
-                                    )
-                                } else {
-                                    Icon(Icons.Default.Apps, contentDescription = null, tint = Color.Gray, modifier = Modifier.size(28.dp))
-                                }
+                                AllowlistAppIcon(
+                                    pkg = row.pkg,
+                                    iconCache = iconCache,
+                                    loadIcon = { loadAllowlistIconPainter(pm, it) },
+                                )
                                 Spacer(Modifier.width(12.dp))
                             },
                         )
@@ -315,13 +310,63 @@ fun AllowlistScreen(onBack: () -> Unit) {
     }
 }
 
-/** 在后台线程查询应用图标并光栅化为可复用的 [BitmapPainter]；包缺失时返回 null。 */
+/**
+ * 异步加载并渲染白名单应用图标。
+ *
+ * 首次组合同步读取 [iconCache]：命中缓存时首帧直接绘制，避免滚动回看时闪烁；
+ * 未加载条目通过 [LaunchedEffect] 委托给 [AllowlistIconCache.getOrLoad] 在后台线程加载，
+ * 离屏销毁时协程自动取消且不写入缺失哨兵。
+ */
+@Composable
+@Suppress("FunctionNaming")
+internal fun <T : Painter> AllowlistAppIcon(
+    pkg: String,
+    iconCache: AllowlistIconCache<T>,
+    loadIcon: (String) -> T?,
+) {
+    val currentLoadIcon by rememberUpdatedState(loadIcon)
+    val cachedLookup = remember(pkg, iconCache) { iconCache.lookup(pkg) }
+    var painter by remember(pkg, iconCache) {
+        mutableStateOf((cachedLookup as? AllowlistIconCache.LookupResult.Present)?.value)
+    }
+
+    LaunchedEffect(pkg, iconCache) {
+        if (cachedLookup is AllowlistIconCache.LookupResult.NotLoaded) {
+            painter = iconCache.getOrLoad(pkg) { currentLoadIcon(pkg) }
+        }
+    }
+
+    val resolvedPainter = painter
+    if (resolvedPainter != null) {
+        // 使用 Image 保留原始彩色图标，避免 Material 3 Icon 默认单色着色
+        Image(
+            painter = resolvedPainter,
+            contentDescription = null,
+            modifier = Modifier
+                .size(ALLOWLIST_ICON_SIZE_DP.dp)
+                .testTag("$ALLOWLIST_ICON_IMAGE_TAG_PREFIX$pkg"),
+        )
+    } else {
+        Icon(
+            Icons.Default.Apps,
+            contentDescription = null,
+            tint = Color.Gray,
+            modifier = Modifier
+                .size(ALLOWLIST_ICON_SIZE_DP.dp)
+                .testTag("$ALLOWLIST_ICON_FALLBACK_TAG_PREFIX$pkg"),
+        )
+    }
+}
+
+/** 在后台线程查询应用图标并光栅化为可复用的 [BitmapPainter]；包缺失或无图标时返回 null。 */
 private fun loadAllowlistIconPainter(pm: PackageManager, pkg: String): BitmapPainter? {
     val icon = try {
         pm.getApplicationIcon(pkg)
     } catch (_: PackageManager.NameNotFoundException) {
-        return null
+        null
     }
-    val bmp = IconRenderer.toBitmap(icon, 28, rescale = false)
-    return BitmapPainter(bmp.asImageBitmap())
+    return icon?.let { drawable ->
+        val bmp = IconRenderer.toBitmap(drawable, ALLOWLIST_ICON_SIZE_DP, rescale = false)
+        BitmapPainter(bmp.asImageBitmap())
+    }
 }

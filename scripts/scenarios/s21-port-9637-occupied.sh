@@ -95,8 +95,11 @@ scenario_ops() {
     done
     rm -f "$_f"; sleep 1
   done
-  [ "$pre_ok" = "1" ] && log_step "occupy 后置 wait 通过（B 回 WAITING 或 A 端连接尝试已发起）" \
-    || log_step "occupy 后置 wait 30s 未命中（继续进收敛窗口；无连接尝试证据时 asserts INCONCLUSIVE 兜底）"
+  if [ "$pre_ok" = "1" ]; then
+    log_step "occupy 后置 wait 通过（B 回 WAITING 或 A 端连接尝试已发起）"
+  else
+    log_step "occupy 后置 wait 30s 未命中（继续进收敛窗口；无连接尝试证据时 asserts INCONCLUSIVE 兜底）"
+  fi
   # IDLE 稳定采样（issue #31）：连续 ≥3 次、跨 ≥6s 都是 IDLE 才 break；
   # UNKNOWN / CONNECTING / CONNECTED 不 break 继续 sleep——reconnect 后初期 B 的
   # client 被 occupy_9637 杀掉、尚未被 A 的 TCP ADB 轨 am start 重启，car_state_now
@@ -178,7 +181,11 @@ scenario_asserts() {
   assert_no_anr "$d/logcat-phone.txt" "$d/logcat-car.txt" || rc=1
   pull_vdlog "$d/vd-server.log" > /dev/null 2>&1 || true
   assert_no_force_kill "$d/vd-server.log" || rc=1
-  wait_engine_gone 30 && ok "失败后无引擎残留" || { bad "引擎残留（pid=$(engine_pid)）——失败路径泄漏"; rc=1; }
+  if wait_engine_gone 30; then
+    ok "失败后无引擎残留"
+  else
+    bad "引擎残留（pid=$(engine_pid)）——失败路径泄漏"; rc=1
+  fi
   # 9637 终态三态判据（见文件头偏差②）：free / 产品持守 / 缺陷态。
   if wait_port_free phone 9637 30; then
     ok "9637 已释放（nc 退出，无残留监听）"

@@ -16,10 +16,10 @@ FAIL=0
 
 if [ ! -f "$CLIENT" ]; then
   # client.log 可能在轮转后的文件里，回退到最大的那个
-  CLIENT=$(ls -S "$DIR"/client*.log 2>/dev/null | head -1)
+  CLIENT=$(find "$DIR" -maxdepth 1 -name 'client*.log' -printf '%s\t%p\n' 2>/dev/null | sort -rn | head -1 | cut -f2-)
 fi
 [ -z "$CLIENT" ] && { echo "✗ 找不到 client*.log（目录：$DIR）"; exit 1; }
-[ -f "$VDSRV" ] || VDSRV=$(ls -S "$DIR"/*vd-server*.log 2>/dev/null | head -1)
+[ -f "$VDSRV" ] || VDSRV=$(find "$DIR" -maxdepth 1 -name '*vd-server*.log' -printf '%s\t%p\n' 2>/dev/null | sort -rn | head -1 | cut -f2-)
 
 hr() { printf '%s\n' "------------------------------------------------------------"; }
 ok()   { echo "  ✓ $1"; }
@@ -56,7 +56,6 @@ if [ -n "$VDSRV" ]; then
   echo "     displayId 序列: $IDS"
 
   # 屏幕超时设置是否被污染
-  POLL=$(count "$VDSRV" "screen_off_timeout 2147483647")
   REST=$(grep -oE "settings put system screen_off_timeout [0-9]+" "$VDSRV" 2>/dev/null | tail -1)
   echo "     最后的超时设置: ${REST:-<未记录>}"
   hr
