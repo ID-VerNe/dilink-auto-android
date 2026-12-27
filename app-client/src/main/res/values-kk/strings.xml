@@ -132,7 +132,7 @@
     <string name="car_install_status_failed">Сәтсіз: %s</string>
     <string name="car_install_status_error">Қате: %s</string>
     <string name="car_install_status_car_apk_not_found">Автокөлік APK табылмады</string>
-    <string name="car_install_status_auth_needed">Авторизация қажет — Автокөлік экранындағы USB жөндеу диалогын қабылдаңыз, содан кейін Қайталау үшін Жалғастыру түймесін басыңыз</string>
+    <string name="car_install_status_auth_needed">Авторизация қажет — Автокөлік экранындағы USB жөндеу диалогын қабылдаңыз, содан кейін Қайталау түймесін басыңыз</string>
     <string name="car_install_status_invalid_ip">Жарамсыз IP мекенжайы: %1$s</string>
     <string name="car_install_status_already_in_progress">Орнату әлдеқашан орындалуда</string>
 
@@ -204,9 +204,35 @@
     <string name="update_check_failed">Жаңартуларды тексеру сәтсіз: %1$s</string>
     <string name="update_install_failed">Орнату сәтсіз: %1$s</string>
     <string name="update_unknown_sources_required">Алдымен белгісіз қолданбаларды орнатуға рұқсат беріңіз — рұқсат беті ашық; дайын болғанда «Қайталау» түймесін басыңыз</string>
+    <string name="updates_permission_title">Орнату рұқсаты қажет</string>
+    <string name="updates_permission_desc">DiLink Auto үшін белгісіз қолданбаларды орнатуға рұқсат беріңіз. Осы бетке оралғанда v%1$s орнатуы автоматты түрде жалғасады.</string>
+    <string name="updates_open_settings_btn">Баптауларды ашу</string>
+    <string name="updates_error_title">Жаңарту сәтсіз аяқталды</string>
     <string name="onboarding_car_installing">Автокөлік қолданбасы орнатылуда…</string>
     <string name="manual_ip">IP қолмен</string>
     <string name="car_install_ip_label">Автокөлік IP мекенжайы</string>
     <string name="car_install_ip_hint">Автоматты анықтау үшін бос қалдырыңыз</string>
     <string name="car_ip_hint">мысалы, 192.168.43.100</string>
+    <!-- Readiness banner & Settings recovery -->
+    <string name="action_settings_attention">Баптаулар, рұқсаттар қажет</string>
+    <string name="readiness_permissions_needed_title">Рұқсаттар қажет</string>
+    <string name="readiness_missing_one">1 рұқсат жетіспейді: %1$s. Тұрақты трансляция және басқару элементтері үшін рұқсат беріңіз.</string>
+    <string name="readiness_missing_multiple">%1$d рұқсат жетіспейді: %2$s. Тұрақты трансляция және басқару элементтері үшін рұқсат беріңіз.</string>
+    <string name="readiness_list_and">%1$s және %2$s</string>
+    <string name="readiness_fix_in_settings">Баптауларда түзету</string>
+    <string name="perm_notifications">Хабарландырулар</string>
+    <string name="perm_notifications_desc">Трансляция кезінде басқару элементтерін көрсетеді</string>
+    <string name="perm_missing_state">Берілмеген</string>
+    <string name="samsung_guide_subtitle">One UI автобұғаттау, батарея және жад қадамдары</string>
+    <string name="samsung_guide_expanded_state">Жайылған</string>
+    <string name="samsung_guide_collapsed_state">Жиылған</string>
+    <string name="samsung_guide_step_autoblocker_title">1. Автобұғаттауды өшіріңіз</string>
+    <string name="samsung_guide_step_autoblocker_desc">«Қауіпсіздік және құпиялылық → Автобұғаттау» бөлімін ашып, USB ADB бұғатталмауы үшін өшіріңіз.</string>
+    <string name="samsung_guide_open_security">Қауіпсіздік баптауларын ашу</string>
+    <string name="samsung_guide_step_battery_title">2. Шектеусіз батарея рұқсатын беріңіз</string>
+    <string name="samsung_guide_step_battery_desc">Экран өшкенде One UI трансляцияны тоқтатпауы үшін DiLink Auto батареясын «Шектеусіз» етіп орнатыңыз.</string>
+    <string name="samsung_guide_open_battery">Батарея баптауларын ашу</string>
+    <string name="samsung_guide_step_storage_title">3. Барлық файлдарға рұқсатты тексеріңіз</string>
+    <string name="samsung_guide_step_storage_desc">One UI нұсқасына қажет болса, арнайы рұқсаттарда барлық файлдарға қолжетімділікті тексеріңіз.</string>
+    <string name="samsung_guide_open_storage">Файлдарға рұқсатты ашу</string>
 </resources>
