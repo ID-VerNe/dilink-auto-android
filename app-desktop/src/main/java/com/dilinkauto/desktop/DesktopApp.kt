@@ -104,6 +104,9 @@ class DesktopApp(
         val lastError: StateFlow<String?>,
         private val input: InputSender,
     ) {
+        /** 输入通道当前是否已连接（供 UI 响应式启用/禁用手机导航控制按钮）。 */
+        val inputConnected: StateFlow<Boolean> get() = input.connected
+
         fun launchApp(packageName: String) = input.launchApp(packageName)
         fun goHome() = input.goHome()
         fun goBack() = input.goBack()
@@ -123,6 +126,11 @@ class DesktopApp(
 
     private val _session = MutableStateFlow<Session?>(null)
     val session: StateFlow<Session?> = _session.asStateFlow()
+
+    private val _manuallyDisconnected = MutableStateFlow(false)
+
+    /** 用户是否已通过 [disconnect] 主动断开会话；新建或重连会话时清零。 */
+    val manuallyDisconnected: StateFlow<Boolean> = _manuallyDisconnected.asStateFlow()
 
     private val _selfHealAlert = MutableStateFlow<SelfHealAlert?>(null)
 
@@ -318,6 +326,19 @@ class DesktopApp(
         }
     }
 
+    /**
+     * 主动断开当前会话（或取消正在建立中的连接）：在 [lifecycle] 单线程上执行
+     * [closeSession]，关闭 `adbDeployer` 并释放 `keepAwake`，但保持窗口打开且保留
+     * [phoneHost] 以便用户一键重连。
+     */
+    fun disconnect() = lifecycle.execute {
+        if (stopped.get()) return@execute
+        _manuallyDisconnected.value = true
+        _selfHealAlert.value = null
+        log.info(TAG, "用户主动断开当前会话")
+        closeSession()
+    }
+
     /** 关闭窗口时的收尾：停会话（触发手机回收 VD）→ 停解码 → 关闭所有后台资源。 */
     fun stop() {
         // 可等待的收尾（audit WIN-03）：调用方（DesktopMain）紧接着就 exitProcess(0)，
@@ -338,6 +359,7 @@ class DesktopApp(
     private fun openSession() {
         if (stopped.get() || config.phoneHost.isBlank()) return
         closeSession()
+        _manuallyDisconnected.value = false
         // 每次新建会话代（含手动点击「重新连接」）都清空上一轮自愈提示。
         _selfHealAlert.value = null
 

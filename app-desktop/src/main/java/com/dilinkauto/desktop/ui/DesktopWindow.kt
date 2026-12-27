@@ -16,10 +16,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
@@ -36,14 +38,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.awt.ComposeWindow
 import androidx.compose.ui.awt.SwingPanel
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -60,6 +67,7 @@ import androidx.compose.ui.window.rememberWindowState
 import com.dilinkauto.desktop.DesktopApp
 import com.dilinkauto.desktop.SessionState
 import com.dilinkauto.desktop.display.Screens
+import kotlinx.coroutines.delay
 import javax.swing.SwingUtilities
 
 /** 主视图：镜像（手机画面）/ 应用启动器 / 显示设置。 */
@@ -100,11 +108,35 @@ fun DesktopWindow(app: DesktopApp, onClose: () -> Unit) {
     val lastError by (session?.lastError ?: NoLastError).collectAsState()
     val sessionState by (session?.state ?: NoState).collectAsState()
     val firstFrameReceived by (session?.firstFrameReceived ?: NoFirstFrameReceived).collectAsState()
+    val inputConnected by (session?.inputConnected ?: NoInputConnected).collectAsState()
+    val manuallyDisconnected by app.manuallyDisconnected.collectAsState()
     val reachedStreaming by (session?.reachedStreaming ?: NoReachedStreaming).collectAsState()
     val streamingDurationSeconds by (session?.streamingDurationSeconds ?: NoStreamingDuration).collectAsState()
     val selfHealAlert by app.selfHealAlert.collectAsState()
+    val connectionState = deriveDesktopConnectionUiState(
+        phoneHost = phoneHost,
+        hasSession = session != null,
+        sessionState = sessionState,
+        firstFrameReceived = firstFrameReceived,
+        inputConnected = inputConnected,
+    )
 
     var logNotice by remember(session?.generation, sessionState, selfHealAlert) { mutableStateOf<String?>(null) }
+    var navControlHint by remember(session?.generation) { mutableStateOf<String?>(null) }
+    LaunchedEffect(navControlHint) {
+        if (navControlHint != null) {
+            delay(NAV_CONTROL_HINT_DURATION_MS)
+            navControlHint = null
+        }
+    }
+
+    fun dispatchNavCommand(label: String, action: () -> Boolean?) {
+        if (action() == true) {
+            navControlHint = null
+        } else {
+            navControlHint = "「$label」未发送：输入通道已断开"
+        }
+    }
 
     fun openLog() {
         logNotice = when (val result = app.openLogFile()) {
@@ -224,11 +256,14 @@ fun DesktopWindow(app: DesktopApp, onClose: () -> Unit) {
                 NavRail(
                     view = view,
                     onSelectView = { view = it },
-                    onGoHome = { session?.goHome() },
-                    onGoBack = { session?.goBack() },
-                    onGoRecent = { session?.goRecent() },
+                    onGoHome = { dispatchNavCommand("主页") { session?.goHome() } },
+                    onGoBack = { dispatchNavCommand("返回") { session?.goBack() } },
+                    onGoRecent = { dispatchNavCommand("最近") { session?.goRecent() } },
                     shortcutsOpen = shortcutsOpen,
                     onToggleShortcuts = { shortcutsOpen = !shortcutsOpen },
+                    connectionState = connectionState,
+                    onDisconnect = { app.disconnect() },
+                    navControlHint = navControlHint,
                 )
                 Box(Modifier.weight(1f).fillMaxHeight()) {
                     val current = session
@@ -241,6 +276,18 @@ fun DesktopWindow(app: DesktopApp, onClose: () -> Unit) {
                                 app.connect(host = host, devMode = nextDevMode)
                                 view = DesktopView.MIRROR
                             },
+                            onOpenDisplaySettings = { view = DesktopView.DISPLAY },
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    } else if (view == DesktopView.MIRROR && current == null && manuallyDisconnected) {
+                        DisconnectRecoveryCard(
+                            phoneHost = phoneHost.orEmpty(),
+                            reachedStreaming = false,
+                            streamingDurationSeconds = null,
+                            error = "已主动断开连接",
+                            logNotice = logNotice,
+                            onReconnect = { app.restart(dpiOverride = null, hwaccelEnabled = null) },
+                            onOpenLog = ::openLog,
                             onOpenDisplaySettings = { view = DesktopView.DISPLAY },
                             modifier = Modifier.fillMaxSize(),
                         )
@@ -280,10 +327,15 @@ fun DesktopWindow(app: DesktopApp, onClose: () -> Unit) {
 
                             MirrorSurfaceMode.LOADING -> {
                                 StagedLoadingView(
-                                    phoneHost = app.phoneHost.orEmpty(),
+                                    phoneHost = phoneHost.orEmpty(),
                                     sessionState = if (current == null) SessionState.IDLE else sessionState,
                                     firstFrameReceived = firstFrameReceived,
                                     sessionGeneration = current?.generation,
+                                    onCancel = { app.disconnect() },
+                                    onChangeHost = {
+                                        app.disconnect()
+                                        view = DesktopView.SETUP
+                                    },
                                     modifier = Modifier.fillMaxSize(),
                                 )
                             }
@@ -336,6 +388,13 @@ fun DesktopWindow(app: DesktopApp, onClose: () -> Unit) {
                                 // vd-server，app 出现在镜像里而不是本页 —— 留在本页就是
                                 // "点了没反应"的体感（2026-10-09 实测：用户点高德后以为
                                 // 失败，手动切到镜像页才发现早已成功）。
+                                view = DesktopView.MIRROR
+                            },
+                            connectionState = connectionState,
+                            onConfigureHost = { view = DesktopView.SETUP },
+                            onInspectProgress = { view = DesktopView.MIRROR },
+                            onReconnect = {
+                                app.restart(dpiOverride = null, hwaccelEnabled = null)
                                 view = DesktopView.MIRROR
                             },
                             modifier = Modifier.fillMaxSize().background(Palette.Backdrop),
@@ -457,7 +516,7 @@ internal fun VideoFailurePanel(
     }
 }
 
-/** 左侧竖向导航栏：上方是视图切换与手机导航键，底部固定快捷键面板开关。 */
+/** 左侧竖向导航栏：顶部连接状态、主视图切换、手机导航键与底部快捷键/断开操作。 */
 @Suppress("FunctionNaming", "LongParameterList")
 @Composable
 internal fun NavRail(
@@ -468,6 +527,9 @@ internal fun NavRail(
     onGoRecent: () -> Unit,
     shortcutsOpen: Boolean = false,
     onToggleShortcuts: () -> Unit = {},
+    connectionState: DesktopConnectionUiState = DesktopConnectionUiState.Unconfigured,
+    onDisconnect: () -> Unit = {},
+    navControlHint: String? = null,
 ) {
     Column(
         modifier = Modifier
@@ -481,56 +543,120 @@ internal fun NavRail(
                 .fillMaxWidth(),
             contentPadding = PaddingValues(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
+            ConnectionStatusBadge(phase = connectionState.phase)
+            Box(Modifier.fillMaxWidth().height(1.dp).background(Palette.Divider))
+
             // 主视图切换按钮构成单选标签组，供读屏器识别为 tab 组及当前选中项。
             Column(
-                modifier = Modifier.selectableGroup(),
+                modifier = Modifier.fillMaxWidth().selectableGroup(),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                RailButton(
-                    "镜像",
-                    onClick = { onSelectView(DesktopView.MIRROR) },
-                    selected = view == DesktopView.MIRROR,
-                )
-                RailButton(
-                    "连接",
-                    onClick = { onSelectView(DesktopView.SETUP) },
-                    selected = view == DesktopView.SETUP,
-                )
-                RailButton(
-                    "应用",
-                    onClick = { onSelectView(DesktopView.APPS) },
-                    selected = view == DesktopView.APPS,
-                )
-                RailButton(
-                    "显示",
-                    onClick = { onSelectView(DesktopView.DISPLAY) },
-                    selected = view == DesktopView.DISPLAY,
-                )
+                NAV_TABS.forEach { (label, tab) ->
+                    RailButton(label, onClick = { onSelectView(tab) }, selected = view == tab)
+                }
             }
 
             Spacer(Modifier.height(4.dp))
             Box(Modifier.fillMaxWidth().height(1.dp).background(Palette.Divider))
             Spacer(Modifier.height(4.dp))
 
-            RailButton("主页", onGoHome, shortcutHint = "Alt+Home")
-            RailButton("返回", onGoBack, shortcutHint = "Esc/右键")
-            RailButton("最近", onGoRecent)
+            val controlsEnabled = connectionState.phoneControlsEnabled
+            RailButton("主页", onClick = onGoHome, shortcutHint = "Alt+Home", enabled = controlsEnabled)
+            RailButton("返回", onClick = onGoBack, shortcutHint = "Esc/右键", enabled = controlsEnabled)
+            RailButton("最近", onClick = onGoRecent, enabled = controlsEnabled)
+
+            if (!navControlHint.isNullOrBlank()) {
+                NavControlHintBanner(navControlHint)
+            }
         }
 
         Box(Modifier.fillMaxWidth().height(1.dp).background(Palette.Divider))
-        Box(Modifier.fillMaxWidth().padding(8.dp)) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             RailButton(
                 label = "快捷键",
                 onClick = onToggleShortcuts,
                 shortcutHint = "F1",
                 active = shortcutsOpen,
             )
+            if (connectionState.canDisconnect) {
+                RailButton("断开", onClick = onDisconnect)
+            }
         }
     }
 }
 
 @Suppress("FunctionNaming")
+@Composable
+private fun NavControlHintBanner(hint: String) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(6.dp))
+            .background(Palette.SurfaceLow)
+            .border(1.dp, Palette.Warning, RoundedCornerShape(6.dp))
+            .padding(horizontal = 6.dp, vertical = 6.dp)
+            .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+    ) {
+        BasicText(
+            text = hint,
+            style = TextStyle(
+                color = Palette.Warning,
+                fontSize = 11.sp,
+                lineHeight = 14.sp,
+                textAlign = TextAlign.Center,
+            ),
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
+@Suppress("FunctionNaming")
+@Composable
+private fun ConnectionStatusBadge(phase: ConnectionPhase) {
+    val dotColor = when (phase) {
+        ConnectionPhase.CONNECTED -> Palette.Success
+        ConnectionPhase.CONNECTING -> Palette.Warning
+        ConnectionPhase.DISCONNECTED -> Palette.Error
+        ConnectionPhase.UNCONFIGURED -> Palette.TextDim
+    }
+    Row(
+        modifier = Modifier
+            .clip(CircleShape)
+            .background(Palette.Button)
+            .border(1.dp, Palette.Divider, CircleShape)
+            .padding(horizontal = 8.dp, vertical = 4.dp)
+            .semantics(mergeDescendants = true) {
+                liveRegion = LiveRegionMode.Polite
+                contentDescription = "连接状态：${phase.badgeLabel}"
+            },
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(6.dp)
+                .clip(CircleShape)
+                .background(dotColor),
+        )
+        BasicText(
+            text = phase.badgeLabel,
+            style = TextStyle(
+                color = Palette.Text,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Medium,
+            ),
+        )
+    }
+}
+
+@Suppress("FunctionNaming", "LongParameterList")
 @Composable
 private fun RailButton(
     label: String,
@@ -538,16 +664,20 @@ private fun RailButton(
     selected: Boolean? = null,
     shortcutHint: String? = null,
     active: Boolean? = null,
+    enabled: Boolean = true,
 ) {
     val isHighlighted = selected == true || active == true
-    val interactionModifier = if (selected != null) {
-        Modifier.selectable(
+    val interactionModifier = when {
+        selected != null -> Modifier.selectable(
             selected = selected,
             role = Role.Tab,
             onClick = onClick,
         )
-    } else {
-        Modifier.clickable(role = Role.Button, onClick = onClick)
+        enabled -> Modifier.clickable(role = Role.Button, onClick = onClick)
+        else -> Modifier.semantics(mergeDescendants = true) {
+            role = Role.Button
+            disabled()
+        }
     }
     val semanticsModifier = if (active != null) {
         Modifier.semantics { stateDescription = if (active) "已展开" else "已收起" }
@@ -559,6 +689,7 @@ private fun RailButton(
         modifier = Modifier
             .fillMaxWidth()
             .height(IntrinsicSize.Min)
+            .alpha(if (enabled) 1f else DISABLED_RAIL_BUTTON_ALPHA)
             .accessibleFocusRing(shape)
             .clip(shape)
             .background(if (isHighlighted) Palette.ButtonActive else Palette.Button)
@@ -586,6 +717,7 @@ private fun RailButton(
             label = label,
             shortcutHint = shortcutHint,
             highlighted = isHighlighted,
+            enabled = enabled,
         )
     }
 }
@@ -596,6 +728,7 @@ private fun RailButtonLabel(
     label: String,
     shortcutHint: String?,
     highlighted: Boolean,
+    enabled: Boolean,
 ) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -605,7 +738,7 @@ private fun RailButtonLabel(
         BasicText(
             label,
             style = TextStyle(
-                color = Palette.Text,
+                color = if (enabled) Palette.Text else Palette.TextDim,
                 fontSize = 13.sp,
                 fontWeight = if (highlighted) FontWeight.SemiBold else FontWeight.Normal,
                 textAlign = TextAlign.Center,
@@ -624,6 +757,16 @@ private fun RailButtonLabel(
         }
     }
 }
+
+private const val DISABLED_RAIL_BUTTON_ALPHA = 0.45f
+private const val NAV_CONTROL_HINT_DURATION_MS = 3_000L
+
+private val NAV_TABS = listOf(
+    "镜像" to DesktopView.MIRROR,
+    "连接" to DesktopView.SETUP,
+    "应用" to DesktopView.APPS,
+    "显示" to DesktopView.DISPLAY,
+)
 
 private val RAIL_WIDTH = 96.dp
 
