@@ -152,6 +152,37 @@ class UpdateWiringTest {
         )
     }
 
+    @Test
+    fun `startup restore runs on IO scope and guards sha256Hex with canRestoreMetadata`() {
+        val init = manager.substringAfter("fun init(context: Context)").substringBefore("private fun restorePendingPackage")
+        assertTrue("init() 必须把启动恢复派发到 scope.launch", init.contains("restoreJob = scope.launch"))
+        val launchIndex = init.indexOf("scope.launch")
+        val restoreCallIndex = init.indexOf("restorePendingPackage(")
+        assertTrue(
+            "restorePendingPackage 必须在 scope.launch 内部执行，避免阻塞主线程",
+            launchIndex in 0 until restoreCallIndex,
+        )
+
+        val restoreFn = manager
+            .substringAfter("private fun restorePendingPackage(")
+            .substringBefore("private fun persistPendingMeta")
+        val preCheckIndex = restoreFn.indexOf("UpdatePendingPolicy.canRestoreMetadata(")
+        val hashIndex = restoreFn.indexOf("sha256Hex(apk)")
+        assertTrue(
+            "restorePendingPackage 必须在调用 sha256Hex(apk) 前先经过 UpdatePendingPolicy.canRestoreMetadata 预校验",
+            preCheckIndex in 0 until hashIndex,
+        )
+
+        val check = manager.substringAfter("fun checkForUpdate(").substringBefore("private fun failCheck")
+        val checkLaunchIndex = check.indexOf("scope.launch")
+        val joinIndex = check.indexOf("restoreJob?.join()")
+        val autoCheckIndex = check.indexOf("UpdatePolicy.autoCheckAllowed(")
+        val startCheckIndex = check.indexOf("UpdateStateMachine.startCheck(")
+        assertTrue("checkForUpdate 必须在 scope.launch 中等待 restoreJob?.join()", checkLaunchIndex in 0 until joinIndex)
+        assertTrue("checkForUpdate 必须在 autoCheckAllowed 前等待 restoreJob?.join()", joinIndex in 0 until autoCheckIndex)
+        assertTrue("checkForUpdate 必须在 startCheck 前等待 restoreJob?.join()", joinIndex in 0 until startCheckIndex)
+    }
+
     /** Gradle 测试工作目录不保证是仓库根，向上找到含源文件的目录。 */
     private fun sourceOf(relativePath: String): String {
         var dir: File? = File(".").absoluteFile
