@@ -164,87 +164,86 @@ fun AllowlistScreen(onBack: () -> Unit) {
             ScreenTitle(stringResource(R.string.allowlist_title), style = MaterialTheme.typography.titleLarge, color = Color.White)
         }
 
-        Column(modifier = Modifier.padding(horizontal = 16.dp)) {
-            Text(stringResource(R.string.allowlist_desc), style = MaterialTheme.typography.bodySmall, color = Color.Gray)
-            Spacer(Modifier.height(12.dp))
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            item(key = "desc") {
+                Text(stringResource(R.string.allowlist_desc), style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+                Spacer(Modifier.height(8.dp))
+            }
 
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-                label = { Text(stringResource(R.string.allowlist_search_hint)) },
-                placeholder = { Text(stringResource(R.string.allowlist_search_hint), color = Color.Gray) },
-                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = Color.Gray) },
-                trailingIcon = {
-                    if (query.isNotEmpty()) {
-                        IconButton(onClick = { query = "" }) {
-                            // Without a name TalkBack announces only "button", leaving
-                            // the purpose unreachable for screen-reader users (UX-04).
-                            Icon(
-                                Icons.Default.Close,
-                                contentDescription = stringResource(R.string.clear_search),
-                                tint = Color.Gray,
-                            )
+            item(key = "search") {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text(stringResource(R.string.allowlist_search_hint)) },
+                    placeholder = { Text(stringResource(R.string.allowlist_search_hint), color = Color.Gray) },
+                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = Color.Gray) },
+                    trailingIcon = {
+                        if (query.isNotEmpty()) {
+                            IconButton(onClick = { query = "" }) {
+                                // Without a name TalkBack announces only "button", leaving
+                                // the purpose unreachable for screen-reader users (UX-04).
+                                Icon(
+                                    Icons.Default.Close,
+                                    contentDescription = stringResource(R.string.clear_search),
+                                    tint = Color.Gray,
+                                )
+                            }
                         }
-                    }
-                },
-                shape = RoundedCornerShape(12.dp),
-            )
+                    },
+                    shape = RoundedCornerShape(12.dp),
+                )
+                Spacer(Modifier.height(8.dp))
+            }
 
-            Spacer(Modifier.height(12.dp))
-
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(
-                    onClick = { persist(apps.map { it.pkg }.toSet()) },
-                    enabled = !isLoading,
-                    shape = RoundedCornerShape(10.dp),
-                ) { Text(stringResource(R.string.allowlist_select_all)) }
-                OutlinedButton(
-                    onClick = { persist(emptySet()) },
-                    enabled = !isLoading,
-                    shape = RoundedCornerShape(10.dp),
-                ) { Text(stringResource(R.string.allowlist_deselect_all)) }
+            item(key = "actions") {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = { persist(apps.map { it.pkg }.toSet()) },
+                        enabled = !isLoading,
+                        shape = RoundedCornerShape(10.dp),
+                    ) { Text(stringResource(R.string.allowlist_select_all)) }
+                    OutlinedButton(
+                        onClick = { persist(emptySet()) },
+                        enabled = !isLoading,
+                        shape = RoundedCornerShape(10.dp),
+                    ) { Text(stringResource(R.string.allowlist_deselect_all)) }
+                }
             }
 
             if (!isLoading) {
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    "${allowed.size} / ${apps.size}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Color.Gray,
-                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                )
-                if (allowed.isEmpty()) {
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        stringResource(R.string.allowlist_empty),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Color(0xFFFFA726),
-                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                    )
+                item(key = "counters") {
+                    Column(modifier = Modifier.padding(vertical = 4.dp)) {
+                        Text(
+                            "${allowed.size} / ${apps.size}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color.Gray,
+                            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                        )
+                        if (allowed.isEmpty()) {
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                stringResource(R.string.allowlist_empty),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color(0xFFFFA726),
+                                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                            )
+                        }
+                    }
                 }
             }
-        }
 
-        Spacer(Modifier.height(8.dp))
-
-        if (isLoading) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 16.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                CircularProgressIndicator()
-            }
-        } else {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
+            if (isLoading) {
+                item(key = "loading") {
+                    AllowlistLoadingIndicator()
+                }
+            } else {
                 if (filtered.isEmpty() && query.isNotBlank()) {
                     // Say why the list is empty and offer the way out (audit UX-09):
                     // a blank list reads as "still loading".
@@ -291,9 +290,7 @@ fun AllowlistScreen(onBack: () -> Unit) {
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                             titleFontWeight = FontWeight.Medium,
                             titleColor = Color.White,
-                            titleMaxLines = 1,
                             descriptionColor = Color.Gray,
-                            descriptionMaxLines = 1,
                             leadingContent = {
                                 AllowlistAppIcon(
                                     pkg = row.pkg,
@@ -307,6 +304,26 @@ fun AllowlistScreen(onBack: () -> Unit) {
                 }
             }
         }
+    }
+}
+
+/** 白名单应用加载指示器：向屏幕阅读器声明本地化加载说明与 Polite 实时播报（WCAG 2.2 SC 1.1.1 / 4.1.3）。 */
+@Suppress("FunctionNaming")
+@Composable
+internal fun AllowlistLoadingIndicator(modifier: Modifier = Modifier) {
+    val loadingDesc = stringResource(R.string.allowlist_loading)
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(vertical = 48.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        CircularProgressIndicator(
+            modifier = Modifier.semantics {
+                contentDescription = loadingDesc
+                liveRegion = LiveRegionMode.Polite
+            },
+        )
     }
 }
 

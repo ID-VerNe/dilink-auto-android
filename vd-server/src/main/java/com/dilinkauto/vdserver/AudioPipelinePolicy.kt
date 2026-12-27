@@ -36,3 +36,17 @@ internal fun shouldDeferSilencePadding(
  * 常见抖动（现场 `readZeroPad` 窗口里补帧与真实帧交替出现即是此形态）。
  */
 internal const val AUDIO_SILENCE_GRACE_FRAMES = 2
+
+/**
+ * 计算音频采集循环空闲时的单次休眠时长（纳秒）。
+ *
+ * - 当 [waitNanos] <= 0（如半帧还在 `acc` 的宽限期内推迟补静音，导致 pacer 名额已到期）时，
+ *   回退到 [fallbackPollNanos]（1 ms）轮询，避免零等待空转；
+ * - 否则按下一拍剩余时间休眠，但上限不超过 [maxSleepNanos]（一帧时长 21.333 ms），
+ *   以兼顾停机响应速度与 `AudioRecord` 缓冲余量。
+ */
+internal fun computeAudioIdleSleepNanos(
+    waitNanos: Long,
+    maxSleepNanos: Long,
+    fallbackPollNanos: Long,
+): Long = if (waitNanos <= 0L) fallbackPollNanos else waitNanos.coerceAtMost(maxSleepNanos)
