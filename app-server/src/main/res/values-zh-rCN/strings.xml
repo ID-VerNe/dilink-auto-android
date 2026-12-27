@@ -139,6 +139,8 @@
     <string name="status_waiting_video">正在等待视频流…</string>
     <string name="status_no_adb">请将手机连接至车机 USB 接口</string>
     <string name="status_no_phone_ip">无法获取手机 IP 地址</string>
+    <string name="status_blank_host">请先输入手机地址</string>
+    <string name="status_bad_port">端口号必须为 1–65535</string>
     <string name="status_manual_connect_failed">连接 %1$s 失败</string>
     <string name="status_connect_cancelled">已取消连接</string>
 
@@ -167,8 +169,10 @@
     <string name="now_playing_play">播放</string>
     <string name="now_playing_pause">暂停</string>
     <string name="now_playing_next">下一首</string>
-    <string name="now_playing_collapse">收起播放栏</string>
-    <string name="now_playing_expand">展开播放栏</string>
+    <string name="now_playing_expand">展开媒体控制条</string>
+    <string name="now_playing_collapse">收起媒体控制条</string>
+    <string name="now_playing_restore">显示媒体控制条</string>
+    <string name="now_playing_seek">播放进度</string>
 
     <!-- Home screen copy -->
     <string name="search_apps">搜索应用</string>

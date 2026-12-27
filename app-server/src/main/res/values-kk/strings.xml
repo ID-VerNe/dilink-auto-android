@@ -23,12 +23,71 @@
     <!-- How to Connect -->
     <string name="how_to_connect_title">Қалай қосылуға болады</string>
 
-    <!-- Connection Mode (WiFi ADB / USB ADB) -->
+    <!-- Connection Mode (Wireless / USB) -->
     <string name="dev_mode_title">WiFi ADB режимі</string>
     <string name="dev_mode_desc_on">WiFi ADB (автокөлік телефонға Wi-Fi арқылы қосылады — USB кабелі қажет емес)</string>
     <string name="dev_mode_desc_off">USB ADB (автокөлік телефонға USB кабелі арқылы қосылады)</string>
     <string name="wifi_adb_setup_title">WiFi ADB баптау</string>
     <string name="wifi_adb_setup_desc">Алдымен телефонда сымсыз ADB-ні баптаңыз — telefon-дағы DiLink Auto қолданбасын қараңыз.</string>
+    <string name="wireless_mode_badge">Сымсыз</string>
+
+    <!-- Launch Settings Drawer -->
+    <string name="launch_settings_button_title">Экран және қосылу баптаулары</string>
+    <string name="launch_settings_drawer_title">Экран және қосылу баптаулары</string>
+    <string name="launch_settings_close">Баптауларды жабу</string>
+    <string name="launch_settings_summary">%1$s · %2$s · %3$d FPS</string>
+    <string name="launch_settings_summary_audio_on">Дыбыс қосулы</string>
+    <string name="launch_settings_summary_audio_off">Дыбыс өшірулі</string>
+    <string name="launch_settings_summary_scale_auto">Автомасштаб</string>
+    <string name="launch_settings_summary_scale_dpi">%1$d DPI</string>
+
+    <!-- Audio mirroring (issue #72, Refs #13) -->
+    <string name="audio_mirror_title">Дыбысты тасымалдау</string>
+    <string name="audio_mirror_desc_on">Трансляция кезінде телефон дыбыссыз қалады — дыбыс автокөлікте ойнайды</string>
+    <string name="audio_mirror_desc_off">Дыбыс автокөлікке жіберілмейді</string>
+    <string name="audio_mirror_unsupported">Телефон дыбысты тасымалдауды қолдамайды (Android 11 немесе одан жаңасы қажет)</string>
+
+    <!-- Display Scale (DPI) -->
+    <string name="startup_dpi_title">Экран масштабы (DPI)</string>
+    <string name="startup_dpi_desc">Авто автокөлік экранына арналған мәтін мен белгіше өлшемін реттейді</string>
+    <string name="startup_dpi_hint">Жоғары мәндер мәтін мен батырмаларды үлкейтеді (120–480). Тым жоғары мәндер кейбір қолданбаларды тарылтуы мүмкін.</string>
+    <string name="dpi_hint_static">120–480 шегінен тыс немесе экран шегінен жоғары мәндер автоматты түрде Авто режимін пайдаланады</string>
+    <string name="dpi_hint_basis">(соңғы сессия бойынша)</string>
+    <string name="dpi_hint_auto">Соңғы сессияда: %1$d DPI; экран шегі: %2$d DPI %3$s</string>
+    <string name="dpi_hint_in_range">Соңғы сессияда: %1$d DPI; экран шегі: %2$d DPI, %3$d DPI қолданылады %4$s</string>
+    <string name="dpi_hint_over_cap">Соңғы сессияда: %1$d DPI; экран шегі: %2$d DPI, %3$d DPI шектен асады, сондықтан Авто қолданылады %4$s</string>
+    <string name="dpi_hint_invalid">Соңғы сессияда: %1$d DPI; экран шегі: %2$d DPI, %3$d DPI ауқымнан тыс, сондықтан Авто қолданылады %4$s</string>
+
+    <!-- Video Quality (Bitrate) -->
+    <string name="video_bitrate_title">Бейне сапасы (Битрейт)</string>
+    <string name="video_bitrate_desc">Төмен мәндер әлсіз Wi-Fi немесе баяу құрылғыда тұрақтылықты арттырады</string>
+    <string name="video_bitrate_hint">Ұсынылады: стандартты автокөлік экранында бірқалыпты ойнату үшін 2,5–4 Мбит/с</string>
+
+    <!-- Frame Rate (FPS) -->
+    <string name="video_fps_title">Кадр жиілігі (FPS)</string>
+    <string name="video_fps_desc">Төмен жиілік кідірісті азайтып, автокөлік экранының жауаптылығын сақтайды</string>
+    <string name="video_fps_hint">24 FPS бірқалыпты қозғалыс пен желі және процессор жүктемесінің теңгерімін сақтайды</string>
+    <string name="video_fps_hint_measured">Ағымдағы ағында өлшенді: %1$s FPS (мақсат %2$d FPS)</string>
+
+    <!-- Keyboard compatibility mode (issue #153 PB) -->
+    <string name="vd_area_tier_title">Пернетақта үйлесімділік режимі</string>
+    <string name="vd_area_tier_desc_off">Стандартты режим: бірқалыпты жұмыс үшін оңтайландырылған экран аймағы. Келесі қосылуда қолданылады.</string>
+    <string name="vd_area_tier_desc_on">Үйлесімділік режимі: экран пернетақтасының көрінуін барынша арттырады, жүктеме сәл жоғары. Келесі қосылуда қолданылады.</string>
+
+    <!-- Setting Presets -->
+    <string name="preset_auto">Авто</string>
+    <string name="preset_dpi_160">160 (Стандарт)</string>
+    <string name="preset_bitrate_2m">2M (Ең жылдам)</string>
+    <string name="preset_bitrate_2_5m">2.5M (Ұсынылады)</string>
+    <string name="preset_bitrate_3m">3M (Теңгерімді)</string>
+    <string name="preset_bitrate_4m">4M (Әдепкі)</string>
+    <string name="preset_bitrate_6m">6M (Жоғары сапа)</string>
+    <string name="preset_fps_20">20 FPS (Эко)</string>
+    <string name="preset_fps_24">24 FPS (Ұсынылады)</string>
+    <string name="preset_fps_30">30 FPS (Бірқалыпты)</string>
+    <string name="preset_fps_60">60 FPS (Жоғары)</string>
+    <string name="fps_value">%1$d FPS</string>
+    <string name="manual_custom_hint">Өзгермелі</string>
 
     <!-- Manual Connect -->
     <string name="manual_connect_label">Немесе IP арқылы қолмен қосылыңыз</string>
@@ -41,6 +100,10 @@
 
     <!-- Connection Status -->
     <string name="status_ready_to_connect">Қосылуға дайын</string>
+    <string name="status_disconnected_by_user">Бұл сессияда ажыратылды — қайта қосылу үшін «Қазір қайта қосу» түймесін басыңыз</string>
+    <string name="reconnect_button">Қайта қосу</string>
+    <string name="reconnect_button_after_disconnect">Қазір қайта қосу</string>
+    <string name="cancel_connect_button">Қосылуды болдырмау</string>
     <string name="status_connecting">Қосылуда…</string>
     <string name="status_connected">Қосылды</string>
     <string name="status_streaming">Трансляция</string>
@@ -65,6 +128,7 @@
     <string name="status_waiting_wifi">WiFi күту…</string>
     <string name="status_tcp_adb_failed">TCP ADB қосылымы сәтсіз аяқталды</string>
     <string name="status_tcp_adb_connected">TCP ADB қосылды</string>
+    <string name="status_connecting_tcp_adb">%s мекенжайына TCP ADB қосылуда…</string>
     <string name="status_connecting_usb">USB қосылуда… Телефондағы авторизация диалогын тексеріңіз</string>
     <string name="status_usb_failed">USB қосылымы сәтсіз — телефондағы авторизация диалогын тексеріңіз</string>
     <string name="status_usb_connected">USB қосылды</string>
@@ -72,29 +136,112 @@
     <string name="status_starting_vd">Виртуалды дисплей іске қосылуда…</string>
     <string name="status_vd_failed">VD сервері сәтсіз аяқталды</string>
     <string name="status_waiting_video">Бейне ағынын күту…</string>
+    <string name="status_no_adb">Телефонды автокөліктің USB портына жалғаңыз</string>
+    <string name="status_no_phone_ip">Телефонның IP мекенжайын анықтау мүмкін болмады</string>
+    <string name="status_blank_host">Алдымен телефон мекенжайын енгізіңіз</string>
+    <string name="status_bad_port">Порт 1–65535 аралығында болуы керек</string>
+    <string name="status_manual_connect_failed">%1$s қосылу сәтсіз аяқталды</string>
+    <string name="status_connect_cancelled">Қосылу тоқтатылды</string>
+
+    <!-- App Context Actions -->
     <string name="action_uninstall">Жою</string>
     <string name="action_app_info">Қолданба туралы ақпарат</string>
-    <string name="home_allowlist_empty">No apps allowed. Open the phone app and select apps in Settings > Car app allowlist.</string>
+    <string name="action_cancel">Болдырмау</string>
+    <string name="action_ok">ОК</string>
+
+    <!-- App Info dialog -->
+    <string name="app_info_package">Пакет</string>
+    <string name="app_info_version">Нұсқа</string>
+    <string name="app_info_version_code">Нұсқа коды</string>
+    <string name="app_info_target_sdk">Мақсатты SDK</string>
+    <string name="app_info_installed">Орнатылған</string>
+
+    <!-- Destructive action confirmation -->
+    <string name="action_uninstall_confirm_title">%1$s жойылсын ба?</string>
+    <string name="action_uninstall_confirm_body">Бұл қолданбаны телефоныңыздан жояды. Бұл әрекетті қайтару мүмкін емес.</string>
+    <string name="action_disconnect">Ажырату</string>
+    <string name="action_disconnect_confirm_title">Телефон ажыратылсын ба?</string>
+    <string name="action_disconnect_confirm_body">Белсенді проекция тоқтайды және «Қайта қосу» түймесін басқанша автоматты қайта қосылу кідіртіледі.</string>
+
+    <!-- Now playing transport -->
+    <string name="now_playing_previous">Алдыңғы</string>
+    <string name="now_playing_play">Ойнату</string>
+    <string name="now_playing_pause">Кідірту</string>
+    <string name="now_playing_next">Келесі</string>
+    <string name="now_playing_expand">Медиа ойнатқышты кеңейту</string>
+    <string name="now_playing_collapse">Медиа ойнатқышты жию</string>
+    <string name="now_playing_restore">Медиа ойнатқышты көрсету</string>
+    <string name="now_playing_seek">Ойнату барысы</string>
+
+    <!-- Home screen copy -->
+    <string name="search_apps">Қолданбаларды іздеу</string>
+    <string name="clear_search">Іздеуді тазалау</string>
+    <string name="no_apps_match">«%1$s» сәйкес келетін қолданбалар жоқ</string>
+    <string name="pin_to_top">Жоғарыға бекіту</string>
+    <string name="unpin_from_top">Бекітуден босату</string>
+    <string name="app_manage_hint">Бекіту, жою немесе ақпарат көру үшін қолданбаны ұзақ басыңыз</string>
+    <string name="searching_for_phone">Телефон ізделуде</string>
+    <string name="phone_hint">Телефоныңызда DiLink Auto іске қосылғанына\nжәне екі құрылғының бір желіде екеніне көз жеткізіңіз</string>
+    <string name="connecting">Қосылуда</string>
+    <string name="connected_waiting_for_data">Қосылды — деректер күтілуде</string>
+    <string name="home_allowlist_empty">Рұқсат етілген қолданбалар жоқ. Телефондағы қолданбаны ашып, Баптаулар &gt; Автокөлік қолданбаларының рұқсат тізімі бөлімінен таңдаңыз.</string>
+
+    <!-- AC quick control (issue #278-PA) -->
+    <string name="ac_title">Климат</string>
+    <string name="ac_chip_off">Өшір.</string>
+    <string name="ac_chip_a11y">Климаттық бақылау, %1$s</string>
+    <string name="ac_state_on">Қосулы</string>
+    <string name="ac_state_off">Өшір.</string>
+    <string name="ac_write_failed">Баптау қолданылмады, қайта көріңіз</string>
+    <string name="ac_temp_down">Температураны төмендету</string>
+    <string name="ac_temp_up">Температураны көтеру</string>
+    <!-- AC full control (issue #278-PB) -->
+    <string name="ac_action_turn_on">Қосу</string>
+    <string name="ac_action_turn_off">Өшіру</string>
+    <string name="ac_wind_level">Жел</string>
+    <string name="ac_wind_up">Жел деңгейін көтеру</string>
+    <string name="ac_wind_down">Жел деңгейін төмендету</string>
+    <string name="ac_wind_mode">Бағыт</string>
+    <string name="ac_wind_mode_face">Бет</string>
+    <string name="ac_wind_mode_face_foot">Бет+Аяқ</string>
+    <string name="ac_wind_mode_foot">Аяқ</string>
+    <string name="ac_wind_mode_foot_defrost">Аяқ+Әйнек</string>
+    <string name="ac_wind_mode_defrost">Әйнек</string>
+    <string name="ac_wind_mode_face_foot_defrost">Бет+Аяқ+Әйнек</string>
+    <string name="ac_wind_mode_face_defrost">Бет+Әйнек</string>
+    <string name="ac_cycle">Айналым</string>
+    <string name="ac_cycle_inner">Ішкі</string>
+    <string name="ac_cycle_outer">Сыртқы</string>
+    <string name="ac_ventilation">Желдету</string>
+    <string name="ac_compressor">A/C</string>
+
+    <!-- Text input bridge (issue #337) -->
+    <string name="ime_input_button">Енгізу</string>
+    <string name="ime_send">Жіберу</string>
+    <string name="ime_delete_phone">Өшіру</string>
+    <string name="ime_done">Дайын</string>
+    <string name="ime_search">Іздеу</string>
+    <string name="ime_collapse">Жасыру</string>
+    <string name="ime_input_hint">Телефонға арналған мәтін енгізіңіз</string>
+    <string name="ime_input_not_ready">Телефондағы енгізу өрісі дайын емес. Алдымен трансляция экранындағы өрісті басыңыз.</string>
 
     <!-- Phone screen black mask (issue #338) -->
     <string name="phone_screen_title">Телефон экраны</string>
     <string name="phone_screen_hidden_desc">Қара маскамен жасырылған (трансляция жалғасуда)</string>
     <string name="phone_screen_shown_desc">Телефонда көрінеді — жасыру үшін өшіріңіз</string>
+    <string name="phone_screen_status_hidden">Телефон экраны · Жасырын</string>
+    <string name="phone_screen_status_shown">Телефон экраны · Қосулы</string>
+    <string name="pinned_badge_desc">Бекітілген</string>
+
+    <string name="theme_mode_title">Тақырып</string>
+    <string name="theme_mode_desc">Жүйенің күндізгі/түнгі режимін ұстану немесе Ашық / Қараңғыны мәжбүрлеу</string>
+    <string name="theme_mode_auto">Авто</string>
+    <string name="theme_mode_light">Ашық</string>
+    <string name="theme_mode_dark">Қараңғы</string>
 
     <!-- Accessibility semantics -->
     <string name="app_state_pinned">Бекітілген</string>
     <string name="mirror_touch_surface_desc">Айналанатын телефон экраны</string>
     <string name="mirror_touch_surface_role">Сенсорлық экран</string>
-    <string name="cancel_connect_button">Қосылуды болдырмау</string>
-    <string name="status_manual_connect_failed">%1$s қосылу сәтсіз аяқталды</string>
-    <string name="theme_mode_title">Тақырып</string>
-    <string name="theme_mode_dark">Қараңғы</string>
-    <string name="now_playing_seek">Ойнату барысы</string>
-    <string name="ac_chip_a11y">Климаттық бақылау, %1$s</string>
-    <string name="now_playing_restore">Медиа ойнатқышты көрсету</string>
-    <string name="theme_mode_desc">Жүйенің күндізгі/түнгі режимін ұстану немесе Ашық / Қараңғыны мәжбүрлеу</string>
-    <string name="theme_mode_auto">Авто</string>
-    <string name="theme_mode_light">Ашық</string>
-    <string name="status_connect_cancelled">Қосылу тоқтатылды</string>
     <string name="mirror_display_a11y">Айналанған телефон экраны — өзара әрекеттесу үшін басыңыз немесе сүйреңіз</string>
 </resources>
