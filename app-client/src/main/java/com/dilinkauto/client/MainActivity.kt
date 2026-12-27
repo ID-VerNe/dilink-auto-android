@@ -1,18 +1,30 @@
 package com.dilinkauto.client
 
+import android.Manifest
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.core.app.ActivityCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -23,8 +35,10 @@ import com.dilinkauto.client.ui.BackStack
 import com.dilinkauto.client.ui.DiLinkAutoTheme
 import com.dilinkauto.client.ui.MainScreen
 import com.dilinkauto.client.ui.OnboardingScreen
+import com.dilinkauto.client.ui.PermissionChecker
 import com.dilinkauto.client.ui.PermissionIntents
 import com.dilinkauto.client.ui.PhoneScreenMask
+import com.dilinkauto.client.ui.SettingsFocusTarget
 import com.dilinkauto.client.ui.SettingsScreen
 
 class MainActivity : ComponentActivity() {
@@ -97,6 +111,8 @@ class MainActivity : ComponentActivity() {
                 val phoneScreenHidden by ConnectionService.phoneScreenHidden.collectAsState()
                 // issue #338：遮罩只在 STREAMING 且状态为隐藏时渲染；断连/待机自动消失。
                 val masked = shouldShowPhoneScreenMask(serviceState, phoneScreenHidden)
+                var settingsFocusTarget by remember { mutableStateOf<SettingsFocusTarget?>(null) }
+                val openNotificationRecovery = rememberNotificationRecoveryAction()
 
                 DisposableEffect(masked) {
                     val window = this@MainActivity.window
@@ -128,6 +144,7 @@ class MainActivity : ComponentActivity() {
                     } else {
                         // 子页吃系统返回；Main 不吃，保留「主界面返回 = 退出 App」的既有语义。
                         BackHandler(enabled = screen == Screen.Settings || screen == Screen.Allowlist) {
+                            settingsFocusTarget = null
                             navigation.back()
                         }
                         when (screen) {
@@ -145,12 +162,17 @@ class MainActivity : ComponentActivity() {
                             )
                             Screen.Allowlist -> AllowlistScreen(onBack = { navigation.back() })
                             Screen.Settings -> SettingsScreen(
-                                onBack = { navigation.back() },
+                                onBack = {
+                                    settingsFocusTarget = null
+                                    navigation.back()
+                                },
                                 onOpenAllFilesAccess = { PermissionIntents.openAllFilesAccess(this@MainActivity) },
                                 onOpenBatteryExemption = { PermissionIntents.openBatteryExemption(this@MainActivity) },
                                 onOpenAccessibility = { PermissionIntents.openAccessibilitySettings(this@MainActivity) },
                                 onOpenDeveloperOptions = { PermissionIntents.openDeveloperOptions(this@MainActivity) },
                                 onOpenAllowlist = { navigation.navigate(Screen.Allowlist) },
+                                onOpenNotifications = openNotificationRecovery,
+                                focusTarget = settingsFocusTarget,
                             )
                             Screen.Main -> MainScreen(
                                 // issue #306：手动点「开始」用更长的空闲窗口（设置页可配）；
@@ -158,7 +180,14 @@ class MainActivity : ComponentActivity() {
                                 onStartService = { startConnectionService(manual = true) },
                                 onStopService = { stopConnectionService() },
                                 onInstallOnCar = { ip -> installOnCar(ip) },
-                                onOpenSettings = { navigation.navigate(Screen.Settings) },
+                                onOpenSettings = {
+                                    settingsFocusTarget = null
+                                    navigation.navigate(Screen.Settings)
+                                },
+                                onOpenSamsungGuide = {
+                                    settingsFocusTarget = SettingsFocusTarget.SAMSUNG_GUIDE
+                                    navigation.navigate(Screen.Settings)
+                                },
                                 onDismissInstallStatus = { ConnectionService.clearInstallStatus() },
                                 onShareLogs = { LogSharer.share(this@MainActivity) },
                                 onHidePhoneScreen = {
@@ -168,6 +197,48 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 }
+            }
+        }
+    }
+
+    @Composable
+    private fun rememberNotificationRecoveryAction(): () -> Unit {
+        var promptAttempted by rememberSaveable { mutableStateOf(false) }
+        var permanentlyDenied by rememberSaveable { mutableStateOf(false) }
+        var promptStartedAt by remember { mutableLongStateOf(0L) }
+        val launcher = rememberLauncherForActivityResult(
+            contract = ActivityResultContracts.RequestPermission(),
+        ) { granted ->
+            if (!granted && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                val shouldShowRationale = ActivityCompat.shouldShowRequestPermissionRationale(
+                    this@MainActivity,
+                    Manifest.permission.POST_NOTIFICATIONS,
+                )
+                if (!shouldShowRationale) {
+                    permanentlyDenied = true
+                    if (SystemClock.elapsedRealtime() - promptStartedAt < INSTANT_DENIAL_THRESHOLD_MS) {
+                        PermissionIntents.openNotificationSettings(this@MainActivity)
+                    }
+                }
+            }
+        }
+        return {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                !PermissionChecker.hasNotificationPermission(this@MainActivity)
+            ) {
+                val shouldShowRationale = ActivityCompat.shouldShowRequestPermissionRationale(
+                    this@MainActivity,
+                    Manifest.permission.POST_NOTIFICATIONS,
+                )
+                if (permanentlyDenied || (promptAttempted && !shouldShowRationale)) {
+                    PermissionIntents.openNotificationSettings(this@MainActivity)
+                } else {
+                    promptAttempted = true
+                    promptStartedAt = SystemClock.elapsedRealtime()
+                    launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
+            } else {
+                PermissionIntents.openNotificationSettings(this@MainActivity)
             }
         }
     }
@@ -231,6 +302,7 @@ class MainActivity : ComponentActivity() {
         private const val PREFS_NAME = "dilinkauto_onboarding"
         private const val KEY_ONBOARDING_DONE = "has_completed_onboarding"
         private const val KEY_USER_STOPPED = "user_stopped_service"
+        private const val INSTANT_DENIAL_THRESHOLD_MS = 250L
 
         /** issue #338：通知栏「Show phone screen」→ 打开本页并撤掉遮罩。 */
         const val ACTION_SHOW_PHONE_SCREEN = "com.dilinkauto.client.action.SHOW_PHONE_SCREEN"
