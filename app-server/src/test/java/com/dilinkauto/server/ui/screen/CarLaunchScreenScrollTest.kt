@@ -124,6 +124,21 @@ class CarLaunchScreenScrollTest {
         )
     }
 
+    @Test
+    fun `ConnectionStatus uses AdaptiveScrollColumn and ManualConnectBox uses adaptiveMinHeight`() {
+        val connSrc = sourceOf("app-server/src/main/java/com/dilinkauto/server/ui/screen/ConnectionStatusScreen.kt")
+        val statusBody = connSrc.substringAfter("fun ConnectionStatus(").substringBefore("fun ManualConnectBox(")
+        assertTrue(
+            "ConnectionStatus 必须使用 AdaptiveScrollColumn 以保证 333dp 矮屏和 200% 字号下可滚动到达 ManualConnectBox",
+            statusBody.contains("AdaptiveScrollColumn("),
+        )
+        val manualBox = connSrc.substringAfter("fun ManualConnectBox(")
+        assertTrue(
+            "ManualConnectBox 连接按钮必须使用 adaptiveMinHeight 替代固定高度",
+            manualBox.contains(".adaptiveMinHeight(if (compact) 48.dp else 56.dp)"),
+        )
+    }
+
     /** Gradle 测试工作目录不保证是仓库根，向上找到含源文件的目录。 */
     private fun sourceOf(relativePath: String): String {
         var dir: File? = File(".").absoluteFile

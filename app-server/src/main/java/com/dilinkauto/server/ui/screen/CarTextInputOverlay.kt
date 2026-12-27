@@ -1,7 +1,6 @@
 package com.dilinkauto.server.ui.screen
 
 import android.view.inputmethod.EditorInfo
-import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,7 +34,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
@@ -64,7 +62,7 @@ internal fun CarTextInputOverlay(
     visible: Boolean,
     textInputHolder: TextInputUiHolder,
 ) {
-    val context = LocalContext.current
+    val showAlert = LocalCarAlert.current
     val entryVisible = textInputHolder.entryVisible(visible)
     val requested = textInputHolder.requested
     val barVisible = textInputBarVisible(visible, entryVisible, requested)
@@ -124,7 +122,7 @@ internal fun CarTextInputOverlay(
                     val accepted = service.sendTextCommit(draft)
                     draft = draftAfterSendAccepted(draft, accepted)
                     if (!accepted) {
-                        Toast.makeText(context, notReadyText, Toast.LENGTH_SHORT).show()
+                        showAlert(notReadyText)
                     }
                 }
             }

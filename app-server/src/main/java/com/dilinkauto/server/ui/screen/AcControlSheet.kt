@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -53,6 +52,7 @@ import com.dilinkauto.server.service.AcControlState
 import com.dilinkauto.server.service.AcUiState
 import com.dilinkauto.server.service.AcWindMode
 import com.dilinkauto.server.ui.ScreenTitle
+import com.dilinkauto.server.ui.adaptiveMinHeight
 import com.dilinkauto.server.ui.theme.ChipUnselectedColor
 import com.dilinkauto.server.ui.theme.OutlineBorderColor
 import kotlinx.coroutines.delay
@@ -574,7 +574,7 @@ private fun AcActionButton(
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
-            .height(AcControlLayout.ACTION_BUTTON_HEIGHT_DP.dp)
+            .adaptiveMinHeight(AcControlLayout.ACTION_BUTTON_HEIGHT_DP.dp)
             .clip(shape)
             .background(backgroundColor)
             .border(1.dp, borderColor, shape)
@@ -586,7 +586,8 @@ private fun AcActionButton(
                     Modifier
                 },
             )
-            .padding(horizontal = 12.dp),
+            .padding(horizontal = 12.dp)
+            .padding(vertical = 4.dp),
     ) {
         Text(
             text = label,
@@ -594,8 +595,7 @@ private fun AcActionButton(
             style = MaterialTheme.typography.bodyLarge.copy(
                 fontWeight = if (visualState == AcActionVisualState.ACTIVE) FontWeight.SemiBold else FontWeight.Medium,
             ),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
         )
     }
 }

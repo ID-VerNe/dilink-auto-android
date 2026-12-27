@@ -1,7 +1,6 @@
 package com.dilinkauto.server.ui.screen
 
 import android.util.Log
-import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,23 +11,32 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.ProvidableCompositionLocal
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -56,6 +64,7 @@ import com.dilinkauto.server.ui.nav.DockAppShortcut
 import com.dilinkauto.server.ui.nav.NavBarLayout
 import com.dilinkauto.server.ui.nav.PersistentBottomNavBar
 import com.dilinkauto.server.ui.nav.PersistentNavBar
+import kotlinx.coroutines.launch
 
 /**
  * Top-level car shell: streaming layout (mirror + nav bar) or launch screen.
@@ -69,6 +78,13 @@ enum class Screen { HOME, APP }
 
 /** UI 层日志 TAG：点击应用等交互记入 logcat（dev 模式下由 CarLogWriter 转发到手机） */
 private const val TAG = "CarShell"
+
+/** 共享错误提示 SnackbarHost 的层级权重，确保浮于导航栏与输入条之上。 */
+private const val ALERT_HOST_Z_INDEX = 10f
+
+/** 车机壳层共享错误提示回调，由 [CarShell] 注入并路由至界面内 Assertive SnackbarHost。 */
+internal val LocalCarAlert: ProvidableCompositionLocal<(String) -> Unit> =
+    staticCompositionLocalOf { {} }
 
 /**
  * 文本输入入口与展开态的稳定状态容器，由 [TextInputStateSync] 单点收集
@@ -135,26 +151,33 @@ fun CarShell(service: CarConnectionService) {
     }
     val onDismissAcSheet = remember(acSheetState) { { acSheetState.visible = false } }
 
-    // issue #278-PA：写失败绝不静默（UX 表 S4）——provider 已回滚显示，这里补用户可见反馈。
+    // 共享错误提示宿主（WCAG 2.2 SC 4.1.3）：替代瞬态 Toast，统一走界面内 Assertive liveRegion 播报且不抢焦点。
     val localContext = LocalContext.current
+    val snackbarHostState = remember { SnackbarHostState() }
+    val snackbarScope = rememberCoroutineScope()
+    val showAlert: (String) -> Unit = remember(snackbarHostState, snackbarScope) {
+        { message ->
+            snackbarScope.launch {
+                snackbarHostState.currentSnackbarData?.dismiss()
+                snackbarHostState.showSnackbar(
+                    message = message,
+                    duration = SnackbarDuration.Short,
+                )
+            }
+        }
+    }
+
+    // issue #278-PA：写失败绝不静默（UX 表 S4）——provider 已回滚显示，这里补用户可见反馈。
     LaunchedEffect(service) {
         service.acWriteFailed.collect {
-            Toast.makeText(
-                localContext,
-                localContext.getString(R.string.ac_write_failed),
-                Toast.LENGTH_SHORT,
-            ).show()
+            showAlert(localContext.getString(R.string.ac_write_failed))
         }
     }
 
     // issue #349：手机屏开关未送达（已回滚显示）——同一失败提示文案补用户可见反馈。
     LaunchedEffect(service) {
         service.phoneScreenToggleFailed.collect {
-            Toast.makeText(
-                localContext,
-                localContext.getString(R.string.ac_write_failed),
-                Toast.LENGTH_SHORT,
-            ).show()
+            showAlert(localContext.getString(R.string.ac_write_failed))
         }
     }
 
@@ -286,115 +309,130 @@ fun CarShell(service: CarConnectionService) {
         )
     }
 
-    if (showStreamingMode) {
-        val textInputHolder = remember(service) {
-            TextInputUiHolder(
-                initialPhoneSupported = service.phoneTextInputSupported.value,
-                initialTextInputState = service.textInputState.value,
+    CompositionLocalProvider(LocalCarAlert provides showAlert) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            if (showStreamingMode) {
+                val textInputHolder = remember(service) {
+                    TextInputUiHolder(
+                        initialPhoneSupported = service.phoneTextInputSupported.value,
+                        initialTextInputState = service.textInputState.value,
+                    )
+                }
+                TextInputStateSync(
+                    service = service,
+                    onAppScreen = currentScreen == Screen.APP,
+                    holder = textInputHolder,
+                )
+
+                val configuration = LocalConfiguration.current
+                val isLandscape = configuration.screenWidthDp > configuration.screenHeightDp
+
+                // issue #54：chip 落位只由方向决定，镜像页也常驻；不再用 currentScreen 作闸门。
+                val placement = ShellChrome.infoPlacement(isLandscape)
+
+                if (placement == InfoPlacement.LEFT_RAIL) {
+                    val leftRailInfoContent: @Composable () -> Unit = remember(service, onOpenAcSheet) {
+                        {
+                            InfoChipHost(
+                                service = service,
+                                placement = InfoPlacement.LEFT_RAIL,
+                                onOpenAcSheet = onOpenAcSheet,
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(MaterialTheme.colorScheme.background),
+                    ) {
+                        StreamingLeftNavBar(
+                            isConnected = isConnected,
+                            onAppScreen = currentScreen == Screen.APP,
+                            textInputHolder = textInputHolder,
+                            onBack = onBack,
+                            onHome = onHome,
+                            onRecent = onRecent,
+                            onDisconnect = onDisconnect,
+                            infoContent = leftRailInfoContent,
+                            appShortcuts = dockShortcuts,
+                            onAppShortcutClick = launchApp,
+                            modifier = Modifier.zIndex(1f),
+                        )
+                        Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                            CarContentArea(
+                                service = service,
+                                currentScreen = currentScreen,
+                                isConnected = isConnected,
+                                launchApp = launchApp,
+                                pinnedApps = pinnedApps,
+                                onTogglePin = togglePin,
+                                pinnedRepo = pinnedRepo,
+                                textInputHolder = textInputHolder,
+                                modifier = Modifier.weight(1f).fillMaxHeight(),
+                            )
+                        }
+                    }
+                } else {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(MaterialTheme.colorScheme.background),
+                    ) {
+                        // issue #54：竖屏没有左栏，顶部信息条改为常驻（仅空 chip 时不渲染）。
+                        InfoChipHost(
+                            service = service,
+                            placement = InfoPlacement.TOP_BAR,
+                            onOpenAcSheet = onOpenAcSheet,
+                        )
+                        CarContentArea(
+                            service = service,
+                            currentScreen = currentScreen,
+                            isConnected = isConnected,
+                            launchApp = launchApp,
+                            pinnedApps = pinnedApps,
+                            onTogglePin = togglePin,
+                            pinnedRepo = pinnedRepo,
+                            textInputHolder = textInputHolder,
+                            modifier = Modifier.weight(1f).fillMaxWidth(),
+                        )
+                        StreamingBottomNavBar(
+                            isConnected = isConnected,
+                            onAppScreen = currentScreen == Screen.APP,
+                            textInputHolder = textInputHolder,
+                            onBack = onBack,
+                            onHome = onHome,
+                            onRecent = onRecent,
+                            onDisconnect = onDisconnect,
+                            appShortcuts = dockShortcuts,
+                            onAppShortcutClick = launchApp,
+                        )
+                    }
+                }
+            } else {
+                // Full-screen launch / connection screen — no nav bar, connection-focused
+                val launchInfoContent: @Composable () -> Unit = remember(service, onOpenAcSheet) {
+                    {
+                        InfoChipHost(
+                            service = service,
+                            placement = InfoPlacement.TOP_BAR,
+                            onOpenAcSheet = onOpenAcSheet,
+                        )
+                    }
+                }
+                CarLaunchScreen(service = service, infoContent = launchInfoContent)
+            }
+
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .zIndex(ALERT_HOST_Z_INDEX)
+                    .imePadding()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
+                    .semantics { liveRegion = LiveRegionMode.Assertive },
             )
         }
-        TextInputStateSync(
-            service = service,
-            onAppScreen = currentScreen == Screen.APP,
-            holder = textInputHolder,
-        )
-
-        val configuration = LocalConfiguration.current
-        val isLandscape = configuration.screenWidthDp > configuration.screenHeightDp
-
-        // issue #54：chip 落位只由方向决定，镜像页也常驻；不再用 currentScreen 作闸门。
-        val placement = ShellChrome.infoPlacement(isLandscape)
-
-        if (placement == InfoPlacement.LEFT_RAIL) {
-            val leftRailInfoContent: @Composable () -> Unit = remember(service, onOpenAcSheet) {
-                {
-                    InfoChipHost(
-                        service = service,
-                        placement = InfoPlacement.LEFT_RAIL,
-                        onOpenAcSheet = onOpenAcSheet,
-                    )
-                }
-            }
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.background),
-            ) {
-                StreamingLeftNavBar(
-                    isConnected = isConnected,
-                    onAppScreen = currentScreen == Screen.APP,
-                    textInputHolder = textInputHolder,
-                    onBack = onBack,
-                    onHome = onHome,
-                    onRecent = onRecent,
-                    onDisconnect = onDisconnect,
-                    infoContent = leftRailInfoContent,
-                    appShortcuts = dockShortcuts,
-                    onAppShortcutClick = launchApp,
-                    modifier = Modifier.zIndex(1f),
-                )
-                Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
-                    CarContentArea(
-                        service = service,
-                        currentScreen = currentScreen,
-                        isConnected = isConnected,
-                        launchApp = launchApp,
-                        pinnedApps = pinnedApps,
-                        onTogglePin = togglePin,
-                        pinnedRepo = pinnedRepo,
-                        textInputHolder = textInputHolder,
-                        modifier = Modifier.weight(1f).fillMaxHeight(),
-                    )
-                }
-            }
-        } else {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.background),
-            ) {
-                // issue #54：竖屏没有左栏，顶部信息条改为常驻（仅空 chip 时不渲染）。
-                InfoChipHost(
-                    service = service,
-                    placement = InfoPlacement.TOP_BAR,
-                    onOpenAcSheet = onOpenAcSheet,
-                )
-                CarContentArea(
-                    service = service,
-                    currentScreen = currentScreen,
-                    isConnected = isConnected,
-                    launchApp = launchApp,
-                    pinnedApps = pinnedApps,
-                    onTogglePin = togglePin,
-                    pinnedRepo = pinnedRepo,
-                    textInputHolder = textInputHolder,
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
-                )
-                StreamingBottomNavBar(
-                    isConnected = isConnected,
-                    onAppScreen = currentScreen == Screen.APP,
-                    textInputHolder = textInputHolder,
-                    onBack = onBack,
-                    onHome = onHome,
-                    onRecent = onRecent,
-                    onDisconnect = onDisconnect,
-                    appShortcuts = dockShortcuts,
-                    onAppShortcutClick = launchApp,
-                )
-            }
-        }
-    } else {
-        // Full-screen launch / connection screen — no nav bar, connection-focused
-        val launchInfoContent: @Composable () -> Unit = remember(service, onOpenAcSheet) {
-            {
-                InfoChipHost(
-                    service = service,
-                    placement = InfoPlacement.TOP_BAR,
-                    onOpenAcSheet = onOpenAcSheet,
-                )
-            }
-        }
-        CarLaunchScreen(service = service, infoContent = launchInfoContent)
     }
 }
 
@@ -409,15 +447,16 @@ private fun TextInputStateSync(
     holder: TextInputUiHolder,
 ) {
     val context = LocalContext.current
+    val showAlert = LocalCarAlert.current
     LaunchedEffect(service) {
         service.phoneTextInputSupported.collect { holder.phoneSupported = it }
     }
     LaunchedEffect(service) {
         service.textInputState.collect { state ->
             holder.textInputState = state
-            // 手机端无 UI IME 激活失败 → 明确提示用户，不静默
+            // 手机端无 UI IME 激活失败 → 经共享 SnackbarHost 明确提示用户，不静默
             if (state == TextInput.STATE_FAILED) {
-                Toast.makeText(context, R.string.ime_input_not_ready, Toast.LENGTH_SHORT).show()
+                showAlert(context.getString(R.string.ime_input_not_ready))
             }
         }
     }

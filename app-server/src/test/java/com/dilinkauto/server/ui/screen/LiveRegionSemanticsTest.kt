@@ -67,6 +67,48 @@ class LiveRegionSemanticsTest {
     }
 
     @Test
+    fun `HomeContent empty allowlist state exposes Polite liveRegion`() {
+        val src = sourceOf("app-server/src/main/java/com/dilinkauto/server/ui/screen/HomeScreen.kt")
+        val emptyAllowlistBranch = src.substringAfter("if (sessionConnected && appList.isEmpty())")
+            .substringBefore("} else if (sessionConnected && appList.isNotEmpty())")
+        assertTrue(
+            "白名单为空提示必须声明 LiveRegionMode.Polite",
+            emptyAllowlistBranch.contains("R.string.home_allowlist_empty") &&
+                emptyAllowlistBranch.contains("LiveRegionMode.Polite"),
+        )
+    }
+
+    @Test
+    fun `ManualConnectBox blank IP validation exposes Assertive liveRegion`() {
+        val src = sourceOf("app-server/src/main/java/com/dilinkauto/server/ui/screen/ConnectionStatusScreen.kt")
+        val manualBox = src.substringAfter("fun ManualConnectBox(")
+        assertTrue("ManualConnectBox 输入框必须设置 isError", manualBox.contains("isError ="))
+        assertTrue("ManualConnectBox 必须提供本地化 supportingText 错误提示", manualBox.contains("supportingText ="))
+        assertTrue(
+            "ManualConnectBox 空白 IP 错误提示必须声明 LiveRegionMode.Assertive",
+            manualBox.contains("R.string.status_blank_host") &&
+                manualBox.contains("LiveRegionMode.Assertive"),
+        )
+    }
+
+    @Test
+    fun `CarShell and CarTextInputOverlay route failure alerts through Assertive SnackbarHost without Toast`() {
+        val shellSrc = sourceOf("app-server/src/main/java/com/dilinkauto/server/ui/screen/CarShell.kt")
+        val imeSrc = sourceOf("app-server/src/main/java/com/dilinkauto/server/ui/screen/CarTextInputOverlay.kt")
+        assertTrue("CarShell 必须托管共享 SnackbarHost", shellSrc.contains("SnackbarHost("))
+        assertTrue(
+            "CarShell 的 SnackbarHost 必须声明 LiveRegionMode.Assertive 与 imePadding",
+            shellSrc.contains("LiveRegionMode.Assertive") && shellSrc.contains(".imePadding()"),
+        )
+        assertFalse("CarShell 不得继续调用 Toast.makeText", shellSrc.contains("Toast.makeText"))
+        assertFalse("CarTextInputOverlay 不得继续调用 Toast.makeText", imeSrc.contains("Toast.makeText"))
+        assertTrue(
+            "CarTextInputOverlay 拒发错误必须通过 LocalCarAlert 上报共享 SnackbarHost",
+            imeSrc.contains("LocalCarAlert.current") && imeSrc.contains("showAlert("),
+        )
+    }
+
+    @Test
     fun `guardrail InfoBar does not attach liveRegion to ticking clock chips`() {
         val infoBar = sourceOf("app-server/src/main/java/com/dilinkauto/server/ui/InfoBar.kt")
         assertFalse("InfoBar 高频时钟 chip 不得附加 liveRegion", infoBar.contains("liveRegion"))

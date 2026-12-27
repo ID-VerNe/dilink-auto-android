@@ -58,6 +58,7 @@ import androidx.compose.ui.zIndex
 import com.dilinkauto.protocol.MediaMetadata
 import com.dilinkauto.protocol.PlaybackState
 import com.dilinkauto.server.R
+import com.dilinkauto.server.ui.adaptiveMinHeight
 import com.dilinkauto.server.ui.theme.NavBarBackgroundColor
 import com.dilinkauto.server.ui.theme.OutlineBorderColor
 import com.dilinkauto.server.ui.theme.carColors
@@ -384,7 +385,7 @@ fun NowPlayingBar(
         Row(
             modifier = modifier
                 .fillMaxWidth()
-                .height(HomeLayoutBudget.NOW_PLAYING_BAR_HEIGHT_DP.dp)
+                .adaptiveMinHeight(HomeLayoutBudget.NOW_PLAYING_BAR_HEIGHT_DP.dp)
                 .background(backgroundColor)
                 .padding(horizontal = 16.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -404,7 +405,7 @@ fun NowPlayingBar(
                     text = trackSummary,
                     style = MaterialTheme.typography.titleSmall,
                     color = Color.White,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
