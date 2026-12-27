@@ -254,20 +254,41 @@ object ShizukuManager {
      * `/data/local/tmp` for `pm install` needs the shell process to write
      * what the app streams into its stdin. Mirrors [execAndWait]'s deadline
      * and FD-handling discipline: hold the ParcelFileDescriptor reference,
-     * close it in `finally`, and cap the wait at 30s so a stalled `cat`
-     * cannot block the caller forever.
+     * close it before waiting for exit (idempotently again in `finally`), and
+     * cap the wait at 30s so a stalled `head` cannot block the caller forever.
+     *
+     * issue #523：写入端改用 `head -c <len>` 而不是 `cat`，且在等待进程退出前显式关闭
+     * stdin 的 ParcelFileDescriptor —— `FileOutputStream(fd.fileDescriptor).use {}` 在
+     * Android 上不拥有 fd（`isFdOwner=false`），不会关闭管道写端；旧实现把 PFD 关闭推迟到
+     * `finally`，`cat` 等不到 EOF 只能等满 30s 超时并被误判失败。
      */
     fun copyToFile(source: File, destinationPath: String): Boolean {
         if (!isAvailable) return false
+        val exactBytes = source.length()
+        if (exactBytes <= 0L) {
+            FileLog.w(TAG, "copyToFile rejected invalid source size: $exactBytes")
+            return false
+        }
+        val command = try {
+            com.dilinkauto.protocol.VdDeploy.writeFileFromStdinCommand(destinationPath, exactBytes)
+        } catch (e: Exception) {
+            FileLog.w(TAG, "copyToFile rejected invalid arguments: ${e.message}")
+            return false
+        }
         return try {
             val service = getService() ?: return false
-            val process = service.newProcess(arrayOf("sh", "-c", "cat > '$destinationPath'"), null, null)
+            val process = service.newProcess(arrayOf("sh", "-c", command), null, null)
             val stdinFd = process.outputStream
             var completed = false
             try {
                 FileOutputStream(stdinFd.fileDescriptor).use { out ->
                     source.inputStream().use { it.copyTo(out) }
                 }
+                // issue #523：必须在等待进程退出之前显式关闭 PFD，让 head 读到 EOF；
+                // `use {}` 只关包装流，不关底层的 ParcelFileDescriptor。
+                try {
+                    stdinFd.close()
+                } catch (_: Exception) {}
                 completed = waitForWithDeadline(process, 30_000L)
             } finally {
                 try {
@@ -292,6 +313,10 @@ object ShizukuManager {
      *
      * 仅在进程按时退出且 stdout 明确输出 [com.dilinkauto.protocol.VdDeploy.STAGE_OK_MARKER]
      * 时返回 true，任意异常/超时/摘要不匹配均 fail-closed 返回 false。
+     *
+     * issue #523：必须按 [source] 字节数生成 `head -c N` 并在等待进程退出前显式关闭
+     * stdin 的 ParcelFileDescriptor；旧的 `cat` + `finally` 才关 PFD 会永远等不到 EOF，
+     * 握手后 30s 超时必失败。
      */
     fun stageJarFile(
         source: File,
@@ -299,8 +324,17 @@ object ShizukuManager {
         destinationPath: String = com.dilinkauto.protocol.VdDeploy.JAR_PATH,
     ): Boolean {
         if (!isAvailable) return false
+        val exactBytes = source.length()
+        if (exactBytes <= 0L || exactBytes > Int.MAX_VALUE) {
+            FileLog.e(TAG, "stageJarFile rejected invalid source size: $exactBytes")
+            return false
+        }
         val command = try {
-            com.dilinkauto.protocol.VdDeploy.stageJarFromStdinCommand(expectedSha256, destinationPath)
+            com.dilinkauto.protocol.VdDeploy.stageJarFromStdinCommand(
+                expectedSha256,
+                destinationPath,
+                exactBytes = exactBytes.toInt(),
+            )
         } catch (e: Exception) {
             FileLog.e(TAG, "stageJarFile rejected invalid staging arguments: ${e.message}")
             return false
@@ -331,6 +365,11 @@ object ShizukuManager {
             FileOutputStream(stdinFd!!.fileDescriptor).use { out ->
                 source.inputStream().use { it.copyTo(out) }
             }
+            // issue #523：Android 的 FileOutputStream(FileDescriptor) 不拥有 fd
+            // （isFdOwner=false），上面的 use{} 不会关闭 Shizuku 的管道写端；必须在这里
+            // 显式关闭 PFD 释放写端，而不是拖到 30s 超时后的 finally。
+            stdinFd?.close()
+            stdinFd = null
             completed = waitForWithDeadline(process, 30_000L)
             val stdout = stdoutDone.poll(2_000, TimeUnit.MILLISECONDS) ?: ""
             completed && stdout.trim().endsWith(com.dilinkauto.protocol.VdDeploy.STAGE_OK_MARKER)
