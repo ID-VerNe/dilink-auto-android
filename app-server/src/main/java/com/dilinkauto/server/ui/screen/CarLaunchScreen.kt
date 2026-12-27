@@ -145,13 +145,22 @@ fun CarLaunchScreen(
     )
     val dpiNote = dpiHintText(DpiHint.of(startupDpi, effectiveVdDpi, effectiveVdSafeMaxDpi))
 
-    Box(
+    Column(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background),
     ) {
+        // 顶部信息条独占独立流式槽位，位于启动内容与设置抽屉之上，不随内容滚动且不与下层重叠。
+        if (infoContent != null) {
+            infoContent()
+        } else {
+            InfoBar(infoChips)
+        }
+
         BoxWithConstraints(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
             // issue #173 PA：窄屏内容列可滚动后，长列表必须从顶部起排；继续居中会在
             // 超高竖屏上把开头/结尾裁掉。宽屏 Row 是 fillMaxSize，对齐方式不影响它。
             contentAlignment = Alignment.TopCenter,
@@ -257,7 +266,6 @@ fun CarLaunchScreen(
             LaunchSettingsDrawer(
                 visible = showSettingsDrawer && canShowSettings,
                 isWide = isWide,
-                topInsetForInfoBar = infoContent != null || !infoChips.isEmpty,
                 themeMode = themeMode,
                 onThemeModeChange = { service.carPrefs.themeMode = it },
                 devMode = devMode,
@@ -277,15 +285,6 @@ fun CarLaunchScreen(
                 onVdAreaTierChange = { service.carPrefs.vdAreaTier = it },
                 onDismiss = { showSettingsDrawer = false },
             )
-        }
-
-        // issue #39：连接页顶部信息条（时间）。固定在最顶层 overlay，不随内容滚动。
-        if (infoContent != null) {
-            Box(modifier = Modifier.align(Alignment.TopCenter)) {
-                infoContent()
-            }
-        } else {
-            InfoBar(infoChips, modifier = Modifier.align(Alignment.TopCenter))
         }
     }
 }
@@ -574,7 +573,6 @@ private fun WirelessModeBadge() {
 internal fun LaunchSettingsDrawer(
     visible: Boolean,
     isWide: Boolean,
-    topInsetForInfoBar: Boolean,
     themeMode: CarThemeMode,
     onThemeModeChange: (CarThemeMode) -> Unit,
     devMode: Boolean,
@@ -631,7 +629,6 @@ internal fun LaunchSettingsDrawer(
                     tonalElevation = 6.dp,
                 ) {
                     LaunchSettingsDrawerBody(
-                        topPaddingExtra = if (topInsetForInfoBar) 24.dp else 0.dp,
                         themeMode = themeMode,
                         onThemeModeChange = onThemeModeChange,
                         devMode = devMode,
@@ -663,7 +660,6 @@ internal fun LaunchSettingsDrawer(
             contentColor = MaterialTheme.colorScheme.onSurface,
         ) {
             LaunchSettingsDrawerBody(
-                topPaddingExtra = 0.dp,
                 themeMode = themeMode,
                 onThemeModeChange = onThemeModeChange,
                 devMode = devMode,
@@ -689,7 +685,6 @@ internal fun LaunchSettingsDrawer(
 
 @Composable
 private fun LaunchSettingsDrawerBody(
-    topPaddingExtra: androidx.compose.ui.unit.Dp,
     themeMode: CarThemeMode,
     onThemeModeChange: (CarThemeMode) -> Unit,
     devMode: Boolean,
@@ -716,7 +711,7 @@ private fun LaunchSettingsDrawerBody(
             .padding(
                 start = 20.dp,
                 end = 20.dp,
-                top = 12.dp + topPaddingExtra,
+                top = 12.dp,
                 bottom = 20.dp,
             ),
     ) {
