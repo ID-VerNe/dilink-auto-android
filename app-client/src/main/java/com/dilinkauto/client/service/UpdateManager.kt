@@ -239,7 +239,8 @@ object UpdateManager {
         val p = prefs ?: return
         scope.launch {
             restoreJob?.join()
-            if (!force && !UpdatePolicy.autoCheckAllowed(
+            if (!force &&
+                !UpdatePolicy.autoCheckAllowed(
                     enabled = isAutoCheckEnabled(),
                     lastCheckMs = p.getLong(KEY_LAST_CHECK_MS, 0L),
                     nowMs = System.currentTimeMillis(),
@@ -458,7 +459,8 @@ object UpdateManager {
         } catch (_: PackageManager.NameNotFoundException) {
             null
         }
-        if (candidate == null || installed == null ||
+        if (candidate == null ||
+            installed == null ||
             !signerDigestsMatch(
                 installed.map { it.toByteArray() },
                 candidate.map { it.toByteArray() },
