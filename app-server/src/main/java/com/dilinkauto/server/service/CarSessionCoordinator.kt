@@ -65,6 +65,32 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
 /**
+ * 可恢复失败的语义类别，便于 UI 区分普通连接故障、无线调试未就绪与投屏启动失败。
+ */
+enum class ConnectionFailureKind {
+    CONNECTION,
+    WIRELESS,
+    PROJECTION,
+}
+
+/**
+ * 车机连接与投屏阶段的类型化反馈状态，供 UI 明确区分「进行中」与「可恢复失败」。
+ */
+sealed interface ConnectionFeedbackState {
+    /** 空闲或已进入正常串流，无需展示额外阶段提示。 */
+    data object Idle : ConnectionFeedbackState
+
+    /** 正在建立连接或启动投屏。 */
+    data class InProgress(val message: String) : ConnectionFeedbackState
+
+    /** 可由驾驶员一键重试或返回主页恢复的失败状态。 */
+    data class RecoverableFailure(
+        val message: String,
+        val kind: ConnectionFailureKind = ConnectionFailureKind.CONNECTION,
+    ) : ConnectionFeedbackState
+}
+
+/**
  * 负责多通道（9636/9638/9639/9640）连接生命周期、握手与视口/黑屏自愈重握手编排、
  * 以及连接状态机转换（从 [CarConnectionService] 剥离以遵循 SRP）。
  */
@@ -323,6 +349,18 @@ internal class CarSessionCoordinator(
     private val _statusMessage = MutableStateFlow("")
     val statusMessage: StateFlow<String> = _statusMessage.asStateFlow()
 
+    /**
+     * 类型化连接反馈流：使用可空字段配合辅助方法写入，兼容单测通过 `Unsafe.allocateInstance` 构造。
+     */
+    private val _connectionFeedback: MutableStateFlow<ConnectionFeedbackState>? =
+        MutableStateFlow(ConnectionFeedbackState.Idle)
+    val connectionFeedback: StateFlow<ConnectionFeedbackState> =
+        requireNotNull(_connectionFeedback).asStateFlow()
+
+    private fun updateFeedback(feedback: ConnectionFeedbackState) {
+        _connectionFeedback?.value = feedback
+    }
+
     private val _mediaMetadata = MutableStateFlow<MediaMetadata?>(null)
     val mediaMetadata: StateFlow<MediaMetadata?> = _mediaMetadata.asStateFlow()
 
@@ -385,12 +423,43 @@ internal class CarSessionCoordinator(
     )
 
     fun setStatusMessage(resId: Int, vararg formatArgs: Any) {
-        _statusMessage.value = if (formatArgs.isEmpty()) {
+        val text = resolveStatusText(resId, formatArgs)
+        _statusMessage.value = text
+        updateFeedback(
+            if (text.isBlank()) {
+                ConnectionFeedbackState.Idle
+            } else {
+                ConnectionFeedbackState.InProgress(text)
+            },
+        )
+    }
+
+    /** 写入可恢复失败反馈并同步更新展示文案，使 UI 停止转圈并呈现明确恢复动作。 */
+    fun setFailureFeedback(
+        resId: Int,
+        kind: ConnectionFailureKind = ConnectionFailureKind.CONNECTION,
+        vararg formatArgs: Any,
+    ) {
+        setFailureFeedbackArgs(resId, kind, formatArgs)
+    }
+
+    fun setFailureFeedbackArgs(
+        resId: Int,
+        kind: ConnectionFailureKind = ConnectionFailureKind.CONNECTION,
+        formatArgs: Array<out Any>,
+    ) {
+        val text = resolveStatusText(resId, formatArgs)
+        _statusMessage.value = text
+        updateFeedback(ConnectionFeedbackState.RecoverableFailure(message = text, kind = kind))
+    }
+
+    @Suppress("SpreadOperator")
+    private fun resolveStatusText(resId: Int, formatArgs: Array<out Any>): String =
+        if (formatArgs.isEmpty()) {
             context.resources.getString(resId)
         } else {
             context.resources.getString(resId, *formatArgs)
         }
-    }
 
     private fun carLogSend(msg: String, level: String = "I") = logWriter.send(msg, level)
 
@@ -478,7 +547,7 @@ internal class CarSessionCoordinator(
         // 放在 beginSession 之后：这行要随新会话一起送到手机，用来回答「谁发起的重连」。
         logWriter.sendUnconditional("${AutoReconnectPolicy.LOG_MARKER} start (trigger=${trigger.label})")
         _state.value = CarConnectionService.State.CONNECTING
-        _statusMessage.value = context.getString(R.string.status_connecting)
+        setStatusMessage(R.string.status_connecting)
         updateNotification(R.string.notification_searching)
 
         val parent = Job()
@@ -611,6 +680,7 @@ internal class CarSessionCoordinator(
         _videoReady.value = false
         surfaceWait.reset()
         setStatusMessage(R.string.status_connect_cancelled)
+        updateFeedback(ConnectionFeedbackState.Idle)
         _state.value = CarConnectionService.State.IDLE
         scope.launch { updateNotification(R.string.notification_searching) }
     }
@@ -631,13 +701,13 @@ internal class CarSessionCoordinator(
                 if (wifiReady && (usbReady || shizukuMode)) {
                     carLogSend("All connections ready — connected")
                     _state.value = CarConnectionService.State.CONNECTED
-                    _statusMessage.value = context.getString(R.string.status_waiting_video)
+                    setStatusMessage(R.string.status_waiting_video)
                 } else if (wifiReady && !usbReady && !shizukuMode) {
-                    _statusMessage.value = context.getString(R.string.status_waiting_usb)
+                    setStatusMessage(R.string.status_waiting_usb)
                 } else if (!wifiReady && usbReady) {
-                    _statusMessage.value = context.getString(R.string.status_waiting_wifi)
+                    setStatusMessage(R.string.status_waiting_wifi)
                 } else if (!wifiReady && !usbReady) {
-                    _statusMessage.value = context.getString(R.string.status_connecting)
+                    setStatusMessage(R.string.status_connecting)
                 }
             }
 
@@ -845,7 +915,7 @@ internal class CarSessionCoordinator(
                 }
             }
             if (manualAttempt) {
-                setStatusMessage(R.string.status_manual_connect_failed, host)
+                setFailureFeedback(R.string.status_manual_connect_failed, ConnectionFailureKind.CONNECTION, host)
                 _state.value = CarConnectionService.State.IDLE
                 scope.launch { updateNotification(R.string.notification_searching) }
             }
@@ -1036,6 +1106,7 @@ internal class CarSessionCoordinator(
             return false
         }
         _videoReady.value = true
+        updateFeedback(ConnectionFeedbackState.Idle)
         surfaceWait.reset()
         carLogSend("Video pipeline live — decoded output is visible on the bound surface")
         checkAndAdvance()
@@ -1294,7 +1365,7 @@ internal class CarSessionCoordinator(
         vdWidth = newVpW
         vdHeight = newVpH
         _state.value = CarConnectionService.State.CONNECTING
-        _statusMessage.value = context.getString(R.string.status_starting_vd)
+        setStatusMessage(R.string.status_starting_vd)
 
         // issue #22：旧引擎的 exec app_process 长期占用这条 TCP ADB 流，kill 后 socket
         // 半死但 isConnected 仍可能为 true；直接复用会让部署快速失败并等 60s 生命周期
@@ -1394,6 +1465,7 @@ internal class CarSessionCoordinator(
 
         if (carPrefs.userDisconnected) {
             _state.value = CarConnectionService.State.IDLE
+            updateFeedback(ConnectionFeedbackState.Idle)
             adbTracker.usbReady = false
             carLogSend("User disconnect — idle (persisted)")
             scope.launch { updateNotification(R.string.notification_searching) }
@@ -1403,9 +1475,19 @@ internal class CarSessionCoordinator(
         _state.value = CarConnectionService.State.IDLE
 
         if (adbTracker.noAdbCount >= 3) {
-            _statusMessage.value = context.getString(R.string.status_no_adb)
-            carLogSend("No ADB after ${adbTracker.noAdbCount} attempts — stopping reconnect. Plug phone into car USB.")
-            scope.launch { updateNotification(R.string.plug_phone_usb) }
+            if (carPrefs.devMode) {
+                setFailureFeedback(R.string.status_no_wireless_adb, ConnectionFailureKind.WIRELESS)
+                carLogSend(
+                    "Wireless debugging unavailable after ${adbTracker.noAdbCount} attempts — stopping reconnect.",
+                )
+                scope.launch { updateNotification(R.string.notification_searching) }
+            } else {
+                setFailureFeedback(R.string.status_no_adb, ConnectionFailureKind.CONNECTION)
+                carLogSend(
+                    "No ADB after ${adbTracker.noAdbCount} attempts — stopping reconnect. Plug phone into car USB.",
+                )
+                scope.launch { updateNotification(R.string.plug_phone_usb) }
+            }
             return
         }
 
@@ -1459,6 +1541,18 @@ internal class CarSessionCoordinator(
     fun reconnect() {
         carLogSend("User requested reconnect")
         startConnection(ConnectTrigger.USER_RECONNECT)
+    }
+
+    /**
+     * 驾驶员在投屏等待失败页点击「重试投屏」时调用：清除失败反馈、恢复加载中状态，
+     * 并重新触发虚拟显示器部署流程。
+     */
+    fun retryProjection() {
+        if (_videoReady.value) return
+        carLogSend("User requested projection retry")
+        vdServerStarted = false
+        setStatusMessage(R.string.status_starting_vd)
+        deployVdServer()
     }
 
     /**

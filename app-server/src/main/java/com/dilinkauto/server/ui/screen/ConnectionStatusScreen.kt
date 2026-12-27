@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -22,6 +23,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
@@ -53,11 +55,15 @@ import com.dilinkauto.server.ui.theme.carColors
  * streaming. Distinct from [CarLaunchScreen], which is the full pre-streaming
  * screen — this composable shares the [ManualConnectBox] with it.
  */
+@Suppress("FunctionNaming", "LongParameterList", "LongMethod")
 @Composable
 fun ConnectionStatus(
     state: CarConnectionService.State,
     modifier: Modifier,
+    disconnectedByUser: Boolean = false,
     onManualConnect: (String) -> Unit = {},
+    onReconnect: () -> Unit = {},
+    onCancelConnect: () -> Unit = {},
 ) {
     Box(
         modifier = modifier.fillMaxSize(),
@@ -72,11 +78,13 @@ fun ConnectionStatus(
         ) {
             when (state) {
                 CarConnectionService.State.IDLE -> {
-                    CircularProgressIndicator(
-                        color = MaterialTheme.colorScheme.primary,
+                    Icon(
+                        Icons.Default.PhoneAndroid,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(48.dp),
                     )
-                    Spacer(Modifier.height(24.dp))
+                    Spacer(Modifier.height(16.dp))
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier.semantics(mergeDescendants = true) {
@@ -84,21 +92,48 @@ fun ConnectionStatus(
                         },
                     ) {
                         ScreenTitle(
-                            stringResource(R.string.searching_for_phone),
+                            stringResource(
+                                if (disconnectedByUser) {
+                                    R.string.status_disconnected_by_user
+                                } else {
+                                    R.string.searching_for_phone
+                                },
+                            ),
                             style = MaterialTheme.typography.headlineMedium,
                             color = MaterialTheme.colorScheme.onBackground,
                         )
-                        Spacer(Modifier.height(8.dp))
+                        if (!disconnectedByUser) {
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                stringResource(R.string.phone_hint),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center,
+                            )
+                        }
+                    }
+
+                    Spacer(Modifier.height(16.dp))
+                    Button(
+                        onClick = onReconnect,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp),
+                        shape = RoundedCornerShape(10.dp),
+                    ) {
                         Text(
-                            stringResource(R.string.phone_hint),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center,
+                            stringResource(
+                                if (disconnectedByUser) {
+                                    R.string.reconnect_button_after_disconnect
+                                } else {
+                                    R.string.reconnect_button
+                                },
+                            ),
                         )
                     }
 
                     // Manual connect option
-                    Spacer(Modifier.height(32.dp))
+                    Spacer(Modifier.height(20.dp))
                     ManualConnectBox(onConnect = onManualConnect)
                 }
                 CarConnectionService.State.CONNECTING -> {
@@ -113,6 +148,16 @@ fun ConnectionStatus(
                         color = MaterialTheme.colorScheme.onBackground,
                         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                     )
+                    Spacer(Modifier.height(16.dp))
+                    OutlinedButton(
+                        onClick = onCancelConnect,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp),
+                        shape = RoundedCornerShape(10.dp),
+                    ) {
+                        Text(stringResource(R.string.cancel_connect_button))
+                    }
                 }
                 CarConnectionService.State.CONNECTED -> {
                     Icon(

@@ -65,6 +65,9 @@ class CarConnectionService : Service() {
             adbTrackerProvider = { adbTracker },
             sessionCoordinatorProvider = { sessionCoordinator },
             setStatusMessage = { resId, args -> setStatusMessage(resId, *args) },
+            setFailureFeedback = { resId, kind, args ->
+                sessionCoordinator.setFailureFeedbackArgs(resId, kind, args)
+            },
             logSink = { msg, lvl -> carLogSend(msg, lvl) },
         )
     }
@@ -80,6 +83,9 @@ class CarConnectionService : Service() {
             scope = scope,
             log = { msg, lvl -> carLogSend(msg, lvl) },
             setStatusMessage = { resId, args -> setStatusMessage(resId, *args) },
+            setFailureFeedback = { resId, kind, args ->
+                sessionCoordinator.setFailureFeedbackArgs(resId, kind, args)
+            },
             getPhoneHost = { sessionCoordinator.phoneHost },
             isHandshakeDone = { sessionCoordinator.handshakeDone },
             isVdServerStarted = { sessionCoordinator.vdServerStarted },
@@ -168,6 +174,7 @@ class CarConnectionService : Service() {
     val effectiveVdDpi: StateFlow<Int> get() = sessionCoordinator.effectiveVdDpi
     val effectiveVdSafeMaxDpi: StateFlow<Int> get() = sessionCoordinator.effectiveVdSafeMaxDpi
     val statusMessage: StateFlow<String> get() = sessionCoordinator.statusMessage
+    val connectionFeedback: StateFlow<ConnectionFeedbackState> get() = sessionCoordinator.connectionFeedback
     val appInfoData: StateFlow<AppInfoDataMessage?> get() = appListReceiver.appInfoData
 
     private val _timeState = MutableStateFlow<TimeUiState?>(null)
@@ -212,7 +219,7 @@ class CarConnectionService : Service() {
     private val _phoneScreenHidden = MutableStateFlow(true)
     val phoneScreenHidden: StateFlow<Boolean> = _phoneScreenHidden.asStateFlow()
 
-    /** issue #349：手机屏开关发送失败事件（已回滚显示）——CarShell collect 后 toast「设置未生效，请重试」。 */
+    /** issue #349：手机屏开关发送失败事件（已回滚显示）——CarShell collect 后 toast 专用失败提示。 */
     private val _phoneScreenToggleFailed = MutableSharedFlow<Unit>(extraBufferCapacity = 8)
     val phoneScreenToggleFailed: SharedFlow<Unit> = _phoneScreenToggleFailed.asSharedFlow()
 
@@ -302,6 +309,12 @@ class CarConnectionService : Service() {
 
     /** 用户点「重新连接」（issue #183）：从断开态重新发起发现/连接。 */
     fun reconnect() = sessionCoordinator.reconnect()
+
+    /** 驾驶员在投屏等待失败遮罩点「重试投屏」：重置部署重试计数并重新部署虚拟显示器。 */
+    fun retryProjection() {
+        vdDeployer.reset()
+        sessionCoordinator.retryProjection()
+    }
     fun sendMediaAction(action: MediaAction) = sessionCoordinator.sendMediaAction(action)
 
     /**

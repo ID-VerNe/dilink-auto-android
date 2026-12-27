@@ -22,72 +22,14 @@
 
     <!-- How to Connect -->
     <string name="how_to_connect_title">Comment se connecter</string>
+    <string name="how_to_connect_wireless_title">Connexion sans fil</string>
 
-    <!-- Connection Mode (Wireless / USB) -->
+    <!-- Connection Mode (WiFi ADB / USB ADB) -->
     <string name="dev_mode_title">Mode WiFi ADB</string>
     <string name="dev_mode_desc_on">WiFi ADB (la voiture se connecte au téléphone via WiFi — aucun câble USB nécessaire)</string>
     <string name="dev_mode_desc_off">USB ADB (la voiture se connecte au téléphone via câble USB)</string>
     <string name="wifi_adb_setup_title">Configuration WiFi ADB</string>
     <string name="wifi_adb_setup_desc">Configurez d\'abord l\'ADB sans fil sur votre téléphone — voir l\'application DiLink Auto sur le téléphone.</string>
-    <string name="wireless_mode_badge">Sans fil</string>
-
-    <!-- Launch Settings Drawer -->
-    <string name="launch_settings_button_title">Paramètres d\'affichage et de connexion</string>
-    <string name="launch_settings_drawer_title">Paramètres d\'affichage et de connexion</string>
-    <string name="launch_settings_close">Fermer les paramètres</string>
-    <string name="launch_settings_summary">%1$s · %2$s · %3$d FPS</string>
-    <string name="launch_settings_summary_audio_on">Audio activé</string>
-    <string name="launch_settings_summary_audio_off">Audio désactivé</string>
-    <string name="launch_settings_summary_scale_auto">Échelle auto</string>
-    <string name="launch_settings_summary_scale_dpi">%1$d DPI</string>
-
-    <!-- Audio mirroring (issue #72, Refs #13) -->
-    <string name="audio_mirror_title">Mise en miroir audio</string>
-    <string name="audio_mirror_desc_on">Le téléphone reste muet pendant la diffusion — le son passe par la voiture</string>
-    <string name="audio_mirror_desc_off">L\'audio n\'est pas envoyé à la voiture</string>
-    <string name="audio_mirror_unsupported">Le téléphone ne prend pas en charge la mise en miroir audio (Android 11 ou ultérieur requis)</string>
-
-    <!-- Display Scale (DPI) -->
-    <string name="startup_dpi_title">Échelle d\'affichage (DPI)</string>
-    <string name="startup_dpi_desc">Auto ajuste la taille du texte et des icônes pour l\'écran de la voiture</string>
-    <string name="startup_dpi_hint">Des valeurs plus élevées agrandissent le texte et les boutons (120–480). Des valeurs trop élevées peuvent encombrer certaines applis.</string>
-    <string name="dpi_hint_static">Les valeurs hors de 120–480 ou supérieures à la limite de l\'écran utilisent Auto</string>
-    <string name="dpi_hint_basis">(de la dernière session)</string>
-    <string name="dpi_hint_auto">Dernière session : %1$d DPI ; limite de l\'écran : %2$d DPI %3$s</string>
-    <string name="dpi_hint_in_range">Dernière session : %1$d DPI ; limite de l\'écran : %2$d DPI, %3$d DPI seront appliqués %4$s</string>
-    <string name="dpi_hint_over_cap">Dernière session : %1$d DPI ; limite de l\'écran : %2$d DPI, %3$d DPI dépassent la limite donc Auto est utilisé %4$s</string>
-    <string name="dpi_hint_invalid">Dernière session : %1$d DPI ; limite de l\'écran : %2$d DPI, %3$d DPI hors plage donc Auto est utilisé %4$s</string>
-
-    <!-- Video Quality (Bitrate) -->
-    <string name="video_bitrate_title">Qualité vidéo (Débit)</string>
-    <string name="video_bitrate_desc">Des valeurs plus basses améliorent la stabilité sur un Wi-Fi faible ou un système lent</string>
-    <string name="video_bitrate_hint">Recommandé : 2,5–4 Mbps pour une lecture fluide sur un écran de voiture standard</string>
-
-    <!-- Frame Rate (FPS) -->
-    <string name="video_fps_title">Fréquence d\'images (FPS)</string>
-    <string name="video_fps_desc">Une fréquence plus basse réduit la latence et garde l\'écran réactif</string>
-    <string name="video_fps_hint">24 FPS équilibre fluidité et charge réseau/processeur réduite</string>
-    <string name="video_fps_hint_measured">Mesuré : %1$s FPS sur le flux actuel (cible %2$d FPS)</string>
-
-    <!-- Keyboard compatibility mode (issue #153 PB) -->
-    <string name="vd_area_tier_title">Mode de compatibilité clavier</string>
-    <string name="vd_area_tier_desc_off">Mode standard : zone d\'écran optimisée pour de meilleures performances. S\'applique à la prochaine connexion.</string>
-    <string name="vd_area_tier_desc_on">Mode compatibilité : maximise la visibilité du clavier virtuel avec une charge légèrement plus élevée. S\'applique à la prochaine connexion.</string>
-
-    <!-- Setting Presets -->
-    <string name="preset_auto">Auto</string>
-    <string name="preset_dpi_160">160 (Standard)</string>
-    <string name="preset_bitrate_2m">2M (Plus rapide)</string>
-    <string name="preset_bitrate_2_5m">2,5M (Recommandé)</string>
-    <string name="preset_bitrate_3m">3M (Équilibré)</string>
-    <string name="preset_bitrate_4m">4M (Par défaut)</string>
-    <string name="preset_bitrate_6m">6M (Haute qualité)</string>
-    <string name="preset_fps_20">20 FPS (Éco)</string>
-    <string name="preset_fps_24">24 FPS (Recommandé)</string>
-    <string name="preset_fps_30">30 FPS (Fluide)</string>
-    <string name="preset_fps_60">60 FPS (Haute fréquence)</string>
-    <string name="fps_value">%1$d FPS</string>
-    <string name="manual_custom_hint">Personnalisé</string>
 
     <!-- Manual Connect -->
     <string name="manual_connect_label">Ou connectez-vous manuellement par IP</string>
@@ -100,10 +42,6 @@
 
     <!-- Connection Status -->
     <string name="status_ready_to_connect">Prêt à connecter</string>
-    <string name="status_disconnected_by_user">Déconnecté pour cette session — appuyez sur Reconnecter maintenant pour vous reconnecter</string>
-    <string name="reconnect_button">Reconnecter</string>
-    <string name="reconnect_button_after_disconnect">Reconnecter maintenant</string>
-    <string name="cancel_connect_button">Annuler la connexion</string>
     <string name="status_connecting">Connexion…</string>
     <string name="status_connected">Connecté</string>
     <string name="status_streaming">Diffusion</string>
@@ -113,6 +51,9 @@
     <string name="how_to_step_2">Branchez votre téléphone au port USB de la voiture</string>
     <string name="how_to_step_3">Ouvrez l\'appli DiLink Auto sur votre téléphone</string>
     <string name="how_to_step_4">Attendez que la voiture se connecte automatiquement</string>
+    <string name="how_to_wireless_step_1">Connectez la voiture et le téléphone au même réseau Wi-Fi ou point d\'accès</string>
+    <string name="how_to_wireless_step_2">Activez le débogage sans fil sur votre téléphone</string>
+    <string name="how_to_wireless_step_4">Attendez la connexion ou saisissez l\'adresse IP du téléphone ci-dessous</string>
 
     <!-- Nav Bar -->
     <string name="nav_eject">Éjecter</string>
@@ -126,54 +67,116 @@
     <!-- Connection Status Messages -->
     <string name="status_waiting_usb">En attente USB…</string>
     <string name="status_waiting_wifi">En attente WiFi…</string>
-    <string name="status_tcp_adb_failed">Échec de la connexion TCP ADB</string>
-    <string name="status_tcp_adb_connected">TCP ADB connecté</string>
-    <string name="status_connecting_tcp_adb">Connexion TCP ADB à %s…</string>
+    <string name="status_tcp_adb_failed">Échec de la connexion sans fil — vérifiez le débogage sans fil sur votre téléphone</string>
+    <string name="status_tcp_adb_connected">Connexion sans fil prête</string>
+    <string name="status_connecting_tcp_adb">Connexion sans fil à %1$s…</string>
     <string name="status_connecting_usb">Connexion USB… Vérifiez l\'autorisation sur le téléphone</string>
     <string name="status_usb_failed">Échec connexion USB — vérifiez l\'autorisation sur le téléphone</string>
     <string name="status_usb_connected">USB connecté</string>
     <string name="status_preparing_vd">Préparation de l\'affichage virtuel…</string>
     <string name="status_starting_vd">Démarrage de l\'affichage virtuel…</string>
-    <string name="status_vd_failed">Échec du serveur VD</string>
+    <string name="status_vd_failed">Impossible de démarrer la projection — vérifiez l\'autorisation sur le téléphone puis réessayez</string>
     <string name="status_waiting_video">En attente du flux vidéo…</string>
-    <string name="status_no_adb">Branchez le téléphone au port USB de la voiture</string>
-    <string name="status_no_phone_ip">Impossible de déterminer l\'adresse IP du téléphone</string>
-    <string name="status_blank_host">Saisissez d\'abord l\'adresse du téléphone</string>
-    <string name="status_bad_port">Le port doit être compris entre 1 et 65535</string>
-    <string name="status_manual_connect_failed">Échec de la connexion à %1$s</string>
-    <string name="status_connect_cancelled">Connexion annulée</string>
-
-    <!-- App Context Actions -->
+    <string name="status_no_wireless_adb">Impossible de joindre votre téléphone sans fil — vérifiez le Wi-Fi et le débogage sans fil</string>
+    <string name="status_no_phone_ip">Téléphone introuvable sur le Wi-Fi — vérifiez le point d\'accès ou saisissez l\'IP manuellement</string>
+    <string name="projection_failed_title">Impossible de démarrer la projection</string>
+    <string name="retry_projection_button">Réessayer la projection</string>
+    <string name="back_to_home_button">Retour à l\'accueil</string>
     <string name="action_uninstall">Désinstaller</string>
     <string name="action_app_info">Infos de l\'appli</string>
+    <string name="home_allowlist_empty">Aucune appli autorisée. Ouvrez l\'appli sur le téléphone et sélectionnez des applis dans Paramètres &gt; Liste d\'applis voiture.</string>
+
+    <!-- Phone screen black mask (issue #338) -->
+    <string name="phone_screen_title">Écran du téléphone</string>
+    <string name="phone_screen_hidden_desc">Masqué par un voile noir (diffusion en cours)</string>
+    <string name="phone_screen_shown_desc">Visible sur le téléphone — désactivez pour masquer</string>
+    <string name="phone_screen_toggle_failed">Impossible de modifier l\'état de l\'écran du téléphone — veuillez réessayer</string>
+
+    <!-- Accessibility semantics -->
+    <string name="app_state_pinned">Épinglé</string>
+    <string name="mirror_touch_surface_desc">Écran du téléphone en miroir</string>
+    <string name="mirror_touch_surface_role">Écran tactile</string>
+    <string name="cancel_connect_button">Annuler la connexion</string>
+    <string name="status_manual_connect_failed">Échec de la connexion à %1$s</string>
+    <string name="theme_mode_title">Thème</string>
+    <string name="theme_mode_dark">Sombre</string>
+    <string name="now_playing_seek">Progression de la lecture</string>
+    <string name="ac_chip_a11y">Climatisation, %1$s</string>
+    <string name="now_playing_restore">Afficher le lecteur multimédia</string>
+    <string name="theme_mode_desc">Suivre le mode jour/nuit du système ou forcer Clair / Sombre</string>
+    <string name="theme_mode_auto">Auto</string>
+    <string name="theme_mode_light">Clair</string>
+    <string name="status_connect_cancelled">Connexion annulée</string>
+    <string name="mirror_display_a11y">Écran du téléphone en miroir — touchez ou faites glisser pour interagir</string>
+    <string name="wireless_mode_badge">Sans fil</string>
+    <string name="launch_settings_button_title">Paramètres d\'affichage et de connexion</string>
+    <string name="launch_settings_drawer_title">Paramètres d\'affichage et de connexion</string>
+    <string name="launch_settings_close">Fermer les paramètres</string>
+    <string name="launch_settings_summary">%1$s · %2$s · %3$d FPS</string>
+    <string name="launch_settings_summary_audio_on">Audio activé</string>
+    <string name="launch_settings_summary_audio_off">Audio désactivé</string>
+    <string name="launch_settings_summary_scale_auto">Échelle auto</string>
+    <string name="launch_settings_summary_scale_dpi">%1$d DPI</string>
+    <string name="audio_mirror_title">Mise en miroir audio</string>
+    <string name="audio_mirror_desc_on">Le téléphone reste muet pendant la diffusion — le son passe par la voiture</string>
+    <string name="audio_mirror_desc_off">L\'audio n\'est pas envoyé à la voiture</string>
+    <string name="audio_mirror_unsupported">Le téléphone ne prend pas en charge la mise en miroir audio (Android 11 ou ultérieur requis)</string>
+    <string name="startup_dpi_title">Échelle d\'affichage (DPI)</string>
+    <string name="startup_dpi_desc">Auto ajuste la taille du texte et des icônes pour l\'écran de la voiture</string>
+    <string name="startup_dpi_hint">Des valeurs plus élevées agrandissent le texte et les boutons (120–480). Des valeurs trop élevées peuvent encombrer certaines applis.</string>
+    <string name="dpi_hint_static">Les valeurs hors de 120–480 ou supérieures à la limite de l\'écran utilisent Auto</string>
+    <string name="dpi_hint_basis">(de la dernière session)</string>
+    <string name="dpi_hint_auto">Dernière session : %1$d DPI ; limite de l\'écran : %2$d DPI %3$s</string>
+    <string name="dpi_hint_in_range">Dernière session : %1$d DPI ; limite de l\'écran : %2$d DPI, %3$d DPI seront appliqués %4$s</string>
+    <string name="dpi_hint_over_cap">Dernière session : %1$d DPI ; limite de l\'écran : %2$d DPI, %3$d DPI dépassent la limite donc Auto est utilisé %4$s</string>
+    <string name="dpi_hint_invalid">Dernière session : %1$d DPI ; limite de l\'écran : %2$d DPI, %3$d DPI hors plage donc Auto est utilisé %4$s</string>
+    <string name="video_bitrate_title">Qualité vidéo (Débit)</string>
+    <string name="video_bitrate_desc">Des valeurs plus basses améliorent la stabilité sur un Wi-Fi faible ou un système lent</string>
+    <string name="video_bitrate_hint">Recommandé : 2,5–4 Mbps pour une lecture fluide sur un écran de voiture standard</string>
+    <string name="video_fps_title">Fréquence d\'images (FPS)</string>
+    <string name="video_fps_desc">Une fréquence plus basse réduit la latence et garde l\'écran réactif</string>
+    <string name="video_fps_hint">24 FPS équilibre fluidité et charge réseau/processeur réduite</string>
+    <string name="video_fps_hint_measured">Mesuré : %1$s FPS sur le flux actuel (cible %2$d FPS)</string>
+    <string name="vd_area_tier_title">Mode de compatibilité clavier</string>
+    <string name="vd_area_tier_desc_off">Mode standard : zone d\'écran optimisée pour de meilleures performances. S\'applique à la prochaine connexion.</string>
+    <string name="vd_area_tier_desc_on">Mode compatibilité : maximise la visibilité du clavier virtuel avec une charge légèrement plus élevée. S\'applique à la prochaine connexion.</string>
+    <string name="preset_auto">Auto</string>
+    <string name="preset_dpi_160">160 (Standard)</string>
+    <string name="preset_bitrate_2m">2M (Plus rapide)</string>
+    <string name="preset_bitrate_2_5m">2,5M (Recommandé)</string>
+    <string name="preset_bitrate_3m">3M (Équilibré)</string>
+    <string name="preset_bitrate_4m">4M (Par défaut)</string>
+    <string name="preset_bitrate_6m">6M (Haute qualité)</string>
+    <string name="preset_fps_20">20 FPS (Éco)</string>
+    <string name="preset_fps_24">24 FPS (Recommandé)</string>
+    <string name="preset_fps_30">30 FPS (Fluide)</string>
+    <string name="preset_fps_60">60 FPS (Haute fréquence)</string>
+    <string name="fps_value">%1$d FPS</string>
+    <string name="manual_custom_hint">Personnalisé</string>
+    <string name="status_disconnected_by_user">Déconnecté pour cette session — appuyez sur Reconnecter maintenant pour vous reconnecter</string>
+    <string name="reconnect_button">Reconnecter</string>
+    <string name="reconnect_button_after_disconnect">Reconnecter maintenant</string>
+    <string name="status_no_adb">Branchez le téléphone au port USB de la voiture</string>
+    <string name="status_blank_host">Saisissez d\'abord l\'adresse du téléphone</string>
+    <string name="status_bad_port">Le port doit être compris entre 1 et 65535</string>
     <string name="action_cancel">Annuler</string>
     <string name="action_ok">OK</string>
-
-    <!-- App Info dialog -->
     <string name="app_info_package">Paquet</string>
     <string name="app_info_version">Version</string>
     <string name="app_info_version_code">Code de version</string>
     <string name="app_info_target_sdk">SDK cible</string>
     <string name="app_info_installed">Installée</string>
-
-    <!-- Destructive action confirmation -->
     <string name="action_uninstall_confirm_title">Désinstaller %1$s ?</string>
     <string name="action_uninstall_confirm_body">Cette action désinstalle l\'appli de votre téléphone. Elle est irréversible.</string>
     <string name="action_disconnect">Déconnecter</string>
     <string name="action_disconnect_confirm_title">Déconnecter le téléphone ?</string>
     <string name="action_disconnect_confirm_body">La projection en cours s\'arrêtera et la reconnexion automatique sera en pause jusqu\'à ce que vous appuyiez sur Reconnecter.</string>
-
-    <!-- Now playing transport -->
     <string name="now_playing_previous">Précédent</string>
     <string name="now_playing_play">Lire</string>
     <string name="now_playing_pause">Pause</string>
     <string name="now_playing_next">Suivant</string>
     <string name="now_playing_expand">Agrandir le lecteur multimédia</string>
     <string name="now_playing_collapse">Réduire le lecteur multimédia</string>
-    <string name="now_playing_restore">Afficher le lecteur multimédia</string>
-    <string name="now_playing_seek">Progression de la lecture</string>
-
-    <!-- Home screen copy -->
     <string name="search_apps">Rechercher des applis</string>
     <string name="clear_search">Effacer la recherche</string>
     <string name="no_apps_match">Aucune appli ne correspond à « %1$s »</string>
@@ -184,18 +187,13 @@
     <string name="phone_hint">Vérifiez que DiLink Auto est ouvert sur votre téléphone\net que les deux appareils sont sur le même réseau</string>
     <string name="connecting">Connexion</string>
     <string name="connected_waiting_for_data">Connecté — en attente de données</string>
-    <string name="home_allowlist_empty">Aucune appli autorisée. Ouvrez l\'appli sur le téléphone et sélectionnez des applis dans Paramètres &gt; Liste d\'applis voiture.</string>
-
-    <!-- AC quick control (issue #278-PA) -->
     <string name="ac_title">Clim</string>
     <string name="ac_chip_off">Arrêt</string>
-    <string name="ac_chip_a11y">Climatisation, %1$s</string>
     <string name="ac_state_on">Marche</string>
     <string name="ac_state_off">Arrêt</string>
     <string name="ac_write_failed">Réglage non appliqué, veuillez réessayer</string>
     <string name="ac_temp_down">Baisser la température</string>
     <string name="ac_temp_up">Augmenter la température</string>
-    <!-- AC full control (issue #278-PB) -->
     <string name="ac_action_turn_on">Allumer</string>
     <string name="ac_action_turn_off">Éteindre</string>
     <string name="ac_wind_level">Ventil.</string>
@@ -214,8 +212,6 @@
     <string name="ac_cycle_outer">Externe</string>
     <string name="ac_ventilation">Ventil.</string>
     <string name="ac_compressor">A/C</string>
-
-    <!-- Text input bridge (issue #337) -->
     <string name="ime_input_button">Saisie</string>
     <string name="ime_send">Envoyer</string>
     <string name="ime_delete_phone">Effacer</string>
@@ -224,24 +220,7 @@
     <string name="ime_collapse">Masquer</string>
     <string name="ime_input_hint">Saisir du texte pour le téléphone</string>
     <string name="ime_input_not_ready">Champ de saisie du téléphone non prêt. Touchez d\'abord un champ sur l\'écran miroir.</string>
-
-    <!-- Phone screen black mask (issue #338) -->
-    <string name="phone_screen_title">Écran du téléphone</string>
-    <string name="phone_screen_hidden_desc">Masqué par un voile noir (diffusion en cours)</string>
-    <string name="phone_screen_shown_desc">Visible sur le téléphone — désactivez pour masquer</string>
     <string name="phone_screen_status_hidden">Écran du téléphone · Masqué</string>
     <string name="phone_screen_status_shown">Écran du téléphone · Activé</string>
     <string name="pinned_badge_desc">Épinglé</string>
-
-    <string name="theme_mode_title">Thème</string>
-    <string name="theme_mode_desc">Suivre le mode jour/nuit du système ou forcer Clair / Sombre</string>
-    <string name="theme_mode_auto">Auto</string>
-    <string name="theme_mode_light">Clair</string>
-    <string name="theme_mode_dark">Sombre</string>
-
-    <!-- Accessibility semantics -->
-    <string name="app_state_pinned">Épinglé</string>
-    <string name="mirror_touch_surface_desc">Écran du téléphone en miroir</string>
-    <string name="mirror_touch_surface_role">Écran tactile</string>
-    <string name="mirror_display_a11y">Écran du téléphone en miroir — touchez ou faites glisser pour interagir</string>
 </resources>
