@@ -213,6 +213,13 @@
     <string name="car_install_ip_label">Adresse IP de la voiture</string>
     <string name="car_install_ip_hint">Laisser vide pour détection automatique</string>
     <string name="car_ip_hint">ex: 192.168.43.100</string>
+    <string name="onboarding_step_progress">Étape %1$d sur %2$d</string>
+    <string name="install_stage_done">Terminé</string>
+    <string name="install_stage_active">En cours</string>
+    <string name="install_stage_pending">En attente</string>
+    <string name="allowlist_loading">Chargement des applications</string>
+    <string name="disclosure_expanded">Développé</string>
+    <string name="disclosure_collapsed">Réduit</string>
     <!-- Readiness banner & Settings recovery -->
     <string name="action_settings_attention">Paramètres, autorisations requises</string>
     <string name="readiness_permissions_needed_title">Autorisations requises</string>
