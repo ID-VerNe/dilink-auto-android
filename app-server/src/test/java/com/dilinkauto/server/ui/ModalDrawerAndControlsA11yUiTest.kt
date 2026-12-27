@@ -99,7 +99,6 @@ class ModalDrawerAndControlsA11yUiTest {
                     LaunchSettingsDrawer(
                         visible = visible,
                         isWide = true,
-                        topInsetForInfoBar = true,
                         themeMode = CarThemeMode.AUTO,
                         onThemeModeChange = {},
                         devMode = false,

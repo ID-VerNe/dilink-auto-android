@@ -96,23 +96,27 @@ class CarLaunchDrawerContractTest {
 
     @Test
     fun `ThemeModeSection buttons enforce 48dp minimum touch target and RadioButton semantics`() {
+        val chipRowBlock = settingsSrc
+            .substringAfter("internal fun <T> SelectableRadioChipRow(")
+            .substringBefore("internal fun ThemeModeSection(")
         val themeBlock = settingsSrc
             .substringAfter("internal fun ThemeModeSection(")
             .substringBefore("internal fun settingInputContentDescription(")
 
         assertFalse("ThemeModeSection 不得再锁死 34.dp 高度", themeBlock.contains(".height(34.dp)"))
-        assertTrue("ThemeModeSection 必须挂接 selectableGroup()", themeBlock.contains(".selectableGroup()"))
+        assertTrue("ThemeModeSection 必须复用 SelectableRadioChipRow", themeBlock.contains("SelectableRadioChipRow("))
+        assertTrue("SelectableRadioChipRow 必须挂接 selectableGroup()", chipRowBlock.contains(".selectableGroup()"))
         assertTrue(
-            "ThemeModeSection 按钮必须设置 48dp 最小触控尺寸",
-            themeBlock.contains(".sizeIn(minWidth = 48.dp, minHeight = 48.dp)"),
+            "SelectableRadioChipRow 按钮必须设置 48dp 最小触控尺寸",
+            chipRowBlock.contains(".sizeIn(minWidth = 48.dp, minHeight = 48.dp)"),
         )
         assertTrue(
-            "ThemeModeSection 按钮必须声明 Role.RadioButton 与 selected 语义",
-            themeBlock.contains("role = Role.RadioButton") && themeBlock.contains("selected = isSelected"),
+            "SelectableRadioChipRow 按钮必须声明 Role.RadioButton 与 selected 语义",
+            chipRowBlock.contains("role = Role.RadioButton") && chipRowBlock.contains("selected = isSelected"),
         )
         assertTrue(
-            "ThemeModeSection 按钮应使用水平 12dp / 垂直 8dp 内边距",
-            themeBlock.contains("PaddingValues(horizontal = 12.dp, vertical = 8.dp)"),
+            "SelectableRadioChipRow 按钮应使用水平 12dp / 垂直 8dp 内边距",
+            chipRowBlock.contains("PaddingValues(horizontal = 12.dp, vertical = 8.dp)"),
         )
     }
 
