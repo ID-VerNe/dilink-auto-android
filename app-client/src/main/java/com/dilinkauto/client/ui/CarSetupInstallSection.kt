@@ -3,6 +3,7 @@ package com.dilinkauto.client.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -14,6 +15,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -58,6 +60,7 @@ internal fun CarSetupInstallSection(
     onToggleManualIp: () -> Unit = {},
     ipValidationError: String? = null,
     onDismissError: () -> Unit = {},
+    onShareCarApk: () -> Unit = {},
 ) {
     // C-6：优先结构化枚举；无枚举信号时回落旧串 parse 兜底（兼容旧 producer / 历史串）。
     val status = installStatusKind ?: InstallStatus.parse(installStatus)
@@ -163,6 +166,23 @@ internal fun CarSetupInstallSection(
             onClick = onToggleManualIp,
             label = stringResource(R.string.manual_ip),
         )
+        // issue #525：ADB 安装不可用时，经系统分享菜单（LocalSend 等）把车机包发到车机。
+        TextButton(
+            onClick = onShareCarApk,
+            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp),
+        ) {
+            Icon(
+                Icons.Default.Share,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp),
+            )
+            Spacer(Modifier.width(4.dp))
+            Text(
+                stringResource(R.string.share_car_apk),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
     }
 }
 

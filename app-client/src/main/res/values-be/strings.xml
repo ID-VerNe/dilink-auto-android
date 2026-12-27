@@ -99,6 +99,7 @@
     <string name="car_app_title">Праграма аўто</string>
     <string name="car_app_desc">Усталяваць або абнавіць праграму аўто праз WiFi ADB</string>
     <string name="car_app_retry">Паўтарыць</string>
+    <string name="share_car_apk">Падзяліцца APK аўтамабіля</string>
 
     <!-- Samsung-Specific Warnings -->
     <string name="samsung_warning_title">Знойдзена прылада Samsung</string>

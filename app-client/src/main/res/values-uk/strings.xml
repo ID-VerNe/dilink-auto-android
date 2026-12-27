@@ -99,6 +99,7 @@
     <string name="car_app_title">Застосунок авто</string>
     <string name="car_app_desc">Встановити або оновити застосунок авто через WiFi ADB</string>
     <string name="car_app_retry">Повторити</string>
+    <string name="share_car_apk">Поділитися APK авто</string>
 
     <!-- Samsung-Specific Warnings -->
     <string name="samsung_warning_title">Виявлено пристрій Samsung</string>

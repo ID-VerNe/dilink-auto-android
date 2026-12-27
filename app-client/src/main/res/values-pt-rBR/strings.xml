@@ -97,6 +97,7 @@
     <string name="car_app_title">App do Carro</string>
     <string name="car_app_desc">Instalar ou atualizar o app do carro via WiFi ADB</string>
     <string name="car_app_retry">Tentar Novamente</string>
+    <string name="share_car_apk">Compartilhar APK do carro</string>
 
     <!-- Samsung-Specific Warnings -->
     <string name="samsung_warning_title">Dispositivo Samsung Detectado</string>

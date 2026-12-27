@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -79,6 +80,7 @@ fun MainScreen(
     onHidePhoneScreen: () -> Unit = {},
     onDismissInstallStatus: () -> Unit = { ConnectionService.clearInstallStatus() },
     onOpenSamsungGuide: () -> Unit = onOpenSettings,
+    onShareCarApk: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val pkg = context.packageName
@@ -233,6 +235,7 @@ fun MainScreen(
                 installStatusKind = installStatusKind,
                 onInstallOnCar = onInstallOnCar,
                 onDismissInstallStatus = onDismissInstallStatus,
+                onShareCarApk = onShareCarApk,
             )
 
             Spacer(Modifier.height(24.dp))
@@ -510,6 +513,7 @@ fun CarInstallCard(
     installStatusKind: InstallStatus?,
     onInstallOnCar: (String?) -> Unit,
     onDismissInstallStatus: () -> Unit = { ConnectionService.clearInstallStatus() },
+    onShareCarApk: () -> Unit = {},
 ) {
     val context = LocalContext.current
     // C-6：优先消费协调器产出的结构化枚举；无枚举信号时回落旧串 parse 兜底。
@@ -652,6 +656,23 @@ fun CarInstallCard(
                             )
                         }
                     }
+                }
+                // issue #525：ADB 安装不可用时，经系统分享菜单（LocalSend 等）把车机包发到车机。
+                TextButton(
+                    onClick = onShareCarApk,
+                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp),
+                ) {
+                    Icon(
+                        Icons.Default.Share,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        stringResource(R.string.share_car_apk),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
                 }
             }
         }

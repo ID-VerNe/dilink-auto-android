@@ -103,6 +103,7 @@
     <string name="car_app_title">车机端应用</string>
     <string name="car_app_desc">通过 Wi-Fi ADB 安装或更新车机端应用</string>
     <string name="car_app_retry">重试</string>
+    <string name="share_car_apk">分享车机包</string>
 
     <!-- Samsung-Specific Warnings -->
     <string name="samsung_warning_title">检测到三星设备</string>

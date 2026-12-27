@@ -2,4 +2,6 @@
 <paths>
     <files-path name="updates" path="." />
     <external-path name="logs" path="DiLinkAuto/" />
+    <!-- issue #525：分享给 LocalSend 等的车机包 cache 副本 -->
+    <cache-path name="shared" path="share/" />
 </paths>

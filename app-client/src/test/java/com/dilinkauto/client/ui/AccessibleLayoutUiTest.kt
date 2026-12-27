@@ -443,6 +443,53 @@ class AccessibleLayoutUiTest {
         composeRule.onNodeWithText(errorMessage).assertIsDisplayed().assert(isAssertive)
     }
 
+    @Test
+    fun carInstallCardShareButtonInvokesCallback() {
+        var shareClicks = 0
+        composeRule.setContent {
+            DiLinkAutoTheme {
+                CompositionLocalProvider(LocalDensity provides Density(density = 1f, fontScale = 2.0f)) {
+                    Box(Modifier.size(width = 360.dp, height = 320.dp)) {
+                        AdaptiveScrollColumn {
+                            CarInstallCard(
+                                installStatus = "",
+                                installStatusKind = InstallStatus.IDLE,
+                                onInstallOnCar = {},
+                                onShareCarApk = { shareClicks++ },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        composeRule.onNodeWithText(res(R.string.share_car_apk)).performScrollTo().performClick()
+        assertEquals(1, shareClicks)
+    }
+
+    @Test
+    fun carSetupInstallSectionShareButtonInvokesCallback() {
+        var shareClicks = 0
+        composeRule.setContent {
+            DiLinkAutoTheme {
+                CompositionLocalProvider(LocalDensity provides Density(density = 1f, fontScale = 2.0f)) {
+                    Box(Modifier.size(width = 360.dp, height = 320.dp)) {
+                        AdaptiveScrollColumn {
+                            CarSetupInstallSection(
+                                installStatus = "",
+                                installStatusKind = InstallStatus.IDLE,
+                                onShareCarApk = { shareClicks++ },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        composeRule.onNodeWithText(res(R.string.share_car_apk)).performScrollTo().performClick()
+        assertEquals(1, shareClicks)
+    }
+
     private fun launcherResolveInfo(pkg: String, label: String): ResolveInfo =
         ResolveInfo().apply {
             nonLocalizedLabel = label

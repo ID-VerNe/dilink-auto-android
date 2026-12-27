@@ -99,6 +99,7 @@
     <string name="car_app_title">Автокөлік қолданбасы</string>
     <string name="car_app_desc">Автокөлік қолданбасын WiFi ADB арқылы орнату немесе жаңарту</string>
     <string name="car_app_retry">Қайталау</string>
+    <string name="share_car_apk">Автомобиль APK бөлісу</string>
 
     <!-- Samsung-Specific Warnings -->
     <string name="samsung_warning_title">Samsung құрылғысы анықталды</string>
