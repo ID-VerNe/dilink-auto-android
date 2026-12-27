@@ -189,7 +189,9 @@ object VdDeploy {
      *
      * @param exactBytes 非空时用 `head -c <N>` 精确读取 N 字节后退出（issue #470：车机经 ADB
      *   shell 流写入 stdin 时，ADB v1 shell 流的 EOF 语义依赖 `A_CLSE` 时机，不如"读满即退出"
-     *   可靠）；为空时保持 `cat` 读至 EOF（Shizuku / 桌面端既有行为）。
+     *   可靠；issue #523：Shizuku 的 stdin 是 ParcelFileDescriptor，经 `FileOutputStream(fd)`
+     *   包装后 `close()` 不关底层 fd，`cat` 等不到 EOF 会卡到 30s 超时——Shizuku 路径也必须传）；
+     *   为空时保持 `cat` 读至 EOF，仅作既有调用方的兼容分支。
      */
     fun stageJarFromStdinCommand(
         expectedSha256: String,
@@ -210,6 +212,25 @@ object VdDeploy {
             "actual=\$(sha256sum \"\$tmp\" 2>/dev/null) && actual=\${actual%% *} && " +
             "[ \"\$actual\" = $shaQ ] && mv -f \"\$tmp\" $jarQ && chmod 0600 $jarQ && " +
             "echo $STAGE_OK_MARKER) || { rm -f \"\$tmp\" 2>/dev/null; exit 1; }"
+    }
+
+    /**
+     * 构造通用文件 stdin 写入命令：`head -c <exactBytes> > '<destination>'`，读满即退出，
+     * 不依赖调用端关闭 stdin 产生 EOF。
+     *
+     * issue #523：Shizuku `IRemoteProcess` 的 stdin 是 ParcelFileDescriptor，经
+     * `FileOutputStream(fd.fileDescriptor)` 包装后 `close()` 不会关闭底层 fd（Android
+     * `FileOutputStream(FileDescriptor)` 的 `isFdOwner=false`），`cat > file` 永远等不到 EOF，
+     * 调用方只能等满 30s 超时并误判失败；按字节数读满即退出可彻底消除对 EOF 的依赖。
+     *
+     * @param destinationPath 目标文件路径（经 [shellQuote] 转义，禁止空串与 NUL）
+     * @param exactBytes 要写入的精确字节数，必须为正
+     */
+    fun writeFileFromStdinCommand(destinationPath: String, exactBytes: Long): String {
+        require(destinationPath.isNotBlank()) { "目标路径不能为空" }
+        require(!destinationPath.contains('\u0000')) { "目标路径不能包含 NUL 字符" }
+        require(exactBytes > 0L) { "exactBytes 必须为正数：$exactBytes" }
+        return "head -c $exactBytes > ${shellQuote(destinationPath)}"
     }
 
     /**

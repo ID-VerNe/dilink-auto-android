@@ -99,8 +99,41 @@ class VdDeployConstantsTest {
         assertTrue("失败仍须 fail-closed exit 1: $exactCmd", exactCmd.contains("exit 1"))
 
         val defaultCmd = VdDeploy.stageJarFromStdinCommand(sha)
-        assertTrue("默认（Shizuku）路径保持 cat 读至 EOF: $defaultCmd", defaultCmd.contains("(cat > \"\$tmp\""))
+        assertTrue(
+            "exactBytes=null 仅作兼容分支保持 cat 读至 EOF（Shizuku 必须传 exactBytes，issue #523）: $defaultCmd",
+            defaultCmd.contains("(cat > \"\$tmp\""),
+        )
         assertFalse("默认路径不得引入 head -c: $defaultCmd", defaultCmd.contains("head -c"))
+    }
+
+    @Test
+    fun `writeFileFromStdinCommand uses head exact byte count and shell quotes destination`() {
+        // issue #523：Shizuku 的 PFD 关闭不落 fd，依赖 EOF 的 cat 会卡到 30s 超时。
+        val cmd = VdDeploy.writeFileFromStdinCommand("/data/local/tmp/update.apk", 12_345_678L)
+        assertEquals("head -c 12345678 > '/data/local/tmp/update.apk'", cmd)
+        assertFalse("不得依赖 cat 等 EOF: $cmd", cmd.contains("cat "))
+
+        val quoted = VdDeploy.writeFileFromStdinCommand("/data/local/tmp/it's a file.apk", 7L)
+        assertEquals("head -c 7 > '/data/local/tmp/it'\\''s a file.apk'", quoted)
+
+        for (bad in listOf(0L, -1L)) {
+            var threw = false
+            try {
+                VdDeploy.writeFileFromStdinCommand("/data/local/tmp/update.apk", bad)
+            } catch (_: IllegalArgumentException) {
+                threw = true
+            }
+            assertTrue("exactBytes=$bad 必须被拒绝", threw)
+        }
+        for (badPath in listOf("", "   ", "/data/local/tmp/a\u0000b")) {
+            var threw = false
+            try {
+                VdDeploy.writeFileFromStdinCommand(badPath, 1L)
+            } catch (_: IllegalArgumentException) {
+                threw = true
+            }
+            assertTrue("非法目标路径必须被拒绝: $badPath", threw)
+        }
     }
 
     @Test
