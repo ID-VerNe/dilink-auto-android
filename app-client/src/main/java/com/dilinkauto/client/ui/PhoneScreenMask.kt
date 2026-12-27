@@ -47,7 +47,7 @@ import kotlinx.coroutines.delay
  *
  * - 纯黑覆盖 + 消费单击/滑动；返回键由 MainActivity 的 BackHandler 消费。
  * - 双击、键盘确认键（Enter / NumPadEnter / Space / D-pad Center）或 TalkBack 语义 onClick 均可临时显示手机屏幕（不中断会话）。
- * - 进入、单击或获得焦点后显示约 2 秒可读提示（#8E8E8E / 6.41:1 对比度），再淡出为纯黑，避免用户误以为死机。
+ * - 进入、单击或获得焦点后显示约 2 秒可读提示（#7A7A7A / 4.89:1 对比度），再淡出为纯黑，避免用户误以为死机。
  */
 @Composable
 fun PhoneScreenMask(onReveal: () -> Unit) {

@@ -43,7 +43,8 @@ Fullscreen black overlay (`PhoneScreenMask.kt`) shown during `STREAMING` when `p
 
 - **Focus isolation**: `MainActivity` conditionally composes `PhoneScreenMask` **instead of** the underlying screens (`if (masked) ... else ...`) so hardware keyboard and TalkBack focus cannot leak to hidden controls; `BackHandler(enabled = true)` consumes Back while masked.
 - **Reveal controls**: requests focus on mount (`focusRequester.requestFocus()`, `.focusable()`) and reveals on `KeyUp` of `Enter`, `NumPadEnter`, `Spacebar`, or `DirectionCenter` (`isPhoneScreenMaskRevealKey`), double-tap (with haptic feedback), or TalkBack `Role.Button` `onClick`.
-- **High-contrast hint**: renders the reveal hint using `UiPalette.MASK_HINT` (`#8E8E8E`, 6.41:1 contrast on black) for 2 s (`MASK_HINT_DURATION_MS = 2_000L`) on mount, single tap, or focus gain.
+- **Temporary reveal (issue #529)**: a phone-side reveal (`phone_action`) schedules `PhoneScreenRevealPolicy` auto re-masking after `DEFAULT_REVEAL_AUTO_HIDE_MS = 30_000L` with reason `reveal_timeout`; explicit hide, a car-side (`vd_server`) toggle, or leaving `STREAMING` cancels/resets the timer. A car-side explicit show is not auto-hidden.
+- **High-contrast hint**: renders the reveal hint using `UiPalette.MASK_HINT` (`#7A7A7A`, 4.89:1 contrast on black) for 2 s (`MASK_HINT_DURATION_MS = 2_000L`) on mount, single tap, or focus gain.
 
 ### ConnectionService
 
