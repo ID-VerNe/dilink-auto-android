@@ -328,40 +328,6 @@ internal fun ThemeModeSection(
     }
 }
 
-@Suppress("FunctionNaming")
-@Composable
-private fun ThemeModeChip(
-    label: String,
-    isSelected: Boolean,
-    onClick: () -> Unit,
-) {
-    Button(
-        onClick = onClick,
-        shape = RoundedCornerShape(8.dp),
-        border = if (isSelected) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-        colors = ButtonDefaults.buttonColors(
-            containerColor = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.carColors.chipUnselected,
-            contentColor = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-        ),
-        // 与 SettingSection 对齐：车机触控下限 48dp，允许 200% 字体缩放自适应增高不裁字。
-        modifier = Modifier
-            .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
-            .widthIn(min = 48.dp)
-            .heightIn(min = 48.dp)
-            .semantics {
-                selected = isSelected
-                role = Role.RadioButton
-            },
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-    ) {
-        Text(
-            label,
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-        )
-    }
-}
-
 /**
  * 生成 [SettingSection] 手动输入框的无障碍名称：96dp 窄输入框的浮动标签只放单位或短提示，
  * 读屏器通过此组合串同时播报设置项标题与单位（WCAG 2.2 SC 4.1.2 / 3.3.2）。
