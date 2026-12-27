@@ -246,6 +246,23 @@ object ShizukuManager {
         false
     }
 
+    /** 后台线程排空子进程 stdout，结束后把全文 offer 给调用方（避免 stdout 满管道阻塞子进程）。 */
+    private fun drainStdoutAsync(outFd: android.os.ParcelFileDescriptor): LinkedBlockingQueue<String> {
+        val stdoutDone = LinkedBlockingQueue<String>()
+        Thread({
+            val text = try {
+                FileInputStream(outFd.fileDescriptor).bufferedReader().use { it.readText() }
+            } catch (_: Exception) {
+                ""
+            }
+            stdoutDone.offer(text)
+        }, "ShizukuStageStdout").apply {
+            isDaemon = true
+            start()
+        }
+        return stdoutDone
+    }
+
     /**
      * Copy a local file to a destination path using Shizuku shell STDIN pipe.
      *
@@ -348,19 +365,7 @@ object ShizukuManager {
             process = service.newProcess(arrayOf("sh", "-c", command), null, null)
             stdinFd = process.outputStream
             stdoutFd = process.inputStream
-            val outFd = stdoutFd!!
-            val stdoutDone = LinkedBlockingQueue<String>()
-            Thread({
-                val text = try {
-                    FileInputStream(outFd.fileDescriptor).bufferedReader().use { it.readText() }
-                } catch (_: Exception) {
-                    ""
-                }
-                stdoutDone.offer(text)
-            }, "ShizukuStageStdout").apply {
-                isDaemon = true
-                start()
-            }
+            val stdoutDone = drainStdoutAsync(stdoutFd!!)
 
             FileOutputStream(stdinFd!!.fileDescriptor).use { out ->
                 source.inputStream().use { it.copyTo(out) }
