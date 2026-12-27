@@ -419,26 +419,4 @@
             column="105"/>
     </issue>
 
-    <issue
-        id="ObsoleteSdkInt"
-        message="Unnecessary; SDK_INT is never &lt; 29"
-        errorLine1="        if (android.os.Build.VERSION.SDK_INT &lt; 29) {"
-        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/java/com/dilinkauto/vdserver/DisplayPowerController.kt"
-            line="276"
-            column="13"/>
-    </issue>
-
-    <issue
-        id="ObsoleteSdkInt"
-        message="Unnecessary; SDK_INT is never &lt; 29"
-        errorLine1="        if (android.os.Build.VERSION.SDK_INT &lt; 29) {"
-        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/java/com/dilinkauto/vdserver/DisplayPowerController.kt"
-            line="293"
-            column="13"/>
-    </issue>
-
 </issues>

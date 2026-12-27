@@ -15,10 +15,13 @@ import com.dilinkauto.protocol.VdSessionAuth
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import java.io.IOException
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
 /** 会话状态机。与车机端一致：IDLE → CONNECTING → HANDSHAKING → WAITING_VD → STREAMING。 */
@@ -115,13 +118,18 @@ class DesktopConnectionService(
      * 往已关闭的连接上派发）。
      */
     private val tornDown = CompletableDeferred<Unit>()
+    private val runStarted = AtomicBoolean(false)
+    private val runJob = AtomicReference<Job?>(null)
 
     /**
      * 跑一次完整会话，挂起直到会话结束（断开 / 取消 / 出错）。
      * 调用方负责在合适时机取消；取消会走 [teardown] 释放所有连接。
      */
     suspend fun runSession() {
+        if (!runStarted.compareAndSet(false, true)) return
+        runJob.set(currentCoroutineContext()[Job])
         try {
+            if (disconnectReason.get() != null) return
             val ctrl = openControl()
             control = ctrl
 
@@ -210,6 +218,12 @@ class DesktopConnectionService(
      */
     fun stop() {
         endSession(STOPPED_BY_CALLER)
+        runJob.get()?.cancel()
+        if (runStarted.compareAndSet(false, true)) {
+            teardown()
+            tornDown.complete(Unit)
+            return
+        }
         runCatching {
             runBlocking {
                 withTimeout(TEARDOWN_TIMEOUT_MS) { tornDown.await() }

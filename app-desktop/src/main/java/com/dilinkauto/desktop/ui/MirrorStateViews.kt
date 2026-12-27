@@ -26,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
@@ -117,6 +118,7 @@ internal fun formatElapsed(seconds: Long): String {
  *
  * 显示当前连接阶段、目标手机主机、实时已耗时以及四步进度条。
  */
+@Suppress("FunctionNaming", "LongParameterList")
 @Composable
 internal fun StagedLoadingView(
     phoneHost: String,
@@ -124,6 +126,8 @@ internal fun StagedLoadingView(
     firstFrameReceived: Boolean,
     sessionGeneration: Int?,
     modifier: Modifier = Modifier,
+    onCancel: () -> Unit = {},
+    onChangeHost: () -> Unit = {},
 ) {
     var elapsedSeconds by remember(sessionGeneration) { mutableLongStateOf(0L) }
     LaunchedEffect(sessionGeneration) {
@@ -153,6 +157,14 @@ internal fun StagedLoadingView(
                 activeStep = currentStep,
                 isActiveLoading = true,
             )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                CardSecondaryButton("取消连接", onClick = onCancel)
+                CardSecondaryButton("更换主机", onClick = onChangeHost)
+            }
         }
     }
 }
@@ -517,6 +529,53 @@ private fun StepMarker(
                     .clearAndSetSemantics {},
             )
         }
+    }
+}
+
+@Composable
+private fun CardPrimaryButton(label: String, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(8.dp)
+    Box(
+        modifier = Modifier
+            .accessibleFocusRing(shape, showInnerGap = true)
+            .clip(shape)
+            .background(Palette.PrimaryContainer)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 9.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        BasicText(
+            text = label,
+            style = TextStyle(
+                color = Palette.OnPrimaryContainer,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium,
+            ),
+        )
+    }
+}
+
+@Composable
+private fun CardSecondaryButton(label: String, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(8.dp)
+    Box(
+        modifier = Modifier
+            .accessibleFocusRing(shape)
+            .clip(shape)
+            .background(Palette.Button)
+            .border(1.dp, Palette.Divider, shape)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 9.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        BasicText(
+            text = label,
+            style = TextStyle(
+                color = Palette.Text,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium,
+            ),
+        )
     }
 }
 
