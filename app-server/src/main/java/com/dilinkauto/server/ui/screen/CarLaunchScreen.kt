@@ -1,16 +1,9 @@
 package com.dilinkauto.server.ui.screen
 
-import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -56,22 +49,27 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.dilinkauto.protocol.SettingsFormat
 import com.dilinkauto.protocol.VdAreaTier
 import com.dilinkauto.server.R
 import com.dilinkauto.server.service.AudioSwitchBlockReason
 import com.dilinkauto.server.service.CarConnectionService
 import com.dilinkauto.server.service.audioSwitchState
+import com.dilinkauto.server.ui.AccessibleSurfaceButton
 import com.dilinkauto.server.ui.AdaptiveScrollColumn
 import com.dilinkauto.server.ui.InfoBar
 import com.dilinkauto.server.ui.InfoChipList
@@ -497,7 +495,7 @@ private fun ConnectionStatusCard(
                         .background(MaterialTheme.carColors.divider),
                 )
                 Spacer(Modifier.height(if (compact) 6.dp else 12.dp))
-                Surface(
+                AccessibleSurfaceButton(
                     onClick = onOpenSettings,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -573,8 +571,10 @@ private fun WirelessModeBadge() {
  * - Wide landscape displays: modal right-side drawer overlay.
  * - Narrow displays: Material3 [ModalBottomSheet].
  */
+@Suppress("FunctionNaming", "LongMethod", "LongParameterList")
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
-private fun LaunchSettingsDrawer(
+internal fun LaunchSettingsDrawer(
     visible: Boolean,
     isWide: Boolean,
     topInsetForInfoBar: Boolean,
@@ -597,33 +597,33 @@ private fun LaunchSettingsDrawer(
     onVdAreaTierChange: (Int) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    if (!visible) return
+
     if (isWide) {
-        BackHandler(enabled = visible, onBack = onDismiss)
-        AnimatedVisibility(
-            visible = visible,
-            enter = fadeIn(),
-            exit = fadeOut(),
+        // 宽屏使用平台级 Dialog 窗口隔离 TalkBack 与方向键焦点，防止焦点穿透到底层启动页（WCAG 2.2 SC 2.4.3）。
+        Dialog(
+            onDismissRequest = onDismiss,
+            properties = DialogProperties(
+                dismissOnBackPress = true,
+                usePlatformDefaultWidth = false,
+                decorFitsSystemWindows = false,
+            ),
         ) {
             Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.6f))
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = onDismiss,
-                    ),
-            )
-        }
-        Box(
-            modifier = Modifier.fillMaxSize(),
-            contentAlignment = Alignment.CenterEnd,
-        ) {
-            AnimatedVisibility(
-                visible = visible,
-                enter = slideInHorizontally(initialOffsetX = { it }),
-                exit = slideOutHorizontally(targetOffsetX = { it }),
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.CenterEnd,
             ) {
+                val closeSettingsLabel = stringResource(R.string.launch_settings_close)
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = 0.6f))
+                        .clickable(
+                            role = Role.Button,
+                            onClickLabel = closeSettingsLabel,
+                            onClick = onDismiss,
+                        ),
+                )
                 Surface(
                     modifier = Modifier
                         .fillMaxHeight()
@@ -657,7 +657,7 @@ private fun LaunchSettingsDrawer(
                 }
             }
         }
-    } else if (visible) {
+    } else {
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         ModalBottomSheet(
             onDismissRequest = onDismiss,
@@ -727,13 +727,11 @@ private fun LaunchSettingsDrawerBody(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                stringResource(R.string.launch_settings_drawer_title),
+            ScreenTitle(
+                text = stringResource(R.string.launch_settings_drawer_title),
                 style = MaterialTheme.typography.titleLarge,
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.weight(1f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
             )
             IconButton(
                 onClick = onDismiss,

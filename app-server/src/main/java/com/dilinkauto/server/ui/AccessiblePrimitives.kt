@@ -1,5 +1,6 @@
 package com.dilinkauto.server.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -12,12 +13,17 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -68,6 +74,32 @@ fun SectionHeading(
         fontWeight = fontWeight,
         textAlign = textAlign,
         modifier = modifier.semantics { heading() },
+    )
+}
+
+/**
+ * 带显式 `Role.Button` 语义的 Material3 `Surface` 按钮：
+ * Material3 1.1.2 的 `Surface(onClick)` 未默认声明按钮角色，统一通过本原语补齐（WCAG 2.2 SC 4.1.2）。
+ */
+@Suppress("FunctionNaming", "LongParameterList")
+@Composable
+fun AccessibleSurfaceButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    shape: Shape = RectangleShape,
+    color: Color = MaterialTheme.colorScheme.surface,
+    border: BorderStroke? = null,
+    shadowElevation: Dp = 0.dp,
+    content: @Composable () -> Unit,
+) {
+    Surface(
+        onClick = onClick,
+        modifier = modifier.semantics { role = Role.Button },
+        shape = shape,
+        color = color,
+        border = border,
+        shadowElevation = shadowElevation,
+        content = content,
     )
 }
 

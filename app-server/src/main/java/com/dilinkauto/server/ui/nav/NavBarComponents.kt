@@ -18,10 +18,8 @@ import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.Chat
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Navigation
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -30,8 +28,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.dilinkauto.protocol.AppCategory
 import com.dilinkauto.server.ServerApp
@@ -88,7 +84,6 @@ fun NavActionButton(
             .heightIn(min = 48.dp)
             .clip(shape)
             .background(containerColor)
-            .semantics { selected = active }
             .then(interactionModifier)
             // issue #341：输入键加入左栏后 1280x800@2.4（约 333dp 高）需要 5 键 + 信息 chip
             // 同栏不越界；默认 40 + 4*2 = 48dp，紧凑态（5 键 + 44dp 空调 chip）36 + 4*2 = 44dp。
@@ -158,7 +153,7 @@ fun DockShortcutButton(
             .widthIn(min = 48.dp)
             .heightIn(min = 48.dp)
             .clip(RoundedCornerShape(8.dp))
-            .clickable(enabled = enabled, onClick = onClick)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(vertical = 4.dp),
     ) {
         if (iconBitmap != null) {

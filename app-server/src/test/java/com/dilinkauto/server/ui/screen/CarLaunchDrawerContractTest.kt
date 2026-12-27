@@ -60,11 +60,37 @@ class CarLaunchDrawerContractTest {
     }
 
     @Test
+    fun `wide LaunchSettingsDrawer isolates focus inside Dialog with focusable button scrim`() {
+        val drawerContainer = screenSrc
+            .substringAfter("internal fun LaunchSettingsDrawer(")
+            .substringBefore("private fun LaunchSettingsDrawerBody(")
+
+        assertTrue("宽屏抽屉必须使用 Compose Dialog 窗口隔离焦点", drawerContainer.contains("Dialog("))
+        assertTrue("宽屏 Dialog 必须关闭平台默认宽度限制", drawerContainer.contains("usePlatformDefaultWidth = false"))
+        assertTrue(
+            "宽屏 Dialog 必须配置 decorFitsSystemWindows = false",
+            drawerContainer.contains("decorFitsSystemWindows = false"),
+        )
+        assertTrue("宽屏 Dialog 必须允许返回键关闭", drawerContainer.contains("dismissOnBackPress = true"))
+        assertTrue("宽屏遮罩必须暴露 Role.Button 语义", drawerContainer.contains("role = Role.Button"))
+        assertTrue(
+            "宽屏遮罩必须使用 launch_settings_close 作为关闭动作标签",
+            drawerContainer.contains("R.string.launch_settings_close"),
+        )
+        assertFalse("宽屏遮罩不得再传 indication = null 抹掉焦点指示器", drawerContainer.contains("indication = null"))
+    }
+
+    @Test
     fun `SettingSection preset chip buttons meet 48dp minimum touch target height`() {
         assertFalse("预设按钮不得继续使用 30.dp 高度", settingsSrc.contains(".height(30.dp)"))
+        assertFalse("ThemeModeSection 不得继续使用 34.dp 固定高度", settingsSrc.contains(".height(34.dp)"))
         assertTrue(
-            "预设按钮高度必须至少为 48.dp",
+            "预设与主题按钮高度必须至少为 48.dp",
             settingsSrc.contains(".heightIn(min = 48.dp)") || settingsSrc.contains(".height(48.dp)"),
+        )
+        assertTrue(
+            "SettingSection 与 ThemeModeSection 必须共用 SelectableRadioChipRow",
+            Regex("""SelectableRadioChipRow\(""").findAll(settingsSrc).count() >= 2,
         )
     }
 

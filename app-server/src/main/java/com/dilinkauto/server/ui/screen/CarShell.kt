@@ -52,6 +52,7 @@ import com.dilinkauto.server.ui.InfoBar
 import com.dilinkauto.server.ui.InfoChip
 import com.dilinkauto.server.ui.InfoChipColumn
 import com.dilinkauto.server.ui.InfoChipList
+import com.dilinkauto.server.ui.ScreenTitle
 import com.dilinkauto.server.ui.nav.DockAppShortcut
 import com.dilinkauto.server.ui.nav.NavBarLayout
 import com.dilinkauto.server.ui.nav.PersistentBottomNavBar
@@ -236,8 +237,8 @@ fun CarShell(service: CarConnectionService) {
         AlertDialog(
             onDismissRequest = { showDisconnectConfirm = false },
             title = {
-                Text(
-                    stringResource(R.string.action_disconnect_confirm_title),
+                ScreenTitle(
+                    text = stringResource(R.string.action_disconnect_confirm_title),
                     color = Color.White,
                     style = MaterialTheme.typography.titleLarge,
                 )

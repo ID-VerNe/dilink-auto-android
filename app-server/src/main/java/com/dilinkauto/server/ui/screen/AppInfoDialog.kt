@@ -15,6 +15,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.dilinkauto.protocol.AppInfoDataMessage
 import com.dilinkauto.server.R
+import com.dilinkauto.server.ui.ScreenTitle
 
 /**
  * App-info dialog (audit R3-SRP-19): package / version / install-time details
@@ -31,7 +32,13 @@ internal fun AppInfoDialog(info: AppInfoDataMessage, onDismiss: () -> Unit) {
     }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(info.appName, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleLarge) },
+        title = {
+            ScreenTitle(
+                text = info.appName,
+                color = MaterialTheme.colorScheme.onSurface,
+                style = MaterialTheme.typography.titleLarge,
+            )
+        },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 InfoRow(stringResource(R.string.app_info_package), info.packageName)
