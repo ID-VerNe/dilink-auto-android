@@ -53,7 +53,9 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.DpSize
@@ -152,6 +154,7 @@ fun DesktopWindow(app: DesktopApp, onClose: () -> Unit) {
         size = DpSize(app.viewportWidth.dp + RAIL_WIDTH, app.viewportHeight.dp),
     )
     var fullscreen by remember { mutableStateOf(false) }
+    var shortcutsOpen by remember { mutableStateOf(false) }
     // 每次进入"显示"页重新枚举显示器（audit WIN-11）：拔插外接屏后列表要能刷出来；
     // 只在首次组合时枚举一次的话，用户不重启应用就看不到新屏。
     val screens = remember(view) { if (view == DesktopView.DISPLAY) Screens.list() else emptyList() }
@@ -225,11 +228,22 @@ fun DesktopWindow(app: DesktopApp, onClose: () -> Unit) {
         onCloseRequest = onClose,
         title = "DiLink Desktop — ${phoneHost ?: "未配置"}",
         state = windowState,
-        // F11 切全屏：窗口类应用的标准快捷键，不占导航栏。
+        // F11 切全屏、F1 切换快捷键面板：窗口级快捷键，不依赖特定页面。
         onKeyEvent = { event ->
-            if (event.type == KeyEventType.KeyDown && event.key == Key.F11) {
-                setFullscreen(!fullscreen)
-                true
+            if (event.type == KeyEventType.KeyDown) {
+                when (event.key) {
+                    Key.F11 -> {
+                        setFullscreen(!fullscreen)
+                        true
+                    }
+
+                    Key.F1 -> {
+                        shortcutsOpen = !shortcutsOpen
+                        true
+                    }
+
+                    else -> false
+                }
             } else {
                 false
             }
@@ -245,11 +259,13 @@ fun DesktopWindow(app: DesktopApp, onClose: () -> Unit) {
                     onGoHome = { dispatchNavCommand("主页") { session?.goHome() } },
                     onGoBack = { dispatchNavCommand("返回") { session?.goBack() } },
                     onGoRecent = { dispatchNavCommand("最近") { session?.goRecent() } },
+                    shortcutsOpen = shortcutsOpen,
+                    onToggleShortcuts = { shortcutsOpen = !shortcutsOpen },
                     connectionState = connectionState,
                     onDisconnect = { app.disconnect() },
                     navControlHint = navControlHint,
                 )
-                Box(Modifier.fillMaxSize()) {
+                Box(Modifier.weight(1f).fillMaxHeight()) {
                     val current = session
                     if (view == DesktopView.MIRROR && phoneHost == null) {
                         ConnectionSetupView(
@@ -295,10 +311,12 @@ fun DesktopWindow(app: DesktopApp, onClose: () -> Unit) {
                                         factory = {
                                             current.videoView.apply {
                                                 onToggleFullscreen = { setFullscreen(!fullscreen) }
+                                                onToggleShortcuts = { shortcutsOpen = !shortcutsOpen }
                                             }
                                         },
                                         update = { view ->
                                             view.onToggleFullscreen = { setFullscreen(!fullscreen) }
+                                            view.onToggleShortcuts = { shortcutsOpen = !shortcutsOpen }
                                         },
                                         modifier = Modifier
                                             .fillMaxSize()
@@ -449,6 +467,14 @@ fun DesktopWindow(app: DesktopApp, onClose: () -> Unit) {
                         DesktopView.MIRROR -> Unit
                     }
                 }
+                if (shortcutsOpen) {
+                    ShortcutDrawer(
+                        onClose = { shortcutsOpen = false },
+                        modifier = Modifier
+                            .width(SHORTCUT_DRAWER_WIDTH)
+                            .fillMaxHeight(),
+                    )
+                }
             }
         }
     }
@@ -490,7 +516,7 @@ internal fun VideoFailurePanel(
     }
 }
 
-/** 左侧竖向导航栏：顶部连接状态、主视图切换、手机导航键与底部断开操作。 */
+/** 左侧竖向导航栏：顶部连接状态、主视图切换、手机导航键与底部快捷键/断开操作。 */
 @Suppress("FunctionNaming", "LongParameterList")
 @Composable
 internal fun NavRail(
@@ -499,6 +525,8 @@ internal fun NavRail(
     onGoHome: () -> Unit,
     onGoBack: () -> Unit,
     onGoRecent: () -> Unit,
+    shortcutsOpen: Boolean = false,
+    onToggleShortcuts: () -> Unit = {},
     connectionState: DesktopConnectionUiState = DesktopConnectionUiState.Unconfigured,
     onDisconnect: () -> Unit = {},
     navControlHint: String? = null,
@@ -535,8 +563,8 @@ internal fun NavRail(
             Spacer(Modifier.height(4.dp))
 
             val controlsEnabled = connectionState.phoneControlsEnabled
-            RailButton("主页", onClick = onGoHome, enabled = controlsEnabled)
-            RailButton("返回", onClick = onGoBack, enabled = controlsEnabled)
+            RailButton("主页", onClick = onGoHome, shortcutHint = "Alt+Home", enabled = controlsEnabled)
+            RailButton("返回", onClick = onGoBack, shortcutHint = "Esc/右键", enabled = controlsEnabled)
             RailButton("最近", onClick = onGoRecent, enabled = controlsEnabled)
 
             if (!navControlHint.isNullOrBlank()) {
@@ -544,12 +572,20 @@ internal fun NavRail(
             }
         }
 
-        if (connectionState.canDisconnect) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 8.dp),
-            ) {
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Palette.Divider))
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            RailButton(
+                label = "快捷键",
+                onClick = onToggleShortcuts,
+                shortcutHint = "F1",
+                active = shortcutsOpen,
+            )
+            if (connectionState.canDisconnect) {
                 RailButton("断开", onClick = onDisconnect)
             }
         }
@@ -620,14 +656,17 @@ private fun ConnectionStatusBadge(phase: ConnectionPhase) {
     }
 }
 
-@Suppress("FunctionNaming")
+@Suppress("FunctionNaming", "LongParameterList")
 @Composable
 private fun RailButton(
     label: String,
     onClick: () -> Unit,
     selected: Boolean? = null,
+    shortcutHint: String? = null,
+    active: Boolean? = null,
     enabled: Boolean = true,
 ) {
+    val isHighlighted = selected == true || active == true
     val interactionModifier = when {
         selected != null -> Modifier.selectable(
             selected = selected,
@@ -640,6 +679,11 @@ private fun RailButton(
             disabled()
         }
     }
+    val semanticsModifier = if (active != null) {
+        Modifier.semantics { stateDescription = if (active) "已展开" else "已收起" }
+    } else {
+        Modifier
+    }
     val shape = RoundedCornerShape(8.dp)
     Box(
         modifier = Modifier
@@ -648,14 +692,15 @@ private fun RailButton(
             .alpha(if (enabled) 1f else DISABLED_RAIL_BUTTON_ALPHA)
             .accessibleFocusRing(shape)
             .clip(shape)
-            .background(if (selected == true) Palette.ButtonActive else Palette.Button)
+            .background(if (isHighlighted) Palette.ButtonActive else Palette.Button)
             .border(
-                width = if (selected == true) 1.5.dp else 1.dp,
-                color = if (selected == true) Palette.Accent else Palette.Border,
+                width = if (isHighlighted) 1.5.dp else 1.dp,
+                color = if (isHighlighted) Palette.Accent else Palette.Border,
                 shape = shape,
             )
+            .then(semanticsModifier)
             .then(interactionModifier)
-            .padding(vertical = 10.dp),
+            .padding(horizontal = 4.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center,
     ) {
         if (selected == true) {
@@ -668,15 +713,48 @@ private fun RailButton(
                     .background(Palette.Accent),
             )
         }
+        RailButtonLabel(
+            label = label,
+            shortcutHint = shortcutHint,
+            highlighted = isHighlighted,
+            enabled = enabled,
+        )
+    }
+}
+
+@Suppress("FunctionNaming")
+@Composable
+private fun RailButtonLabel(
+    label: String,
+    shortcutHint: String?,
+    highlighted: Boolean,
+    enabled: Boolean,
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+        modifier = Modifier.padding(vertical = if (shortcutHint != null) 2.dp else 6.dp),
+    ) {
         BasicText(
             label,
             style = TextStyle(
                 color = if (enabled) Palette.Text else Palette.TextDim,
                 fontSize = 13.sp,
-                fontWeight = if (selected == true) FontWeight.SemiBold else FontWeight.Normal,
+                fontWeight = if (highlighted) FontWeight.SemiBold else FontWeight.Normal,
+                textAlign = TextAlign.Center,
             ),
-            modifier = Modifier.padding(vertical = 10.dp),
         )
+        if (shortcutHint != null) {
+            BasicText(
+                shortcutHint,
+                style = TextStyle(
+                    color = Palette.TextDim,
+                    fontSize = 10.sp,
+                    fontFamily = FontFamily.Monospace,
+                    textAlign = TextAlign.Center,
+                ),
+            )
+        }
     }
 }
 
