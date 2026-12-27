@@ -132,7 +132,7 @@
     <string name="car_install_status_failed">Échec : %s</string>
     <string name="car_install_status_error">Erreur : %s</string>
     <string name="car_install_status_car_apk_not_found">APK voiture introuvable</string>
-    <string name="car_install_status_auth_needed">Autorisation requise — Acceptez la boîte de dialogue de débogage USB sur l\'écran de la voiture, puis appuyez sur Continuer pour réessayer</string>
+    <string name="car_install_status_auth_needed">Autorisation requise — Acceptez la boîte de dialogue de débogage USB sur l\'écran de la voiture, puis appuyez sur Réessayer</string>
     <string name="car_install_status_invalid_ip">Adresse IP invalide : %1$s</string>
     <string name="car_install_status_already_in_progress">Installation déjà en cours</string>
 
@@ -213,4 +213,26 @@
     <string name="car_install_ip_label">Adresse IP de la voiture</string>
     <string name="car_install_ip_hint">Laisser vide pour détection automatique</string>
     <string name="car_ip_hint">ex: 192.168.43.100</string>
+    <!-- Readiness banner & Settings recovery -->
+    <string name="action_settings_attention">Paramètres, autorisations requises</string>
+    <string name="readiness_permissions_needed_title">Autorisations requises</string>
+    <string name="readiness_missing_one">1 autorisation manquante : %1$s. Accordez-la pour garder une diffusion fiable et les commandes visibles.</string>
+    <string name="readiness_missing_multiple">%1$d autorisations manquantes : %2$s. Accordez-les pour garder une diffusion fiable et les commandes visibles.</string>
+    <string name="readiness_list_and">%1$s et %2$s</string>
+    <string name="readiness_fix_in_settings">Corriger dans Paramètres</string>
+    <string name="perm_notifications">Notifications</string>
+    <string name="perm_notifications_desc">Affiche les commandes au premier plan pendant la diffusion</string>
+    <string name="perm_missing_state">Non accordée</string>
+    <string name="samsung_guide_subtitle">Étapes One UI pour Bloqueur auto, batterie et stockage</string>
+    <string name="samsung_guide_expanded_state">Développé</string>
+    <string name="samsung_guide_collapsed_state">Réduit</string>
+    <string name="samsung_guide_step_autoblocker_title">1. Désactiver le Bloqueur automatique</string>
+    <string name="samsung_guide_step_autoblocker_desc">Ouvrez Sécurité et confidentialité → Bloqueur automatique et désactivez-le afin de ne pas bloquer USB ADB.</string>
+    <string name="samsung_guide_open_security">Ouvrir les paramètres de sécurité</string>
+    <string name="samsung_guide_step_battery_title">2. Autoriser la batterie sans restriction</string>
+    <string name="samsung_guide_step_battery_desc">Définissez la batterie de DiLink Auto sur Non restreinte afin que One UI ne coupe pas la diffusion écran éteint.</string>
+    <string name="samsung_guide_open_battery">Ouvrir les paramètres de batterie</string>
+    <string name="samsung_guide_step_storage_title">3. Vérifier l\'accès à tous les fichiers</string>
+    <string name="samsung_guide_step_storage_desc">Vérifiez l\'accès à tous les fichiers dans Accès spécial si votre version One UI en a besoin.</string>
+    <string name="samsung_guide_open_storage">Ouvrir l\'accès aux fichiers</string>
 </resources>

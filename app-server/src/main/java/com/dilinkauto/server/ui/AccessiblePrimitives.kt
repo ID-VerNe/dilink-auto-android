@@ -37,7 +37,7 @@ fun ScreenTitle(
     text: String,
     modifier: Modifier = Modifier,
     style: TextStyle = MaterialTheme.typography.headlineMedium,
-    color: Color = Color.White,
+    color: Color = MaterialTheme.colorScheme.onSurface,
     fontWeight: FontWeight? = null,
     textAlign: TextAlign? = null,
 ) {
@@ -57,7 +57,7 @@ fun SectionHeading(
     text: String,
     modifier: Modifier = Modifier,
     style: TextStyle = MaterialTheme.typography.titleSmall,
-    color: Color = Color.White,
+    color: Color = MaterialTheme.colorScheme.onSurface,
     fontWeight: FontWeight? = null,
     textAlign: TextAlign? = null,
 ) {

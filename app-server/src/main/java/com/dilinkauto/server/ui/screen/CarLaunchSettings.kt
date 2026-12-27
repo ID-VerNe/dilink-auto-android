@@ -305,6 +305,7 @@ internal fun ThemeModeSection(
                 Button(
                     onClick = { onModeChange(mode) },
                     shape = RoundedCornerShape(8.dp),
+                    border = if (isSelected) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.carColors.chipUnselected,
                         contentColor = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
