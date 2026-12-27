@@ -22,6 +22,7 @@
 
     <!-- How to Connect -->
     <string name="how_to_connect_title">Comment se connecter</string>
+    <string name="how_to_connect_wireless_title">Connexion sans fil</string>
 
     <!-- Connection Mode (WiFi ADB / USB ADB) -->
     <string name="dev_mode_title">Mode WiFi ADB</string>
@@ -50,6 +51,9 @@
     <string name="how_to_step_2">Branchez votre téléphone au port USB de la voiture</string>
     <string name="how_to_step_3">Ouvrez l\'appli DiLink Auto sur votre téléphone</string>
     <string name="how_to_step_4">Attendez que la voiture se connecte automatiquement</string>
+    <string name="how_to_wireless_step_1">Connectez la voiture et le téléphone au même réseau Wi-Fi ou point d\'accès</string>
+    <string name="how_to_wireless_step_2">Activez le débogage sans fil sur votre téléphone</string>
+    <string name="how_to_wireless_step_4">Attendez la connexion ou saisissez l\'adresse IP du téléphone ci-dessous</string>
 
     <!-- Nav Bar -->
     <string name="nav_eject">Éjecter</string>
@@ -63,15 +67,21 @@
     <!-- Connection Status Messages -->
     <string name="status_waiting_usb">En attente USB…</string>
     <string name="status_waiting_wifi">En attente WiFi…</string>
-    <string name="status_tcp_adb_failed">Échec de la connexion TCP ADB</string>
-    <string name="status_tcp_adb_connected">TCP ADB connecté</string>
+    <string name="status_tcp_adb_failed">Échec de la connexion sans fil — vérifiez le débogage sans fil sur votre téléphone</string>
+    <string name="status_tcp_adb_connected">Connexion sans fil prête</string>
+    <string name="status_connecting_tcp_adb">Connexion sans fil à %1$s…</string>
     <string name="status_connecting_usb">Connexion USB… Vérifiez l\'autorisation sur le téléphone</string>
     <string name="status_usb_failed">Échec connexion USB — vérifiez l\'autorisation sur le téléphone</string>
     <string name="status_usb_connected">USB connecté</string>
     <string name="status_preparing_vd">Préparation de l\'affichage virtuel…</string>
     <string name="status_starting_vd">Démarrage de l\'affichage virtuel…</string>
-    <string name="status_vd_failed">Échec du serveur VD</string>
+    <string name="status_vd_failed">Impossible de démarrer la projection — vérifiez l\'autorisation sur le téléphone puis réessayez</string>
     <string name="status_waiting_video">En attente du flux vidéo…</string>
+    <string name="status_no_wireless_adb">Impossible de joindre votre téléphone sans fil — vérifiez le Wi-Fi et le débogage sans fil</string>
+    <string name="status_no_phone_ip">Téléphone introuvable sur le Wi-Fi — vérifiez le point d\'accès ou saisissez l\'IP manuellement</string>
+    <string name="projection_failed_title">Impossible de démarrer la projection</string>
+    <string name="retry_projection_button">Réessayer la projection</string>
+    <string name="back_to_home_button">Retour à l\'accueil</string>
     <string name="action_uninstall">Désinstaller</string>
     <string name="action_app_info">Infos de l\'appli</string>
     <string name="home_allowlist_empty">No apps allowed. Open the phone app and select apps in Settings > Car app allowlist.</string>
@@ -80,6 +90,7 @@
     <string name="phone_screen_title">Écran du téléphone</string>
     <string name="phone_screen_hidden_desc">Masqué par un voile noir (diffusion en cours)</string>
     <string name="phone_screen_shown_desc">Visible sur le téléphone — désactivez pour masquer</string>
+    <string name="phone_screen_toggle_failed">Impossible de modifier l\'état de l\'écran du téléphone — veuillez réessayer</string>
 
     <!-- Accessibility semantics -->
     <string name="app_state_pinned">Épinglé</string>

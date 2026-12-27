@@ -22,6 +22,7 @@
 
     <!-- How to Connect -->
     <string name="how_to_connect_title">Qanday ulanish kerak</string>
+    <string name="how_to_connect_wireless_title">Simsiz ulanish tartibi</string>
 
     <!-- Connection Mode (WiFi ADB / USB ADB) -->
     <string name="dev_mode_title">WiFi ADB rejimi</string>
@@ -50,6 +51,9 @@
     <string name="how_to_step_2">Telefoningizni avtomobil USB portiga ulang</string>
     <string name="how_to_step_3">Telefoningizda DiLink Auto ilovasini oching</string>
     <string name="how_to_step_4">Avtomobil avtomatik ulanishini kuting</string>
+    <string name="how_to_wireless_step_1">Avtomobil va telefonni bitta Wi-Fi tarmog\'iga yoki hotspotga ulang</string>
+    <string name="how_to_wireless_step_2">Telefonda simsiz nosozliklarni tuzatishni yoqing</string>
+    <string name="how_to_wireless_step_4">Ulanishni kuting yoki quyida telefon IP manzilini kiriting</string>
 
     <!-- Nav Bar -->
     <string name="nav_eject">Chiqarish</string>
@@ -63,15 +67,21 @@
     <!-- Connection Status Messages -->
     <string name="status_waiting_usb">USB kutilmoqda…</string>
     <string name="status_waiting_wifi">WiFi kutilmoqda…</string>
-    <string name="status_tcp_adb_failed">TCP ADB ulanishi muvaffaqiyatsiz tugadi</string>
-    <string name="status_tcp_adb_connected">TCP ADB ulandi</string>
+    <string name="status_tcp_adb_failed">Simsiz ulanish amalga oshmadi — telefonda simsiz sozlashni tekshiring</string>
+    <string name="status_tcp_adb_connected">Simsiz ulanish tayyor</string>
+    <string name="status_connecting_tcp_adb">%1$s ga simsiz ulanmoqda…</string>
     <string name="status_connecting_usb">USB ulanmoqda… Telefonda avtorizatsiya dialogini tekshiring</string>
     <string name="status_usb_failed">USB ulanishi muvaffaqiyatsiz — telefonda avtorizatsiya dialogini tekshiring</string>
     <string name="status_usb_connected">USB ulandi</string>
     <string name="status_preparing_vd">Virtual displey tayyorlanmoqda…</string>
     <string name="status_starting_vd">Virtual displey ishga tushirilmoqda…</string>
-    <string name="status_vd_failed">VD server muvaffaqiyatsiz tugadi</string>
+    <string name="status_vd_failed">Proyeksiya ishga tushmadi — telefonda ruxsatni tekshirib qayta urining</string>
     <string name="status_waiting_video">Video oqimi kutilmoqda…</string>
+    <string name="status_no_wireless_adb">Telefonga simsiz ulanib bo\'lmadi — Wi-Fi va simsiz sozlashni tekshiring</string>
+    <string name="status_no_phone_ip">Wi-Fi tarmog\'ida telefon topilmadi — hotspotni tekshiring yoki IP ni qo\'lda kiriting</string>
+    <string name="projection_failed_title">Proyeksiya ishga tushmadi</string>
+    <string name="retry_projection_button">Proyeksiyani qayta urinish</string>
+    <string name="back_to_home_button">Bosh sahifaga</string>
     <string name="action_uninstall">Olib tashlash</string>
     <string name="action_app_info">Ilova ma\'lumoti</string>
     <string name="home_allowlist_empty">No apps allowed. Open the phone app and select apps in Settings > Car app allowlist.</string>
@@ -80,6 +90,7 @@
     <string name="phone_screen_title">Telefon ekrani</string>
     <string name="phone_screen_hidden_desc">Qora niqob bilan yashirilgan (translyatsiya davom etmoqda)</string>
     <string name="phone_screen_shown_desc">Telefonda ko‘rinadi — yashirish uchun o‘chiring</string>
+    <string name="phone_screen_toggle_failed">Telefon ekrani holatini o\'zgartirib bo\'lmadi — qayta urinib ko\'ring</string>
 
     <!-- Accessibility semantics -->
     <string name="app_state_pinned">Qadalgan</string>

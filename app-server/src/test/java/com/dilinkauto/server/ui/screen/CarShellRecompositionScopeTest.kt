@@ -74,6 +74,7 @@ class CarShellRecompositionScopeTest {
             "service.acState.collectAsState",
             "service.videoReady.collectAsState",
             "service.statusMessage.collectAsState",
+            "service.connectionFeedback.collectAsState",
             "service.appInfoData.collectAsState",
             "service.phoneTextInputSupported.collectAsState",
             "service.textInputState.collectAsState",

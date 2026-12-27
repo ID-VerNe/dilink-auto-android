@@ -142,6 +142,9 @@ fun HomeContent(
     val onUninstall = remember(service) { { pkg: String -> service.requestUninstall(pkg) } }
     val onAppInfo = remember(service) { { pkg: String -> service.requestAppInfo(pkg) } }
     val onManualConnect = remember(service) { { ip: String -> service.connectManual(ip) } }
+    val onReconnect = remember(service) { { service.reconnect() } }
+    val onCancelConnect = remember(service) { { service.cancelConnect() } }
+    val disconnectedByUser = service.carPrefs.userDisconnected
     val togglePin = remember(pinnedRepo) { { pkg: String -> onTogglePin(pkg) } }
     val onExpandSearch = remember { { searchExpanded = true } }
     val onSearchQueryChange = remember { { query: String -> searchQuery = query } }
@@ -220,7 +223,10 @@ fun HomeContent(
                 ConnectionStatus(
                     state = state,
                     modifier = Modifier.fillMaxSize(),
+                    disconnectedByUser = disconnectedByUser,
                     onManualConnect = onManualConnect,
+                    onReconnect = onReconnect,
+                    onCancelConnect = onCancelConnect,
                 )
             }
         }

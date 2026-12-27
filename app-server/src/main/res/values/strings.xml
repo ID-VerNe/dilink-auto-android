@@ -22,6 +22,7 @@
 
     <!-- How to Connect -->
     <string name="how_to_connect_title">How to connect</string>
+    <string name="how_to_connect_wireless_title">How to connect wirelessly</string>
 
     <!-- Connection Mode (Wireless / USB) -->
     <string name="dev_mode_title">Wireless connection mode</string>
@@ -114,6 +115,9 @@
     <string name="how_to_step_2">Plug your phone into the car\'s USB port</string>
     <string name="how_to_step_3">Open the DiLink Auto app on your phone</string>
     <string name="how_to_step_4">Wait for the car to connect automatically</string>
+    <string name="how_to_wireless_step_1">Connect your car and phone to the same Wi-Fi network or hotspot</string>
+    <string name="how_to_wireless_step_2">Enable wireless debugging on your phone</string>
+    <string name="how_to_wireless_step_4">Wait to connect, or enter your phone\'s IP address below</string>
 
     <!-- Nav Bar -->
     <string name="nav_eject">Eject</string>
@@ -127,22 +131,26 @@
     <!-- Connection Status Messages -->
     <string name="status_waiting_usb">Waiting for USB…</string>
     <string name="status_waiting_wifi">Waiting for WiFi…</string>
-    <string name="status_tcp_adb_failed">TCP ADB connection failed</string>
-    <string name="status_tcp_adb_connected">TCP ADB connected</string>
-    <string name="status_connecting_tcp_adb">Connecting TCP ADB to %s…</string>
+    <string name="status_tcp_adb_failed">Wireless connection failed — check wireless debugging on your phone</string>
+    <string name="status_tcp_adb_connected">Wireless connection ready</string>
+    <string name="status_connecting_tcp_adb">Connecting wirelessly to %1$s…</string>
     <string name="status_connecting_usb">Connecting USB… Check phone for authorization dialog</string>
     <string name="status_usb_failed">USB connection failed — check phone for auth dialog</string>
     <string name="status_usb_connected">USB connected</string>
     <string name="status_preparing_vd">Preparing virtual display…</string>
     <string name="status_starting_vd">Starting virtual display…</string>
-    <string name="status_vd_failed">VD server failed</string>
+    <string name="status_vd_failed">Projection failed to start — check phone authorization or tap Retry</string>
     <string name="status_waiting_video">Waiting for video stream…</string>
     <string name="status_no_adb">Connect phone to car USB port</string>
-    <string name="status_no_phone_ip">Could not determine phone IP address</string>
+    <string name="status_no_wireless_adb">Could not reach your phone wirelessly — check Wi-Fi and wireless debugging</string>
+    <string name="status_no_phone_ip">Could not find your phone on Wi-Fi — check hotspot or enter IP manually</string>
     <string name="status_blank_host">Enter a phone address first</string>
     <string name="status_bad_port">Port must be 1–65535</string>
     <string name="status_manual_connect_failed">Failed to connect to %1$s</string>
     <string name="status_connect_cancelled">Connection cancelled</string>
+    <string name="projection_failed_title">Projection couldn\'t start</string>
+    <string name="retry_projection_button">Retry projection</string>
+    <string name="back_to_home_button">Back to Home</string>
 
     <!-- App Context Actions -->
     <string name="action_uninstall">Uninstall</string>
@@ -230,6 +238,7 @@
     <string name="phone_screen_shown_desc">Visible on phone — switch off to hide</string>
     <string name="phone_screen_status_hidden">Phone screen · Hidden</string>
     <string name="phone_screen_status_shown">Phone screen · On</string>
+    <string name="phone_screen_toggle_failed">Couldn\'t change phone screen state — please try again</string>
     <string name="pinned_badge_desc">Pinned</string>
 
     <string name="theme_mode_title">Theme</string>

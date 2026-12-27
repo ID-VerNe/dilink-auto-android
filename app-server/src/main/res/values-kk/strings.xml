@@ -22,6 +22,7 @@
 
     <!-- How to Connect -->
     <string name="how_to_connect_title">Қалай қосылуға болады</string>
+    <string name="how_to_connect_wireless_title">Сымсыз қосылу жолы</string>
 
     <!-- Connection Mode (WiFi ADB / USB ADB) -->
     <string name="dev_mode_title">WiFi ADB режимі</string>
@@ -50,6 +51,9 @@
     <string name="how_to_step_2">Телефонды автокөліктің USB портына жалғаңыз</string>
     <string name="how_to_step_3">Телефондағы DiLink Auto қолданбасын ашыңыз</string>
     <string name="how_to_step_4">Автокөліктің автоматты түрде қосылуын күтіңіз</string>
+    <string name="how_to_wireless_step_1">Автокөлік пен телефонды бір Wi-Fi желісіне немесе хотспотқа қосыңыз</string>
+    <string name="how_to_wireless_step_2">Телефонда сымсыз жөндеуді қосыңыз</string>
+    <string name="how_to_wireless_step_4">Қосылуын күтіңіз немесе төменде телефон IP мекенжайын енгізіңіз</string>
 
     <!-- Nav Bar -->
     <string name="nav_eject">Шығару</string>
@@ -63,15 +67,21 @@
     <!-- Connection Status Messages -->
     <string name="status_waiting_usb">USB күту…</string>
     <string name="status_waiting_wifi">WiFi күту…</string>
-    <string name="status_tcp_adb_failed">TCP ADB қосылымы сәтсіз аяқталды</string>
-    <string name="status_tcp_adb_connected">TCP ADB қосылды</string>
+    <string name="status_tcp_adb_failed">Сымсыз қосылым сәтсіз аяқталды — телефондағы сымсыз жөндеуді тексеріңіз</string>
+    <string name="status_tcp_adb_connected">Сымсыз қосылым дайын</string>
+    <string name="status_connecting_tcp_adb">%1$s мекенжайына сымсыз қосылуда…</string>
     <string name="status_connecting_usb">USB қосылуда… Телефондағы авторизация диалогын тексеріңіз</string>
     <string name="status_usb_failed">USB қосылымы сәтсіз — телефондағы авторизация диалогын тексеріңіз</string>
     <string name="status_usb_connected">USB қосылды</string>
     <string name="status_preparing_vd">Виртуалды дисплей дайындалуда…</string>
     <string name="status_starting_vd">Виртуалды дисплей іске қосылуда…</string>
-    <string name="status_vd_failed">VD сервері сәтсіз аяқталды</string>
+    <string name="status_vd_failed">Проекция іске қосылмады — телефондағы авторизацияны тексеріп, қайталаңыз</string>
     <string name="status_waiting_video">Бейне ағынын күту…</string>
+    <string name="status_no_wireless_adb">Телефонға Wi-Fi арқылы қосылу мүмкін болмады — желі мен сымсыз жөндеуді тексеріңіз</string>
+    <string name="status_no_phone_ip">Wi-Fi желісінде телефон табылмады — хотспотты тексеріңіз немесе IP-ді қолмен енгізіңіз</string>
+    <string name="projection_failed_title">Проекция іске қосылмады</string>
+    <string name="retry_projection_button">Проекцияны қайталау</string>
+    <string name="back_to_home_button">Басты бетке</string>
     <string name="action_uninstall">Жою</string>
     <string name="action_app_info">Қолданба туралы ақпарат</string>
     <string name="home_allowlist_empty">No apps allowed. Open the phone app and select apps in Settings > Car app allowlist.</string>
@@ -80,6 +90,7 @@
     <string name="phone_screen_title">Телефон экраны</string>
     <string name="phone_screen_hidden_desc">Қара маскамен жасырылған (трансляция жалғасуда)</string>
     <string name="phone_screen_shown_desc">Телефонда көрінеді — жасыру үшін өшіріңіз</string>
+    <string name="phone_screen_toggle_failed">Телефон экранының күйін өзгерту мүмкін болмады — қайталап көріңіз</string>
 
     <!-- Accessibility semantics -->
     <string name="app_state_pinned">Бекітілген</string>

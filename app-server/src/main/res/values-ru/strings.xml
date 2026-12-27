@@ -22,6 +22,7 @@
 
     <!-- How to Connect -->
     <string name="how_to_connect_title">Как подключиться</string>
+    <string name="how_to_connect_wireless_title">Беспроводное подключение</string>
 
     <!-- Connection Mode (WiFi ADB / USB ADB) -->
     <string name="dev_mode_title">Режим WiFi ADB</string>
@@ -50,6 +51,9 @@
     <string name="how_to_step_2">Подключите телефон к USB-порту авто</string>
     <string name="how_to_step_3">Откройте приложение DiLink Auto на телефоне</string>
     <string name="how_to_step_4">Дождитесь автоматического подключения авто</string>
+    <string name="how_to_wireless_step_1">Подключите авто и телефон к одной сети Wi-Fi или точке доступа</string>
+    <string name="how_to_wireless_step_2">Включите беспроводную отладку на телефоне</string>
+    <string name="how_to_wireless_step_4">Дождитесь подключения или введите IP-адрес телефона ниже</string>
 
     <!-- Nav Bar -->
     <string name="nav_eject">Извлечь</string>
@@ -63,15 +67,21 @@
     <!-- Connection Status Messages -->
     <string name="status_waiting_usb">Ожидание USB…</string>
     <string name="status_waiting_wifi">Ожидание WiFi…</string>
-    <string name="status_tcp_adb_failed">Ошибка TCP ADB подключения</string>
-    <string name="status_tcp_adb_connected">TCP ADB подключён</string>
+    <string name="status_tcp_adb_failed">Ошибка беспроводного подключения — проверьте беспроводную отладку на телефоне</string>
+    <string name="status_tcp_adb_connected">Беспроводное подключение готово</string>
+    <string name="status_connecting_tcp_adb">Беспроводное подключение к %1$s…</string>
     <string name="status_connecting_usb">Подключение USB… Проверьте диалог авторизации на телефоне</string>
     <string name="status_usb_failed">Ошибка USB подключения — проверьте диалог авторизации на телефоне</string>
     <string name="status_usb_connected">USB подключён</string>
     <string name="status_preparing_vd">Подготовка виртуального дисплея…</string>
     <string name="status_starting_vd">Запуск виртуального дисплея…</string>
-    <string name="status_vd_failed">Ошибка VD сервера</string>
+    <string name="status_vd_failed">Не удалось запустить проекцию — проверьте авторизацию на телефоне и повторите</string>
     <string name="status_waiting_video">Ожидание видеопотока…</string>
+    <string name="status_no_wireless_adb">Не удалось подключиться к телефону по Wi-Fi — проверьте сеть и беспроводную отладку</string>
+    <string name="status_no_phone_ip">Не удалось найти телефон в Wi-Fi — проверьте точку доступа или введите IP вручную</string>
+    <string name="projection_failed_title">Не удалось запустить проекцию</string>
+    <string name="retry_projection_button">Повторить проекцию</string>
+    <string name="back_to_home_button">На главную</string>
     <string name="action_uninstall">Удалить</string>
     <string name="action_app_info">Сведения</string>
     <string name="home_allowlist_empty">No apps allowed. Open the phone app and select apps in Settings > Car app allowlist.</string>
@@ -80,6 +90,7 @@
     <string name="phone_screen_title">Экран телефона</string>
     <string name="phone_screen_hidden_desc">Скрыт чёрной маской (трансляция продолжается)</string>
     <string name="phone_screen_shown_desc">Виден на телефоне — отключите, чтобы скрыть</string>
+    <string name="phone_screen_toggle_failed">Не удалось изменить состояние экрана телефона — попробуйте снова</string>
 
     <!-- Accessibility semantics -->
     <string name="app_state_pinned">Закреплено</string>

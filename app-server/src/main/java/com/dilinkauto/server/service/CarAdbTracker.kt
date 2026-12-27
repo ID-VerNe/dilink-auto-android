@@ -26,12 +26,20 @@ import java.io.File
 /**
  * 负责 USB 与 TCP ADB 双轨探测、权限管理、连接建立及 ADB 命令执行（从 [CarConnectionService] 剥离以遵循 SRP）。
  */
+@Suppress("LongParameterList")
 internal class CarAdbTracker(
     private val context: Context,
     private val carPrefs: CarPrefs,
     private val scope: CoroutineScope,
     private val log: (msg: String, level: String) -> Unit = { _, _ -> },
     private val setStatusMessage: (resId: Int, formatArgs: Array<out Any>) -> Unit,
+    private val setFailureFeedback: (
+        resId: Int,
+        kind: ConnectionFailureKind,
+        formatArgs: Array<out Any>,
+    ) -> Unit = { resId, _, args ->
+        setStatusMessage(resId, args)
+    },
     private val getPhoneHost: () -> String?,
     private val isHandshakeDone: () -> Boolean,
     private val isVdServerStarted: () -> Boolean,
@@ -254,7 +262,7 @@ internal class CarAdbTracker(
         )
 
         if (!controller.connect()) {
-            setStatusMessage(R.string.status_tcp_adb_failed, emptyArray())
+            setFailureFeedback(R.string.status_tcp_adb_failed, ConnectionFailureKind.WIRELESS, emptyArray())
             log("Dev mode: TCP ADB connection failed to $host:${Ports.ADB_PORT}", "I")
             return
         }
@@ -321,7 +329,7 @@ internal class CarAdbTracker(
             if (!adb.connect(device)) {
                 usbConnecting = false
                 currentUsbDevice = null
-                setStatusMessage(R.string.status_usb_failed, emptyArray())
+                setFailureFeedback(R.string.status_usb_failed, ConnectionFailureKind.CONNECTION, emptyArray())
                 log("USB ADB connection failed", "I")
                 return@launch
             }

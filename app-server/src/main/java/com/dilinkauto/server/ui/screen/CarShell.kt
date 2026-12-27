@@ -6,17 +6,14 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -147,12 +144,12 @@ fun CarShell(service: CarConnectionService) {
         }
     }
 
-    // issue #349：手机屏开关未送达（已回滚显示）——同一失败提示文案补用户可见反馈。
+    // issue #349：手机屏开关未送达（已回滚显示）——使用专用提示文案反馈给驾驶员。
     LaunchedEffect(service) {
         service.phoneScreenToggleFailed.collect {
             Toast.makeText(
                 localContext,
-                localContext.getString(R.string.ac_write_failed),
+                localContext.getString(R.string.phone_screen_toggle_failed),
                 Toast.LENGTH_SHORT,
             ).show()
         }
@@ -339,6 +336,7 @@ fun CarShell(service: CarConnectionService) {
                         currentScreen = currentScreen,
                         isConnected = isConnected,
                         launchApp = launchApp,
+                        onHome = onHome,
                         pinnedApps = pinnedApps,
                         onTogglePin = togglePin,
                         pinnedRepo = pinnedRepo,
@@ -364,6 +362,7 @@ fun CarShell(service: CarConnectionService) {
                     currentScreen = currentScreen,
                     isConnected = isConnected,
                     launchApp = launchApp,
+                    onHome = onHome,
                     pinnedApps = pinnedApps,
                     onTogglePin = togglePin,
                     pinnedRepo = pinnedRepo,
@@ -679,12 +678,14 @@ private fun AcControlSheetHost(
  * (Column) layouts in [CarShell] so the two branches differ only in nav-bar
  * placement.
  */
+@Suppress("FunctionNaming", "LongParameterList", "LongMethod")
 @Composable
 private fun CarContentArea(
     service: CarConnectionService,
     currentScreen: Screen,
     isConnected: Boolean,
     launchApp: (String) -> Unit,
+    onHome: () -> Unit,
     pinnedApps: Set<String>,
     onTogglePin: (String) -> Unit,
     pinnedRepo: PinnedAppsRepository,
@@ -719,7 +720,7 @@ private fun CarContentArea(
             visible = currentScreen == Screen.APP,
         )
         if (currentScreen == Screen.APP) {
-            VideoWaitOverlay(service = service)
+            VideoWaitOverlay(service = service, onHome = onHome)
         } else {
             Column(Modifier.fillMaxSize()) {
                 HomeContent(
@@ -773,31 +774,28 @@ private fun CarContentArea(
     }
 }
 
-/** 视频首帧等待遮罩叶子组件：独立收集 `videoReady` 与 `statusMessage`，不重组镜像与主页。 */
+/** 视频首帧等待遮罩叶子组件：独立收集 `videoReady`、`connectionFeedback` 与 `statusMessage`，不重组镜像与主页。 */
+@Suppress("FunctionNaming")
 @Composable
-private fun VideoWaitOverlay(service: CarConnectionService) {
+private fun VideoWaitOverlay(
+    service: CarConnectionService,
+    onHome: () -> Unit,
+) {
     val videoReady by service.videoReady.collectAsState()
     if (videoReady) return
+    val connectionFeedback by service.connectionFeedback.collectAsState()
     val statusMessage by service.statusMessage.collectAsState()
+    val onRetry = remember(service) { { service.retryProjection() } }
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
-        contentAlignment = Alignment.Center,
+            .semantics { liveRegion = LiveRegionMode.Polite },
     ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.semantics(mergeDescendants = true) {
-                liveRegion = LiveRegionMode.Polite
-            },
-        ) {
-            CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
-            Spacer(Modifier.height(16.dp))
-            Text(
-                statusMessage.ifEmpty { stringResource(R.string.status_starting_vd) },
-                color = MaterialTheme.colorScheme.onBackground,
-                style = MaterialTheme.typography.titleMedium,
-            )
-        }
+        VideoWaitOverlayContent(
+            feedback = connectionFeedback,
+            statusMessage = statusMessage,
+            onRetry = onRetry,
+            onHome = onHome,
+        )
     }
 }

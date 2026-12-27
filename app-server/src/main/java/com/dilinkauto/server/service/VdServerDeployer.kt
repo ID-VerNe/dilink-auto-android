@@ -32,6 +32,7 @@ import kotlinx.coroutines.launch
  *  - a [VdDeployExecutor] implementation per transport;
  *  - the plan assembly (viewport + DPI) and status-message sequencing.
  */
+@Suppress("LongParameterList")
 internal class VdServerDeployer(
     private val resources: Resources,
     private val scope: CoroutineScope,
@@ -39,6 +40,9 @@ internal class VdServerDeployer(
     private val adbTrackerProvider: () -> CarAdbTracker,
     private val sessionCoordinatorProvider: () -> CarSessionCoordinator,
     private val setStatusMessage: (Int, Array<out Any>) -> Unit,
+    private val setFailureFeedback: (Int, ConnectionFailureKind, Array<out Any>) -> Unit = { resId, _, args ->
+        setStatusMessage(resId, args)
+    },
     private val logSink: (String, String) -> Unit,
 ) {
     private var deployRetries = 0
@@ -92,14 +96,22 @@ internal class VdServerDeployer(
                         log("Auto-fallback TCP ADB connected — deploying VD server")
                         deploy()
                     } else {
-                        setStatus(R.string.status_no_adb)
+                        setFailureFeedback(R.string.status_no_adb, ConnectionFailureKind.CONNECTION, emptyArray())
                         log("Auto-fallback TCP ADB failed — connect phone to car USB", "W")
                     }
                 }
             } else if (phoneHost == null) {
-                setStatus(R.string.status_no_phone_ip)
+                setFailureFeedback(
+                    R.string.status_no_phone_ip,
+                    if (carPrefs.devMode) ConnectionFailureKind.WIRELESS else ConnectionFailureKind.CONNECTION,
+                    emptyArray(),
+                )
+            } else if (carPrefs.devMode) {
+                // 无线连接模式下绝不误报 USB 口提示，改为展示无线调试排查引导。
+                setFailureFeedback(R.string.status_no_wireless_adb, ConnectionFailureKind.WIRELESS, emptyArray())
+                log("Wireless mode: wireless debugging unavailable for $phoneHost", "W")
             } else {
-                setStatus(R.string.status_no_adb)
+                setFailureFeedback(R.string.status_no_adb, ConnectionFailureKind.CONNECTION, emptyArray())
             }
             return
         }
@@ -135,7 +147,8 @@ internal class VdServerDeployer(
      * status messages. Failure re-opens [sessionCoordinator.vdServerStarted]
      * so a later state-machine pass may retry.
      */
-    private suspend fun runSequence(
+    @Suppress("ReturnCount")
+    internal suspend fun runSequence(
         executor: VdDeployExecutor,
         jarPath: String,
         expectedSha256: String,
@@ -144,7 +157,7 @@ internal class VdServerDeployer(
             resolveDeployTarget(jarPath, expectedSha256)
         } catch (e: IllegalArgumentException) {
             log("VD server deploy aborted (fail-closed): ${e.message}", "E")
-            setStatus(R.string.status_vd_failed)
+            setFailureFeedback(R.string.status_vd_failed, ConnectionFailureKind.PROJECTION, emptyArray())
             sessionCoordinator.vdServerStarted = false
             return
         }
@@ -157,7 +170,7 @@ internal class VdServerDeployer(
                 "VD server JAR SHA-256 verification failed at ${target.jarPath} — aborting deploy (fail-closed)",
                 "E",
             )
-            setStatus(R.string.status_vd_failed)
+            setFailureFeedback(R.string.status_vd_failed, ConnectionFailureKind.PROJECTION, emptyArray())
             sessionCoordinator.vdServerStarted = false
             return
         }
@@ -166,7 +179,7 @@ internal class VdServerDeployer(
             buildPlan(target.jarPath, target.sha256)
         } catch (e: IllegalStateException) {
             log("VD server deploy aborted (fail-closed): ${e.message}", "E")
-            setStatus(R.string.status_vd_failed)
+            setFailureFeedback(R.string.status_vd_failed, ConnectionFailureKind.PROJECTION, emptyArray())
             sessionCoordinator.vdServerStarted = false
             return
         }
@@ -175,7 +188,7 @@ internal class VdServerDeployer(
         setStatus(R.string.status_starting_vd)
         if (!outcome.launched) {
             log("VD server failed to start", "E")
-            setStatus(R.string.status_vd_failed)
+            setFailureFeedback(R.string.status_vd_failed, ConnectionFailureKind.PROJECTION, emptyArray())
             sessionCoordinator.vdServerStarted = false // Allow retry
             // The launch command failed at the transport layer (half-open TCP ADB
             // socket after a phone-side WiFi flap — see RemoteAdbController's class
