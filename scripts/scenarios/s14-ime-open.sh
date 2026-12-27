@@ -56,8 +56,8 @@ _s14_ime_default() { # <side> → default_input_method 只读值（linkpc 佐证
 }
 
 _s14_a_ui() { # → A 侧 UI XML（只读；timeout 包裹 + 重试一次）
-  local ui i f="/sdcard/DiLinkAuto/ui-e2e-${E2E_SCENARIO_ID:-s14}.xml"
-  for i in 1 2; do
+  local ui _ f="/sdcard/DiLinkAuto/ui-e2e-${E2E_SCENARIO_ID:-s14}.xml"
+  for _ in 1 2; do
     ui=$(timeout 10 adb -s "$CAR_SERIAL" shell "uiautomator dump $f && cat $f" 2>/dev/null | tr -d '\r')
     echo "$ui" | grep -q '<hierarchy' && { echo "$ui"; return 0; }
     sleep 1
@@ -172,8 +172,11 @@ scenario_asserts() {
     fi
     dcar "rm -f /sdcard/DiLinkAuto/ui-e2e-${E2E_SCENARIO_ID:-s14}.xml" > /dev/null 2>&1 || true
   fi
-  [ "$gone" = "1" ] && ok "IME 已退出（BACK 后两侧 mInputShown 均非 true）" \
-                    || { bad "BACK 后 IME 仍显示（A=$(_s14_ime_dump car) B=$(_s14_ime_dump phone)）"; rc=1; }
+  if [ "$gone" = "1" ]; then
+    ok "IME 已退出（BACK 后两侧 mInputShown 均非 true）"
+  else
+    bad "BACK 后 IME 仍显示（A=$(_s14_ime_dump car) B=$(_s14_ime_dump phone)）"; rc=1
+  fi
   # 退出后流仍存活、会话仍收敛
   wait_stream_alive 20 || rc=1
   wait_state_eq car   STREAMING 30 || rc=1

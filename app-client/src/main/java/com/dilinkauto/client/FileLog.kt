@@ -2,14 +2,8 @@ package com.dilinkauto.client
 
 import android.util.Log
 import com.dilinkauto.protocol.AppPrefs
-import com.dilinkauto.protocol.AsyncLogQueue
 import com.dilinkauto.protocol.VdDeploy
-import kotlinx.coroutines.runBlocking
 import java.io.File
-import java.io.FileWriter
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 /**
  * File-based logger that bypasses Android logcat filtering.
@@ -17,30 +11,13 @@ import java.util.Locale
  *
  * On rotate(), the current log is renamed with a timestamp and a fresh log starts.
  * Old session logs accumulate in the folder (client-YYYYMMDD-HHmmss.log).
- * Thread-safe: uses an [AsyncLogQueue] drained by a single writer thread.
+ * Thread-safe: delegates all file opens, 16 KiB buffered writes, adaptive flushes,
+ * and rotations to [FileLogWriter]'s single background writer thread.
  */
 object FileLog {
 
-    /** Max queued lines before the oldest policy drops the newest (audit A-05). */
-    private const val LOG_QUEUE_CAPACITY = 2048
-
     /** Toggled from Settings. When false, no file writes or logcat output. */
     @Volatile var enabled = true
-
-    /**
-     * Bounded queue (audit A-05): the DATA channel dispatch is asynchronous and
-     * the frame payload cap lets a peer enqueue huge lines; an UNLIMITED queue
-     * turned that into unbounded heap growth on a remote trigger. Overflow
-     * drops the newest line — for a debug log that is always the right trade.
-     */
-    private val queue = AsyncLogQueue<String>(capacity = LOG_QUEUE_CAPACITY)
-
-    @Volatile private var writer: FileWriter? = null
-
-    // SimpleDateFormat is NOT thread-safe — the writer thread formats all
-    // timestamps, so a single shared instance is safe here. Callers only ever
-    // queue raw message strings (no formatting on the calling thread).
-    private val dateFormat = SimpleDateFormat("HH:mm:ss.SSS", Locale.US)
 
     // Same literal path the vd-server engine writes to (VdDeploy.DIR_PATH —
     // audit A-L23). Environment.getExternalStorageDirectory() resolved to a
@@ -51,43 +28,13 @@ object FileLog {
     private val logFile = File(logDir, "client.log")
     private val archiver = LogArchiver(logDir)
 
-    init {
-        try {
-            logDir.mkdirs()
-            writer = FileWriter(logFile, true) // append on process start
-            writer?.write("=== DiLink Auto Client log started ${SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())} ===\n")
-            writer?.flush()
-        } catch (e: Exception) {
-            Log.e("FileLog", "Failed to open log file: ${e.message}")
-        }
+    /** 单线程缓冲写入器：不在 object init 中执行任何文件 I/O，首次写入或轮转时再懒启动。 */
+    private val writer = FileLogWriter(
+        logDir = logDir,
+        logFile = logFile,
+        archiver = archiver,
+    )
 
-        Thread({
-            // Single consumer. runBlocking parks this thread on the queue's
-            // channel receive — no polling sleep, wakes as soon as a line arrives.
-            runBlocking {
-                queue.consume { line ->
-                    try {
-                        // Format on the writer thread only — SimpleDateFormat is
-                        // not thread-safe, and this is the single consumer.
-                        val ts = dateFormat.format(Date())
-                        val parts = line.split("␞", limit = 3)
-                        val (level, tag, msg) = if (parts.size == 3) Triple(parts[0], parts[1], parts[2]) else Triple("I", "FileLog", line)
-                        writer?.write(com.dilinkauto.protocol.LogLine.bracketedTagFirst(ts, level, tag, msg))
-                        writer?.write("\n")
-                        writer?.flush()
-                    } catch (_: Exception) {}
-                }
-            }
-        }, "FileLog").apply {
-            isDaemon = true
-            start()
-        }
-    }
-
-    /**
-     * Rotate: rename current log with timestamp, start fresh.
-     * Keeps at most 30 log files (29 archived + current). Oldest are deleted.
-     */
     /**
      * Read enabled state from SharedPreferences. Call on service start.
      * Default: ON for debug/pre-release builds, OFF for release builds.
@@ -113,18 +60,18 @@ object FileLog {
             debugBuild = com.dilinkauto.client.BuildConfig.DEBUG,
         )
 
+    /**
+     * Rotate: rename current log with timestamp, start fresh.
+     * Keeps at most 30 log files (29 archived + current). Oldest are deleted.
+     * 立即返回调用线程，所有磁盘操作由后台写线程串行完成。
+     */
     fun rotate() {
-        queue.clear()
-        writer?.close()
-        archiver.rotate(logFile)
-        try {
-            writer = FileWriter(logFile, false)
-            writer?.write("=== DiLink Auto Client log started ${SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())} ===\n")
-            writer?.flush()
-        } catch (e: Exception) {
-            Log.e("FileLog", "Failed to reopen log file after rotate: ${e.message}")
-        }
+        writer.rotate()
     }
+
+    /** 等待当前已入队的日志全部刷盘（用于分享打包与服务退出收尾）。 */
+    fun flushBlocking(timeoutMs: Long = FileLogWriter.DEFAULT_FLUSH_TIMEOUT_MS): Boolean =
+        writer.flushBlocking(timeoutMs)
 
     fun i(tag: String, msg: String) {
         if (enabled) {
@@ -150,12 +97,10 @@ object FileLog {
         write("E", tag, "$msg${t?.let { " | ${it.message}" } ?: ""}")
     }
 
-    fun zipLogs(): File? = archiver.zip(extraFiles = listOf(LogArchiver.VD_SERVER_LOG))
+    fun zipLogs(): File? = writer.zipLogs(extraFiles = listOf(LogArchiver.VD_SERVER_LOG))
 
     private fun write(level: String, tag: String, msg: String) {
-        // No timestamp formatting on the calling thread — queue the raw pieces and
-        // let the single writer thread format with the shared SimpleDateFormat.
-        queue.offer("$level␞$tag␞$msg")
+        writer.enqueue(level, tag, msg)
     }
 }
 

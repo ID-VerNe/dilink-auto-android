@@ -55,8 +55,29 @@ class NioReader(
     }
 
     suspend fun readFully(dst: ByteArray, offset: Int = 0, length: Int = dst.size) {
-        ensureAvailable(length)
-        buf.get(dst, offset, length)
+        checkMaxReadUnit(length)
+        if (length == 0) return
+
+        // 先排空内部缓冲区中已有的未读字节，再决定走直读还是缓冲路径
+        val buffered = minOf(buf.remaining(), length)
+        if (buffered > 0) {
+            buf.get(dst, offset, buffered)
+        }
+        val remaining = length - buffered
+        if (remaining > 0) {
+            if (remaining >= buf.capacity()) {
+                readDirectIntoArray(
+                    dst = dst,
+                    offset = offset + buffered,
+                    length = remaining,
+                    totalNeeded = length,
+                    alreadyRead = buffered,
+                )
+            } else {
+                ensureAvailable(remaining, alreadyRead = buffered)
+                buf.get(dst, offset + buffered, remaining)
+            }
+        }
     }
 
     /**
@@ -79,9 +100,9 @@ class NioReader(
      * Grows the internal buffer if necessary.
      * @throws IOException on EOF.
      */
-    private suspend fun ensureAvailable(count: Int) {
-        if (!fillOrEof(count)) {
-            throw IOException("Channel closed: expected $count bytes")
+    private suspend fun ensureAvailable(count: Int, alreadyRead: Int = 0) {
+        if (!fillOrEof(count, alreadyRead)) {
+            throw IOException("Channel closed: expected ${alreadyRead + count} bytes")
         }
     }
 
@@ -93,28 +114,58 @@ class NioReader(
      * [fillOrEofBlocking], plus periodic logging and cooperative cancellation
      * ([yield] + isActive check) around the selector wait.
      */
-    private suspend fun fillOrEof(needed: Int): Boolean {
+    private suspend fun fillOrEof(needed: Int, alreadyRead: Int = 0): Boolean {
         growIfNeeded(needed)
-        // Read from channel until we have enough
-        while (buf.remaining() < needed) {
-            val n = readIntoBuffer()
-            if (n == -1) return false
-            if (n == 0) {
-                // No data available — log periodically, then wait for data
-                // using Selector (instant wakeup).
-                checkStallDeadline(needed)
-                noDataCount++
-                if (noDataCount % 100 == 1L) {
-                    PlatformLog.d("NioReader", "no data #$noDataCount: needed=$needed remaining=${buf.remaining()} capacity=${buf.capacity()}")
-                }
+        var eof = false
+        while (!eof && buf.remaining() < needed) {
+            val n = readIntoBuffer(needed)
+            if (n == -1) {
+                eof = true
+            } else if (n == 0) {
+                val totalNeeded = alreadyRead + needed
+                val totalBuffered = alreadyRead + buf.remaining()
+                checkStallDeadline(totalNeeded, totalBuffered)
+                logNoData(totalNeeded, totalBuffered)
                 yield() // cooperate with coroutine cancellation
-                if (!coroutineContext.isActive) return false
-                if (!awaitReadable()) return false
+                if (!coroutineContext.isActive || !awaitReadable()) {
+                    eof = true
+                }
             } else {
                 lastReadAt = System.currentTimeMillis()
             }
         }
-        return true
+        return !eof
+    }
+
+    /**
+     * 大载荷直读路径（协程版）：排空 [buf] 后剩余字节数达到 [buf].capacity() 时，
+     * 直接从 [channel] 读入调用方目标数组，避免二次拷贝与临时大缓冲区扩容。
+     */
+    private suspend fun readDirectIntoArray(
+        dst: ByteArray,
+        offset: Int,
+        length: Int,
+        totalNeeded: Int,
+        alreadyRead: Int,
+    ) {
+        val target = ByteBuffer.wrap(dst, offset, length)
+        while (target.hasRemaining()) {
+            val n = channel.read(target)
+            if (n == -1) {
+                throw IOException("Channel closed: expected $totalNeeded bytes")
+            }
+            if (n == 0) {
+                val totalBuffered = alreadyRead + (length - target.remaining())
+                checkStallDeadline(totalNeeded, totalBuffered)
+                logNoData(totalNeeded, totalBuffered)
+                yield() // cooperate with coroutine cancellation
+                if (!coroutineContext.isActive || !awaitReadable()) {
+                    throw IOException("Channel closed: expected $totalNeeded bytes")
+                }
+            } else {
+                lastReadAt = System.currentTimeMillis()
+            }
+        }
     }
 
     /**
@@ -123,6 +174,18 @@ class NioReader(
      * one large frame pins its buffer for the rest of the session.
      */
     internal fun maybeShrink() = shrinkIfOversized()
+
+    /** 当前内部缓冲区的容量（仅供测试与基准断言观测，不改变公开契约）。 */
+    internal val bufferCapacity: Int
+        get() = buf.capacity()
+
+    /** 累计触发 buf.compact() 的次数（仅供测试与基准断言观测）。 */
+    internal var compactionCount: Long = 0L
+        private set
+
+    /** 累计触发内部缓冲区扩容/缩容重分配的次数（仅供测试与基准断言观测）。 */
+    internal var reallocationCount: Long = 0L
+        private set
 
     // ── Blocking read API (for non-coroutine callers like vd-server) ──
 
@@ -140,8 +203,29 @@ class NioReader(
 
     @Throws(IOException::class)
     fun readFullyBlocking(dst: ByteArray, offset: Int = 0, length: Int = dst.size) {
-        ensureAvailableBlocking(length)
-        buf.get(dst, offset, length)
+        checkMaxReadUnit(length)
+        if (length == 0) return
+
+        // 先排空内部缓冲区中已有的未读字节，再决定走直读还是缓冲路径
+        val buffered = minOf(buf.remaining(), length)
+        if (buffered > 0) {
+            buf.get(dst, offset, buffered)
+        }
+        val remaining = length - buffered
+        if (remaining > 0) {
+            if (remaining >= buf.capacity()) {
+                readDirectIntoArrayBlocking(
+                    dst = dst,
+                    offset = offset + buffered,
+                    length = remaining,
+                    totalNeeded = length,
+                    alreadyRead = buffered,
+                )
+            } else {
+                ensureAvailableBlocking(remaining, alreadyRead = buffered)
+                buf.get(dst, offset + buffered, remaining)
+            }
+        }
     }
 
     /** Blocking read — returns null on EOF, the int value if available. */
@@ -151,25 +235,58 @@ class NioReader(
         return buf.getInt()
     }
 
-    private fun ensureAvailableBlocking(count: Int) {
-        if (!fillOrEofBlocking(count)) {
-            throw IOException("Channel closed: expected $count bytes")
+    private fun ensureAvailableBlocking(count: Int, alreadyRead: Int = 0) {
+        if (!fillOrEofBlocking(count, alreadyRead)) {
+            throw IOException("Channel closed: expected ${alreadyRead + count} bytes")
         }
     }
 
-    private fun fillOrEofBlocking(needed: Int): Boolean {
+    private fun fillOrEofBlocking(needed: Int, alreadyRead: Int = 0): Boolean {
         growIfNeeded(needed)
-        while (buf.remaining() < needed) {
-            val n = readIntoBuffer()
-            if (n == -1) return false
-            if (n == 0) {
-                if (!awaitReadable()) return false
-                checkStallDeadline(needed)
+        var eof = false
+        while (!eof && buf.remaining() < needed) {
+            val n = readIntoBuffer(needed)
+            if (n == -1) {
+                eof = true
+            } else if (n == 0) {
+                if (!awaitReadable()) {
+                    eof = true
+                } else {
+                    checkStallDeadline(alreadyRead + needed, alreadyRead + buf.remaining())
+                }
             } else {
                 lastReadAt = System.currentTimeMillis()
             }
         }
-        return true
+        return !eof
+    }
+
+    /**
+     * 大载荷直读路径（阻塞版）：与 [readDirectIntoArray] 对称，供 vd-server 等非协程调用方使用。
+     */
+    private fun readDirectIntoArrayBlocking(
+        dst: ByteArray,
+        offset: Int,
+        length: Int,
+        totalNeeded: Int,
+        alreadyRead: Int,
+    ) {
+        val target = ByteBuffer.wrap(dst, offset, length)
+        while (target.hasRemaining()) {
+            val n = channel.read(target)
+            if (n == -1) {
+                throw IOException("Channel closed: expected $totalNeeded bytes")
+            }
+            if (n == 0) {
+                if (!awaitReadable()) {
+                    throw IOException("Channel closed: expected $totalNeeded bytes")
+                }
+                val totalBuffered = alreadyRead + (length - target.remaining())
+                checkStallDeadline(totalNeeded, totalBuffered)
+            } else {
+                lastReadAt = System.currentTimeMillis()
+            }
+        }
     }
 
     /**
@@ -178,20 +295,18 @@ class NioReader(
      * frame boundary (touch link, idle user) keeps its session — see the KDoc on
      * [readStallTimeoutMs].
      */
-    private fun checkStallDeadline(needed: Int) {
+    private fun checkStallDeadline(needed: Int, buffered: Int = buf.remaining()) {
         if (readStallTimeoutMs <= 0) return
-        if (buf.remaining() == 0) {
+        if (buffered == 0) {
             lastReadAt = 0L // at a frame boundary: normal idle, arm nothing
             return
         }
         val now = System.currentTimeMillis()
         if (lastReadAt == 0L) {
             lastReadAt = now
-            return
-        }
-        if (now - lastReadAt > readStallTimeoutMs) {
+        } else if (now - lastReadAt > readStallTimeoutMs) {
             throw IOException(
-                "Peer stalled mid-frame: ${buf.remaining()} buffered of $needed, " +
+                "Peer stalled mid-frame: $buffered buffered of $needed, " +
                     "no data for ${now - lastReadAt}ms (timeout=${readStallTimeoutMs}ms)",
             )
         }
@@ -199,14 +314,47 @@ class NioReader(
 
     // ── Shared fill primitives (used by both the coroutine and blocking loops) ──
 
+    private fun logNoData(needed: Int, buffered: Int) {
+        noDataCount++
+        if (noDataCount % NO_DATA_LOG_INTERVAL == 1L) {
+            PlatformLog.d(
+                "NioReader",
+                "no data #$noDataCount: needed=$needed remaining=$buffered capacity=${buf.capacity()}",
+            )
+        }
+    }
+
     /**
-     * One non-blocking read attempt into the internal buffer.
+     * 单次非阻塞读入内部缓冲区，优先就地追加到尾部空闲空间 [limit, capacity)，
+     * 避免每次分片到达都触发无条件 compact() 造成二次方自拷贝。
      * Returns bytes read, 0 when no data is pending, -1 on EOF.
      */
-    private fun readIntoBuffer(): Int {
-        buf.compact()
-        val n = channel.read(buf)
-        buf.flip()
+    private fun readIntoBuffer(needed: Int): Int {
+        if (buf.remaining() == 0) {
+            buf.clear()
+            buf.limit(0)
+        } else {
+            val tailSpace = buf.capacity() - buf.limit()
+            val deficit = needed - buf.remaining()
+            if (buf.position() > 0 && tailSpace < deficit) {
+                buf.compact()
+                buf.flip()
+                compactionCount++
+            }
+        }
+        val savedPos = buf.position()
+        val savedLim = buf.limit()
+        buf.position(savedLim)
+        buf.limit(buf.capacity())
+        var n = 0
+        try {
+            n = channel.read(buf)
+        } finally {
+            // 即使 channel.read 抛出 IOException，也保证 position/limit 恢复到一致的可读状态
+            val newLim = if (n > 0) savedLim + n else savedLim
+            buf.position(savedPos)
+            buf.limit(newLim)
+        }
         return n
     }
 
@@ -226,6 +374,12 @@ class NioReader(
         }
     }
 
+    private fun checkMaxReadUnit(needed: Int) {
+        if (needed > MAX_READ_UNIT) {
+            throw IOException("Read unit too large: $needed > $MAX_READ_UNIT")
+        }
+    }
+
     /**
      * Grow the internal buffer if a single read unit exceeds capacity.
      * Shared by [fillOrEof] and [fillOrEofBlocking] so the grow policy lives
@@ -239,15 +393,14 @@ class NioReader(
      * this point; this is the backstop when they don't.
      */
     private fun growIfNeeded(needed: Int) {
-        if (needed > MAX_READ_UNIT) {
-            throw IOException("Read unit too large: $needed > $MAX_READ_UNIT")
-        }
+        checkMaxReadUnit(needed)
         if (needed > buf.capacity()) {
             val newBuf = ByteBuffer.allocate(minOf(needed + GROW_PADDING, MAX_READ_UNIT))
             newBuf.order(ByteOrder.BIG_ENDIAN)
             newBuf.put(buf) // copy remaining unread data
             newBuf.flip()
             buf = newBuf
+            reallocationCount++
         }
     }
 
@@ -256,12 +409,13 @@ class NioReader(
      * has been consumed, so one big frame doesn't pin memory for the session.
      */
     private fun shrinkIfOversized() {
-        if (buf.capacity() > DEFAULT_CAPACITY * 4 && buf.remaining() == 0) {
+        if (buf.capacity() > DEFAULT_CAPACITY * SHRINK_THRESHOLD_MULTIPLIER && buf.remaining() == 0) {
             val newBuf = ByteBuffer.allocate(DEFAULT_CAPACITY).apply {
                 order(ByteOrder.BIG_ENDIAN)
                 flip()
             }
             buf = newBuf
+            reallocationCount++
         }
     }
 
@@ -293,6 +447,8 @@ class NioReader(
     companion object {
         const val DEFAULT_CAPACITY = 131072 // 128KB — reduced for low-end devices
         private const val GROW_PADDING = 4096
+        private const val SHRINK_THRESHOLD_MULTIPLIER = 4
+        private const val NO_DATA_LOG_INTERVAL = 100L
 
         /**
          * Hard ceiling for a single read unit (6-byte header + payload). Frames

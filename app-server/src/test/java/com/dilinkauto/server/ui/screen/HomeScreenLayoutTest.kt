@@ -73,7 +73,10 @@ class HomeScreenLayoutTest {
         val appTileBody = homeSrc.substringAfter("fun AppTile(")
         assertTrue("AppTile 图标区域在 data.isPinned 为真时必须绘制图钉角标", appTileBody.contains("if (data.isPinned)"))
         assertTrue("置顶角标必须使用 Icons.Default.PushPin", appTileBody.contains("Icons.Default.PushPin"))
-        assertTrue("置顶角标必须使用主题 PinnedColor", appTileBody.contains("tint = PinnedColor"))
+        assertTrue(
+            "置顶角标必须使用主题 MaterialTheme.carColors.pinned",
+            appTileBody.contains("tint = MaterialTheme.carColors.pinned"),
+        )
         assertTrue("长按 DropdownMenu 必须保留", appTileBody.contains("DropdownMenu("))
         assertTrue("破坏性卸载确认 AlertDialog 必须保留", homeSrc.contains("AlertDialog("))
     }
