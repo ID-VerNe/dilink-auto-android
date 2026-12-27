@@ -12,6 +12,8 @@ class DesktopAccessibilityTest {
 
     private val displaySettingsSrc =
         sourceOf("app-desktop/src/main/java/com/dilinkauto/desktop/ui/DisplaySettings.kt")
+    private val connectionSetupSrc =
+        sourceOf("app-desktop/src/main/java/com/dilinkauto/desktop/ui/ConnectionSetupView.kt")
     private val desktopWindowSrc =
         sourceOf("app-desktop/src/main/java/com/dilinkauto/desktop/ui/DesktopWindow.kt")
 
@@ -24,11 +26,34 @@ class DesktopAccessibilityTest {
     }
 
     @Test
-    fun `DisplaySettings 将 DPI 标签绑定为 BasicTextField 的 contentDescription`() {
-        val textFieldBlock = displaySettingsSrc.substringAfter("BasicTextField(").substringBefore("CheckRow(")
+    fun `DisplaySettings 使用 NumericTextField 并将 DPI 标签绑定为 contentDescription`() {
+        val textFieldBlock = displaySettingsSrc.substringAfter("NumericTextField(").substringBefore("CheckRow(")
         assertTrue(
-            "DPI BasicTextField 必须通过 semantics 绑定 contentDescription",
-            textFieldBlock.contains(".semantics { contentDescription = dpiLabel }"),
+            "DPI 输入框必须使用共享原语 NumericTextField 并传入 contentDescription = dpiLabel",
+            textFieldBlock.contains("contentDescription = dpiLabel"),
+        )
+    }
+
+    @Test
+    fun `ConnectionSetupView 与 DisplaySettings 为主机 IP 输入框绑定无障碍名称与错误语义`() {
+        val setupFieldBlock = connectionSetupSrc.substringAfter("TextInputField(").substringBefore("ActionButton(")
+        assertTrue(
+            "ConnectionSetupView 主机 IP TextInputField 必须绑定 contentDescription = hostLabel",
+            setupFieldBlock.contains("contentDescription = hostLabel"),
+        )
+        assertTrue(
+            "ConnectionSetupView 主机 IP TextInputField 必须绑定 errorMessage = activeValidationError",
+            setupFieldBlock.contains("errorMessage = activeValidationError"),
+        )
+
+        val displayFieldBlock = displaySettingsSrc.substringAfter("TextInputField(").substringBefore("ActionButton(")
+        assertTrue(
+            "DisplaySettings 主机 IP TextInputField 必须绑定 contentDescription = hostLabel",
+            displayFieldBlock.contains("contentDescription = hostLabel"),
+        )
+        assertTrue(
+            "DisplaySettings 主机 IP TextInputField 必须绑定 errorMessage = hostError",
+            displayFieldBlock.contains("errorMessage = hostError"),
         )
     }
 

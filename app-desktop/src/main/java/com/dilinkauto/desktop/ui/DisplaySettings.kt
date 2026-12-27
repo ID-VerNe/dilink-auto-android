@@ -1,7 +1,6 @@
 package com.dilinkauto.desktop.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -12,9 +11,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -23,10 +20,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -105,7 +99,8 @@ internal fun DisplaySettingsView(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         SectionTitle("连接（改动需重连）")
-        Body("手机 IP 地址（与手机端 DiLink Auto 显示的地址一致）")
+        val hostLabel = "手机 IP 地址（与手机端 DiLink Auto 显示的地址一致）"
+        Body(hostLabel)
         Row(
             modifier = Modifier.widthIn(max = 520.dp).fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -117,8 +112,10 @@ internal fun DisplaySettingsView(
                     hostText = it
                     hostError = null
                 },
+                contentDescription = hostLabel,
                 placeholder = "例如 192.168.43.1",
                 isError = hostError != null,
+                errorMessage = hostError,
                 modifier = Modifier.weight(1f),
             )
             ActionButton(
@@ -140,19 +137,12 @@ internal fun DisplaySettingsView(
         SectionTitle("画质（改动需重连）")
         val dpiLabel = dpiOverrideLabel()
         Body(dpiLabel)
-        BasicTextField(
+        NumericTextField(
             value = dpiText,
-            onValueChange = { input -> dpiText = input.filter(Char::isDigit).take(3) },
-            singleLine = true,
-            textStyle = TextStyle(color = Palette.Text, fontSize = 13.sp),
-            cursorBrush = SolidColor(Palette.Accent),
-            modifier = Modifier
-                .widthIn(min = 72.dp, max = 140.dp)
-                .semantics { contentDescription = dpiLabel }
-                .clip(RoundedCornerShape(6.dp))
-                .background(Palette.InputSurface)
-                .border(1.dp, Palette.Border, RoundedCornerShape(6.dp))
-                .padding(horizontal = 10.dp, vertical = 8.dp),
+            onValueChange = { dpiText = it },
+            contentDescription = dpiLabel,
+            maxDigits = 3,
+            modifier = Modifier.widthIn(min = 72.dp, max = 140.dp),
         )
         CheckRow(
             label = "D3D11VA 硬解（不支持时自动回退软解）",

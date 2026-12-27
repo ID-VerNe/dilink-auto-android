@@ -116,16 +116,16 @@ class AudioPipelineTest {
             listOf(
                 "OMX.google.aac.encoder" to true,
                 "c2.android.aac.encoder" to true,
-                "OMX.qcom.audio.encoder.aac" to false
-            )
+                "OMX.qcom.audio.encoder.aac" to false,
+            ),
         )
         assertEquals(
             listOf(
                 "OMX.qcom.audio.encoder.aac",
                 "c2.android.aac.encoder",
-                "OMX.google.aac.encoder"
+                "OMX.google.aac.encoder",
             ),
-            ordered
+            ordered,
         )
     }
 
@@ -134,8 +134,8 @@ class AudioPipelineTest {
         val ordered = orderEncoderCandidates(
             listOf(
                 "OMX.qcom.audio.encoder.aac" to false,
-                "c2.qti.aac.encoder" to false
-            )
+                "c2.qti.aac.encoder" to false,
+            ),
         )
         assertEquals(listOf("c2.qti.aac.encoder", "OMX.qcom.audio.encoder.aac"), ordered)
     }
@@ -144,7 +144,7 @@ class AudioPipelineTest {
     fun softwareOnlyDevicesStillGetACandidateList() {
         // 纯软编设备不能让候选表变空 —— 逐个真尝试的循环至少要有一个能成功。
         val ordered = orderEncoderCandidates(
-            listOf("OMX.google.aac.encoder" to true, "c2.android.aac.encoder" to true)
+            listOf("OMX.google.aac.encoder" to true, "c2.android.aac.encoder" to true),
         )
         assertEquals(2, ordered.size)
         assertEquals("c2.android.aac.encoder", ordered.first())
@@ -267,12 +267,15 @@ class AudioPipelineTest {
         repeat(4) { i ->
             diag.onPaddedSilence(zero, 16)
             val line = diag.onEncoded(10)
-            if (i < 3) assertNull(line) else
+            if (i < 3) {
+                assertNull(line)
+            } else {
                 assertEquals(
                     "AudioDiag tx frames=4 allZeroPcm=4 encMin=10 encAvg=10 encMax=10 " +
                         "readZeroPad=4 realZero=0 readBytes=0",
                     line,
                 )
+            }
         }
         // 第二个窗口：全零 PCM 归零、字节数 20..23（avg = 86 / 4 = 21），
         // 真实读回的字节数按本窗口重新累计。
@@ -280,12 +283,15 @@ class AudioPipelineTest {
             diag.onRead(1024)
             diag.onRealPcm(real, 16)
             val line = diag.onEncoded(20 + i)
-            if (i < 3) assertNull(line) else
+            if (i < 3) {
+                assertNull(line)
+            } else {
                 assertEquals(
                     "AudioDiag tx frames=4 allZeroPcm=0 encMin=20 encAvg=21 encMax=23 " +
                         "readZeroPad=0 realZero=0 readBytes=4096",
                     line,
                 )
+            }
         }
         // 累计值跨窗口保留。
         assertEquals(4L, diag.allZeroPcmTotal)
@@ -431,6 +437,100 @@ class AudioPipelineTest {
             Regex("Audio: capture stopped \\(frames=[0-9]+, silence=[0-9]+\\)").containsMatchIn(line),
         )
         assertTrue(line, line.endsWith("readBytes=1474560"))
+    }
+
+    // ── 空闲休眠策略：按 AudioSendPacer 下一拍休眠，避免固定 1 ms 空唤醒 ──
+
+    @Test
+    fun idleSleepFallsBackToPollingWhenNextSlotIsAlreadyDue() {
+        val frameDuration = AudioSpec.DEFAULT.frameDurationNanos
+        val fallbackPoll = 1_000_000L
+        assertEquals(
+            fallbackPoll,
+            computeAudioIdleSleepNanos(
+                waitNanos = 0L,
+                maxSleepNanos = frameDuration,
+                fallbackPollNanos = fallbackPoll,
+            ),
+        )
+        assertEquals(
+            fallbackPoll,
+            computeAudioIdleSleepNanos(
+                waitNanos = -500_000L,
+                maxSleepNanos = frameDuration,
+                fallbackPollNanos = fallbackPoll,
+            ),
+        )
+    }
+
+    @Test
+    fun idleSleepParksForExactRemainingWaitWithinFrameBudget() {
+        val frameDuration = AudioSpec.DEFAULT.frameDurationNanos
+        val fallbackPoll = 1_000_000L
+        val midSlotWait = 12_345_678L
+        assertEquals(
+            midSlotWait,
+            computeAudioIdleSleepNanos(
+                waitNanos = midSlotWait,
+                maxSleepNanos = frameDuration,
+                fallbackPollNanos = fallbackPoll,
+            ),
+        )
+        assertEquals(
+            frameDuration,
+            computeAudioIdleSleepNanos(
+                waitNanos = frameDuration,
+                maxSleepNanos = frameDuration,
+                fallbackPollNanos = fallbackPoll,
+            ),
+        )
+    }
+
+    @Test
+    fun idleSleepClampsWaitToUpperBound() {
+        val frameDuration = AudioSpec.DEFAULT.frameDurationNanos
+        val fallbackPoll = 1_000_000L
+        assertEquals(
+            frameDuration,
+            computeAudioIdleSleepNanos(
+                waitNanos = frameDuration * 3L,
+                maxSleepNanos = frameDuration,
+                fallbackPollNanos = fallbackPoll,
+            ),
+        )
+    }
+
+    @Test
+    fun captureLoopParksUsingPacerWaitInsteadOfFixedIdleSleep() {
+        val source = readRepoFile("vd-server/src/main/java/com/dilinkauto/vdserver/AudioPipeline.kt")
+        val loopStart = source.indexOf("private fun captureLoop(")
+        assertTrue("找不到 AudioPipeline.captureLoop 定义", loopStart >= 0)
+        val loopEnd = source.indexOf("private fun queuePcm(", loopStart)
+        assertTrue("找不到 AudioPipeline.captureLoop 结束边界", loopEnd > loopStart)
+        val loopBody = source.substring(loopStart, loopEnd)
+
+        assertTrue(
+            "captureLoop 必须通过 computeAudioIdleSleepNanos 计算空闲休眠时长",
+            loopBody.contains("computeAudioIdleSleepNanos("),
+        )
+        assertTrue(
+            "captureLoop 必须查询 pacer.nanosUntilNextSlot(clockNanos())",
+            loopBody.contains("pacer.nanosUntilNextSlot(clockNanos())"),
+        )
+        assertFalse(
+            "captureLoop 不得回退为固定 LockSupport.parkNanos(IDLE_SLEEP_NANOS)",
+            loopBody.contains("LockSupport.parkNanos(IDLE_SLEEP_NANOS)"),
+        )
+    }
+
+    private fun readRepoFile(relativePath: String): String {
+        var dir: java.io.File? = java.io.File(".").absoluteFile
+        while (dir != null) {
+            val candidate = java.io.File(dir, relativePath)
+            if (candidate.isFile) return candidate.readText()
+            dir = dir.parentFile
+        }
+        error("找不到 $relativePath —— 测试工作目录：${java.io.File(".").absolutePath}")
     }
 
     /** 记录收到的 CONFIG / FRAME，用于纯 JVM 上的降级路径断言。 */

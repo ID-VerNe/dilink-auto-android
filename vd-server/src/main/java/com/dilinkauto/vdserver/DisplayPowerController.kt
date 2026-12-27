@@ -319,9 +319,6 @@ internal class DisplayPowerController(
      * 返回 `Unknown command: power-reset`。
      */
     private fun shellPowerOn() {
-        if (android.os.Build.VERSION.SDK_INT < 29) {
-            logErr("DisplayControl reflection failed on API < 29; shell fallback (cmd display power) is API 29+ and will NOT restore the panel")
-        }
         if (!powerResetSupported()) {
             logErr("cmd display power-reset is not supported on this ROM — physical panel may stay off")
             return
@@ -336,9 +333,6 @@ internal class DisplayPowerController(
 
     /** Shell 兜底熄屏：`cmd display power-off 0`（fire-and-forget，失败不影响清理流程）。 */
     private fun shellPowerOff() {
-        if (android.os.Build.VERSION.SDK_INT < 29) {
-            logErr("DisplayControl reflection failed on API < 29; shell fallback (cmd display power) is API 29+ and will NOT power the panel off")
-        }
         try {
             execShell("cmd display power-off 0")
         } catch (_: Exception) {}
