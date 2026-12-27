@@ -6,6 +6,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 import kotlin.math.pow
 
 /**
@@ -65,10 +66,93 @@ class CarThemeModeTest {
         assertContrastAtLeast(4.5, CarLight.onSurfaceVariant, CarLight.surface, "onSurfaceVariant/surface")
         assertContrastAtLeast(4.5, CarLight.onPrimary, CarLight.primary, "onPrimary/primary")
         assertContrastAtLeast(4.5, CarLight.onSurface, CarLightExtendedColors.navBarBackground, "onSurface/navBar")
+        assertContrastAtLeast(
+            4.5,
+            CarLight.onSurfaceVariant,
+            CarLightExtendedColors.navBarBackground,
+            "onSurfaceVariant/navBar",
+        )
+        assertContrastAtLeast(
+            4.5,
+            CarLight.onSurface,
+            CarLightExtendedColors.chipUnselected,
+            "onSurface/chipUnselected",
+        )
         assertContrastAtLeast(4.5, CarLight.onSurfaceVariant, CarLightExtendedColors.chipUnselected, "onSurfaceVariant/chipUnselected")
+        assertContrastAtLeast(
+            4.5,
+            CarLight.onSurface,
+            CarLightExtendedColors.cardElevated,
+            "onSurface/cardElevated",
+        )
+        assertContrastAtLeast(
+            4.5,
+            CarLight.onSurfaceVariant,
+            CarLightExtendedColors.cardElevated,
+            "onSurfaceVariant/cardElevated",
+        )
         assertContrastAtLeast(4.5, CarLightExtendedColors.warning, CarLight.surface, "warning/surface")
         assertContrastAtLeast(4.5, CarLightExtendedColors.success, CarLight.surface, "success/surface")
+        assertContrastAtLeast(4.5, CarLightExtendedColors.info, CarLight.surface, "info/surface")
+        assertContrastAtLeast(4.5, CarLight.onError, CarLight.error, "onError/error")
         assertContrastAtLeast(4.5, CarLight.error, CarLightExtendedColors.navBarBackground, "error/navBar")
+        assertContrastAtLeast(
+            3.0,
+            CarLightExtendedColors.pinned,
+            CarLightExtendedColors.navBarBackground,
+            "pinned/navBar",
+        )
+    }
+
+    @Test
+    fun uiSources_doNotUseLegacyDarkConstantsOrHardcodedWhite() {
+        val uiDir = resolveUiDir()
+        val ktFiles = uiDir.walkTopDown()
+            .filter { it.isFile && it.extension == "kt" }
+            .sortedBy { it.path }
+            .toList()
+        assertTrue("未找到任何 UI 源码文件：${uiDir.absolutePath}", ktFiles.isNotEmpty())
+
+        val legacyConstants = listOf(
+            "SuccessColor",
+            "WarningColor",
+            "InfoColor",
+            "PinnedColor",
+            "NavBarBackgroundColor",
+            "ChipUnselectedColor",
+            "CardElevatedColor",
+            "OutlineBorderColor",
+        )
+        val legacyRegex = Regex("\\b(${legacyConstants.joinToString("|")})\\b")
+        val whiteRegex = Regex("\\bColor\\.White\\b")
+
+        val violations = mutableListOf<String>()
+        for (file in ktFiles) {
+            val relative = file.relativeTo(uiDir).path.replace('\\', '/')
+            val content = file.readText()
+            legacyRegex.findAll(content).forEach { match ->
+                violations += "$relative 引用了已废弃深色常量 ${match.value}"
+            }
+            if (file.name != "CarTheme.kt") {
+                whiteRegex.findAll(content).forEach { _ ->
+                    violations += "$relative 硬编码了 Color.White（请改用自适应语义色）"
+                }
+            }
+        }
+        assertTrue(
+            "检测到日间浅色主题退化风险：\n${violations.joinToString("\n")}",
+            violations.isEmpty(),
+        )
+    }
+
+    private fun resolveUiDir(): File {
+        var dir: File? = File(".").absoluteFile
+        while (dir != null) {
+            val candidate = File(dir, "app-server/src/main/java/com/dilinkauto/server/ui")
+            if (candidate.isDirectory) return candidate
+            dir = dir.parentFile
+        }
+        error("找不到 app-server UI 源码目录 —— 测试工作目录：${File(".").absolutePath}")
     }
 
     private fun assertContrastAtLeast(minRatio: Double, fg: Color, bg: Color, label: String) {

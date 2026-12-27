@@ -192,30 +192,3 @@ val NavigationColor = Color(0xFF4CAF50)
 val MusicColor = Color(0xFFE91E63)
 val CommunicationColor = Color(0xFF2196F3)
 val OtherColor = Color(0xFF9E9E9E)
-
-// ── Semantic state colors (audit R3-DRY-06) ──
-// 新调用点请优先使用 MaterialTheme.carColors 下的自适应语义色。
-
-/** Streaming / success indicators (green). */
-val SuccessColor = Color(0xFF4CAF50)
-
-/** Connecting / pending / attention / dev-mode highlights (amber). */
-val WarningColor = Color(0xFFFFA726)
-
-/** Informational icon tint (blue). */
-val InfoColor = Color(0xFF64B5F6)
-
-/** Pinned-item icon tint (yellow). */
-val PinnedColor = Color(0xFFFFD54F)
-
-/** Chrome background of the persistent nav bars / now-playing bar — one step darker than [CarDark]'s background. */
-val NavBarBackgroundColor = Color(0xFF0A0E14)
-
-/** Unselected choice-chip container. */
-val ChipUnselectedColor = Color(0xFF21262D)
-
-/** Elevated card container used by the settings screen. */
-val CardElevatedColor = Color(0xFF1A2332)
-
-/** Unfocused text-field border. */
-val OutlineBorderColor = Color(UiPalette.OUTLINE)

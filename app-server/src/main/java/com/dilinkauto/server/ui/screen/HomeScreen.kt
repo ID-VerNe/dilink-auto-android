@@ -87,11 +87,8 @@ import com.dilinkauto.server.ui.LabeledSwitchRow
 import com.dilinkauto.server.ui.ScreenTitle
 import com.dilinkauto.server.ui.theme.CommunicationColor
 import com.dilinkauto.server.ui.theme.MusicColor
-import com.dilinkauto.server.ui.theme.NavBarBackgroundColor
 import com.dilinkauto.server.ui.theme.NavigationColor
 import com.dilinkauto.server.ui.theme.OtherColor
-import com.dilinkauto.server.ui.theme.OutlineBorderColor
-import com.dilinkauto.server.ui.theme.PinnedColor
 import com.dilinkauto.server.ui.theme.carColors
 import kotlinx.coroutines.delay
 import kotlin.math.max
@@ -615,7 +612,7 @@ fun AppTile(
                     modifier = Modifier.fillMaxSize(),
                 )
             }
-            // 置顶角标：深色圆底 + 琥珀色图钉，无需长按即可一眼识别置顶应用
+            // 置顶角标：自适应圆底 + 琥珀色图钉，无需长按即可一眼识别置顶应用
             if (data.isPinned) {
                 Box(
                     modifier = Modifier
@@ -623,14 +620,14 @@ fun AppTile(
                         .offset(x = 4.dp, y = (-4).dp)
                         .size(22.dp)
                         .clip(CircleShape)
-                        .background(NavBarBackgroundColor)
-                        .border(1.dp, OutlineBorderColor, CircleShape),
+                        .background(MaterialTheme.carColors.navBarBackground)
+                        .border(1.dp, MaterialTheme.carColors.outlineBorder, CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         imageVector = Icons.Default.PushPin,
                         contentDescription = stringResource(R.string.pinned_badge_desc),
-                        tint = PinnedColor,
+                        tint = MaterialTheme.carColors.pinned,
                         modifier = Modifier.size(13.dp),
                     )
                 }

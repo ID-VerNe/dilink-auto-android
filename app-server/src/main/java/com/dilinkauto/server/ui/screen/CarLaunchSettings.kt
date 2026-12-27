@@ -239,7 +239,7 @@ internal fun SettingSection(
             style = MaterialTheme.typography.bodySmall,
             lineHeight = 16.sp,
         )
-        // issue #202：越界回落对用户不可见的问题在这里补齐 —— 用 WarningColor 与普通
+        // issue #202：越界回落对用户不可见的问题在这里补齐 —— 用 MaterialTheme.carColors.warning 与普通
         // hint 区分开，明确"填的不是实际生效的那个数"。
         if (note != null) {
             Spacer(Modifier.height(4.dp))

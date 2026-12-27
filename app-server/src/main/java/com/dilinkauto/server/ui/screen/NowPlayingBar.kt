@@ -58,8 +58,6 @@ import androidx.compose.ui.zIndex
 import com.dilinkauto.protocol.MediaMetadata
 import com.dilinkauto.protocol.PlaybackState
 import com.dilinkauto.server.R
-import com.dilinkauto.server.ui.theme.NavBarBackgroundColor
-import com.dilinkauto.server.ui.theme.OutlineBorderColor
 import com.dilinkauto.server.ui.theme.carColors
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -224,7 +222,7 @@ fun NowPlayingOverlay(
                         .padding(horizontal = 16.dp, vertical = 12.dp)
                         .consumeOverlayPointers(),
                     shape = RoundedCornerShape(16.dp),
-                    color = NavBarBackgroundColor.copy(alpha = 0.95f),
+                    color = MaterialTheme.carColors.navBarBackground.copy(alpha = 0.95f),
                     shadowElevation = 6.dp,
                 ) {
                     NowPlayingBar(
@@ -254,7 +252,7 @@ private fun CollapsedMiniPlayerTab(
             .size(width = 56.dp, height = 48.dp)
             .consumeOverlayPointers(),
         shape = RoundedCornerShape(24.dp),
-        color = NavBarBackgroundColor.copy(alpha = 0.92f),
+        color = MaterialTheme.carColors.navBarBackground.copy(alpha = 0.92f),
         shadowElevation = 6.dp,
         onClick = onRestore,
     ) {
@@ -262,7 +260,7 @@ private fun CollapsedMiniPlayerTab(
             Icon(
                 imageVector = Icons.Default.MusicNote,
                 contentDescription = stringResource(R.string.now_playing_restore),
-                tint = if (isPlaying) MaterialTheme.colorScheme.primary else Color.White,
+                tint = if (isPlaying) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.size(26.dp),
             )
         }
@@ -285,7 +283,7 @@ private fun CompactMiniPlayer(
             .fillMaxWidth()
             .consumeOverlayPointers(),
         shape = RoundedCornerShape(16.dp),
-        color = NavBarBackgroundColor.copy(alpha = 0.94f),
+        color = MaterialTheme.carColors.navBarBackground.copy(alpha = 0.94f),
         shadowElevation = 6.dp,
     ) {
         Row(
@@ -311,7 +309,7 @@ private fun CompactMiniPlayer(
                 Text(
                     text = metadata.title,
                     style = MaterialTheme.typography.titleMedium,
-                    color = Color.White,
+                    color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -335,7 +333,7 @@ private fun CompactMiniPlayer(
                     Icon(
                         imageVector = Icons.Default.SkipNext,
                         contentDescription = stringResource(R.string.now_playing_next),
-                        tint = Color.White,
+                        tint = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.size(30.dp),
                     )
                 }
@@ -375,7 +373,7 @@ fun NowPlayingBar(
     onSeek: (Long) -> Unit = {},
     onCollapse: (() -> Unit)? = null,
     showProgress: Boolean = true,
-    backgroundColor: Color = NavBarBackgroundColor,
+    backgroundColor: Color = MaterialTheme.carColors.navBarBackground,
     modifier: Modifier = Modifier,
 ) {
     if (!showProgress) {
@@ -403,7 +401,7 @@ fun NowPlayingBar(
                 Text(
                     text = trackSummary,
                     style = MaterialTheme.typography.titleSmall,
-                    color = Color.White,
+                    color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -482,7 +480,7 @@ fun NowPlayingBar(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .background(MaterialTheme.carColors.navBarBackground)
+            .background(backgroundColor)
             .padding(horizontal = 24.dp, vertical = 12.dp),
     ) {
         Row(
@@ -520,7 +518,7 @@ fun NowPlayingBar(
                     Icon(
                         imageVector = Icons.Default.SkipPrevious,
                         contentDescription = stringResource(R.string.now_playing_previous),
-                        tint = Color.White,
+                        tint = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.size(32.dp),
                     )
                 }
@@ -538,7 +536,7 @@ fun NowPlayingBar(
                     Icon(
                         imageVector = Icons.Default.SkipNext,
                         contentDescription = stringResource(R.string.now_playing_next),
-                        tint = Color.White,
+                        tint = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.size(32.dp),
                     )
                 }
@@ -619,8 +617,8 @@ fun NowPlayingCollapsedChip(
             .clip(RoundedCornerShape(999.dp))
             .clickable(onClick = onExpand),
         shape = RoundedCornerShape(999.dp),
-        color = NavBarBackgroundColor,
-        border = BorderStroke(1.dp, OutlineBorderColor),
+        color = MaterialTheme.carColors.navBarBackground,
+        border = BorderStroke(1.dp, MaterialTheme.carColors.outlineBorder),
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
@@ -637,7 +635,7 @@ fun NowPlayingCollapsedChip(
                 Text(
                     text = label,
                     style = MaterialTheme.typography.labelLarge,
-                    color = Color.White,
+                    color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),
