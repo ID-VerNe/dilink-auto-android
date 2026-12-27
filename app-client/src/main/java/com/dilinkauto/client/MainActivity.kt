@@ -160,6 +160,7 @@ class MainActivity : ComponentActivity() {
                                 installStatus = installStatus,
                                 installStatusKind = installStatusKind,
                                 onDismissInstallStatus = { ConnectionService.clearInstallStatus() },
+                                onShareCarApk = { CarApkSharer.share(this@MainActivity) },
                             )
                             Screen.Allowlist -> AllowlistScreen(onBack = { navigation.back() })
                             Screen.Settings -> SettingsScreen(
@@ -191,6 +192,7 @@ class MainActivity : ComponentActivity() {
                                 },
                                 onDismissInstallStatus = { ConnectionService.clearInstallStatus() },
                                 onShareLogs = { LogSharer.share(this@MainActivity) },
+                                onShareCarApk = { CarApkSharer.share(this@MainActivity) },
                                 onHidePhoneScreen = {
                                     ConnectionService.setPhoneScreenHidden(this@MainActivity, hidden = true)
                                 },

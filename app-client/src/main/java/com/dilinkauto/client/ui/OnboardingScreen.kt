@@ -156,6 +156,7 @@ fun OnboardingScreen(
     installStatus: String,
     installStatusKind: InstallStatus? = null,
     onDismissInstallStatus: () -> Unit = {},
+    onShareCarApk: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val pkg = context.packageName
@@ -521,6 +522,7 @@ fun OnboardingScreen(
                         ipValidationError = null
                         onDismissInstallStatus()
                     },
+                    onShareCarApk = onShareCarApk,
                 )
             }
         }
