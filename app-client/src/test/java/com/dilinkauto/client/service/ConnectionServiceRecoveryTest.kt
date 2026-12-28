@@ -70,10 +70,17 @@ class ConnectionServiceRecoveryTest {
         }
     }
 
+    /** issue #538-b：代际与护栏统一收口到 SessionCleanupGate，注入一个已登记 [sessionId] 的闸门。 */
+    private fun acceptSession(service: ConnectionService, sessionId: Int) {
+        val gate = SessionCleanupGate()
+        gate.onSessionAccepted(sessionId)
+        setField(service, "sessionCleanupGate", gate)
+    }
+
     @Test
     fun `teardownFailedHandshake disconnects active session control connection`() = withLoopbackConnection { conn, disconnected ->
         val service = allocateService()
-        setField(service, "activeSessionId", 7)
+        acceptSession(service, 7)
         setField(service, "controlConnection", conn)
 
         service.teardownFailedHandshake(conn, sessionId = 7)
@@ -85,7 +92,7 @@ class ConnectionServiceRecoveryTest {
     @Test
     fun `teardownFailedHandshake ignores stale sessionId so newer session stays alive`() = withLoopbackConnection { newerConn, disconnected ->
         val service = allocateService()
-        setField(service, "activeSessionId", 8)
+        acceptSession(service, 8)
         setField(service, "controlConnection", newerConn)
 
         service.teardownFailedHandshake(newerConn, sessionId = 7)
