@@ -55,7 +55,6 @@ import java.util.concurrent.atomic.AtomicReference
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [29])
 class AllowlistIconUiTest {
-
     @get:Rule
     val composeRule = createComposeRule()
 
@@ -64,15 +63,31 @@ class AllowlistIconUiTest {
         return BitmapPainter(bmp.asImageBitmap())
     }
 
+    /** 受控等待：轮询重组/空闲，直到指定 testTag 的节点出现在语义树中（issue #544）。 */
+    private fun waitForTagPresent(tag: String) {
+        composeRule.waitUntil(timeoutMillis = WAIT_TIMEOUT_MS) {
+            composeRule.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    /** 受控等待：轮询重组/空闲，直到指定 testTag 的节点从语义树中消失（issue #544）。 */
+    private fun waitForTagAbsent(tag: String) {
+        composeRule.waitUntil(timeoutMillis = WAIT_TIMEOUT_MS) {
+            composeRule.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().isEmpty()
+        }
+    }
+
     @Test
     fun allowlistAppIconLoadsOffMainThreadAndRendersImage() {
-        val ioExecutor = Executors.newSingleThreadExecutor { runnable ->
-            Thread(runnable, "allowlist-ui-io-1")
-        }
+        val ioExecutor =
+            Executors.newSingleThreadExecutor { runnable ->
+                Thread(runnable, "allowlist-ui-io-1")
+            }
         try {
-            val cache = AllowlistIconCache<BitmapPainter>(
-                ioDispatcher = ioExecutor.asCoroutineDispatcher(),
-            )
+            val cache =
+                AllowlistIconCache<BitmapPainter>(
+                    ioDispatcher = ioExecutor.asCoroutineDispatcher(),
+                )
             val ranOnMainThread = AtomicBoolean(false)
             val loaderThread = AtomicReference<String?>(null)
             val loadCount = AtomicInteger(0)
@@ -118,15 +133,18 @@ class AllowlistIconUiTest {
 
     @Test
     fun allowlistAppIconReusesCachedPainterAcrossDisposalsWithZeroExtraLoads() {
-        val ioExecutor = Executors.newSingleThreadExecutor { runnable ->
-            Thread(runnable, "allowlist-ui-io-2")
-        }
+        val ioExecutor =
+            Executors.newSingleThreadExecutor { runnable ->
+                Thread(runnable, "allowlist-ui-io-2")
+            }
         try {
-            val cache = AllowlistIconCache<BitmapPainter>(
-                ioDispatcher = ioExecutor.asCoroutineDispatcher(),
-            )
+            val cache =
+                AllowlistIconCache<BitmapPainter>(
+                    ioDispatcher = ioExecutor.asCoroutineDispatcher(),
+                )
             val loadCount = AtomicInteger(0)
             val pkg = "com.example.music"
+            val imageTag = "$ALLOWLIST_ICON_IMAGE_TAG_PREFIX$pkg"
             var visible by mutableStateOf(true)
 
             composeRule.setContent {
@@ -144,23 +162,18 @@ class AllowlistIconUiTest {
                 }
             }
 
-            composeRule.waitUntil(timeoutMillis = WAIT_TIMEOUT_MS) {
-                composeRule
-                    .onAllNodesWithTag("$ALLOWLIST_ICON_IMAGE_TAG_PREFIX$pkg", useUnmergedTree = true)
-                    .fetchSemanticsNodes()
-                    .isNotEmpty()
-            }
+            waitForTagPresent(imageTag)
             assertEquals(1, loadCount.get())
 
-            // 模拟滚出屏幕再滚回屏幕：应同步命中缓存，零额外加载且首帧直接绘制 Image
-            visible = false
-            composeRule.waitForIdle()
-            visible = true
+            // 模拟滚出屏幕再滚回屏幕：应同步命中缓存，零额外加载且首帧直接绘制 Image。
+            // 状态切换统一经 runOnUiThread 提交，并以节点消失/出现作为切换已生效的判据（issue #544）。
+            composeRule.runOnUiThread { visible = false }
+            waitForTagAbsent(imageTag)
+            composeRule.runOnUiThread { visible = true }
+            waitForTagPresent(imageTag)
             composeRule.waitForIdle()
 
-            composeRule
-                .onNodeWithTag("$ALLOWLIST_ICON_IMAGE_TAG_PREFIX$pkg", useUnmergedTree = true)
-                .assertIsDisplayed()
+            composeRule.onNodeWithTag(imageTag, useUnmergedTree = true).assertIsDisplayed()
             assertEquals(1, loadCount.get())
         } finally {
             ioExecutor.shutdownNow()
@@ -169,15 +182,18 @@ class AllowlistIconUiTest {
 
     @Test
     fun allowlistAppIconMissingPackageShowsFallbackOnceAndCachesSentinel() {
-        val ioExecutor = Executors.newSingleThreadExecutor { runnable ->
-            Thread(runnable, "allowlist-ui-io-3")
-        }
+        val ioExecutor =
+            Executors.newSingleThreadExecutor { runnable ->
+                Thread(runnable, "allowlist-ui-io-3")
+            }
         try {
-            val cache = AllowlistIconCache<BitmapPainter>(
-                ioDispatcher = ioExecutor.asCoroutineDispatcher(),
-            )
+            val cache =
+                AllowlistIconCache<BitmapPainter>(
+                    ioDispatcher = ioExecutor.asCoroutineDispatcher(),
+                )
             val loadCount = AtomicInteger(0)
             val pkg = "com.example.missing"
+            val fallbackTag = "$ALLOWLIST_ICON_FALLBACK_TAG_PREFIX$pkg"
             var visible by mutableStateOf(true)
 
             composeRule.setContent {
@@ -199,20 +215,17 @@ class AllowlistIconUiTest {
                 cache.lookup(pkg) == AllowlistIconCache.LookupResult.Missing
             }
 
-            composeRule
-                .onNodeWithTag("$ALLOWLIST_ICON_FALLBACK_TAG_PREFIX$pkg", useUnmergedTree = true)
-                .assertIsDisplayed()
+            composeRule.onNodeWithTag(fallbackTag, useUnmergedTree = true).assertIsDisplayed()
             assertEquals(1, loadCount.get())
 
-            // 重新进入组合时直接命中 Missing 哨兵，不再重复调用 loader
-            visible = false
-            composeRule.waitForIdle()
-            visible = true
+            // 重新进入组合时直接命中 Missing 哨兵，不再重复调用 loader（状态切换经 runOnUiThread）
+            composeRule.runOnUiThread { visible = false }
+            waitForTagAbsent(fallbackTag)
+            composeRule.runOnUiThread { visible = true }
+            waitForTagPresent(fallbackTag)
             composeRule.waitForIdle()
 
-            composeRule
-                .onNodeWithTag("$ALLOWLIST_ICON_FALLBACK_TAG_PREFIX$pkg", useUnmergedTree = true)
-                .assertIsDisplayed()
+            composeRule.onNodeWithTag(fallbackTag, useUnmergedTree = true).assertIsDisplayed()
             assertEquals(1, loadCount.get())
         } finally {
             ioExecutor.shutdownNow()
@@ -221,9 +234,10 @@ class AllowlistIconUiTest {
 
     @Test
     fun allowlistAppIconDisposalCancelsInFlightLoadWithoutCachingMissingSentinel() {
-        val ioExecutor = Executors.newSingleThreadExecutor { runnable ->
-            Thread(runnable, "allowlist-ui-io-4")
-        }
+        val ioExecutor =
+            Executors.newSingleThreadExecutor { runnable ->
+                Thread(runnable, "allowlist-ui-io-4")
+            }
         val blockerStarted = CountDownLatch(1)
         val releaseBlocker = CountDownLatch(1)
         try {
@@ -234,9 +248,10 @@ class AllowlistIconUiTest {
             }
             assertTrue(blockerStarted.await(WAIT_TIMEOUT_MS, TimeUnit.MILLISECONDS))
 
-            val cache = AllowlistIconCache<BitmapPainter>(
-                ioDispatcher = ioExecutor.asCoroutineDispatcher(),
-            )
+            val cache =
+                AllowlistIconCache<BitmapPainter>(
+                    ioDispatcher = ioExecutor.asCoroutineDispatcher(),
+                )
             val loadCount = AtomicInteger(0)
             val pkg = "com.example.fastfling"
             var visible by mutableStateOf(true)
@@ -258,7 +273,8 @@ class AllowlistIconUiTest {
             composeRule.waitForIdle()
 
             // 在 IO 线程开始执行加载前移除组件，模拟快速滑动离屏
-            visible = false
+            composeRule.runOnUiThread { visible = false }
+            waitForTagAbsent("$ALLOWLIST_ICON_FALLBACK_TAG_PREFIX$pkg")
             composeRule.waitForIdle()
 
             releaseBlocker.countDown()
@@ -274,13 +290,8 @@ class AllowlistIconUiTest {
             )
 
             // 后续重新滑回屏幕时仍可正常加载并显示图标
-            visible = true
-            composeRule.waitUntil(timeoutMillis = WAIT_TIMEOUT_MS) {
-                composeRule
-                    .onAllNodesWithTag("$ALLOWLIST_ICON_IMAGE_TAG_PREFIX$pkg", useUnmergedTree = true)
-                    .fetchSemanticsNodes()
-                    .isNotEmpty()
-            }
+            composeRule.runOnUiThread { visible = true }
+            waitForTagPresent("$ALLOWLIST_ICON_IMAGE_TAG_PREFIX$pkg")
             assertEquals(1, loadCount.get())
         } finally {
             releaseBlocker.countDown()
@@ -300,26 +311,30 @@ class AllowlistIconUiTest {
         for (i in 0 until count) {
             val pkg = "com.example.allowlist.app%03d".format(i)
             val label = "AllowApp %03d".format(i)
-            val appInfo = ApplicationInfo().apply {
-                packageName = pkg
-                nonLocalizedLabel = label
-            }
-            val activityInfo = ActivityInfo().apply {
-                packageName = pkg
-                name = "$pkg.MainActivity"
-                applicationInfo = appInfo
-                nonLocalizedLabel = label
-            }
-            val pkgInfo = PackageInfo().apply {
-                packageName = pkg
-                applicationInfo = appInfo
-                activities = arrayOf(activityInfo)
-            }
+            val appInfo =
+                ApplicationInfo().apply {
+                    packageName = pkg
+                    nonLocalizedLabel = label
+                }
+            val activityInfo =
+                ActivityInfo().apply {
+                    packageName = pkg
+                    name = "$pkg.MainActivity"
+                    applicationInfo = appInfo
+                    nonLocalizedLabel = label
+                }
+            val pkgInfo =
+                PackageInfo().apply {
+                    packageName = pkg
+                    applicationInfo = appInfo
+                    activities = arrayOf(activityInfo)
+                }
             shadowPm.installPackage(pkgInfo)
-            val resolveInfo = ResolveInfo().apply {
-                this.activityInfo = activityInfo
-                nonLocalizedLabel = label
-            }
+            val resolveInfo =
+                ResolveInfo().apply {
+                    this.activityInfo = activityInfo
+                    nonLocalizedLabel = label
+                }
             @Suppress("DEPRECATION")
             shadowPm.addResolveInfoForIntent(launcherIntent, resolveInfo)
             shadowPm.setApplicationIcon(
