@@ -20,11 +20,15 @@ package com.dilinkauto.protocol
  * @property maxPerWindow 窗口内允许放行的最大次数。
  * @property grantsMs 窗口内已放行的请求时刻（`elapsedRealtime` 毫秒）。按 `tryAcquire` 的调用
  *   时序依次追加，故天然按时间戳升序；长度 ≤ [maxPerWindow]。
+ * @property sendDropsGrantsMs issue #534：`sendDrops` 来源已放行的时刻，与 [grantsMs] **分开
+ *   计数**——丢帧是拥塞的产物，它的授予不写进共享窗口，也不占 `car request` / `bitrate drop`
+ *   的窗口名额。
  */
 data class SyncRequestGate(
     val windowMs: Long = VideoConfig.SYNC_FRAME_REQUEST_WINDOW_MS,
     val maxPerWindow: Int = VideoConfig.SYNC_FRAME_REQUEST_MAX_PER_WINDOW,
     val grantsMs: List<Long> = emptyList(),
+    val sendDropsGrantsMs: List<Long> = emptyList(),
 ) {
     /**
      * 尝试在 [nowMs] 放行一次请求。纯函数：无论放行还是拒绝都不修改自身。
@@ -36,4 +40,32 @@ data class SyncRequestGate(
         if (inWindow.size >= maxPerWindow) return null
         return copy(grantsMs = inWindow + nowMs)
     }
+
+    /**
+     * issue #534：尝试放行一次 **`sendDrops` 来源**的 IDR 请求（丢帧驱动的补帧，候选 A + D）。
+     *
+     * 现场（issue #534，3h10m 长会话三次 6–13s 冻结）：旧实现每次 `stats.dropped > 0` 都与
+     * `car request` 共用 [tryAcquire] 的 1000ms/2 窗口 —— 拥塞期 sendDrops 每拍刷满窗口
+     * （session #9 限流 372 条里 sendDrops 367、car request 3），车机显式请求反被吞；偶发
+     * 放行的 sendDrops IDR 又在 q=8 的满队列里生成 26–94KB 关键帧、驱逐 P 帧 → 继续丢帧。
+     *
+     * 规则：
+     *  - 拥塞期不发：[queued]（发送队列深度）`> 0` 直接拒绝；队列排空后才补；
+     *  - 合并：距最近一次**任意来源**授予（[latestGrantMs]）不足一个窗口拒绝，
+     *    即至多 1 个窗口 1 次 sendDrops 授予；
+     *  - 分开计数（D）：授予只追加到 [sendDropsGrantsMs]，不写 [grantsMs]，不占
+     *    `car request` / `bitrate drop` 的窗口名额；[tryAcquire] 的既有语义不变。
+     *
+     * @return 放行时返回新状态；拥塞或冷却未满时返回 `null`。
+     */
+    fun tryAcquireSendDrops(nowMs: Long, queued: Int): SyncRequestGate? {
+        val lastGrant = latestGrantMs()
+        val allowed = queued <= 0 && (lastGrant == null || nowMs - lastGrant >= windowMs)
+        if (!allowed) return null
+        val kept = sendDropsGrantsMs.filter { nowMs - it < windowMs }
+        return copy(sendDropsGrantsMs = kept + nowMs)
+    }
+
+    /** 最近一次**任意来源**（共享窗口或 sendDrops）的授予时刻；从未授予返回 `null`。 */
+    fun latestGrantMs(): Long? = (grantsMs + sendDropsGrantsMs).maxOrNull()
 }

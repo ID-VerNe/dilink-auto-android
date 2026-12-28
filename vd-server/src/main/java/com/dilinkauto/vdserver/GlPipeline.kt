@@ -208,6 +208,12 @@ internal class GlPipeline(
         var texUpdates = 0L
         var swapFails = 0L
         var sendDrops = 0L
+        // issue #534：拥塞期丢过帧、尚未补上 IDR 的记账。丢帧当拍不再立刻要 IDR，
+        // 等发送队列排空（q==0）且距最近一次任意授予满一个窗口后合并补一次（候选 A）。
+        var sendDropsPendingIdr = false
+        // issue #534：sendDrops 降权日志（IDR request suppressed）的上次打印时刻；
+        // 冷却期每拍都过闸门，日志按一个窗口节流，不再像旧实现那样每拍刷一条限流日志。
+        var lastSendDropsLogMs = 0L
         var lastWriteMs = 0L
         // issue #203：连续「有内容但仍未达目标帧率」的窗口数（到 FPS_MISS_WARN_WINDOWS 打一条 W）。
         var fpsMissWindows = 0L
@@ -321,14 +327,44 @@ internal class GlPipeline(
                         if (adaptive.onFrameWritten(stats.maxWriteNanos)) {
                             applyBitrate(encoder, adaptive.currentBitrate)
                             if (adaptive.needsSyncFrame) {
-                                requestSyncFrameThrottled(encoder, "bitrate drop")
+                                if (requestSyncFrameThrottled(encoder, "bitrate drop")) sendDropsPendingIdr = false
                                 adaptive.onBitrateApplied()
                             }
                         }
                     }
                     if (plan.applyAdaptiveBitrate && stats.dropped > 0) {
+                        // issue #534：丢帧本身是拥塞的产物——旧实现在这里当拍就
+                        // `requestSyncFrameThrottled("sendDrops")`，与 `car request` 共用 1000ms/2
+                        // 窗口，拥塞期每拍刷满窗口、吞掉车机显式请求，放行的 IDR 又往满队列里塞
+                        // 26–94KB 关键帧驱逐 P 帧（正反馈）。现在只记账，等队列排空后合并补一次。
                         sendDrops += stats.dropped
-                        requestSyncFrameThrottled(encoder, "sendDrops")
+                        sendDropsPendingIdr = true
+                    }
+                    // issue #534（A + D）：sendDrops 来源走 SyncRequestGate 的独立计数入口
+                    // tryAcquireSendDrops —— 拥塞期（queued > 0）静默拒绝、不占 car request 的
+                    // 窗口名额；队列排空且距最近一次任意授予满一个窗口才合并补 1 次。
+                    // 丢帧是拥塞的产物，不能与车机显式请求同权（session #9 限流 372 条里
+                    // sendDrops 367 条、car request 3 条，且偶发放行的 IDR 在 q=8 时生成
+                    // 26–94KB 关键帧驱逐 P 帧 → 正反馈）。
+                    if (plan.applyAdaptiveBitrate && sendDropsPendingIdr) {
+                        val now = SystemClock.elapsedRealtime()
+                        val queuedNow = sender.queued
+                        val next = syncRequestGate.tryAcquireSendDrops(now, queuedNow)
+                        if (next != null) {
+                            syncRequestGate = next
+                            requestSyncFrame(encoder)
+                            sendDropsPendingIdr = false
+                            PipeLog.log("Pipeline: IDR requested (sendDrops, coalesced; q=$queuedNow)")
+                        } else if (queuedNow == 0 &&
+                            now - lastSendDropsLogMs >= VideoConfig.SYNC_FRAME_REQUEST_WINDOW_MS
+                        ) {
+                            lastSendDropsLogMs = now
+                            val lastGrant = syncRequestGate.latestGrantMs()
+                            PipeLog.log(
+                                "Pipeline: IDR request suppressed (sendDrops, coalesced, last grant " +
+                                    "${lastGrant?.let { now - it } ?: -1L}ms ago, q=$queuedNow)",
+                            )
+                        }
                     }
                 }
                 // 车机端报告参考链断裂（issue #9）：它那边已经在丢 P 帧等 IDR 了，
@@ -339,6 +375,8 @@ internal class GlPipeline(
                 // 里的计数与真实 IDR 数（22 vs 车机侧 0x33=22，其中 1 次并未产生 IDR）对不上。
                 if (plan.consumeSyncRequest && consumeSyncRequest()) {
                     if (requestSyncFrameThrottled(encoder, "car request")) {
+                        // issue #534：车机显式请求已兑现，同一个 IDR 会修复参考链，待补的丢帧记账清零。
+                        sendDropsPendingIdr = false
                         PipeLog.log("Pipeline: car requested IDR (granted)")
                     }
                 }
@@ -447,7 +485,8 @@ internal class GlPipeline(
      * 间隔，会吞掉「刚恢复又断链」的二次请求，车机因此干等 3s 自然 GOP（issue #163 实测
      * 冻结 2894ms）；滑动窗口允许窗口内放行 2 次，既补二次缺口又不放开 IDR 风暴。
      *
-     * @param reason 触发来源（日志用）：`car request` / `sendDrops` / `bitrate drop`。
+     * @param reason 触发来源（日志用）：`car request` / `bitrate drop`。`sendDrops` 自
+     *   issue #534 起改走 [SyncRequestGate.tryAcquireSendDrops] 的独立计数入口，不再进入本入口。
      * @return true 表示本次**真的**调用了 encoder.setParameters（授予）；false 表示被
      *   本闸门拒绝（此时留一条节流日志，不再静默 return）。
      */
@@ -455,7 +494,8 @@ internal class GlPipeline(
         val now = SystemClock.elapsedRealtime()
         val next = syncRequestGate.tryAcquire(now)
         if (next == null) {
-            val lastGrant = syncRequestGate.grantsMs.lastOrNull()
+            // issue #534：last grant 取任意来源（含 sendDrops 的独立计数），与冷却判定同源。
+            val lastGrant = syncRequestGate.latestGrantMs()
             PipeLog.log(
                 "Pipeline: IDR request throttled ($reason, window ${VideoConfig.SYNC_FRAME_REQUEST_WINDOW_MS}ms/" +
                     "${VideoConfig.SYNC_FRAME_REQUEST_MAX_PER_WINDOW} grants, last grant ${lastGrant?.let { now - it } ?: -1L}ms ago)",
