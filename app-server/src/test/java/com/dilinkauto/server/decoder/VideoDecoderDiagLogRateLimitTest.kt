@@ -121,7 +121,8 @@ class VideoDecoderDiagLogRateLimitTest {
             "断链行必须标 queueFullP 且带 queue=：${gapLines()}",
             gapLines().isNotEmpty() &&
                 gapLines().all {
-                    it.contains("src=$DIAG_SRC_QUEUE_FULL_P") && it.contains("queue=${VideoDecoder.FRAME_QUEUE_CAPACITY}")
+                    it.contains("src=$DIAG_SRC_QUEUE_FULL_P") &&
+                        it.contains("queue=${VideoDecoder.FRAME_QUEUE_CAPACITY}")
                 },
         )
     }
