@@ -4,7 +4,6 @@ import android.media.MediaCodec
 import android.media.MediaFormat
 import android.os.Process
 import android.os.SystemClock
-
 import android.util.Log
 import android.view.Surface
 import com.dilinkauto.protocol.BlackScreenDetector
@@ -83,6 +82,7 @@ class VideoDecoder {
     private var feedThread: Thread? = null
     internal val running = AtomicBoolean(false)
     val isRunning: Boolean get() = running.get()
+
     // 容量见 FRAME_QUEUE_CAPACITY（issue #163：与 FeedBurst.MAX_FRAMES_PER_ROUND 对齐）。
     private val frameQueue = ArrayBlockingQueue<FrameData>(FRAME_QUEUE_CAPACITY)
 
@@ -130,6 +130,7 @@ class VideoDecoder {
     // before start() is called or while the queue is full.
     @Volatile
     private var configData: ByteArray? = null
+
     /**
      * 停播期缓存的 IDR（带 codec 代次，issue #216）。
      *
@@ -208,6 +209,19 @@ class VideoDecoder {
      * 没进队列，不会占满 8 槽、也不会挤掉关键帧。`internal` 供行为级单测观察。
      */
     internal var resyncSkippedFrames = 0L
+
+    /**
+     * 微重同步丢弃日志出口（issue #535）：时间窗口限流 + 行内 `src=` / `suppressed=`。
+     * 原来四处日志条件是「小计数 / 计数取模」，现场 13 次断链的丢弃计数全落进缝隙，
+     * 原始 `Queue full` / `Resync dropped` 一行没留下。
+     */
+    private val diagDropLog = DiagDropLogger(clock = { diagClockMs() }, emitW = { logW(it) })
+
+    /**
+     * 限流器时钟（毫秒）。默认 `System.nanoTime()`：本地单测的 android.jar 桩把
+     * `SystemClock.elapsedRealtime()` 固定返回 0，窗口永远不前进；单测可替换为假时钟。
+     */
+    internal var diagClockMs: () -> Long = { TimeUnit.NANOSECONDS.toMillis(System.nanoTime()) }
 
     /**
      * 当前接收队列里的帧数（只读）。仅用于行为级单测断言「重同步期的 P 帧没有入队」，
@@ -327,12 +341,16 @@ class VideoDecoder {
      *
      * @param coldStart 冷启动（新 codec 没有可复用参考帧）传 `true`：只等待首个 IDR，
      *   使用单独的日志措辞，避免回签时被误判成真实断链。
+     * @param src 本次缺口的触发来源（issue #535，如 `queueFullP` / `queueEvict` /
+     *   `inputFail` / `linkGap`），随 `Reference chain broken` 行一起打出，让每次断链自解释。
      * @return 本次调用是否真的发出了 IDR 请求（首次缺口）。冷启动依赖这个返回值区分
      *   「我请求了」与「已经在等 IDR」，避免重复占用 `SyncRequestGate` 名额。
      */
-    internal fun noteGap(coldStart: Boolean = false): Boolean {
+    internal fun noteGap(coldStart: Boolean = false, src: String = DIAG_SRC_UNKNOWN): Boolean {
         if (!resync.onGap()) return false
-        val detail = "${intake.snapshot().dropped} drops, $inputFailCount inputFails"
+        val snap = intake.snapshot()
+        val source = if (coldStart) DIAG_SRC_COLD_START else src
+        val detail = "${snap.dropped} drops, $inputFailCount inputFails, src=$source, queue=${frameQueue.size}"
         if (coldStart) {
             logW("冷启动：等待首个 IDR（$detail）")
         } else {
@@ -397,7 +415,10 @@ class VideoDecoder {
                 logW("fps $fps out of range — coerced to $effectiveFps")
             }
 
-            log("Starting decoder: ${width}x${height} @${effectiveFps}fps, cached config=${configData != null}, queued=${frameQueue.size}")
+            log(
+                "Starting decoder: ${width}x$height @${effectiveFps}fps, " +
+                    "cached config=${configData != null}, queued=${frameQueue.size}",
+            )
 
             // Re-arm the black-screen detector: a fresh stream gets a fresh chance, and
             // the "escalate once" latch must not survive into the new session.
@@ -412,6 +433,8 @@ class VideoDecoder {
             renderStall.reset()
             // 停顿分级同样重新起算（issue #200）。
             stallEscalation.reset()
+            // 限流窗口随会话重新起算：新会话的首条丢弃日志不被上一个会话的时间窗压掉（issue #535）。
+            diagDropLog.reset()
             resyncSkippedFrames = 0L
 
             // Re-check `running` AFTER creating the codec (audit S-08): a
@@ -452,7 +475,10 @@ class VideoDecoder {
             outputSurfaceValid = true
             // 新解码器实例还没有在它绑定的 Surface 上出过帧（issue #198）。
             framesRenderedOnSurface = 0
-            log("MediaCodec created: codec generation=$generation name=${newCodec.name} dims=${width}x${height} operatingRate=$effectiveFps")
+            log(
+                "MediaCodec created: codec generation=$generation name=${newCodec.name} " +
+                    "dims=${width}x$height operatingRate=$effectiveFps",
+            )
 
             renderCount = 0
             inputFailCount = 0
@@ -502,7 +528,7 @@ class VideoDecoder {
                         is CachedKeyFrameStore.TakeResult.Reusable -> {
                             log(
                                 "Feeding cached KEYFRAME for cold-start reference " +
-                                    "(${cached.entry.data.size} bytes, codec generation=${cached.entry.generation})"
+                                    "(${cached.entry.data.size} bytes, codec generation=${cached.entry.generation})",
                             )
                             // issue #205：补喂的是「已接收」的帧（start() 里播种），成功记 fed、
                             // 失败记 drop。以前这里既不记 fed 也不记 drop，正是差 5 的来源。
@@ -519,7 +545,7 @@ class VideoDecoder {
                             // 新 CONFIG 已经就位，但参考帧属于另一代 codec：直接作废并平账。
                             logW(
                                 "Discarding cached KEYFRAME from codec generation=${cached.entry.generation} " +
-                                    "(current generation=$generation) — waiting for a new IDR"
+                                    "(current generation=$generation) — waiting for a new IDR",
                             )
                             // 缓存 IDR 从未进入活着的解码器，走停播期分项（issue #229）。
                             intake.onKeyDroppedBeforeStart()
@@ -555,7 +581,7 @@ class VideoDecoder {
                     // 4 槽接收队列因此没有任何突发余量；关键帧/积压帧一突发就丢帧，丢帧又触发
                     // 「等下一个 IDR」的重同步，画面冻结数秒。下面先把单帧处理抽成函数，
                     // 再按 FeedBurst 的上限一轮排空队列，用满解码器输入能力
-                    //（实测 decodeMs≈21.5ms/30 帧，远快于 30fps 输入）。
+                    // （实测 decodeMs≈21.5ms/30 帧，远快于 30fps 输入）。
                     var skipCount = 0L
 
                     fun feedOne(frame: FrameData) {
@@ -580,9 +606,7 @@ class VideoDecoder {
                             skipCount++
                             // 拒喂的帧同样是「已接收、未喂入」，必须记丢（issue #205）。
                             intake.onDropped(isKey)
-                            if (skipCount <= 5 || skipCount % 30 == 0L) {
-                                logW("Resync: skipping P-frame #$skipCount until next IDR")
-                            }
+                            diagDropLog.feedSkip(skipCount)
                             return
                         }
                         if (skipCount > 0) {
@@ -668,7 +692,7 @@ class VideoDecoder {
                             when (r.level) {
                                 StallEscalationPolicy.Level.GAP -> {
                                     logDiagW("LINK GAP ${r.gapMs}ms — no render advance (renders=$renderCount recv=${tick.received} fed=${tick.fed} drops=${tick.dropped} queue=${frameQueue.size} ctrlSilent=$ctrlSilent) — pre-arming resync + one IDR request")
-                                    noteGap()
+                                    noteGap(src = DIAG_SRC_LINK_GAP)
                                 }
                                 StallEscalationPolicy.Level.STALLED ->
                                     logDiagW("STALLED ${r.gapMs}ms — still no render advance (renders=$renderCount recv=${tick.received} fed=${tick.fed} drops=${tick.dropped} inputFails=$inputFailCount queue=${frameQueue.size} ctrlSilent=$ctrlSilent resync=${resync.awaitingIdr})")
@@ -748,7 +772,7 @@ class VideoDecoder {
                 // 仅在重试耗尽且连续失败达到阈值时，才确认丢帧打断参考链并进入重同步，
                 // 避免偶发的抖动导致长时间冻屏。
                 if (VideoDecoderStallPolicy.shouldTriggerGap(flags, consecutiveDrops)) {
-                    noteGap()
+                    noteGap(src = DIAG_SRC_INPUT_FAIL)
                 }
                 if (consecutiveDrops <= 3 || consecutiveDrops % 10 == 0) {
                     logW("dequeueInputBuffer failed: consecutiveDrops=$consecutiveDrops, size=${data.size}, flags=$flags")
@@ -886,9 +910,7 @@ class VideoDecoder {
             // 入口丢弃同样要销账（issue #205）：`resyncSkippedFrames` 是独立口径，
             // 但它必须同时体现为总账里的一次丢弃，否则 recv 会永远领先 fed+drop。
             intake.onDropped(isKey = false)
-            if (resyncSkippedFrames <= 5 || resyncSkippedFrames % 60 == 0L) {
-                logW("Resync: dropped P-frame at receive #$resyncSkippedFrames until next IDR (receive=$receivedNow queue=${frameQueue.size})")
-            }
+            diagDropLog.resyncRecv(resyncSkippedFrames, receivedNow, frameQueue.size)
             return
         }
         val frame = FrameData(isConfig, isKey, data)
@@ -903,10 +925,8 @@ class VideoDecoder {
                 val droppedNow = intake.snapshot()
                 // 被驱逐的帧（无论是 P 还是关键帧）都在参考链上留了洞：
                 // 进入重同步，队列里剩余的陈旧 P 帧一律不喂。
-                noteGap()
-                if (droppedNow.dropped <= 3 || droppedNow.dropped % 60 == 0L) {
-                    logW("Queue full — evicted for KEYFRAME #${droppedNow.dropped} (keys_dropped=${droppedNow.keyDropped})")
-                }
+                noteGap(src = DIAG_SRC_QUEUE_EVICT)
+                diagDropLog.queueEvict(droppedNow.dropped, droppedNow.keyDropped)
                 if (evicted == null) break
             }
             return
@@ -916,11 +936,9 @@ class VideoDecoder {
         if (!frameQueue.offer(frame)) {
             intake.onDropped(isKey = false)
             // 丢 P 帧 = 参考链有洞，后续 P 帧不可信 → 重同步到下一个 IDR。
-            noteGap()
+            noteGap(src = DIAG_SRC_QUEUE_FULL_P)
             val droppedNow = intake.snapshot()
-            if (droppedNow.dropped <= 5 || droppedNow.dropped % 60 == 0L) {
-                logW("Queue full — dropped incoming P-frame #${droppedNow.dropped} (receive=$receivedNow)")
-            }
+            diagDropLog.queueFullP(droppedNow.dropped, receivedNow)
         }
     }
 
@@ -1008,7 +1026,9 @@ class VideoDecoder {
             val thread = feedThread
             feedThread = null
             thread?.interrupt()
-            try { thread?.join(2000) } catch (_: InterruptedException) {}
+            try {
+                thread?.join(2000)
+            } catch (_: InterruptedException) {}
 
             if (thread != null && thread.isAlive) {
                 // The feed thread is wedged in a native MediaCodec call. It still
@@ -1105,7 +1125,7 @@ class VideoDecoder {
         }
     }
 
-companion object {
+    companion object {
         private const val TAG = "VideoDecoder"
 
         /**

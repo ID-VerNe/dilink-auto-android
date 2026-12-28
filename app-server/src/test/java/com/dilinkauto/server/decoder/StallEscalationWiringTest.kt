@@ -44,8 +44,8 @@ class StallEscalationWiringTest {
             .substringAfter("StallEscalationPolicy.Level.GAP")
             .substringBefore("StallEscalationPolicy.Level.STALLED")
         assertTrue(
-            "GAP 分支必须调用 noteGap()（预置 awaitingIdr + 经 SyncRequestGate 索要一次 IDR）",
-            gapBranch.contains("noteGap()"),
+            "GAP 分支必须调用 noteGap(src = ...)（预置 awaitingIdr + 经 SyncRequestGate 索要一次 IDR；issue #535 起带触发来源）",
+            gapBranch.contains("noteGap(src = DIAG_SRC_LINK_GAP)"),
         )
         assertFalse(
             "视频层不得自己发 REQUEST_SYNC_FRAME —— 绕过 SyncRequestGate 会回到 issue #70 的 IDR 风暴",
