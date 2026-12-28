@@ -10,6 +10,7 @@ import android.os.SystemClock
 import android.util.Log
 import com.dilinkauto.protocol.AUDIO_JITTER_BUFFER_DEFAULT_MS
 import com.dilinkauto.protocol.AudioJitterBuffer
+import com.dilinkauto.protocol.AudioJitterOverflowPolicy
 import com.dilinkauto.protocol.AudioPayload
 import java.nio.ByteBuffer
 import java.util.concurrent.atomic.AtomicBoolean
@@ -53,6 +54,17 @@ class AudioPlayer(
      * 构造参数 + 常量默认值。
      */
     private val bufferMs: Int = AUDIO_JITTER_BUFFER_DEFAULT_MS,
+    /**
+     * 抖动缓冲满时的溢出策略（issue #536）。默认 [AudioJitterOverflowPolicy.DROP_NEWEST]：
+     * 丢刚到的帧、保时间轴连续（队首始终是下一帧）。回滚旧行为只需传入
+     * [AudioJitterOverflowPolicy.DROP_OLDEST]（满时丢队首，每次溢出播到一半向前跳 21.33 ms）。
+     */
+    private val overflowPolicy: AudioJitterOverflowPolicy = AudioJitterOverflowPolicy.DROP_NEWEST,
+    /**
+     * 队列上限覆盖值（帧，issue #536 候选 C 的「容量与目标水位解耦」旋钮）。
+     * `null` = 沿用 `2 × targetFrames`（默认不改；等 `AudioArrival rx` 的到达间距数据回来再定）。
+     */
+    private val jitterCapacityFrames: Int? = null,
 ) {
 
     /** 日志回调 —— 由 CarConnectionService 接到 `carLogSend`（同 `VideoDecoder.logSink`）。 */
@@ -78,11 +90,19 @@ class AudioPlayer(
     var diagSink: ((String) -> Unit)? = null
 
     /**
-     * 抖动缓冲丢帧回调（issue #533）：[onFrame] 每帧入队后回调本帧挤掉的最旧帧数
-     * （`0` = 正常入队）。只做一行委托 —— 「连续 ≥ 3 帧」的判据、去抖与采集都在
+     * 抖动缓冲丢帧回调（issue #533）：[onFrame] 每帧入队后回调本帧触发丢弃的帧数
+     * （`0` = 正常入队；`DROP_OLDEST` 下为挤掉的最旧帧数，`DROP_NEWEST` 下 1 = 新到帧被丢弃，
+     * issue #536）。只做一行委托 —— 「连续 ≥ 3 帧」的判据、去抖与采集都在
      * `com.dilinkauto.server.diag.CarDiagSnapshot`，这里不参与任何播放控制流。
      */
     var onDiagJitter: ((dropped: Int) -> Unit)? = null
+
+    /**
+     * 音频帧**到达间距**的窗口统计（issue #536 候选 A）：网络线程在 [onFrame] 逐帧喂、播放线程
+     * 在 `emitStatLine()` 每 2.5 s 取走一次打成 `AudioArrival rx` 行。纯统计、有界（6 桶直方图），
+     * 不参与任何播放控制流。
+     */
+    private val arrivalStats = AudioArrivalStats()
 
     /**
      * 音频焦点控制器 —— 由 `CarConnectionService` 注入（测试场景可留空或注入假实现）。
@@ -198,9 +218,13 @@ class AudioPlayer(
     @Volatile
     private var queueDepthValue = 0
 
-    /** 因抖动缓冲满而丢弃的最旧帧累计数。 */
+    /** 因抖动缓冲满而丢弃的最旧帧累计数（`DROP_OLDEST` 口径）。 */
     @Volatile
     private var droppedOldestValue = 0L
+
+    /** 因抖动缓冲满而丢弃的新到帧累计数（`DROP_NEWEST` 口径，issue #536）。 */
+    @Volatile
+    private var droppedNewestValue = 0L
 
     /** 因抖动缓冲/输入缓冲不可用而丢掉的帧（正常为 0）。 */
     @Volatile
@@ -227,8 +251,11 @@ class AudioPlayer(
     /** 当前队列深度（帧）。 */
     val queue: Int get() = queueDepthValue
 
-    /** 丢最旧帧累计数。 */
+    /** 丢最旧帧累计数（`DROP_OLDEST` 口径，兼容既有读法）。 */
     val droppedOldest: Long get() = droppedOldestValue
+
+    /** 丢新到帧累计数（`DROP_NEWEST` 口径，issue #536；只有该策略会增长）。 */
+    val droppedNewest: Long get() = droppedNewestValue
 
     /** 因输入缓冲不可用而丢弃的帧累计数（诊断）。 */
     val inputDrop: Long get() = inputDropValue
@@ -260,15 +287,38 @@ class AudioPlayer(
             return
         }
         val buf = jitter ?: return
+        // issue #536 候选 A：到达间距观测（6 桶有界直方图，纯统计，不参与任何控制流）。
+        arrivalStats.onFrame(System.nanoTime())
         // issue #194：收到即统计（含稍后被队列丢最旧的帧），与解码输出侧分开计数。
         diag.onInput(frame.data)
         val dropped = buf.enqueue(frame)
         onDiagJitter?.invoke(dropped)
         if (dropped > 0) {
+            onJitterOverflow(buf, dropped)
+        }
+    }
+
+    /**
+     * 抖动缓冲满时的日志与计数（issue #536）：按 [AudioJitterOverflowPolicy] 分开口径。
+     *
+     * 两分支只在累计值 ≤ [DROPPED_LOG_FIRST] 或每 [DROPPED_LOG_EVERY] 次时打一行，日志量有界。
+     * `DROP_OLDEST` 分支保留 issue #533 源码守卫钉住的原文；`DROP_NEWEST` 分支如实写
+     * 「丢弃的是新到帧」（不再误报 oldest）。
+     */
+    private fun onJitterOverflow(buf: AudioJitterBuffer<AudioPayload.Frame>, dropped: Int) {
+        if (buf.overflowPolicy == AudioJitterOverflowPolicy.DROP_OLDEST) {
             droppedOldestValue = buf.droppedOldest
-            if (droppedOldestValue <= 3 || droppedOldestValue % 60 == 0L) {
+            if (droppedOldestValue <= DROPPED_LOG_FIRST || droppedOldestValue % DROPPED_LOG_EVERY == 0L) {
                 logW("Jitter queue full — dropped $dropped oldest frame(s) (total=$droppedOldestValue, queue=${buf.size})")
             }
+            return
+        }
+        droppedNewestValue = buf.droppedNewest
+        if (droppedNewestValue <= DROPPED_LOG_FIRST || droppedNewestValue % DROPPED_LOG_EVERY == 0L) {
+            logW(
+                "Jitter queue full — dropped $dropped incoming frame(s) " +
+                    "(totalNewest=$droppedNewestValue, totalOldest=${buf.droppedOldest}, queue=${buf.size})",
+            )
         }
     }
 
@@ -284,7 +334,7 @@ class AudioPlayer(
                 logW("start() called but already running")
                 return
             }
-            val buf = AudioJitterBuffer<AudioPayload.Frame>(bufferMs)
+            val buf = AudioJitterBuffer<AudioPayload.Frame>(bufferMs, overflowPolicy, jitterCapacityFrames)
             jitter = buf
             decodedFrames.set(0)
             starvedFrames.set(0)
@@ -294,9 +344,11 @@ class AudioPlayer(
             underrunValue = 0
             queueDepthValue = 0
             droppedOldestValue = 0
+            droppedNewestValue = 0
             inputDropValue = 0
             framesBeforeConfig.set(0)
             playbackFailed = false
+            arrivalStats.reset()
 
             log("Starting: bufferMs=${buf.bufferMs} targetFrames=${buf.targetFrames} capacity=${buf.capacity}")
 
@@ -807,6 +859,8 @@ class AudioPlayer(
                 outRmsMax = rmsMax,
             ),
         )
+        // issue #536 候选 A：到达间距窗口（2.5 s，取走即清零）。独立一行，不改既有两行契约。
+        emitDiag(audioArrivalLine(arrivalStats.consumeWindow()))
     }
 
     companion object {
@@ -847,6 +901,12 @@ class AudioPlayer(
 
         /** 周期日志间隔（契约 2~3 s 一行，S6 用 `grep -cF` 命中）。 */
         private const val STAT_LOG_INTERVAL_MS = 2500L
+
+        /** 抖动缓冲溢出日志：前几次全打（issue #536 保留了「≤ 3」的旧节奏）。 */
+        private const val DROPPED_LOG_FIRST = 3L
+
+        /** 抖动缓冲溢出日志：此后每累计这么多次打一条（与旧实现 `% 60` 的采样率一致）。 */
+        private const val DROPPED_LOG_EVERY = 60L
 
         /** stop() 等播放线程退出的上限（同 `VideoDecoder.stop()` 的 2s 预算口径）。 */
         private const val STOP_JOIN_TIMEOUT_MS = 2000L
