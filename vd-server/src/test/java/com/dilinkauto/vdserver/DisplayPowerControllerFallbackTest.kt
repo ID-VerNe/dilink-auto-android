@@ -1,13 +1,14 @@
 package com.dilinkauto.vdserver
 
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.OutputStream
 import java.io.PrintStream
 import java.nio.file.Files
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
-import org.junit.Test
 
 /**
  * 物理屏 shell 兜底的判定回归（issue #23）。
@@ -18,15 +19,19 @@ import org.junit.Test
  *
  * 本测试锁住三点：
  *  1. `cmd display help` 没有 `power-reset` 时不再执行该命令，并明确报错；
- *  2. 能力探测只做一次（缓存）；
+ *  2. 能力探测只做一次（缓存）；issue #538 起反射探测失败（不可用）也按进程缓存，不再每次重试；
  *  3. `power-reset` 返回 `Unknown command` 时不得打印成功，rc=0 时才打印。
  */
 class DisplayPowerControllerFallbackTest {
 
     private class CapturingShell : OutputStream() {
         val sb = StringBuilder()
-        override fun write(b: ByteArray, off: Int, len: Int) { sb.append(String(b, off, len)) }
-        override fun write(b: Int) { sb.append(b.toChar()) }
+        override fun write(b: ByteArray, off: Int, len: Int) {
+            sb.append(String(b, off, len))
+        }
+        override fun write(b: Int) {
+            sb.append(b.toChar())
+        }
         fun lines(): List<String> = sb.toString().split("\n").map { it.trim() }.filter { it.isNotEmpty() }
     }
 
@@ -34,16 +39,18 @@ class DisplayPowerControllerFallbackTest {
         val shell = CapturingShell()
         val errors = mutableListOf<String>()
         val outputQueries = mutableListOf<String>()
+
         /** 反射调用序列（issue #66：用来钉住「闸门在反射之前」）。 */
         val reflectionCalls = mutableListOf<Boolean>()
         var help = ""
         var powerResetResult = ""
-        /** 反射路径的返回值；默认 false（JVM 上真反射也一定失败）。 */
+
+        /** 反射路径的返回值；默认 false（推定为不可用）。issue #538 起 false 会被缓存为 UNAVAILABLE。 */
         var reflectionResult = false
 
         private val snapshot = File(
             Files.createTempDirectory("dpc-fallback").toFile(),
-            "screen-timeout.snapshot"
+            "screen-timeout.snapshot",
         ).absolutePath
 
         fun dpc() = DisplayPowerController(
@@ -57,7 +64,10 @@ class DisplayPowerControllerFallbackTest {
                 }
             },
             logErr = { errors += it },
-            reflectionPowerOverride = { on -> reflectionCalls += on; reflectionResult },
+            reflectionPowerOverride = { on ->
+                reflectionCalls += on
+                reflectionResult
+            },
             snapshotFile = TimeoutSnapshotFile(snapshot),
         )
     }
@@ -141,9 +151,11 @@ class DisplayPowerControllerFallbackTest {
             "可恢复的 ROM 仍应熄屏：${h.shell.lines()}",
             h.shell.lines().any { it == "cmd display power-off 0" },
         )
-        assertTrue(
-            "探测（true）必须先于熄屏（false）：${h.reflectionCalls}",
-            h.reflectionCalls == listOf(true, false),
+        // issue #538：探测（true）失败即缓存为 UNAVAILABLE，后续熄屏不再反射、直接走 shell。
+        assertEquals(
+            "探测只应发生一次（true），之后不再有反射调用",
+            listOf(true),
+            h.reflectionCalls,
         )
     }
 
@@ -231,6 +243,27 @@ class DisplayPowerControllerFallbackTest {
             h.shell.lines().any { it.contains("power-off") || it.contains("power-reset") },
         )
         assertTrue("应先探测再熄屏再点亮：${h.reflectionCalls}", h.reflectionCalls == listOf(true, false, true))
+    }
+
+    @Test
+    fun `unavailable reflection is probed once across repeated restores`() {
+        // issue #538 538-a：布尔注入口返回 false = 该 ROM 反射能力不可用。未打补丁的 base 上
+        // 同一实例两次 restorePanel 会探测两次（reflectionCalls [true, true]）；修复后第一次即
+        // 缓存为 UNAVAILABLE，第二次直接走既有 shell 降级。
+        val h = Harness().apply { help = "  power-reset DISPLAY_ID\n" }
+        val dpc = h.dpc()
+        dpc.restorePanel()
+        dpc.restorePanel()
+
+        assertEquals(
+            "不可用结论应按进程缓存，第二次不得再探测",
+            listOf(true),
+            h.reflectionCalls,
+        )
+        assertTrue(
+            "降级路径照走：两次 restorePanel 都应执行 power-reset：${h.outputQueries}",
+            h.outputQueries.count { it.contains("power-reset") } == 2,
+        )
     }
 
     @Test

@@ -21,8 +21,9 @@ internal class DisplayPowerController(
     private val execShellOutput: (String) -> String?,
     private val logErr: (String) -> Unit,
     /**
-     * 反射调用（`DisplayControl.setDisplayPowerMode`）的注入口，**仅供单测**记录调用序列；
-     * 生产为 null，走 [applyDisplayControlPower]。
+     * 反射调用（`DisplayControl.setDisplayPowerMode`）的注入口，**仅供单测**记录调用序列：
+     * `true` = 反射成功（[DisplayControlCall.Ok]）；`false` = 本 ROM 反射能力不可用
+     * （[DisplayControlCall.Unavailable]，按进程缓存）。生产为 null，走 [applyDisplayControlPower]。
      */
     private val reflectionPowerOverride: ((Boolean) -> Boolean)? = null,
     /** `screen_off_timeout` 原值存档（跨进程；见 [TimeoutSnapshotFile]，2026-10-17 S19 实证新增）。 */
@@ -30,8 +31,28 @@ internal class DisplayPowerController(
     /** 原默认 IME 的跨进程存档（issue #337；kill 路径下恢复用户输入法）。 */
     private val imeSnapshotFile: ImeSnapshotFile = ImeSnapshotFile(),
 ) {
+    /** 已解析的 `DisplayControl` 类；null = 尚未成功解析（issue #538）。 */
     private var displayControlClass: Class<*>? = null
-    private var displayControlLoaded = false
+
+    /**
+     * `DisplayControl` 类解析的注入口，**仅供单测**注入假类，端到端验证真实反射路径的异常分类
+     * （如 `getPhysicalDisplayIds()` 抛 `UnsatisfiedLinkError`，issue #538 538-a）；null 时走
+     * [resolveDisplayControlClass]。做成属性而非构造参数：构造参数已达 detekt
+     * `LongParameterList` 阈值，且它只给单测用。
+     */
+    internal var displayControlClassProviderForTest: (() -> Class<*>?)? = null
+
+    /**
+     * `DisplayControl` 反射能力在本进程内的结论（issue #538 538-a）：null = 未探测。
+     *
+     * vd-server 一进程一会话（`PipelineServer.kt:435` 每个进程只 new 一个 `PipelineServer`，
+     * `PipelineServer.kt:222` 只建一个本类实例），所以结论缓存在实例字段上即进程级。
+     * 只有不可恢复的能力缺失（类 / 方法 / native 符号不存在）才记为
+     * [DisplayControlCapability.UNAVAILABLE]：之后 [reflectPower] 直接返回 false 走既有 shell
+     * 降级，不再反射、不再每次刷 `InvocationTargetException` 栈。
+     */
+    @Volatile
+    private var displayControlCapability: DisplayControlCapability? = null
 
     /** `cmd display help` 的能力：null = 未探测；见 [powerResetCapability]。 */
     private var powerResetCapabilityCached: PowerResetCapability? = null
@@ -52,6 +73,9 @@ internal class DisplayPowerController(
 
     /** `cmd display` 对 `power-reset` 的支持程度（三态，见 [powerResetCapability]）。 */
     private enum class PowerResetCapability { SUPPORTED, UNSUPPORTED, UNKNOWN }
+
+    /** `DisplayControl` 反射能力在本进程内的结论（issue #538 538-a）。 */
+    private enum class DisplayControlCapability { USABLE, UNAVAILABLE }
 
     var savedDefaultIme: String? = null
         private set
@@ -258,54 +282,128 @@ internal class DisplayPowerController(
         return recoverable
     }
 
-    /** 反射路径的统一入口：[reflectionPowerOverride] 供单测注入调用序列。 */
-    private fun reflectPower(on: Boolean): Boolean =
-        reflectionPowerOverride?.invoke(on) ?: applyDisplayControlPower(on)
-
-    /** 反射路径：完全成功返回 true；任何一步失败（含类加载）返回 false。 */
-    private fun applyDisplayControlPower(on: Boolean): Boolean {
-        try {
-            if (!displayControlLoaded) {
-                try {
-                    displayControlClass = Class.forName("com.android.server.display.DisplayControl")
-                    displayControlLoaded = true
-                } catch (_: Exception) {
-                    try {
-                        val clf = Class.forName("dalvik.system.DelegateLastClassLoader").getDeclaredConstructor(String::class.java, String::class.java, ClassLoader::class.java)
-                        clf.isAccessible = true
-                        displayControlClass = (clf.newInstance("/system/framework/services.jar", null, ClassLoader.getSystemClassLoader()) as ClassLoader).loadClass("com.android.server.display.DisplayControl")
-                        displayControlLoaded = true
-                    } catch (_: Exception) {
-                        logErr("DisplayControl load failed")
-                    }
-                }
-            }
-        } catch (_: Exception) {
-            logErr("DisplayControl load failed: unexpected error")
+    /**
+     * 反射路径的统一入口（issue #538 538-a）：能力探测结论按进程缓存。
+     *
+     * - [DisplayControlCall.Ok] → 记为 [DisplayControlCapability.USABLE]，之后每次调用仍照常反射下发电源模式；
+     * - [DisplayControlCall.Unavailable] → 记为 [DisplayControlCapability.UNAVAILABLE] 并只落一条一次性
+     *   debug 日志；本进程后续调用直接返回 false 走既有 shell 降级（[shellPowerOn] / [shellPowerOff]），
+     *   不再反射、不再每次刷 `InvocationTargetException` 栈；
+     * - [DisplayControlCall.Failed] → 瞬态失败不缓存，保持原有 `logErr`，下次调用仍重试。
+     *
+     * [reflectionPowerOverride] 仅供单测注入调用序列与能力结论。
+     */
+    private fun reflectPower(on: Boolean): Boolean {
+        if (displayControlCapability == DisplayControlCapability.UNAVAILABLE) return false
+        val override = reflectionPowerOverride
+        val call = if (override != null) {
+            if (override.invoke(on)) DisplayControlCall.Ok else TEST_REFLECTION_UNAVAILABLE
+        } else {
+            applyDisplayControlPower(on)
         }
-        val cls = displayControlClass ?: return false
+        return when (call) {
+            DisplayControlCall.Ok -> {
+                displayControlCapability = DisplayControlCapability.USABLE
+                true
+            }
+            is DisplayControlCall.Unavailable -> {
+                displayControlCapability = DisplayControlCapability.UNAVAILABLE
+                // 一次性 debug 日志（写 stdout，不走 logErr）：能力缺失只提示这一次，之后静默走降级。
+                val line = "DisplayControl unavailable on this ROM " +
+                    "(logged once, cached for this process): ${call.detail}"
+                PipeLog.log(line)
+                false
+            }
+            is DisplayControlCall.Failed -> {
+                logErr(call.detail)
+                false
+            }
+        }
+    }
+
+    /** 当前 `DisplayControl` 能力结论（issue #538）：`null` = 未探测；仅供单测断言缓存状态。 */
+    internal val displayControlCapabilityForTest: Boolean?
+        get() = when (displayControlCapability) {
+            DisplayControlCapability.USABLE -> true
+            DisplayControlCapability.UNAVAILABLE -> false
+            null -> null
+        }
+
+    /**
+     * 反射路径：完全成功返回 [DisplayControlCall.Ok]；任何一步失败都按
+     * [classifyDisplayControlFailure] 分类，绝不向外抛出。
+     */
+    private fun applyDisplayControlPower(on: Boolean): DisplayControlCall {
+        val cls = loadDisplayControlClass()
+            ?: return DisplayControlCall.Unavailable(
+                "DisplayControl load failed: class unavailable via Class.forName and DelegateLastClassLoader",
+            )
         return try {
-            val gid = cls.getDeclaredMethod("getPhysicalDisplayIds").apply { isAccessible = true }
-            val ids = gid.invoke(null) as LongArray
+            val ids = physicalDisplayIds(cls)
             if (ids.isEmpty()) {
-                logErr("DisplayControl returned no physical displays")
-                return false
+                DisplayControlCall.Failed("DisplayControl returned no physical displays")
+            } else {
+                invokeSetDisplayPowerMode(cls, ids, on)
+                DisplayControlCall.Ok
             }
-            val sp = cls.getDeclaredMethod("setDisplayPowerMode", android.os.IBinder::class.java, Int::class.javaPrimitiveType).apply { isAccessible = true }
-            for (id in ids) {
-                sp.invoke(
-                    null,
-                    cls.getDeclaredMethod("getPhysicalDisplayToken", Long::class.javaPrimitiveType).apply { isAccessible = true }.invoke(null, id),
-                    if (on) 2 else 0,
-                )
-            }
-            true
         } catch (e: Exception) {
-            // issue #66：Flyme 现场只有 `failed: null`，看不出 NPE 出在 token 为 null
-            // 还是框架调用内部；补上异常类型与 cause，后续现场可直接定位。
-            val cause = e.cause?.let { " (cause=${it.javaClass.simpleName}: ${it.message})" } ?: ""
-            logErr("DisplayControl setDisplayPowerMode failed: ${e.javaClass.simpleName}: ${e.message}$cause")
-            false
+            classifyDisplayControlFailure(e)
+        }
+    }
+
+    /** 反射读物理屏 id 列表（`nativeGetPhysicalDisplayIds` 缺符号时在此抛 `UnsatisfiedLinkError`）。 */
+    private fun physicalDisplayIds(cls: Class<*>): LongArray {
+        val gid = cls.getDeclaredMethod("getPhysicalDisplayIds").apply { isAccessible = true }
+        return gid.invoke(null) as LongArray
+    }
+
+    /** 对每个物理屏 token 反射下发 `setDisplayPowerMode(token, 2 点亮 / 0 熄屏)`。 */
+    private fun invokeSetDisplayPowerMode(cls: Class<*>, ids: LongArray, on: Boolean) {
+        val sp = cls.getDeclaredMethod(
+            "setDisplayPowerMode",
+            android.os.IBinder::class.java,
+            Int::class.javaPrimitiveType,
+        ).apply { isAccessible = true }
+        for (id in ids) {
+            val token = cls.getDeclaredMethod("getPhysicalDisplayToken", Long::class.javaPrimitiveType)
+                .apply { isAccessible = true }
+                .invoke(null, id)
+            sp.invoke(null, token, if (on) 2 else 0)
+        }
+    }
+
+    /** 解析并缓存 `DisplayControl` 类；单测可用 [displayControlClassProviderForTest] 注入假类。 */
+    private fun loadDisplayControlClass(): Class<*>? {
+        displayControlClass?.let { return it }
+        val provider = displayControlClassProviderForTest
+        val loaded = if (provider != null) provider.invoke() else resolveDisplayControlClass()
+        if (loaded != null) displayControlClass = loaded
+        return loaded
+    }
+
+    /**
+     * 生产解析路径：系统类加载器优先，失败再经 `DelegateLastClassLoader` 从 `services.jar` 加载。
+     * 两条都拿不到类时返回 null，由调用方归类为不可恢复的能力缺失。
+     */
+    private fun resolveDisplayControlClass(): Class<*>? {
+        val direct = try {
+            Class.forName(DISPLAY_CONTROL_CLASS)
+        } catch (_: Exception) {
+            null
+        }
+        if (direct != null) return direct
+        return try {
+            val clf = Class.forName("dalvik.system.DelegateLastClassLoader")
+                .getDeclaredConstructor(String::class.java, String::class.java, ClassLoader::class.java)
+            clf.isAccessible = true
+            val loader = clf.newInstance(
+                "/system/framework/services.jar",
+                null,
+                ClassLoader.getSystemClassLoader(),
+            ) as ClassLoader
+            loader.loadClass(DISPLAY_CONTROL_CLASS)
+        } catch (_: Exception) {
+            null
         }
     }
 
@@ -494,8 +592,78 @@ internal class DisplayPowerController(
         /** 点亮物理屏的子命令；退出码由 [ShellVerdict] 判定。 */
         const val POWER_RESET_COMMAND = "cmd display power-reset 0"
 
+        /** 框架隐藏类 `DisplayControl` 的全名；编译期不可直接引用，只能经反射加载。 */
+        private const val DISPLAY_CONTROL_CLASS = "com.android.server.display.DisplayControl"
+
+        /** 单测布尔注入口返回 false 时代表的不可恢复能力缺失（issue #538）。 */
+        private val TEST_REFLECTION_UNAVAILABLE =
+            DisplayControlCall.Unavailable("reflection override reported DisplayControl unavailable (test)")
+
+        /**
+         * 把反射路径抛出的异常归类（issue #538 538-a）。
+         *
+         * 沿 cause 链出现 [LinkageError]（含 `UnsatisfiedLinkError` / `NoSuchMethodError` /
+         * `NoClassDefFoundError`）、[ClassNotFoundException]、[NoSuchMethodException]，说明
+         * 类 / 方法 / native 符号在本 ROM 上不存在，属不可恢复的能力缺失
+         * （[DisplayControlCall.Unavailable]）；其余（如 issue #66 现场 `setDisplayPowerMode failed: null`，
+         * 调用可能已经生效）归为 [DisplayControlCall.Failed]，**不缓存**、保留重试。
+         *
+         * 公开为 `internal` 便于单测直接验证分类。
+         */
+        internal fun classifyDisplayControlFailure(e: Exception): DisplayControlCall {
+            // issue #66：Flyme 现场只有 `failed: null`，看不出 NPE 出在 token 为 null
+            // 还是框架调用内部；补上异常类型与 cause，后续现场可直接定位。
+            val cause = e.cause?.let { " (cause=${it.javaClass.simpleName}: ${it.message})" } ?: ""
+            val detail = "DisplayControl setDisplayPowerMode failed: ${e.javaClass.simpleName}: ${e.message}$cause"
+            return if (isUnrecoverableCapabilityFailure(e)) {
+                DisplayControlCall.Unavailable(detail)
+            } else {
+                DisplayControlCall.Failed(detail)
+            }
+        }
+
+        /** 沿 cause 链判断 [e] 是否属于「类 / 方法 / native 符号不存在」这类不可恢复的能力缺失。 */
+        private fun isUnrecoverableCapabilityFailure(e: Throwable): Boolean {
+            var cur: Throwable? = e
+            while (cur != null) {
+                when (cur) {
+                    is LinkageError, is ClassNotFoundException, is NoSuchMethodException -> return true
+                }
+                if (cur.cause === cur) break
+                cur = cur.cause
+            }
+            return false
+        }
+
         /** issue #337：Headless IME 切换后回读轮询次数与间隔（Flyme Settings 写入异步）。 */
         const val HEADLESS_IME_READBACK_ATTEMPTS = 10
         const val HEADLESS_IME_READBACK_INTERVAL_MS = 150L
     }
+}
+
+/**
+ * `DisplayControl` 反射路径一次调用的结果分类（issue #538 538-a）。
+ *
+ * 现场（`vd-server.log:101/829/938/…` 共 11 处）：该 ROM 的 `libandroid_servers` 没有
+ * `nativeGetPhysicalDisplayIds` 符号，`getPhysicalDisplayIds()` 每次 `invoke` 都抛
+ * `InvocationTargetException`（cause 为 `UnsatisfiedLinkError`）。这一类「类 / 方法 / native
+ * 符号不存在」在本进程内不可恢复，探测一次即可把能力记为不可用并一直走既有 shell 降级；
+ * 而 issue #66 那种 `setDisplayPowerMode` 抛异常（抛之前可能已经生效）属于语义不确定的瞬态
+ * 失败，不能当成「能力永久缺失」缓存掉，否则后续收尾点亮会跳过反射这条唯一可用的路。
+ */
+internal sealed class DisplayControlCall {
+    /** 调用完成（`setDisplayPowerMode` 已下发）。 */
+    object Ok : DisplayControlCall()
+
+    /**
+     * 本进程内不可恢复的能力缺失（类 / 方法 / native 符号不存在）。
+     * [detail] 是唯一一条一次性 debug 日志的内容。
+     */
+    data class Unavailable(val detail: String) : DisplayControlCall()
+
+    /**
+     * 本次调用失败，但不能证明能力永久缺失（例：issue #66 现场 `setDisplayPowerMode failed: null`
+     * 时面板其实已经熄了）。**不缓存**，下次调用仍重试，并保持原有 `logErr` 行为。
+     */
+    data class Failed(val detail: String) : DisplayControlCall()
 }
