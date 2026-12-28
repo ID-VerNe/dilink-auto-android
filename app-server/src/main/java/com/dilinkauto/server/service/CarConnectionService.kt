@@ -28,6 +28,7 @@ import com.dilinkauto.server.ServerApp
 import com.dilinkauto.server.decoder.AudioPlayer
 import com.dilinkauto.server.decoder.CarAudioFocusManager
 import com.dilinkauto.server.decoder.VideoDecoder
+import com.dilinkauto.server.diag.CarDiagSnapshot
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -371,6 +372,16 @@ class CarConnectionService : Service() {
         // issue #194：AudioDiag 周期诊断行必须绕过 enabled（release 下默认 false），
         // 否则正式包上车后 `grep AudioDiag` 什么都抓不到。
         audioPlayer.diagSink = { msg -> logWriter.sendUnconditional(msg) }
+        // issue #533：卡顿 / 断流现场自动快照（STALL ≥ 2s、STALLED、音频连续丢帧 ≥ 3）。
+        // 单行 `[DiagSnapshot]` 经 sendUnconditional 回传手机 client.log（release 也抓得到）；
+        // 去抖 30s、采集异常就地吞掉，全部在 CarDiagSnapshot 内，不影响解码/播放主链路。
+        CarDiagSnapshot.init(
+            context = this,
+            emit = { line -> logWriter.sendUnconditional(line, "W") },
+            videoDecoder = videoDecoder,
+        )
+        videoDecoder.onDiagStall = { gapMs, stalled -> CarDiagSnapshot.onStall(gapMs, stalled) }
+        audioPlayer.onDiagJitter = { dropped -> CarDiagSnapshot.onJitter(dropped) }
 
         // 车机端音频焦点管理：播放前申请 AUDIOFOCUS_GAIN，导航避让压低音量，失焦静音并通知手机暂停。
         audioFocusManager = CarAudioFocusManager(

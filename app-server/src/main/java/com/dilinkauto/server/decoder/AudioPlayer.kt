@@ -78,6 +78,13 @@ class AudioPlayer(
     var diagSink: ((String) -> Unit)? = null
 
     /**
+     * 抖动缓冲丢帧回调（issue #533）：[onFrame] 每帧入队后回调本帧挤掉的最旧帧数
+     * （`0` = 正常入队）。只做一行委托 —— 「连续 ≥ 3 帧」的判据、去抖与采集都在
+     * `com.dilinkauto.server.diag.CarDiagSnapshot`，这里不参与任何播放控制流。
+     */
+    var onDiagJitter: ((dropped: Int) -> Unit)? = null
+
+    /**
      * 音频焦点控制器 —— 由 `CarConnectionService` 注入（测试场景可留空或注入假实现）。
      * 所有焦点调用均与播放线程隔离，失败只记日志，绝不影响视频会话。
      */
@@ -256,6 +263,7 @@ class AudioPlayer(
         // issue #194：收到即统计（含稍后被队列丢最旧的帧），与解码输出侧分开计数。
         diag.onInput(frame.data)
         val dropped = buf.enqueue(frame)
+        onDiagJitter?.invoke(dropped)
         if (dropped > 0) {
             droppedOldestValue = buf.droppedOldest
             if (droppedOldestValue <= 3 || droppedOldestValue % 60 == 0L) {

@@ -87,6 +87,16 @@ class CarLogClockBridge(
         phoneWallAtBaselineMs + (carMonoMs - carMonoAtBaselineMs)
 
     /**
+     * 最近一次 [annotate] 算出的「产生 → 落盘」延迟（毫秒，**保留符号**，issue #533）。
+     *
+     * 手机侧 `CarLog rx > 2000ms` 触发现场快照时要读这个值：直接从 `annotate` 带出来，
+     * 不必回头解析日志文本。原样返回的分支（无 `[mono]` / 已带 ` rx=`）置 null ——
+     * 否则上一行的旧延迟会被算到下一行头上。只在调用 [annotate] 的线程上读写。
+     */
+    var lastAnnotatedDelayMs: Long? = null
+        private set
+
+    /**
      * 给一行 CAR_LOG 补上手机侧可读的时间与延迟。
      *
      * 输入是车机的 `[HH:mm:ss.SSS][I] message [mono=N]`：
@@ -97,11 +107,14 @@ class CarLogClockBridge(
      * 老车机（没有 `[mono]`）或行首格式不认识时**原样返回**，绝不猜着改。
      */
     fun annotate(line: String, phoneMonoNowMs: Long): String {
+        // issue #533：每次调用先清空，只有真正算出延迟的分支才写入。
+        lastAnnotatedDelayMs = null
         // 幂等：已带 ` rx=` 的行原样返回，重复调用不会追加第二个标注（issue #294）。
         if (ANNOTATED.containsMatchIn(line)) return line
         val carMono = CarLogMonoTag.parse(line) ?: return line
         val head = HEAD.find(line) ?: return line
         val delay = delayMs(carMono, phoneMonoNowMs)
+        lastAnnotatedDelayMs = delay
         val ts = wallClockFormatter(translateWallClockMs(carMono))
         return "[$ts][${head.groupValues[2]}] ${head.groupValues[3]} rx=${delay}ms"
     }
