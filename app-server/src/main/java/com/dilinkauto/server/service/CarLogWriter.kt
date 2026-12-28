@@ -65,6 +65,9 @@ internal class CarLogWriter(
     /** issue #206：回传积压的限流上报（每 5s 最多一行）。 */
     private val backlogReporter = CarLogBacklogReporter(nowMs)
 
+    /** issue #537：离线积压滞留超过 5s 时只保留最新 N 条并打 `droppedBacklog=K`。 */
+    private val replayTruncator = CarLogReplayTruncator()
+
     private companion object {
         /** 离线缓冲上限（行）：车机内存有限，断线期间只留最近的上下文。 */
         const val MAX_BUFFER_LINES = 10000
@@ -252,6 +255,8 @@ internal class CarLogWriter(
      * 在单协程内按写队列高水位与小批次让出节拍回放，避免挤占控制帧队列槽位。
      */
     private suspend fun flushBuffer(conn: Connection) {
+        // issue #537：先把滞留超过 5s 的旧积压截断（只回放最新 N 条 + droppedBacklog 标记）。
+        dropStaleBacklog(conn)
         var sentInChunk = 0
         while (conn.isConnected) {
             waitForWriteQueueHeadroom(conn)
@@ -271,6 +276,46 @@ internal class CarLogWriter(
                 yield()
             }
         }
+    }
+
+    /**
+     * issue #537：离线积压超过截断阈值时的回放截断。
+     *
+     * 队首（最旧）一行滞留严格超过阈值时，按 [CarLogReplayTruncator] 只保留最新 N 条：
+     * 先经 [sendCarLog] 直发一行 `CarLog backlog truncated: droppedBacklog=K delay=Xms`
+     * 标记（同 [emitBacklog] 绕过队列），发送成功后才从 FIFO 队首丢弃最旧的 K 行；
+     * 标记发不出去时不丢行，留给下一次重连重新判定，避免日志静默变少。
+     *
+     * @return 本轮实际丢弃的旧行数。
+     */
+    private suspend fun dropStaleBacklog(conn: Connection): Int {
+        val bufferedCount = bufferCount.get()
+        val oldest = if (bufferedCount > 0) buffer.peek() else null
+        val oldestDelayMs = oldest?.let { (nowMs() - it.enqueuedMs).coerceAtLeast(0L) } ?: 0L
+        val dropCount = oldest?.let { replayTruncator.dropCount(oldestDelayMs, bufferedCount) } ?: 0
+        if (dropCount <= 0) return 0
+
+        val markerSent = try {
+            val marker = carLogDroppedBacklogLine(dropCount, oldestDelayMs)
+            Log.w(tag, marker)
+            val ts = LocalTime.now().format(tsFormatter)
+            sendCarLog(conn, com.dilinkauto.protocol.LogLine.bracketed(ts, "W", marker))
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // 标记没发出去就不丢弃，留给下一次重连重新判定，避免日志静默变少。
+            false
+        }
+
+        var dropped = 0
+        if (markerSent) {
+            while (dropped < dropCount && buffer.poll() != null) {
+                bufferCount.decrementAndGet()
+                dropped++
+            }
+        }
+        return dropped
     }
 
     private suspend fun emitBacklog(conn: Connection, delayMs: Long) {
