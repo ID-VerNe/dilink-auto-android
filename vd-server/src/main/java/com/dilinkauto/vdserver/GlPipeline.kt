@@ -402,29 +402,25 @@ internal class GlPipeline(
                     )
                     // issue #203：实际生效帧率（effFps / newFps）由 pipelineStatLine 按
                     // 「本窗口帧增量 × 1000 / winMs」打印，与 #206 的 mpixPerSec 同一时间口径。
-                    PipeLog.log(
-                        pipelineStatLine(
-                            totals = PipelineSnapshot(
-                                frames = frameCount,
-                                bitrateMbps = adaptive.currentBitrate / 1_000_000,
-                                keys = keyFrameCount,
-                                texUpdates = texUpdates,
-                                callbacks = callbacksNow,
-                                swapFails = swapFails,
-                                queued = sender.queued,
-                                sendDrops = sendDrops,
-                                maxWriteMs = lastWriteMs,
-                                timestamp = st.timestamp,
-                                glError = GLES20.glGetError(),
-                                ticks = tickCount,
-                                idleSkips = idleSkip,
-                                keepAlives = keepAliveCount,
-                            ),
-                            win = win,
-                            width = displayWidth,
-                            height = displayHeight,
-                        ),
+                    // issue #539：累计快照提成局部量 totals，供周期行与 W [Fps] 告警行（补
+                    // mpixPerSec/tex/cb/winIdle 等拆分）复用同一份口径。
+                    val totals = PipelineSnapshot(
+                        frames = frameCount,
+                        bitrateMbps = adaptive.currentBitrate / 1_000_000,
+                        keys = keyFrameCount,
+                        texUpdates = texUpdates,
+                        callbacks = callbacksNow,
+                        swapFails = swapFails,
+                        queued = sender.queued,
+                        sendDrops = sendDrops,
+                        maxWriteMs = lastWriteMs,
+                        timestamp = st.timestamp,
+                        glError = GLES20.glGetError(),
+                        ticks = tickCount,
+                        idleSkips = idleSkip,
+                        keepAlives = keepAliveCount,
                     )
+                    PipeLog.log(pipelineStatLine(totals, win, displayWidth, displayHeight))
                     // issue #370：诊断开关开启时，随既有周期节拍刷新开关并补一行 PTS 单调性与
                     // 窗口帧率摘要；开关关闭（diagEnabled=false）或采样器为 null 时整段不产生日志。
                     diagSampler?.let { sampler ->
@@ -444,15 +440,23 @@ internal class GlPipeline(
                     // issue #203：目标帧率是否兑现按本窗口实测**新帧率**判断，连续若干窗口
                     // 不达标才留一条 W —— 不在此处禁用任何档位，是否可达由实车回签判定。
                     // 静止画面里多数拍被 idleSkip 短路（没有内容可发），不算不达标。
+                    // issue #539：活跃判定沿用 FpsMissDiagnostics.isActiveWindow（winIdle × 2 ≤ winTicks，
+                    // 口径不变）；W 行改由 FpsMissDiagnostics.warningLine 组装，补 mpixPerSec / tex / cb /
+                    // winIdle / winCb / cbFps / effFps / reqRate 与 cause 归因（见 FpsMissDiagnostics.Cause）。
                     val newFps = pipelineFps(win.texUpdates, win.windowMs)
-                    val activeEnough = win.ticks > 0L && win.idleSkips * 2L <= win.ticks
+                    val activeEnough = FpsMissDiagnostics.isActiveWindow(win)
                     if (activeEnough && !FrameRateBudget.isTargetReached(fps, newFps)) {
                         fpsMissWindows++
                         if (fpsMissWindows == FPS_MISS_WARN_WINDOWS) {
+                            val mpix = pipelineMpixPerSec(win.frames, displayWidth, displayHeight, win.windowMs)
                             PipeLog.log(
-                                "W [Fps] target $fps not reached: newFps=${pipelineFpsText(newFps)} " +
-                                    "for $fpsMissWindows windows " +
-                                    "(winMs=${win.windowMs} winFrames=${win.frames} winTicks=${win.ticks})",
+                                FpsMissDiagnostics.warningLine(
+                                    targetFps = fps,
+                                    windows = fpsMissWindows,
+                                    win = win,
+                                    totals = totals,
+                                    mpixPerSec = mpix,
+                                ),
                             )
                         }
                     } else if (activeEnough) {

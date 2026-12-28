@@ -25,6 +25,11 @@ import java.lang.reflect.Method
  * Extracted from [PipelineServer] to keep the reflection body out of the
  * process lifecycle. The returned [VirtualDisplay] is owned by the caller
  * (released in cleanup).
+ *
+ * issue #539：两条建屏路径的刷新率请求结果统一由 `RefreshRateDiagnostics.requestLine`
+ * 打印（`request=sent|not-sent / path=… / sdk=… / effective=unverified`），与 `GlPipeline`
+ * 告警行的 `reqRate / cbFps / newFps / cause` 对照，即可判断兜底 `Surface.setFrameRate`
+ * 是否真被采纳（请求已发出 ≠ 已生效）。
  */
 internal class VirtualDisplayCreator(
     private val displayWidth: Int,
@@ -145,8 +150,9 @@ internal class VirtualDisplayCreator(
             // issue #244：rate=0 的守卫抽进 applyRefreshRateIfEnabled，未启用时完全不碰 Builder。
             when (applyRefreshRateIfEnabled(refreshRate, bld, bldClass, log = { log(it) })) {
                 null -> Unit // rate=0：不设置，保持系统默认（旧行为）
-                true -> log("VD refreshRate=$refreshRate")
-                false -> log("VD setRequestedRefreshRate/setRefreshRate unavailable on this ROM — keeping default")
+                // issue #539：刷新率请求统一走 requestLine（request=/path=/sdk=/effective=unverified）。
+                true -> log(requestLine(RefreshRateDiagnostics.Outcome.BUILDER_ACCEPTED))
+                false -> log(requestLine(RefreshRateDiagnostics.Outcome.BUILDER_UNAVAILABLE))
             }
             val cfg = bldClass.getDeclaredMethod("build").apply { isAccessible = true }.invoke(bld)
             val cbClass = Class.forName("android.hardware.display.IVirtualDisplayCallback")
@@ -178,6 +184,10 @@ internal class VirtualDisplayCreator(
         }
     }
 
+    /** issue #539：刷新率请求日志统一入口（带 request=/path=/sdk=/effective=unverified 口径）。 */
+    private fun requestLine(outcome: RefreshRateDiagnostics.Outcome): String =
+        RefreshRateDiagnostics.requestLine(refreshRate, outcome, android.os.Build.VERSION.SDK_INT)
+
     private fun createViaDisplayManager(surface: Surface): VirtualDisplay? {
         try {
             log("DisplayManager...")
@@ -199,7 +209,8 @@ internal class VirtualDisplayCreator(
                 //
                 // 注意：这是**请求**，不是**生效**——该方法返回 void，调用成功不代表真的被
                 // 采纳（issue #203 明确要求不能只看调用成功）。真实生效值见 GlPipeline
-                // 周期行的 effFps（已发帧/秒）与 newFps（VD 交付新帧/秒）。
+                // 周期行的 effFps（已发帧/秒）与 newFps（VD 交付新帧/秒），以及 #539 在
+                // W [Fps] 告警行补的 reqRate / cbFps / cause=source-limited。
                 //noinspection NewApi — SDK 判定在 applySurfaceFrameRate 内部完成
                 val applied = applySurfaceFrameRate(
                     rate = refreshRate,
@@ -209,11 +220,14 @@ internal class VirtualDisplayCreator(
                     },
                     log = { log(it) },
                 )
-                if (applied) {
-                    log("VD refreshRate=$refreshRate requested via Surface.setFrameRate (builder path unavailable, 生效值以 Pipeline effFps/newFps 为准)")
+                // issue #539：统一成机器可判读的 request=/path=/effective=unverified 口径，
+                // 明确「请求已发出 ≠ 已生效」，请求速率与实测交付对照以 Pipeline 行为准。
+                val outcome = if (applied) {
+                    RefreshRateDiagnostics.Outcome.SURFACE_SENT
                 } else {
-                    log("VD refreshRate=$refreshRate NOT applied: no refresh-rate parameter on the DisplayManager fallback and Surface.setFrameRate is unavailable")
+                    RefreshRateDiagnostics.Outcome.SURFACE_NOT_SENT
                 }
+                log(requestLine(outcome))
             }
             return vd
         } catch (e: Exception) {
