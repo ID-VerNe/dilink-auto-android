@@ -64,4 +64,34 @@ class CarLogPolicyTest {
         now += 5_000
         assertEquals("CarLog backlog=2048 delay=2000ms", reporter.onDrained(2_000, 2_048))
     }
+
+    @Test
+    fun `droppedBacklog line is the frozen greppable contract for issue 537`() {
+        // 现场用 `grep 'droppedBacklog='` 定位被截断的离线回放
+        assertEquals(
+            "CarLog backlog truncated: droppedBacklog=2 delay=55270ms",
+            carLogDroppedBacklogLine(2, 55_270L),
+        )
+    }
+
+    @Test
+    fun `replay truncation only kicks in strictly beyond the five second threshold`() {
+        val truncator = CarLogReplayTruncator()
+        assertEquals("超过阈值：7 条只保留最新 5 条，丢 2 条", 2, truncator.dropCount(55_270L, 7))
+        assertEquals("恰好 5000ms 不算超过，一行不丢（保护 #266 既有断言）", 0, truncator.dropCount(5_000L, 7))
+        assertEquals("阈值以下一行不丢", 0, truncator.dropCount(4_999L, 7))
+        assertEquals("5010ms 的 7 条积压丢最旧 2 条", 2, truncator.dropCount(5_010L, 7))
+        assertEquals("不足保留条数时无可丢弃", 0, truncator.dropCount(60_000L, 5))
+        assertEquals("只有 3 条时全部保留", 0, truncator.dropCount(60_000L, 3))
+        assertEquals("空缓冲不截断", 0, truncator.dropCount(60_000L, 0))
+        assertEquals("满缓冲 10000 条只保留最新 5 条", 9_995, truncator.dropCount(60_000L, 10_000))
+    }
+
+    @Test
+    fun `replay truncator accepts injected threshold and keep count`() {
+        val truncator = CarLogReplayTruncator(thresholdMs = 2_000L, keepLines = 3)
+        assertEquals(0, truncator.dropCount(2_000L, 10))
+        assertEquals(7, truncator.dropCount(2_001L, 10))
+        assertEquals(0, truncator.dropCount(2_001L, 2))
+    }
 }

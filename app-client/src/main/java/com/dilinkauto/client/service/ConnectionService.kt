@@ -47,6 +47,7 @@ import com.dilinkauto.protocol.TextInput
 import com.dilinkauto.protocol.VdAreaTier
 import com.dilinkauto.protocol.VdDeploy
 import com.dilinkauto.protocol.VdDeployArgs
+import com.dilinkauto.protocol.VdDeployOutcome
 import com.dilinkauto.protocol.VdDimensions
 import com.dilinkauto.protocol.VdLifecycle
 import com.dilinkauto.protocol.VdSessionAuth
@@ -1134,6 +1135,11 @@ class ConnectionService : Service() {
      * Shizuku provides shell-level privileges so the phone can run app_process
      * without waiting for the car's USB ADB connection. The VD server will
      * reverse-connect to localhost:19647 as usual.
+     *
+     * issue #537：Shizuku 未就绪窗口（binder 未回来 / 抖动）不再每轮 fail-closed 拆整条会话。
+     * 未就绪时进入「等待 Shizuku」状态并经 [ShizukuWaitRetry] 指数退避（1/2/4/8s，单次上限 15s，
+     * 总预算 60s），binder 恢复后再推进部署；只有确定性失败（部署失败后 Shizuku 仍可用）或
+     * 等待预算耗尽才按 fail-closed 拆会话。部署校验（暂存 / SHA-256 / 鉴权）本身不变。
      */
     private suspend fun startVdServerViaShizuku(
         carWidth: Int,
@@ -1149,47 +1155,105 @@ class ConnectionService : Service() {
         try {
             val allowedPackages = appListBuilder.allowedPackages().orEmpty()
             val localJarFile = java.io.File(filesDir, VdDeploy.JAR_NAME)
-            val outcome = ShizukuVdDeployer.deploy(
-                carWidth = carWidth,
-                carHeight = carHeight,
-                vdWidth = vdWidth,
-                vdHeight = vdHeight,
-                dpi = dpi,
-                targetFps = targetFps,
-                targetBitrate = targetBitrate,
-                carHost = controlConnection?.remoteAddress ?: VdDeployArgs.CAR_HOST_ANY,
-                allowedPackages = allowedPackages,
-                dpiSource = dpiSource,
-                expectedSha256 = jarSha256,
-                localJarFile = localJarFile,
-                authToken = authToken,
-                lifecycleTokenHex = lifecycleTokenHex,
-            )
-            if (outcome == null) {
-                FileLog.e(TAG, "Shizuku VD server staging/verification/auth failed — tearing down (fail-closed)")
-                cleanupSession()
-                return
-            }
+            val retry = newShizukuWaitRetry()
+            val result = retry.run { attempt ->
+                // 先探就绪：未就绪时不调用部署，避免每轮打一条误导性的暂存失败日志。
+                if (!ShizukuManager.checkPermission()) return@run ShizukuWaitRetry.Step.WAIT_AND_RETRY
 
-            if (outcome.forcedKill) {
-                FileLog.w(TAG, "Previous VD server did not exit in time — forced kill used")
+                val outcome = ShizukuVdDeployer.deploy(
+                    carWidth = carWidth,
+                    carHeight = carHeight,
+                    vdWidth = vdWidth,
+                    vdHeight = vdHeight,
+                    dpi = dpi,
+                    targetFps = targetFps,
+                    targetBitrate = targetBitrate,
+                    carHost = controlConnection?.remoteAddress ?: VdDeployArgs.CAR_HOST_ANY,
+                    allowedPackages = allowedPackages,
+                    dpiSource = dpiSource,
+                    expectedSha256 = jarSha256,
+                    localJarFile = localJarFile,
+                    authToken = authToken,
+                    lifecycleTokenHex = lifecycleTokenHex,
+                )
+                if (outcome == null || !outcome.launched) {
+                    return@run handleShizukuDeployFailure(outcome, attempt)
+                }
+                onShizukuDeployLaunched(outcome, vdWidth, vdHeight, dpi, jarSha256)
+                ShizukuWaitRetry.Step.SUCCESS
             }
-            // issue #180：记住本次会话的 token，收尾时用它写自己那份哨兵。
-            vdSessionToken = outcome.sessionToken
-            if (outcome.launched) {
-                FileLog.i(TAG, "VD server session token: ${outcome.sessionToken}")
-            }
-            if (!outcome.launched) {
-                FileLog.e(TAG, "VD server launch failed (Shizuku execBackground returned false) — tearing down")
+            if (result is ShizukuWaitRetry.Result.WaitBudgetExhausted) {
+                FileLog.e(
+                    TAG,
+                    "Shizuku still not ready after ${result.waitedMs}ms (${result.waitCount} waits, " +
+                        "${result.attempts} attempts) — tearing down (fail-closed, issue #537)",
+                )
                 cleanupSession()
-                return
             }
-            // 打出 jar SHA-256：测试时可直接从日志确认这次跑的是哪一版引擎，
-            // 避免"装了新 APK 却跑旧代码"无从查证。
-            FileLog.i(TAG, "VD server started via Shizuku: ${vdWidth}x$vdHeight @${dpi}dpi jarSha256=$jarSha256")
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             FileLog.e(TAG, "Shizuku VD server start failed", e)
         }
+    }
+
+    /** issue #537：等待 Shizuku 退避状态机的接线（1/2/4/8s，单次上限 15s；总预算 60s）。 */
+    private fun newShizukuWaitRetry(): ShizukuWaitRetry = ShizukuWaitRetry(
+        clockMs = { SystemClock.elapsedRealtime() },
+        sleep = { delay(it) },
+        onWait = { waitMs, waitNo, waitedMs ->
+            FileLog.w(
+                TAG,
+                "Shizuku not ready — waiting ${waitMs}ms before retry #$waitNo " +
+                    "(waited=${waitedMs}ms/${ShizukuWaitRetry.DEFAULT_MAX_TOTAL_WAIT_MS}ms, " +
+                    "state=WAIT_SHIZUKU, issue #537)",
+            )
+        },
+    )
+
+    /**
+     * issue #537：单次部署失败后的处置。
+     *
+     * 再探一次 binder：仍可用 → 确定性失败，保留原 fail-closed 日志并拆会话；
+     * 已不可用（binder dead / 服务未就绪）→ 不当终态（候选 C），返回 `WAIT_AND_RETRY`
+     * 交给 [ShizukuWaitRetry] 退避后重试。
+     */
+    private fun handleShizukuDeployFailure(outcome: VdDeployOutcome?, attempt: Int): ShizukuWaitRetry.Step {
+        val step = shizukuFailureStep(ShizukuManager.checkPermission())
+        if (step == ShizukuWaitRetry.Step.FAIL_CLOSED) {
+            val message = if (outcome == null) {
+                "Shizuku VD server staging/verification/auth failed — tearing down (fail-closed)"
+            } else {
+                "VD server launch failed (Shizuku execBackground returned false) — tearing down"
+            }
+            FileLog.e(TAG, message)
+            cleanupSession()
+        } else {
+            FileLog.w(
+                TAG,
+                "Shizuku deploy attempt #$attempt failed while Shizuku unavailable — will retry (issue #537)",
+            )
+        }
+        return step
+    }
+
+    /** issue #537：部署成功后的现场记录（强制 kill 提示、会话 token、jar SHA-256）。 */
+    private fun onShizukuDeployLaunched(
+        outcome: VdDeployOutcome,
+        vdWidth: Int,
+        vdHeight: Int,
+        dpi: Int,
+        jarSha256: String,
+    ) {
+        if (outcome.forcedKill) {
+            FileLog.w(TAG, "Previous VD server did not exit in time — forced kill used")
+        }
+        // issue #180：记住本次会话的 token，收尾时用它写自己那份哨兵。
+        vdSessionToken = outcome.sessionToken
+        FileLog.i(TAG, "VD server session token: ${outcome.sessionToken}")
+        // 打出 jar SHA-256：测试时可直接从日志确认这次跑的是哪一版引擎，
+        // 避免"装了新 APK 却跑旧代码"无从查证。
+        FileLog.i(TAG, "VD server started via Shizuku: ${vdWidth}x$vdHeight @${dpi}dpi jarSha256=$jarSha256")
     }
 
     // ─── Data (from car) ───
