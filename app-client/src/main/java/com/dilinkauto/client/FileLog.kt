@@ -1,6 +1,7 @@
 package com.dilinkauto.client
 
 import android.util.Log
+import com.dilinkauto.client.service.PhoneDiagSnapshot
 import com.dilinkauto.protocol.AppPrefs
 import com.dilinkauto.protocol.VdDeploy
 import java.io.File
@@ -85,8 +86,14 @@ object FileLog {
             write("D", tag, msg)
         }
     }
-    fun w(tag: String, msg: String) {
-        if (enabled) {
+
+    /**
+     * @param force 绕过 [enabled] 强制落盘（issue #533 现场快照）：release 包默认关闭日志
+     *   （[resolveLogEnabled]），但卡顿/断流快照必须事后在 `client.log` 里抓得到 ——
+     *   口径同车机 `CarLogWriter.sendUnconditional`（#188 / #200）。
+     */
+    fun w(tag: String, msg: String, force: Boolean = false) {
+        if (enabled || force) {
             Log.w(tag, msg)
             write("W", tag, msg)
         }
@@ -97,7 +104,10 @@ object FileLog {
         write("E", tag, "$msg${t?.let { " | ${it.message}" } ?: ""}")
     }
 
-    fun zipLogs(): File? = writer.zipLogs(extraFiles = listOf(LogArchiver.VD_SERVER_LOG))
+    /** 打包日志：会话日志 + vd-server 日志 + 最近 20 条现场快照文件（issue #533）。 */
+    fun zipLogs(): File? = writer.zipLogs(
+        extraFiles = listOf(LogArchiver.VD_SERVER_LOG) + PhoneDiagSnapshot.diagFiles(),
+    )
 
     private fun write(level: String, tag: String, msg: String) {
         writer.enqueue(level, tag, msg)

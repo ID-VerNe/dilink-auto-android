@@ -199,7 +199,7 @@ class VideoDecoder {
      * （issue #11），所以必须 @Volatile。只用于「是否还在增长」的比较，不需要原子自增。
      */
     @Volatile
-    private var renderCount = 0L
+    internal var renderCount = 0L
     private var inputFailCount = 0L
 
     /**
@@ -228,6 +228,13 @@ class VideoDecoder {
      * 生产代码不应据此做控制流判断。
      */
     internal val queuedFrames: Int get() = frameQueue.size
+
+    /**
+     * 卡顿现场快照触发回调（issue #533）：`STALL`（`stalled=false`，≥ 2s 由 gate 判）与
+     * `STALLED`（`stalled=true`）各回调一次。只做一行委托 —— 去抖、采集、落盘都在
+     * `com.dilinkauto.server.diag.CarDiagSnapshot`，这里不参与任何解码控制流。
+     */
+    var onDiagStall: ((gapMs: Long, stalled: Boolean) -> Unit)? = null
 
     /**
      * 黑屏自愈的升级闸门（issue #11）。
@@ -682,6 +689,7 @@ class VideoDecoder {
                             ),
                         )?.let { r ->
                             logW("STALL ${r.gapMs}ms renders=${r.fromRenders}->${r.toRenders} recv+=${r.receiveDelta} fed+=${r.fedDelta} drops+=${r.dropDelta} inputFails+=${r.inputFailDelta} keys_drop+=${r.keyDropDelta} queue=${r.queueSize} resync=${r.awaitingIdr} skips=${r.skips}")
+                            onDiagStall?.invoke(r.gapMs, false)
                         }
                         // issue #200：停顿分级按「时间流逝」观察，不必等到恢复才可见。
                         // GAP 级先把重同步预置好（noteGap 只在首次缺口返回 true，IDR 请求
@@ -694,8 +702,10 @@ class VideoDecoder {
                                     logDiagW("LINK GAP ${r.gapMs}ms — no render advance (renders=$renderCount recv=${tick.received} fed=${tick.fed} drops=${tick.dropped} queue=${frameQueue.size} ctrlSilent=$ctrlSilent) — pre-arming resync + one IDR request")
                                     noteGap(src = DIAG_SRC_LINK_GAP)
                                 }
-                                StallEscalationPolicy.Level.STALLED ->
+                                StallEscalationPolicy.Level.STALLED -> {
                                     logDiagW("STALLED ${r.gapMs}ms — still no render advance (renders=$renderCount recv=${tick.received} fed=${tick.fed} drops=${tick.dropped} inputFails=$inputFailCount queue=${frameQueue.size} ctrlSilent=$ctrlSilent resync=${resync.awaitingIdr})")
+                                    onDiagStall?.invoke(r.gapMs, true)
+                                }
                             }
                         }
 

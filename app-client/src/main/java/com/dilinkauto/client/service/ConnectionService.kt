@@ -731,6 +731,7 @@ class ConnectionService : Service() {
 
     private fun handleControlFrame(frame: FrameCodec.Frame, conn: Connection, sessionId: Int) {
         FileLog.d(TAG, "Control frame: type=0x${frame.messageType.toString(16)}")
+        PhoneDiagSnapshot.onControlFrame(frame.messageType) // issue #533
         when (frame.messageType) {
             ControlMsg.HANDSHAKE_REQUEST -> {
                 // issue #76：先置位再解码；即使 payload 损坏，也能在超时日志里
@@ -1277,6 +1278,7 @@ class ConnectionService : Service() {
                 // 「产生时刻」并追加 rx=<延迟>ms；没有基准（老车机 / 未握手）原样落盘。
                 val bridge = carLogClock
                 FileLog.i("CarLog", bridge?.annotate(line, SystemClock.elapsedRealtime()) ?: line)
+                PhoneDiagSnapshot.onCarLogRx(bridge?.lastAnnotatedDelayMs) // issue #533
             }
             DataMsg.MEDIA_ACTION -> {
                 val audioManager = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
