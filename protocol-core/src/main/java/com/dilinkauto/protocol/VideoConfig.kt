@@ -115,10 +115,6 @@ object VideoConfig {
      *
      * 提到 2 次：既能补上「刚恢复又断链」的二次缺口，又保留窗口限次（不放开 issue #70 /
      * #55 担心的 IDR 风暴）。
-     *
-     * issue #534 起：这个窗口只约束 `car request` / `bitrate drop` 这类非拥塞来源；手机端
-     * `sendDrops`（丢帧驱动）改走 [SyncRequestGate.tryAcquireSendDrops] 单独计数，不算进本窗口
-     * 名额，但同样以 [SYNC_FRAME_REQUEST_WINDOW_MS] 为冷却与合并窗口。
      */
     const val SYNC_FRAME_REQUEST_MAX_PER_WINDOW = 2
 
