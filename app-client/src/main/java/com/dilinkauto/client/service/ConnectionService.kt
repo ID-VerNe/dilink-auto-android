@@ -147,9 +147,13 @@ class ConnectionService : Service() {
     // Every accept now mints a generation id; a teardown only runs when the id
     // it captured is still the active one, so a stale finally block is a no-op
     // and the new session's teardown always gets its own guard.
+    //
+    // issue #538-b：代际与「本代际是否已收尾」统一收口到纯逻辑闸门 [SessionCleanupGate]：
+    // 收尾取得本代际唯一一次收尾权并同步清零活跃代际（WAITING 即「无会话」），
+    // 0 哨兵（监听循环未 accept 就被取消）不进入代际比较、不占护栏，同代际不再二次收尾。
     private val sessionSeq = java.util.concurrent.atomic.AtomicInteger(0)
 
-    @Volatile private var activeSessionId = 0
+    private val sessionCleanupGate = SessionCleanupGate()
 
     /** Serialises the vdClient read-modify-write in handleHandshake (audit A-03). */
     private val vdLock = Any()
@@ -665,17 +669,16 @@ class ConnectionService : Service() {
                 stopSelf()
                 return
             }
-            // A brand-new session begins: mint its generation and allow the next
-            // teardown to run against it. Any late teardown from a previous
-            // generation is ignored by cleanupSession's id check.
+            // A brand-new session begins: mint its generation and open the
+            // teardown gate for it (issue #538-b). Any late teardown from a
+            // previous generation is rejected by the gate.
             sessionId = sessionSeq.incrementAndGet()
-            activeSessionId = sessionId
+            sessionCleanupGate.onSessionAccepted(sessionId)
             handshakeReceived = false
             carLogClock = null
             pendingPhoneScreenHidden = null
             _phoneScreenHidden.value = false
             cancelPhoneScreenRevealAutoHide()
-            resetCleanupGuard(sessionId)
             controlConnection = ctrl
             activeConnection = ctrl
             _serviceState.value = State.CONNECTED
@@ -722,7 +725,10 @@ class ConnectionService : Service() {
             // Only tears down when this generation is still the active one —
             // a network-change restart that already accepted a new session must
             // not consume that session's cleanup guard.
-            cleanupSession(sessionId)
+            // issue #538-b：本轮在 accept 前就被取消（切网重启监听 / stopEverything）时
+            // 局部 sessionId 仍是 0 哨兵 —— 不能拿它去调 cleanupSession，否则会对残留的
+            // 活跃代际打出 `stale session #0 (active #N) — skipping` 噪声。
+            if (sessionId != 0) cleanupSession(sessionId)
             delay(1000)
         }
     }
@@ -783,8 +789,17 @@ class ConnectionService : Service() {
      * `cleanupSession(sessionId)`。用 `sessionId` 与连接引用双守卫，防止迟到失败误断新会话。
      */
     internal fun teardownFailedHandshake(conn: Connection?, sessionId: Int) {
-        if (sessionId != activeSessionId) {
-            FileLog.d(TAG, "teardownFailedHandshake: stale session #$sessionId (active #$activeSessionId) — skipping")
+        if (!sessionCleanupGate.isActive(sessionId)) {
+            if (sessionCleanupGate.wasCleaned(sessionId)) {
+                // issue #538-b：该代际已收尾（控制连接已由收尾流程断开），迟到失败静默跳过。
+                FileLog.d(TAG, "teardownFailedHandshake: session #$sessionId already cleaned — skipping")
+            } else {
+                FileLog.d(
+                    TAG,
+                    "teardownFailedHandshake: stale session #$sessionId " +
+                        "(active #${sessionCleanupGate.activeSessionId}) — skipping",
+                )
+            }
             return
         }
         if (conn != null && controlConnection === conn) {
@@ -844,11 +859,8 @@ class ConnectionService : Service() {
         targetFps = request.targetFps
         targetBitrate = if (request.bitrate > 0) request.bitrate else VideoConfig.DEFAULT_BITRATE
 
-        // A handshake always leads to a fresh VD, so the teardown of whatever
-        // came before must be allowed to run again (rotation re-handshake case:
-        // the guard was consumed by the mid-stream VD swap below).
-        resetCleanupGuard()
-
+        // issue #538-b：这里原先每次（重）握手都把收尾护栏重置，使同一代际可以被二次收尾；
+        // 改为按代际一次性放行的闸门后不再需要 —— 新代际由 accept 处开闸。
         cacheDefaultIme()
 
         // Mid-stream re-handshake: the car rotated and is reusing the control
@@ -1321,48 +1333,47 @@ class ConnectionService : Service() {
     // ─── Cleanup ───
 
     /**
-     * Idempotency guard for [cleanupSession].
-     *
-     * `cleanupSession()` used to be callable from 7 places (two network
-     * callbacks, the listen-loop `finally`, the handshake-failure path,
-     * `stopEverything`, and `onDestroy`) with no guard, so a single disconnect
-     * could run the whole teardown — including the vd-server kill and the
-     * physical-panel restore — several times over. Observed in
-     * `client-20261005-164828.log`: **1** `Car disconnected` produced **9**
-     * `Force-waking physical display` lines. Each repeat raced the previous
-     * one's `pkill`, which is how VDs leaked.
-     *
-     * Two guards now compose: the generation id (a stale teardown from an
-     * already-replaced session is ignored entirely) and this AtomicBoolean (at
-     * most one teardown per generation).
+     * issue #538-b：向 [SessionCleanupGate] 申请本代际的收尾权，并按判定结果落日志；只有
+     * [CleanupDecision.RUN] 返回 true。`NO_SESSION`（0 哨兵/无活跃会话）静默返回且不占护栏；
+     * `ALREADY_CLEANED`（同代际第二次进入）与 `STALE`（已被新代际取代的迟到 `finally`）跳过。
      */
-    private val cleanupGuard = java.util.concurrent.atomic.AtomicBoolean(false)
-
-    /**
-     * Allow the next [cleanupSession] to execute for [sessionId]. Called when a
-     * new session is established (accept / mid-stream re-handshake) so the next
-     * teardown is allowed to run again.
-     */
-    private fun resetCleanupGuard(sessionId: Int = activeSessionId) {
-        if (sessionId == activeSessionId) cleanupGuard.set(false)
+    private fun beginCleanup(sessionId: Int): Boolean = when (sessionCleanupGate.tryBeginCleanup(sessionId)) {
+        // 没有归属任何会话（WAITING/IDLE，或监听循环未 accept 就被取消）——
+        // 空操作且不占用护栏，静默返回（消除 `stale session #0 (active #N)` 噪声）。
+        CleanupDecision.NO_SESSION -> false
+        CleanupDecision.ALREADY_CLEANED -> {
+            FileLog.d(TAG, "cleanupSession: already cleaned up session #$sessionId — skipping")
+            false
+        }
+        CleanupDecision.STALE -> {
+            FileLog.d(
+                TAG,
+                "cleanupSession: stale session #$sessionId " +
+                    "(active #${sessionCleanupGate.activeSessionId}) — skipping",
+            )
+            false
+        }
+        CleanupDecision.RUN -> true
     }
 
     /**
      * Tear the current session down.
      *
-     * @param sessionId generation this teardown belongs to; a stale value (an
-     *   already-replaced session's late `finally`) is ignored so it cannot
-     *   consume the active session's guard.
+     * 历史（幂等护栏的由来）：`cleanupSession()` 曾有 7 个调用点（两个网络回调、监听 `finally`、
+     * 握手失败、`stopEverything`、`onDestroy`）且无任何护栏，一次断连会把整套收尾（杀 vd-server +
+     * 恢复物理屏）跑多遍。`client-20261005-164828.log` 实测 **1** 条 `Car disconnected` 打出
+     * **9** 条 `Force-waking physical display`，重复收尾还会和前一次的 `pkill` 竞态导致 VD 泄漏。
+     * 随后引入「代际 id + 每代际一个原子布尔」两道护栏（audit A-01）。
+     *
+     * issue #538-b：两道护栏合并为纯逻辑 [SessionCleanupGate]，并把历史上由调用方重置护栏
+     * （`stopEverything` / `handleHandshake`）导致的同代际二次收尾、以及监听循环拿 0 哨兵做代际
+     * 比较导致的 `stale session #0` 噪声一并收口。
+     *
+     * @param sessionId generation this teardown belongs to; default = 当前活跃代际。
+     *   幂等判定与日志由 [beginCleanup] 统一处理，只有取得本代际收尾权才会执行下面的收尾体。
      */
-    private fun cleanupSession(sessionId: Int = activeSessionId) {
-        if (sessionId != activeSessionId) {
-            FileLog.d(TAG, "cleanupSession: stale session #$sessionId (active #$activeSessionId) — skipping")
-            return
-        }
-        if (!cleanupGuard.compareAndSet(false, true)) {
-            FileLog.d(TAG, "cleanupSession: already cleaned up this session — skipping")
-            return
-        }
+    private fun cleanupSession(sessionId: Int = sessionCleanupGate.activeSessionId) {
+        if (!beginCleanup(sessionId)) return
         FileLog.i(TAG, "cleanupSession: tearing down session #$sessionId")
         handshakeJob?.cancel()
         handshakeJob = null
@@ -1445,7 +1456,9 @@ class ConnectionService : Service() {
         connectionLoopJob = null
         // Explicit user stop / Service teardown must always run the teardown,
         // even if a network callback already cleaned up this session.
-        resetCleanupGuard()
+        // issue #538-b：不再重置护栏强行二次收尾 —— 未收尾的代际闸门本就放行（accept 时开闸）；
+        // 已收尾的代际（网络回调 / 握手失败 / 监听 finally 先清理）幂等跳过，不再打出第二条
+        // `tearing down session #N` 与 `empty session — skip physical display restore`。
         cleanupSession()
         // issue #200：用户主动停止/重开是一条全新的生命周期，不能被上一轮的
         // 重建冷却窗口挡住。

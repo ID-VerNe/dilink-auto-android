@@ -28,9 +28,10 @@ class CarAutoUpdateWiringTest {
         assertTrue("handleHandshake 入口必须调用 handleCarAutoUpdate 判定", handshake.contains(gate))
         val gateAt = handshake.indexOf(gate)
         assertTrue(
-            "必须在 resetCleanupGuard / 建 VD / 发握手响应之前判定（触发时直接结束握手）",
-            gateAt < handshake.indexOf("resetCleanupGuard()") &&
-                gateAt < handshake.indexOf("synchronized(vdLock)")
+            // issue #538-b：原锚点 resetCleanupGuard() 已随按代际一次性放行的 SessionCleanupGate 删除。
+            "必须在建 VD / 发握手响应之前判定（触发时直接结束握手）",
+            gateAt < handshake.indexOf("synchronized(vdLock)") &&
+                gateAt < handshake.indexOf("ControlMsg.HANDSHAKE_RESPONSE"),
         )
         assertTrue("判定函数必须调用纯策略 CarAutoUpdatePolicy.decide", autoUpdate.contains("CarAutoUpdatePolicy.decide("))
         assertTrue("传入手机端版本 BuildConfig.VERSION_NAME", autoUpdate.contains("phoneVersionName = BuildConfig.VERSION_NAME"))
@@ -41,13 +42,13 @@ class CarAutoUpdateWiringTest {
     fun `switch is read with default off and registered in FLAGS`() {
         assertTrue(
             "开关必须从 prefs 读取且默认 false（PIPE-FLAG-001）",
-            autoUpdate.contains("getBoolean(AppPrefs.CAR_AUTO_UPDATE, false)")
+            autoUpdate.contains("getBoolean(AppPrefs.CAR_AUTO_UPDATE, false)"),
         )
         assertTrue("协议层 prefs 契约必须有 CAR_AUTO_UPDATE 键", prefs.contains("const val CAR_AUTO_UPDATE = \"car_auto_update\""))
         assertTrue(
             "docs/FLAGS.md 必须登记 car_auto_update（默认 off）",
             Regex("""\|\s*car_auto_update\s*\|\s*ID-VerNe\s*\|\s*#392\s*\|\s*2027-02-23\s*\|\s*off\s*\|\s*active\s*\|""")
-                .containsMatchIn(flags)
+                .containsMatchIn(flags),
         )
     }
 
@@ -55,15 +56,15 @@ class CarAutoUpdateWiringTest {
     fun `mid-stream sessions and in-flight installs are excluded by the policy inputs`() {
         assertTrue(
             "流式会话中途（含旋转重握手）不能触发：streaming 取自会话状态",
-            autoUpdate.contains("streaming = _serviceState.value == State.STREAMING")
+            autoUpdate.contains("streaming = _serviceState.value == State.STREAMING"),
         )
         assertTrue(
             "已有安装在进行时不并发：读取 CarAppInstallHost.installInFlight",
-            autoUpdate.contains("installInFlight = carAppInstallHost.installInFlight.get()")
+            autoUpdate.contains("installInFlight = carAppInstallHost.installInFlight.get()"),
         )
         assertTrue(
             "内嵌车机包不存在时不触发",
-            autoUpdate.contains("embeddedApkExists = java.io.File(filesDir, \"app-server.apk\").exists()")
+            autoUpdate.contains("embeddedApkExists = java.io.File(filesDir, \"app-server.apk\").exists()"),
         )
     }
 
