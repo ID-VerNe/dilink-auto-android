@@ -87,6 +87,7 @@ fun audioJitterStartupDropCount(queued: Int, targetFrames: Int): Int =
  * 队列满、要入队一帧时需要丢多少**最旧**帧以腾出位置：`max(0, queued - capacity + 1)`。
  *
  * 队列上限 `2×target`，超出丢最旧（防延迟无限累积）。`queued == capacity` 时丢 1 帧。
+ * 仅 [AudioJitterOverflowPolicy.DROP_OLDEST] 使用（issue #536）。
  */
 fun audioJitterOverflowDropCount(queued: Int, capacity: Int): Int =
     (queued - capacity + 1).coerceAtLeast(0)
@@ -95,13 +96,48 @@ fun audioJitterOverflowDropCount(queued: Int, capacity: Int): Int =
 fun audioJitterShouldInsertSilence(queued: Int): Boolean = queued <= 0
 
 /**
+ * 队列满（`queued >= capacity`）时再入队一帧的溢出策略（issue #536，纯 JVM、无 Android 依赖）。
+ *
+ * - [DROP_OLDEST]：旧行为（#179 定下的「满时丢最旧」）——删队首、把新帧放到队尾。队首正是
+ *   下一拍要播的内容，每丢 1 帧播放时间轴立刻向前跳 21.333 ms（甩掉仍可播放的真实音频）。
+ *   实车 2h45m 里 `droppedOldest=3540` 且 `starved=3484` 近等（成簇到达把队列顶到 16、簇间
+ *   空档又跌到 0），每次都把到达时序抖动兑现成一次中段跳剪（issue #536）。
+ * - [DROP_NEWEST]：丢弃**刚到的**这一帧、队首不动。簇尾溢出不再打断正在排空的时间轴
+ *   （队首始终是下一帧），多出来的帧在簇后空档里以欠载静音合并出现；只有队列尚未排空就到
+ *   下一簇的持续过载才会在队列内部留下缺口，但丢的始终是较新的帧、不是即将播放的队首。
+ *
+ * 两种策略下溢出总量守恒（零漂移的到达 vs 消费），差别主要在损失以什么形态出现：
+ * `DROP_OLDEST` 当场兑现为「跳过下一帧」的中段跳剪，`DROP_NEWEST` 把缺口推到簇后欠载静音。
+ */
+enum class AudioJitterOverflowPolicy {
+    /** 旧行为：满时丢队首（跳时间轴）。协议层默认值保持不变以兼容既有调用方与单测。 */
+    DROP_OLDEST,
+
+    /** 满时丢刚到的帧（保时间轴连续）；`AudioPlayer` 默认采用本策略（issue #536）。 */
+    DROP_NEWEST,
+}
+
+/**
  * 抖动缓冲（线程安全的定长队列）。
  *
- * 网络线程 [enqueue]（必须常数级、非阻塞），播放线程 [poll]；队列上限 `2×target`，
- * 满时丢**最旧**。真实帧与「补静音」是两条路：这里只管真实帧，[poll] 返回 null 由
+ * 网络线程 [enqueue]（必须常数级、非阻塞），播放线程 [poll]；队列上限默认 `2×target`
+ *（可用 [capacityFrames] 覆盖以加突发余量，issue #536 候选 C），满时的处置由
+ * [overflowPolicy] 决定（默认 [AudioJitterOverflowPolicy.DROP_OLDEST] 保持旧行为）。
+ * 真实帧与「补静音」是两条路：这里只管真实帧，[poll] 返回 null 由
  * 调用方补静音 PCM 并计 `starved`（判定见 [audioJitterShouldInsertSilence]）。
  */
-class AudioJitterBuffer<T>(bufferMs: Int = AUDIO_JITTER_BUFFER_DEFAULT_MS) {
+class AudioJitterBuffer<T>(
+    bufferMs: Int = AUDIO_JITTER_BUFFER_DEFAULT_MS,
+    /** 队列满时的溢出策略；默认 [AudioJitterOverflowPolicy.DROP_OLDEST] 兼容既有单测与调用方。 */
+    val overflowPolicy: AudioJitterOverflowPolicy = AudioJitterOverflowPolicy.DROP_OLDEST,
+    /**
+     * 队列上限覆盖值（帧）。`null` = 旧几何 `2 × targetFrames`。
+     *
+     * issue #536 候选 C：把「容量」与「目标水位（起播/恢复判据）」解耦——放大吸收到达突发
+     * 的余量时不动起播延迟。约束 `capacityFrames >= targetFrames`，否则抛 [IllegalArgumentException]。
+     */
+    capacityFrames: Int? = null,
+) {
 
     /** 钳位后的缓冲毫秒值（构造参数越界时收敛，不抛）。 */
     val bufferMs: Int = coerceAudioJitterBufferMs(bufferMs)
@@ -109,14 +145,25 @@ class AudioJitterBuffer<T>(bufferMs: Int = AUDIO_JITTER_BUFFER_DEFAULT_MS) {
     /** 目标水位（帧）。 */
     val targetFrames: Int = audioJitterTargetFrames(this.bufferMs)
 
-    /** 队列上限（帧）＝ `2 × targetFrames`。 */
-    val capacity: Int = audioJitterQueueCapacity(targetFrames)
+    /** 队列上限（帧）：默认 `2 × targetFrames`，显式 [capacityFrames] 时以它为准。 */
+    val capacity: Int = if (capacityFrames == null) {
+        audioJitterQueueCapacity(targetFrames)
+    } else {
+        require(capacityFrames >= targetFrames) {
+            "capacityFrames must be >= targetFrames ($targetFrames): $capacityFrames"
+        }
+        capacityFrames
+    }
 
     private val lock = Any()
     private val queue = ArrayDeque<T>()
 
-    /** 因队列满或起播裁剪而丢掉的帧数（诊断用）。 */
+    /** 因队列满（[AudioJitterOverflowPolicy.DROP_OLDEST]）或起播裁剪而丢掉的**最旧**帧数（诊断用）。 */
     var droppedOldest: Long = 0L
+        private set
+
+    /** 因队列满（[AudioJitterOverflowPolicy.DROP_NEWEST]）而丢掉的**新到**帧数（issue #536，诊断用）。 */
+    var droppedNewest: Long = 0L
         private set
 
     /** 当前队列深度（帧）。 */
@@ -126,11 +173,18 @@ class AudioJitterBuffer<T>(bufferMs: Int = AUDIO_JITTER_BUFFER_DEFAULT_MS) {
     fun hasReachedTarget(): Boolean = size >= targetFrames
 
     /**
-     * 入队一帧（网络线程调用，常数级）。队列满时丢最旧的若干帧腾位置。
+     * 入队一帧（网络线程调用，常数级）。
      *
-     * @return 本次丢弃的帧数（0 表示无丢弃）。
+     * - [AudioJitterOverflowPolicy.DROP_OLDEST]：满时丢最旧的若干帧腾位置（旧行为）；
+     * - [AudioJitterOverflowPolicy.DROP_NEWEST]：满时丢弃刚到的这一帧（队首不动，保时间轴）。
+     *
+     * @return 本次丢弃的帧数（0 表示无丢弃）；`DROP_NEWEST` 下只可能是 0 或 1（1 = 新到帧被丢弃）。
      */
     fun enqueue(frame: T): Int = synchronized(lock) {
+        if (queue.size >= capacity && overflowPolicy == AudioJitterOverflowPolicy.DROP_NEWEST) {
+            droppedNewest++
+            return@synchronized 1
+        }
         val drop = audioJitterOverflowDropCount(queue.size, capacity)
         repeat(drop) { queue.removeFirst() }
         droppedOldest += drop
@@ -155,6 +209,6 @@ class AudioJitterBuffer<T>(bufferMs: Int = AUDIO_JITTER_BUFFER_DEFAULT_MS) {
         drop
     }
 
-    /** 清空队列（会话结束）。不清 [droppedOldest]，它是会话内累计诊断量。 */
+    /** 清空队列（会话结束）。不清 [droppedOldest] / [droppedNewest]，它们是会话内累计诊断量。 */
     fun clear() = synchronized(lock) { queue.clear() }
 }
