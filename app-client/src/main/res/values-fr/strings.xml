@@ -33,12 +33,8 @@
     <!-- Paramètres -->
     <string name="settings_title">Paramètres</string>
     <string name="settings_permissions">Permissions</string>
-    <string name="perm_all_files">Accès à tous les fichiers</string>
-    <string name="perm_all_files_granted">Nécessaire pour déployer le serveur d\'affichage virtuel</string>
     <string name="perm_battery">Optimisation de la batterie</string>
     <string name="perm_battery_granted">Maintient la diffusion même écran éteint</string>
-    <string name="perm_accessibility">Service d\'accessibilité</string>
-    <string name="perm_accessibility_granted">Permet le contrôle tactile depuis la voiture</string>
     <string name="perm_granted">Accordé</string>
     <string name="perm_usb_debugging">Débogage USB</string>
     <string name="perm_usb_desc">Requis sur le téléphone et la voiture</string>
@@ -64,12 +60,8 @@
     <!-- Intégration -->
     <string name="onboarding_welcome_title">Bienvenue sur DiLink-Auto</string>
     <string name="onboarding_welcome_desc">Utilisez vos applis sur l\'écran de la voiture. Configurons quelques permissions pour que tout fonctionne.</string>
-    <string name="onboarding_files_title">Accès à tous les fichiers</string>
-    <string name="onboarding_files_desc">Déploie le serveur d\'affichage virtuel dans le stockage. Sans cela, la voiture ne peut pas démarrer la diffusion.</string>
     <string name="onboarding_battery_title">Optimisation de la batterie</string>
     <string name="onboarding_battery_desc">Maintient la connexion quand l\'écran est éteint. Sans cela, la diffusion s\'arrête en veille.</string>
-    <string name="onboarding_accessibility_title">Service d\'accessibilité</string>
-    <string name="onboarding_accessibility_desc">Permet à l\'écran de la voiture de contrôler le téléphone. Sans cela, vous verrez l\'écran sans pouvoir toucher.</string>
     <string name="onboarding_notifications_title">Notifications</string>
     <string name="onboarding_notifications_desc">Affiche les contrôles au premier plan (Arrêter et Afficher/Masquer l\'écran du téléphone) pendant la diffusion.</string>
     <string name="onboarding_car_setup_title">Avant de connecter</string>
@@ -103,7 +95,7 @@
 
     <!-- Samsung-Specific Warnings -->
     <string name="samsung_warning_title">Appareil Samsung détecté</string>
-    <string name="samsung_warning_desc">Samsung One UI nécessite une configuration supplémentaire : désactivez Auto Blocker (bloque USB ADB), accordez un accès illimité à la batterie et autorisez l\'accès à tous les fichiers. Voir Paramètres pour plus de détails.</string>
+    <string name="samsung_warning_desc">Samsung One UI nécessite une configuration supplémentaire : désactivez le Bloqueur automatique (bloque USB ADB) et autorisez la batterie sans restriction. Voir Paramètres.</string>
     <string name="samsung_settings_guide">Guide de configuration Samsung</string>
 
     <!-- Settings Sections -->
@@ -163,17 +155,17 @@
     <string name="action_cancel">Annuler</string>
     <string name="allowlist_no_match">Aucune application ne correspond à « %1$s »</string>
     <string name="log_enabled">Journaux de diagnostic</string>
-    <string name="log_enabled_desc">Écrire les journaux dans un fichier pour le dépannage. Désactiver pour de meilleures performances.</string>
+    <string name="log_enabled_desc">Enregistrer les journaux de diagnostic dans le stockage privé de l\'application (aucune autorisation supplémentaire requise). Désactivez pour de meilleures performances.</string>
 
     <!-- Phone screen black mask (issue #338) -->
     <string name="notification_streaming_hidden">Diffusion · Écran du téléphone masqué (touchez deux fois pour afficher)</string>
-    <string name="notification_streaming_shown">Diffusion · Écran du téléphone visible</string>
+    <string name="notification_streaming_shown">Diffusion · Écran du téléphone visible (masquage auto après 30 s d\'inactivité)</string>
     <string name="notification_action_show_screen">Afficher l’écran du téléphone</string>
     <string name="notification_action_hide_screen">Masquer l’écran du téléphone</string>
     <string name="phone_screen_visible_title">L’écran du téléphone est visible</string>
     <string name="phone_screen_visible_desc">La diffusion est active. Masquer couvre seulement cet écran ; cela ne met pas fin à la session.</string>
     <string name="phone_screen_hide">Masquer l’écran du téléphone</string>
-    <string name="phone_screen_visible_hint">Un écran masqué réapparaît en touchant deux fois l’écran noir.</string>
+    <string name="phone_screen_visible_hint">Se masque automatiquement après 30 s d\'inactivité. Touchez deux fois l\'écran noir pour l\'afficher à nouveau.</string>
     <string name="phone_screen_mask_hint">Écran du téléphone masqué · Touchez deux fois pour afficher</string>
     <string name="phone_screen_mask_reveal_a11y">Écran du téléphone masqué. Touchez deux fois pour afficher l’écran du téléphone.</string>
 
@@ -231,7 +223,7 @@
     <string name="perm_notifications">Notifications</string>
     <string name="perm_notifications_desc">Affiche les commandes au premier plan pendant la diffusion</string>
     <string name="perm_missing_state">Non accordée</string>
-    <string name="samsung_guide_subtitle">Étapes One UI pour Bloqueur auto, batterie et stockage</string>
+    <string name="samsung_guide_subtitle">Étapes Bloqueur automatique et batterie One UI</string>
     <string name="samsung_guide_expanded_state">Développé</string>
     <string name="samsung_guide_collapsed_state">Réduit</string>
     <string name="samsung_guide_step_autoblocker_title">1. Désactiver le Bloqueur automatique</string>
@@ -240,7 +232,11 @@
     <string name="samsung_guide_step_battery_title">2. Autoriser la batterie sans restriction</string>
     <string name="samsung_guide_step_battery_desc">Définissez la batterie de DiLink Auto sur Non restreinte afin que One UI ne coupe pas la diffusion écran éteint.</string>
     <string name="samsung_guide_open_battery">Ouvrir les paramètres de batterie</string>
-    <string name="samsung_guide_step_storage_title">3. Vérifier l\'accès à tous les fichiers</string>
-    <string name="samsung_guide_step_storage_desc">Vérifiez l\'accès à tous les fichiers dans Accès spécial si votre version One UI en a besoin.</string>
-    <string name="samsung_guide_open_storage">Ouvrir l\'accès aux fichiers</string>
+    <string name="phone_screen_keep_visible">Garder visible</string>
+    <string name="phone_screen_auto_hide_title">Masquer automatiquement l\'écran pendant la diffusion</string>
+    <string name="phone_screen_auto_hide_desc">Recouvre l\'écran du téléphone après 30 s d\'inactivité une fois affiché. Désactivez pour le garder visible jusqu\'au masquage manuel.</string>
+    <string name="phone_screen_auto_hide_countdown">Masquage dans %1$d s</string>
+    <string name="phone_screen_auto_hide_paused">Masquage auto en pause pour cet affichage</string>
+    <string name="phone_screen_auto_hide_disabled">Masquage auto désactivé dans les Paramètres</string>
+    <string name="phone_screen_auto_hide_reset_hint">Toucher réinitialise le délai</string>
 </resources>

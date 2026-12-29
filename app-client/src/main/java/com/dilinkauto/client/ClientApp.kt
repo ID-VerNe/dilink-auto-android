@@ -15,6 +15,7 @@ class ClientApp : Application() {
     override fun onCreate() {
         super.onCreate()
         AndroidPlatformHooks.install()
+        FileLog.init(this)
         createNotificationChannels()
         ShizukuManager.init(this)
         UpdateManager.init(this)

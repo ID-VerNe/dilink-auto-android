@@ -10,11 +10,15 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.dilinkauto.client.R
+import com.dilinkauto.protocol.AppPrefs
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -121,9 +125,7 @@ class ReadinessAndSettingsUiTest {
                 Box(Modifier.size(width = 412.dp, height = 1000.dp)) {
                     SettingsScreen(
                         onBack = {},
-                        onOpenAllFilesAccess = {},
                         onOpenBatteryExemption = {},
-                        onOpenAccessibility = {},
                         onOpenDeveloperOptions = {},
                         onOpenAllowlist = {},
                         focusTarget = SettingsFocusTarget.SAMSUNG_GUIDE,
@@ -136,7 +138,8 @@ class ReadinessAndSettingsUiTest {
         composeRule.onNodeWithText(res(R.string.samsung_settings_guide)).assertIsDisplayed()
         composeRule.onNodeWithText(res(R.string.samsung_guide_step_autoblocker_title)).assertIsDisplayed()
         composeRule.onNodeWithText(res(R.string.samsung_guide_step_battery_title)).assertIsDisplayed()
-        composeRule.onNodeWithText(res(R.string.samsung_guide_step_storage_title)).assertIsDisplayed()
+        composeRule.onNodeWithText("All Files Access").assertDoesNotExist()
+        composeRule.onNodeWithText("Accessibility Service").assertDoesNotExist()
     }
 
     @Test
@@ -148,9 +151,7 @@ class ReadinessAndSettingsUiTest {
             DiLinkAutoTheme {
                 SettingsScreen(
                     onBack = {},
-                    onOpenAllFilesAccess = {},
                     onOpenBatteryExemption = {},
-                    onOpenAccessibility = {},
                     onOpenDeveloperOptions = {},
                     onOpenAllowlist = {},
                     onOpenNotifications = { notificationsClicked++ },
@@ -162,5 +163,38 @@ class ReadinessAndSettingsUiTest {
 
         composeRule.onNodeWithText(res(R.string.perm_notifications)).assertIsDisplayed().performClick()
         assertEquals(1, notificationsClicked)
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h1200dp")
+    fun settingsScreenTogglesPhoneScreenAutoHidePreference() {
+        val prefs = context().getSharedPreferences(AppPrefs.FILE_NAME, Context.MODE_PRIVATE)
+        prefs.edit().remove(AppPrefs.PHONE_SCREEN_AUTO_HIDE).commit()
+        composeRule.mainClock.autoAdvance = false
+
+        composeRule.setContent {
+            DiLinkAutoTheme {
+                Box(Modifier.size(width = 412.dp, height = 1200.dp)) {
+                    SettingsScreen(
+                        onBack = {},
+                        onOpenBatteryExemption = {},
+                        onOpenDeveloperOptions = {},
+                        onOpenAllowlist = {},
+                    )
+                }
+            }
+        }
+        composeRule.mainClock.advanceTimeBy(100)
+
+        val toggleNode = composeRule.onNodeWithText(res(R.string.phone_screen_auto_hide_title))
+        toggleNode.performScrollTo()
+        composeRule.mainClock.advanceTimeBy(100)
+        toggleNode.assertIsDisplayed().performClick()
+        composeRule.mainClock.advanceTimeBy(100)
+        assertFalse(prefs.getBoolean(AppPrefs.PHONE_SCREEN_AUTO_HIDE, true))
+
+        toggleNode.performClick()
+        composeRule.mainClock.advanceTimeBy(100)
+        assertTrue(prefs.getBoolean(AppPrefs.PHONE_SCREEN_AUTO_HIDE, false))
     }
 }

@@ -95,4 +95,26 @@ class LogArchiverTest {
         assertFalse("最旧的归档 client-20260101-000001.log 应被删除：$remaining", remaining.contains(seeds[0].name))
         assertFalse("次旧的归档 client-20260101-000002.log 应被删除：$remaining", remaining.contains(seeds[1].name))
     }
+
+    @Test
+    fun `zip 遇到不可读或缺失的外部 extraFiles 时优雅跳过且保留应用私有日志`() {
+        val logDir = tmp.newFolder("private-logs")
+        File(logDir, "client.log").writeText("private-client-log\n")
+
+        val unreadableDir = tmp.newFolder("external-dir")
+        val missingExternal = File(unreadableDir, "missing-vd-server.log")
+        // 用目录冒充 extraFiles 项模拟无权限/无法以文件流读取的场景
+        val unreadableAsDirectory = tmp.newFolder("unreadable-vd-server.log")
+
+        val archiver = LogArchiver(logDir)
+        val zipFile = archiver.zip(extraFiles = listOf(missingExternal, unreadableAsDirectory))
+        assertNotNull("即使外部日志不可读，应用私有日志也必须能成功打包", zipFile)
+
+        ZipFile(zipFile!!).use { zf ->
+            val names = zf.entries().toList().map { it.name }
+            assertEquals(listOf("client.log"), names)
+            val content = zf.getInputStream(zf.getEntry("client.log")).bufferedReader().readText()
+            assertEquals("private-client-log\n", content)
+        }
+    }
 }

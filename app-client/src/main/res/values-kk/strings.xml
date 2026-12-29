@@ -33,12 +33,8 @@
     <!-- Баптаулар -->
     <string name="settings_title">Баптаулар</string>
     <string name="settings_permissions">Рұқсаттар</string>
-    <string name="perm_all_files">Барлық файлдарға қол жеткізу</string>
-    <string name="perm_all_files_granted">Виртуалды дисплей серверін орналастыру үшін қажет</string>
     <string name="perm_battery">Батареяны оңтайландыру</string>
     <string name="perm_battery_granted">Экран өшірулі кезде трансляцияны сақтайды</string>
-    <string name="perm_accessibility">Арнайы мүмкіндіктер қызметі</string>
-    <string name="perm_accessibility_granted">Автокөліктен сенсорлық басқаруды қосады</string>
     <string name="perm_granted">Берілді</string>
     <string name="perm_usb_debugging">USB арқылы жөндеу</string>
     <string name="perm_usb_desc">Телефонда да, автокөлікте де қажет</string>
@@ -64,12 +60,8 @@
     <!-- Алғашқы баптау -->
     <string name="onboarding_welcome_title">DiLink-Auto қолданбасына қош келдіңіз</string>
     <string name="onboarding_welcome_desc">Телефон қолданбаларын автокөліктің кірістірілген экранында пайдаланыңыз. Барлығы жұмыс істеуі үшін бірнеше рұқсатты баптайық.</string>
-    <string name="onboarding_files_title">Барлық файлдарға қол жеткізу</string>
-    <string name="onboarding_files_desc">Виртуалды дисплей серверін телефон жадына орналастырады. Онсыз автокөлік экранды шағылыстыруды бастай алмайды.</string>
     <string name="onboarding_battery_title">Батареяны оңтайландыру</string>
     <string name="onboarding_battery_desc">Экран өшірулі кезде қосылымды сақтайды. Онсыз телефон ұйқы режиміне өткенде трансляция тоқтайды.</string>
-    <string name="onboarding_accessibility_title">Арнайы мүмкіндіктер қызметі</string>
-    <string name="onboarding_accessibility_desc">Автокөліктің сенсорлық экраны телефонды басқаруына мүмкіндік береді. Онсыз экранды көресіз, бірақ түрте алмайсыз.</string>
     <string name="onboarding_notifications_title">Хабарландырулар</string>
     <string name="onboarding_notifications_desc">Трансляция кезінде хабарландыруда басқару батырмаларын («Тоқтату» және «Экранды көрсету/жасыру») көрсетеді.</string>
     <string name="onboarding_car_setup_title">Қосылу алдында</string>
@@ -103,7 +95,7 @@
 
     <!-- Samsung-Specific Warnings -->
     <string name="samsung_warning_title">Samsung құрылғысы анықталды</string>
-    <string name="samsung_warning_desc">Samsung One UI қосымша баптауды қажет етеді: Auto Blocker өшіріңіз (USB ADB блоктайды), батареяға шектеусіз рұқсат беріңіз және барлық файлдарға қол жеткізуге рұқсат етіңіз. Толығырақ Баптаулардан қараңыз.</string>
+    <string name="samsung_warning_desc">Samsung One UI қосымша баптауды қажет етеді: Автобұғаттауды өшіріңіз (USB ADB-ны бұғаттайды) және батареяны «Шектеусіз» режиміне қойыңыз. Толығырақ Баптауларда.</string>
     <string name="samsung_settings_guide">Samsung баптау нұсқаулығы</string>
 
     <!-- Settings Sections -->
@@ -163,17 +155,17 @@
     <string name="action_cancel">Болдырмау</string>
     <string name="allowlist_no_match">«%1$s» сәйкес келетін қолданбалар жоқ</string>
     <string name="log_enabled">Диагностикалық журналдар</string>
-    <string name="log_enabled_desc">Ақаулықтарды жою үшін журналдарды файлға жазу. Өнімділікті жақсарту үшін өшіріңіз.</string>
+    <string name="log_enabled_desc">Диагностикалық журналдарды қолданбаның жеке жадына сақтау (қосымша рұқсат қажет емес). Өнімділік үшін өшіруге болады.</string>
 
     <!-- Phone screen black mask (issue #338) -->
     <string name="notification_streaming_hidden">Трансляция · Телефон экраны жасырылған (көрсету үшін екі рет түртіңіз)</string>
-    <string name="notification_streaming_shown">Трансляция · Телефон экраны көрінеді</string>
+    <string name="notification_streaming_shown">Трансляция · Телефон экраны көрінеді (30 с әрекетсіздіктен кейін жасырылады)</string>
     <string name="notification_action_show_screen">Телефон экранын көрсету</string>
     <string name="notification_action_hide_screen">Телефон экранын жасыру</string>
     <string name="phone_screen_visible_title">Телефон экраны көрінеді</string>
     <string name="phone_screen_visible_desc">Трансляция белсенді. Жасыру тек осы экранды ғана жабады, сеансты аяқтамайды.</string>
     <string name="phone_screen_hide">Телефон экранын жасыру</string>
-    <string name="phone_screen_visible_hint">Жасырылған экранды қара экранды екі рет түрту арқылы көрсетуге болады.</string>
+    <string name="phone_screen_visible_hint">30 с әрекетсіздіктен кейін автоматты түрде жасырылады. Қайта көрсету үшін қара экранды екі рет түртіңіз.</string>
     <string name="phone_screen_mask_hint">Телефон экраны жасырылған · Көрсету үшін екі рет түртіңіз</string>
     <string name="phone_screen_mask_reveal_a11y">Телефон экраны жасырылған. Телефон экранын көрсету үшін екі рет түртіңіз.</string>
 
@@ -231,7 +223,7 @@
     <string name="perm_notifications">Хабарландырулар</string>
     <string name="perm_notifications_desc">Трансляция кезінде басқару элементтерін көрсетеді</string>
     <string name="perm_missing_state">Берілмеген</string>
-    <string name="samsung_guide_subtitle">One UI автобұғаттау, батарея және жад қадамдары</string>
+    <string name="samsung_guide_subtitle">One UI Автобұғаттау және батарея қадамдары</string>
     <string name="samsung_guide_expanded_state">Жайылған</string>
     <string name="samsung_guide_collapsed_state">Жиылған</string>
     <string name="samsung_guide_step_autoblocker_title">1. Автобұғаттауды өшіріңіз</string>
@@ -240,7 +232,11 @@
     <string name="samsung_guide_step_battery_title">2. Шектеусіз батарея рұқсатын беріңіз</string>
     <string name="samsung_guide_step_battery_desc">Экран өшкенде One UI трансляцияны тоқтатпауы үшін DiLink Auto батареясын «Шектеусіз» етіп орнатыңыз.</string>
     <string name="samsung_guide_open_battery">Батарея баптауларын ашу</string>
-    <string name="samsung_guide_step_storage_title">3. Барлық файлдарға рұқсатты тексеріңіз</string>
-    <string name="samsung_guide_step_storage_desc">One UI нұсқасына қажет болса, арнайы рұқсаттарда барлық файлдарға қолжетімділікті тексеріңіз.</string>
-    <string name="samsung_guide_open_storage">Файлдарға рұқсатты ашу</string>
+    <string name="phone_screen_keep_visible">Көрінетін күйде қалдыру</string>
+    <string name="phone_screen_auto_hide_title">Трансляция кезінде телефон экранын автожасыру</string>
+    <string name="phone_screen_auto_hide_desc">Көрсетілгеннен кейін 30 с әрекетсіздікте экранды қайта жабады. Қолмен жасырғанша көрінетін етіп қалдыру үшін өшіріңіз.</string>
+    <string name="phone_screen_auto_hide_countdown">%1$d с кейін жасырылады</string>
+    <string name="phone_screen_auto_hide_paused">Бұл көрсету үшін автожасыру кідіртілді</string>
+    <string name="phone_screen_auto_hide_disabled">Баптауларда автожасыру өшірілген</string>
+    <string name="phone_screen_auto_hide_reset_hint">Түрту таймерді жаңартады</string>
 </resources>
