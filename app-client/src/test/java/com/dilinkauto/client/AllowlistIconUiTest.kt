@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.dilinkauto.client.ui.DiLinkAutoTheme
 import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -146,6 +147,17 @@ class AllowlistIconUiTest {
             val pkg = "com.example.music"
             val imageTag = "$ALLOWLIST_ICON_IMAGE_TAG_PREFIX$pkg"
             var visible by mutableStateOf(true)
+
+            // issue #544：本用例验证「已缓存 Painter 跨离屏/回屏复用」，先在注入的 IO 线程预热缓存，
+            // 使 AllowlistAppIcon 的 LaunchedEffect 同步命中缓存、不触发 withContext(ioDispatcher)
+            // 在 IO 线程恢复并重放 Compose apply 通知（该交错是 CI 偶发 CalledFromWrongThreadException 的根因）。
+            runBlocking(ioExecutor.asCoroutineDispatcher()) {
+                cache.getOrLoad(pkg) {
+                    loadCount.incrementAndGet()
+                    testPainter()
+                }
+            }
+            assertEquals(1, loadCount.get())
 
             composeRule.setContent {
                 DiLinkAutoTheme {
