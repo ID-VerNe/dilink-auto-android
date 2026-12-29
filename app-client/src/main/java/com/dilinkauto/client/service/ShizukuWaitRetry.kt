@@ -1,5 +1,7 @@
 package com.dilinkauto.client.service
 
+import com.dilinkauto.protocol.VdDeployOutcome
+
 /**
  * issue #537：Shizuku 未就绪窗口的等待退避状态机（纯逻辑，时钟 / 等待 / 回调全部注入）。
  *
@@ -124,3 +126,25 @@ internal class ShizukuWaitRetry(
  */
 internal fun shizukuFailureStep(shizukuReadyNow: Boolean): ShizukuWaitRetry.Step =
     if (shizukuReadyNow) ShizukuWaitRetry.Step.FAIL_CLOSED else ShizukuWaitRetry.Step.WAIT_AND_RETRY
+
+/**
+ * issue #537 第三代：单会话内的 Shizuku 部署循环（抽出供纯 JVM 测试直接驱动生产步骤）。
+ * 未就绪（binder 不存活或未授权）时只返回 `WAIT_AND_RETRY`，不调用 [deploy]；只有 [onDeployFailure]
+ * 明确返回 `FAIL_CLOSED`（或预算耗尽由外层处理）才允许调用方拆会话。
+ */
+internal suspend fun runShizukuDeployLoop(
+    retry: ShizukuWaitRetry,
+    isDeployReady: () -> Boolean,
+    deploy: suspend () -> VdDeployOutcome?,
+    onDeployFailure: (outcome: VdDeployOutcome?, attempt: Int) -> ShizukuWaitRetry.Step,
+    onLaunched: (VdDeployOutcome) -> Unit,
+): ShizukuWaitRetry.Result = retry.run { attempt ->
+    if (!isDeployReady()) return@run ShizukuWaitRetry.Step.WAIT_AND_RETRY
+
+    val outcome = deploy()
+    if (outcome == null || !outcome.launched) {
+        return@run onDeployFailure(outcome, attempt)
+    }
+    onLaunched(outcome)
+    ShizukuWaitRetry.Step.SUCCESS
+}

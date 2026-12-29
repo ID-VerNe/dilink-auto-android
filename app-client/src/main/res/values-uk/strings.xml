@@ -33,12 +33,8 @@
     <!-- Налаштування -->
     <string name="settings_title">Налаштування</string>
     <string name="settings_permissions">Дозволи</string>
-    <string name="perm_all_files">Доступ до всіх файлів</string>
-    <string name="perm_all_files_granted">Потрібно для розгортання сервера віртуального дисплея</string>
     <string name="perm_battery">Оптимізація батареї</string>
     <string name="perm_battery_granted">Підтримує трансляцію, коли екран вимкнено</string>
-    <string name="perm_accessibility">Спеціальні можливості</string>
-    <string name="perm_accessibility_granted">Вмикає сенсорне керування з автомобіля</string>
     <string name="perm_granted">Надано</string>
     <string name="perm_usb_debugging">Налагодження через USB</string>
     <string name="perm_usb_desc">Потрібно на телефоні та автомобілі</string>
@@ -64,12 +60,8 @@
     <!-- Онбординг -->
     <string name="onboarding_welcome_title">Вітаємо в DiLink-Auto</string>
     <string name="onboarding_welcome_desc">Використовуйте застосунки телефона на вбудованому екрані автомобіля. Налаштуймо кілька дозволів, щоб усе працювало.</string>
-    <string name="onboarding_files_title">Доступ до всіх файлів</string>
-    <string name="onboarding_files_desc">Розгортає сервер віртуального дисплея у сховищі телефона. Без цього автомобіль не зможе запустити віддзеркалення екрана.</string>
     <string name="onboarding_battery_title">Оптимізація батареї</string>
     <string name="onboarding_battery_desc">Підтримує з\'єднання, коли екран вимкнено. Без цього трансляція зупиняється, коли телефон переходить у сон.</string>
-    <string name="onboarding_accessibility_title">Спеціальні можливості</string>
-    <string name="onboarding_accessibility_desc">Дозволяє сенсорному екрану автомобіля керувати телефоном. Без цього ви бачитимете екран, але не зможете торкатися.</string>
     <string name="onboarding_notifications_title">Сповіщення</string>
     <string name="onboarding_notifications_desc">Показує елементи керування у сповіщенні («Зупинити» та «Показати/сховати екран») під час трансляції.</string>
     <string name="onboarding_car_setup_title">Перед підключенням</string>
@@ -103,7 +95,7 @@
 
     <!-- Samsung-Specific Warnings -->
     <string name="samsung_warning_title">Виявлено пристрій Samsung</string>
-    <string name="samsung_warning_desc">Samsung One UI потребує додаткового налаштування: вимкніть Auto Blocker (блокує USB ADB), надайте необмежений доступ до батареї та дозвольте доступ до всіх файлів. Докладніше в Налаштуваннях.</string>
+    <string name="samsung_warning_desc">Samsung One UI потребує додаткового налаштування: вимкніть Автоблокування (блокує USB ADB) і надайте батареї режим «Без обмежень». Детальніше в Налаштуваннях.</string>
     <string name="samsung_settings_guide">Посібник з налаштування Samsung</string>
 
     <!-- Settings Sections -->
@@ -163,17 +155,17 @@
     <string name="action_cancel">Скасувати</string>
     <string name="allowlist_no_match">Немає програм, що відповідають «%1$s»</string>
     <string name="log_enabled">Журнали діагностики</string>
-    <string name="log_enabled_desc">Записувати журнали у файл для усунення неполадок. Вимкніть для кращої продуктивності.</string>
+    <string name="log_enabled_desc">Зберігати діагностичні логи у приватному сховищі додатка (додаткові дозволи не потрібні). Вимкніть для кращої продуктивності.</string>
 
     <!-- Phone screen black mask (issue #338) -->
     <string name="notification_streaming_hidden">Трансляція · Екран телефона приховано (торкніться двічі, щоб показати)</string>
-    <string name="notification_streaming_shown">Трансляція · Екран телефона видно</string>
+    <string name="notification_streaming_shown">Трансляція · Екран телефона видимий (сховається через 30 с бездіяльності)</string>
     <string name="notification_action_show_screen">Показати екран телефона</string>
     <string name="notification_action_hide_screen">Приховати екран телефона</string>
     <string name="phone_screen_visible_title">Екран телефона видно</string>
     <string name="phone_screen_visible_desc">Трансляція активна. Приховування закриває лише цей екран і не завершує сеанс.</string>
     <string name="phone_screen_hide">Приховати екран телефона</string>
-    <string name="phone_screen_visible_hint">Прихований екран можна показати подвійним торканням чорного екрана.</string>
+    <string name="phone_screen_visible_hint">Автоматично ховається через 30 с бездіяльності. Двічі торкніться чорного екрана, щоб показати його знову.</string>
     <string name="phone_screen_mask_hint">Екран телефона приховано · Торкніться двічі, щоб показати</string>
     <string name="phone_screen_mask_reveal_a11y">Екран телефона приховано. Торкніться двічі, щоб показати екран телефона.</string>
 
@@ -231,7 +223,7 @@
     <string name="perm_notifications">Сповіщення</string>
     <string name="perm_notifications_desc">Показує елементи керування під час трансляції</string>
     <string name="perm_missing_state">Не надано</string>
-    <string name="samsung_guide_subtitle">Кроки One UI для Автоблокування, батареї та сховища</string>
+    <string name="samsung_guide_subtitle">Кроки для Автоблокування та батареї в One UI</string>
     <string name="samsung_guide_expanded_state">Розгорнуто</string>
     <string name="samsung_guide_collapsed_state">Згорнуто</string>
     <string name="samsung_guide_step_autoblocker_title">1. Вимкніть Автоблокування</string>
@@ -240,9 +232,13 @@
     <string name="samsung_guide_step_battery_title">2. Надайте режим батареї «Без обмежень»</string>
     <string name="samsung_guide_step_battery_desc">Установіть для DiLink Auto режим «Без обмежень», щоб One UI не зупиняв трансляцію при вимкненому екрані.</string>
     <string name="samsung_guide_open_battery">Відкрити налаштування батареї</string>
-    <string name="samsung_guide_step_storage_title">3. Перевірте доступ до всіх файлів</string>
-    <string name="samsung_guide_step_storage_desc">Перевірте доступ до всіх файлів у спеціальних правах, якщо це потрібно для вашої версії One UI.</string>
-    <string name="samsung_guide_open_storage">Відкрити доступ до файлів</string>
+    <string name="phone_screen_keep_visible">Залишити видимим</string>
+    <string name="phone_screen_auto_hide_title">Автоприховування екрана телефона під час трансляції</string>
+    <string name="phone_screen_auto_hide_desc">Знову приховує екран телефона через 30 с бездіяльності після показу. Вимкніть, щоб залишати його видимим до ручного приховування.</string>
+    <string name="phone_screen_auto_hide_countdown">Приховування через %1$d с</string>
+    <string name="phone_screen_auto_hide_paused">Автоприховування призупинено для цього показу</string>
+    <string name="phone_screen_auto_hide_disabled">Автоприховування вимкнено в Налаштуваннях</string>
+    <string name="phone_screen_auto_hide_reset_hint">Дотик скидає таймер</string>
     <string name="share_preparing">Підготовка…</string>
     <string name="share_no_app_available">Немає програми для надсилання</string>
 </resources>

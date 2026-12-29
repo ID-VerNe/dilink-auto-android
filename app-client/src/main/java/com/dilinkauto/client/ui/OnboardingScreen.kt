@@ -43,11 +43,9 @@ import androidx.compose.material.icons.filled.CarRepair
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -143,7 +141,7 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
 }
 
 /**
- * 首次启动引导流程：欢迎、所有文件访问、电池优化、无障碍、通知权限（Android 13+）、
+ * 首次启动引导流程：欢迎、电池优化、通知权限（Android 13+）、
  * 车机安装、完成。采用固定顶栏（返回 + 进度点）、可滚动主体与固定底栏的 Scaffold 结构，
  * 避免小屏或大字体下按钮被裁切。
  *
@@ -210,9 +208,7 @@ fun OnboardingScreen(
     // 直接读取权限状态（结合 refreshKey 触发重组，不使用 remember 缓存旧结果）
     @Suppress("UNUSED_EXPRESSION")
     refreshKey
-    val hasAllFiles = PermissionChecker.hasAllFilesAccess()
     val hasBattery = PermissionChecker.hasBatteryExemption(context, pkg)
-    val hasAccessibility = PermissionChecker.hasAccessibility(context, pkg)
     val hasNotifications = PermissionChecker.hasNotificationPermission(context)
 
     val resolvedInstallStatus = installStatusKind ?: InstallStatus.parse(installStatus)
@@ -226,12 +222,8 @@ fun OnboardingScreen(
     val welcomeTitle = stringResource(R.string.onboarding_welcome_title)
     val welcomeDesc = stringResource(R.string.onboarding_welcome_desc)
     val welcomeAction = stringResource(R.string.onboarding_continue)
-    val filesTitle = stringResource(R.string.onboarding_files_title)
-    val filesDesc = stringResource(R.string.onboarding_files_desc)
     val batteryTitle = stringResource(R.string.onboarding_battery_title)
     val batteryDesc = stringResource(R.string.onboarding_battery_desc)
-    val accessibilityTitle = stringResource(R.string.onboarding_accessibility_title)
-    val accessibilityDesc = stringResource(R.string.onboarding_accessibility_desc)
     val notificationsTitle = stringResource(R.string.onboarding_notifications_title)
     val notificationsDesc = stringResource(R.string.onboarding_notifications_desc)
     val carSetupTitle = stringResource(R.string.onboarding_car_setup_title)
@@ -272,22 +264,6 @@ fun OnboardingScreen(
                 isGranted = { true },
                 onAction = {},
             )
-            OnboardingStepId.ALL_FILES -> OnboardingStep(
-                id = stepId,
-                icon = Icons.Default.Folder,
-                title = filesTitle,
-                description = filesDesc,
-                actionLabel = grantLabel,
-                isGranted = { hasAllFiles },
-                onAction = {
-                    if (!PermissionChecker.hasAllFilesAccess()) {
-                        PermissionIntents.openAllFilesAccess(context)
-                        state.pollPermission(context, scope, OnboardingStepId.ALL_FILES)
-                    } else {
-                        state.recheckPermissions()
-                    }
-                },
-            )
             OnboardingStepId.BATTERY -> OnboardingStep(
                 id = stepId,
                 icon = Icons.Default.BatterySaver,
@@ -302,18 +278,6 @@ fun OnboardingScreen(
                     } else {
                         state.recheckPermissions()
                     }
-                },
-            )
-            OnboardingStepId.ACCESSIBILITY -> OnboardingStep(
-                id = stepId,
-                icon = Icons.Default.TouchApp,
-                title = accessibilityTitle,
-                description = accessibilityDesc,
-                actionLabel = grantLabel,
-                isGranted = { hasAccessibility },
-                onAction = {
-                    PermissionIntents.openAccessibilitySettings(context)
-                    state.pollPermission(context, scope, OnboardingStepId.ACCESSIBILITY)
                 },
             )
             OnboardingStepId.NOTIFICATIONS -> OnboardingStep(

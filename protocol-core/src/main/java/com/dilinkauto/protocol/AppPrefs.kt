@@ -26,6 +26,10 @@ object AppPrefs {
     // IdleExitPolicy.sanitizeManualTimeoutMin 夹取。
     const val MANUAL_IDLE_TIMEOUT_MIN = "manual_idle_timeout_min"
 
+    // 投屏时临时显示手机屏幕后是否自动重新遮罩（默认 true，WCAG 2.2 SC 2.2.1）。
+    // SettingsScreen 写，ConnectionService 读。
+    const val PHONE_SCREEN_AUTO_HIDE = "phone_screen_auto_hide"
+
     // 手机端自更新（issue #391）：设置页持久化偏好，默认开；属产品持久偏好，
     // 按 docs/FLAGS.md 归类不登记为临时开关。
     const val UPDATE_AUTO_CHECK = "update_auto_check"

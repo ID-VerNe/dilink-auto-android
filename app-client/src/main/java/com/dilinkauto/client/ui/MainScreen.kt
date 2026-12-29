@@ -1,5 +1,6 @@
 package com.dilinkauto.client.ui
 
+import android.os.SystemClock
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -31,7 +33,9 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -40,12 +44,14 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
@@ -60,9 +66,12 @@ import androidx.lifecycle.LifecycleEventObserver
 import com.dilinkauto.client.R
 import com.dilinkauto.client.service.ConnectionService
 import com.dilinkauto.client.service.InstallStatus
+import com.dilinkauto.client.service.PhoneScreenRevealPolicy
+import com.dilinkauto.client.service.PhoneScreenRevealState
 import com.dilinkauto.protocol.Ipv4Validator
 import com.dilinkauto.protocol.Ports
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 /**
@@ -77,6 +86,7 @@ fun MainScreen(
     onOpenSettings: () -> Unit,
     onShareLogs: () -> Unit,
     onHidePhoneScreen: () -> Unit = {},
+    onKeepPhoneScreenVisible: () -> Unit = {},
     onDismissInstallStatus: () -> Unit = { ConnectionService.clearInstallStatus() },
     onOpenSamsungGuide: () -> Unit = onOpenSettings,
     onShareCarApk: () -> Unit = {},
@@ -104,6 +114,7 @@ fun MainScreen(
     val installStatus by ConnectionService.installStatusFlow.collectAsState()
     val installStatusKind by ConnectionService.installStatusKindFlow.collectAsState()
     val phoneScreenHidden by ConnectionService.phoneScreenHidden.collectAsState()
+    val phoneScreenRevealState by ConnectionService.phoneScreenRevealState.collectAsState()
     val isRunning = serviceState != com.dilinkauto.client.service.SessionState.IDLE
     val isSamsung = remember { isSamsungDevice() }
 
@@ -205,10 +216,14 @@ fun MainScreen(
             // 手机端自更新（issue #391）：仅在发现新版本/下载/待安装/安装中时显示。
             MainUpdateBanner()
 
-            // issue #338：投屏中且用户临时显示了手机屏幕时，给出明确的「隐藏」入口。
+            // issue #338：投屏中且用户临时显示了手机屏幕时，给出倒计时、保持显示与重新隐藏入口。
             if (serviceState == com.dilinkauto.client.service.SessionState.STREAMING && !phoneScreenHidden) {
                 Spacer(Modifier.height(24.dp))
-                PhoneScreenVisibleCard(onHidePhoneScreen = onHidePhoneScreen)
+                PhoneScreenVisibleCard(
+                    revealState = phoneScreenRevealState,
+                    onHidePhoneScreen = onHidePhoneScreen,
+                    onKeepPhoneScreenVisible = onKeepPhoneScreenVisible,
+                )
             }
 
             // Card-to-card gap is 24dp: larger than the 16–20dp inside each card,
@@ -391,19 +406,66 @@ private fun PermissionsNeededCard(
     }
 }
 
-/**
- * issue #338：STREAMING 且遮罩已撤下时显示的状态卡 + 重新隐藏主按钮。
- * 文案强调「隐藏只遮挡画面，不断开会话」，降低用户对点击后失去投屏的顾虑。
- */
+private const val COUNTDOWN_TICK_MS = 200L
+private const val MS_PER_SECOND = 1_000L
+
 @Composable
-private fun PhoneScreenVisibleCard(onHidePhoneScreen: () -> Unit) {
+private fun rememberRemainingAutoHideMs(
+    deadlineMs: Long?,
+    countdownActive: Boolean,
+    nowElapsedMs: () -> Long,
+): Long {
+    var remainingMs by remember(deadlineMs, countdownActive) {
+        mutableLongStateOf(
+            if (countdownActive && deadlineMs != null) {
+                (deadlineMs - nowElapsedMs()).coerceAtLeast(0L)
+            } else {
+                0L
+            },
+        )
+    }
+    LaunchedEffect(deadlineMs, countdownActive) {
+        if (!countdownActive || deadlineMs == null) return@LaunchedEffect
+        while (true) {
+            val left = (deadlineMs - nowElapsedMs()).coerceAtLeast(0L)
+            remainingMs = left
+            if (left <= 0L) break
+            delay(COUNTDOWN_TICK_MS)
+        }
+    }
+    return remainingMs
+}
+
+/**
+ * issue #338：STREAMING 且遮罩已撤下时显示的状态卡：展示自动隐藏倒计时/状态、
+ * 「保持显示」次按钮与「隐藏手机屏幕」主按钮（WCAG 2.2 SC 2.2.1 / SC 4.1.3）。
+ */
+@Suppress("FunctionNaming", "LongMethod")
+@Composable
+internal fun PhoneScreenVisibleCard(
+    revealState: PhoneScreenRevealState = PhoneScreenRevealState(),
+    onHidePhoneScreen: () -> Unit,
+    onKeepPhoneScreenVisible: () -> Unit = {},
+    nowElapsedMs: () -> Long = { SystemClock.elapsedRealtime() },
+) {
+    val deadlineMs = revealState.autoHideDeadlineElapsedMs
+    val countdownActive = revealState.autoHideEnabled && !revealState.heldVisible && deadlineMs != null
+    val remainingMs = rememberRemainingAutoHideMs(deadlineMs, countdownActive, nowElapsedMs)
+
+    val statusModeText = when {
+        revealState.heldVisible -> stringResource(R.string.phone_screen_auto_hide_paused)
+        !revealState.autoHideEnabled -> stringResource(R.string.phone_screen_auto_hide_disabled)
+        else -> null
+    }
+
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = Color(0xFF2A1F12)),
+        border = BorderStroke(1.dp, ReadinessColors.AmberBorder),
+        colors = CardDefaults.cardColors(containerColor = ReadinessColors.CardBackground),
     ) {
         Column(modifier = Modifier.padding(20.dp)) {
-            // 仅将状态标题与说明纳入礼貌实时区域，避免把下方操作按钮卷入播报（WCAG 4.1.3）。
+            // 仅将静态标题、说明与模式切换状态纳入礼貌实时区域，不把每秒跳动的倒计时卷入播报（WCAG 4.1.3）。
             Column(
                 modifier = Modifier.semantics(mergeDescendants = true) {
                     liveRegion = LiveRegionMode.Polite
@@ -413,7 +475,7 @@ private fun PhoneScreenVisibleCard(onHidePhoneScreen: () -> Unit) {
                     Icon(
                         Icons.Default.Info,
                         contentDescription = null,
-                        tint = Color(0xFFFFA726),
+                        tint = ReadinessColors.AmberAccent,
                         modifier = Modifier.size(24.dp),
                     )
                     Spacer(Modifier.width(12.dp))
@@ -427,9 +489,23 @@ private fun PhoneScreenVisibleCard(onHidePhoneScreen: () -> Unit) {
                 Text(
                     stringResource(R.string.phone_screen_visible_desc),
                     style = MaterialTheme.typography.bodySmall,
-                    color = Color(0xFFB0BEC5),
+                    color = ReadinessColors.MutedSubtitle,
                 )
+                if (statusModeText != null) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        statusModeText,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.Medium,
+                        color = ReadinessColors.AmberAccent,
+                    )
+                }
             }
+
+            if (countdownActive) {
+                PhoneScreenAutoHideCountdown(remainingMs = remainingMs)
+            }
+
             Spacer(Modifier.height(16.dp))
             AdaptiveActionButton(
                 onClick = onHidePhoneScreen,
@@ -442,6 +518,23 @@ private fun PhoneScreenVisibleCard(onHidePhoneScreen: () -> Unit) {
                     style = MaterialTheme.typography.titleMedium,
                 )
             }
+            if (countdownActive) {
+                Spacer(Modifier.height(10.dp))
+                OutlinedButton(
+                    onClick = onKeepPhoneScreenVisible,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp),
+                    shape = RoundedCornerShape(16.dp),
+                    border = BorderStroke(1.dp, ReadinessColors.AmberBorder),
+                ) {
+                    Text(
+                        stringResource(R.string.phone_screen_keep_visible),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = Color.White,
+                    )
+                }
+            }
             Spacer(Modifier.height(8.dp))
             Text(
                 stringResource(R.string.phone_screen_visible_hint),
@@ -450,6 +543,37 @@ private fun PhoneScreenVisibleCard(onHidePhoneScreen: () -> Unit) {
             )
         }
     }
+}
+
+@Suppress("FunctionNaming")
+@Composable
+private fun PhoneScreenAutoHideCountdown(remainingMs: Long) {
+    val remainingSec = ((remainingMs + MS_PER_SECOND - 1L) / MS_PER_SECOND).toInt().coerceAtLeast(0)
+    val progress = (
+        remainingMs.toFloat() / PhoneScreenRevealPolicy.DEFAULT_REVEAL_AUTO_HIDE_MS.toFloat()
+        ).coerceIn(0f, 1f)
+    Spacer(Modifier.height(12.dp))
+    Text(
+        stringResource(R.string.phone_screen_auto_hide_countdown, remainingSec),
+        style = MaterialTheme.typography.labelLarge,
+        color = ReadinessColors.AmberAccent,
+    )
+    Spacer(Modifier.height(6.dp))
+    LinearProgressIndicator(
+        progress = progress,
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(6.dp)
+            .clip(RoundedCornerShape(3.dp)),
+        color = ReadinessColors.AmberAccent,
+        trackColor = ReadinessColors.AmberBorder,
+    )
+    Spacer(Modifier.height(6.dp))
+    Text(
+        stringResource(R.string.phone_screen_auto_hide_reset_hint),
+        style = MaterialTheme.typography.bodySmall,
+        color = ReadinessColors.MutedSubtitle,
+    )
 }
 
 @Composable

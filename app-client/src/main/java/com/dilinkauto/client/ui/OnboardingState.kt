@@ -19,9 +19,7 @@ import kotlinx.coroutines.launch
  */
 internal enum class OnboardingStepId {
     WELCOME,
-    ALL_FILES,
     BATTERY,
-    ACCESSIBILITY,
     NOTIFICATIONS,
     CAR_SETUP,
     DONE,
@@ -29,19 +27,17 @@ internal enum class OnboardingStepId {
 
     /** 是否为可自动前进的运行时/系统权限步骤。 */
     val isPermissionStep: Boolean
-        get() = this == ALL_FILES || this == BATTERY || this == ACCESSIBILITY || this == NOTIFICATIONS
+        get() = this == BATTERY || this == NOTIFICATIONS
 }
 
 /**
  * 根据系统 API 级别生成引导步骤序列：
- * Android 13+（API 33+）包含通知权限步（共 7 步），Android 10-12 跳过该步（共 6 步）。
+ * Android 13+（API 33+）包含通知权限步（共 5 步），Android 10-12 跳过该步（共 4 步）。
  */
 internal fun onboardingStepIds(sdkInt: Int = Build.VERSION.SDK_INT): List<OnboardingStepId> =
     buildList {
         add(OnboardingStepId.WELCOME)
-        add(OnboardingStepId.ALL_FILES)
         add(OnboardingStepId.BATTERY)
-        add(OnboardingStepId.ACCESSIBILITY)
         if (sdkInt >= Build.VERSION_CODES.TIRAMISU) {
             add(OnboardingStepId.NOTIFICATIONS)
         }
@@ -129,9 +125,7 @@ internal class OnboardingState(
                 attempt++
                 delay(300)
                 val granted = when (stepId) {
-                    OnboardingStepId.ALL_FILES -> PermissionChecker.hasAllFilesAccess()
                     OnboardingStepId.BATTERY -> PermissionChecker.hasBatteryExemption(context, context.packageName)
-                    OnboardingStepId.ACCESSIBILITY -> PermissionChecker.hasAccessibility(context, context.packageName)
                     OnboardingStepId.NOTIFICATIONS -> PermissionChecker.hasNotificationPermission(context)
                     else -> true
                 }

@@ -34,6 +34,7 @@ import com.dilinkauto.client.service.shouldShowPhoneScreenMask
 import com.dilinkauto.client.ui.BackStack
 import com.dilinkauto.client.ui.DiLinkAutoTheme
 import com.dilinkauto.client.ui.MainScreen
+import com.dilinkauto.client.ui.MaskedUnderlyingLayer
 import com.dilinkauto.client.ui.OnboardingScreen
 import com.dilinkauto.client.ui.PermissionChecker
 import com.dilinkauto.client.ui.PermissionIntents
@@ -85,6 +86,7 @@ class MainActivity : ComponentActivity() {
 
     private val navigation = BackStack<Screen>(Screen.Main)
     private val screen: Screen get() = navigation.current
+    private var lastRevealActivitySignalMs: Long = 0L
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -140,82 +142,111 @@ class MainActivity : ComponentActivity() {
                 }
 
                 Box(modifier = Modifier.fillMaxSize()) {
+                    // 子页吃系统返回；Main 不吃，保留「主界面返回 = 退出 App」的既有语义。
+                    BackHandler(enabled = !masked && (screen == Screen.Settings || screen == Screen.Allowlist)) {
+                        settingsFocusTarget = null
+                        navigation.back()
+                    }
+                    // 保持当前页面挂载在底层容器内，重新遮罩时不销毁搜索词、滚动位置与弹窗状态；
+                    // 遮罩开启时阻断底层指针、键盘焦点与 TalkBack 无障碍遍历，防止隐藏控件被误触达。
+                    MaskedUnderlyingLayer(masked = masked) {
+                        ActiveScreenContent(
+                            screen = screen,
+                            navigation = navigation,
+                            installStatus = installStatus,
+                            installStatusKind = installStatusKind,
+                            isSharingCarApk = isSharingCarApk,
+                            isSharingLogs = isSharingLogs,
+                            settingsFocusTarget = settingsFocusTarget,
+                            onSettingsFocusTargetChange = { settingsFocusTarget = it },
+                            openNotificationRecovery = openNotificationRecovery,
+                        )
+                    }
                     if (masked) {
                         // 遮罩期间返回键被消费；双击黑屏、键盘确认键或无障碍点击 = 临时显示手机屏幕（不中断会话）。
-                        // 使用条件组合隔离底层页面，防止键盘与 TalkBack 焦点穿透到被遮罩的控件。
                         BackHandler(enabled = true) { }
                         PhoneScreenMask(
                             onReveal = {
                                 ConnectionService.setPhoneScreenHidden(this@MainActivity, hidden = false)
                             },
                         )
-                    } else {
-                        // 子页吃系统返回；Main 不吃，保留「主界面返回 = 退出 App」的既有语义。
-                        BackHandler(enabled = screen == Screen.Settings || screen == Screen.Allowlist) {
-                            settingsFocusTarget = null
-                            navigation.back()
-                        }
-                        when (screen) {
-                            Screen.Onboarding -> OnboardingScreen(
-                                onComplete = {
-                                    onboardingCompleted = true
-                                    navigation.reset(Screen.Main)
-                                    // 首次完成引导后立刻按偏好做一次自动检查（不阻塞 UI）。
-                                    UpdateManager.checkForUpdate(force = false)
-                                },
-                                onInstallOnCar = { ip -> installOnCar(ip) },
-                                installStatus = installStatus,
-                                installStatusKind = installStatusKind,
-                                onDismissInstallStatus = { ConnectionService.clearInstallStatus() },
-                                onShareCarApk = { shareActionController.shareCarApk() },
-                                isSharingCarApk = isSharingCarApk,
-                            )
-                            Screen.Allowlist -> AllowlistScreen(onBack = { navigation.back() })
-                            Screen.Settings -> SettingsScreen(
-                                onBack = {
-                                    settingsFocusTarget = null
-                                    navigation.back()
-                                },
-                                onOpenAllFilesAccess = { PermissionIntents.openAllFilesAccess(this@MainActivity) },
-                                onOpenBatteryExemption = { PermissionIntents.openBatteryExemption(this@MainActivity) },
-                                onOpenAccessibility = { PermissionIntents.openAccessibilitySettings(this@MainActivity) },
-                                onOpenDeveloperOptions = { PermissionIntents.openDeveloperOptions(this@MainActivity) },
-                                onOpenAllowlist = { navigation.navigate(Screen.Allowlist) },
-                                onOpenNotifications = openNotificationRecovery,
-                                focusTarget = settingsFocusTarget,
-                            )
-                            Screen.Main -> MainScreen(
-                                // issue #306：手动点「开始」用更长的空闲窗口（设置页可配）；
-                                // onCreate 的自动拉起走默认的短窗口。
-                                onStartService = { startConnectionService(manual = true) },
-                                onStopService = { stopConnectionService() },
-                                onInstallOnCar = { ip -> installOnCar(ip) },
-                                onOpenSettings = {
-                                    settingsFocusTarget = null
-                                    navigation.navigate(Screen.Settings)
-                                },
-                                onOpenSamsungGuide = {
-                                    settingsFocusTarget = SettingsFocusTarget.SAMSUNG_GUIDE
-                                    navigation.navigate(Screen.Settings)
-                                },
-                                onDismissInstallStatus = { ConnectionService.clearInstallStatus() },
-                                onShareLogs = { shareActionController.shareLogs() },
-                                onShareCarApk = { shareActionController.shareCarApk() },
-                                isSharingLogs = isSharingLogs,
-                                isSharingCarApk = isSharingCarApk,
-                                samsungWarningDismissed = samsungWarningDismissed,
-                                onDismissSamsungWarning = {
-                                    samsungWarningDismissed = true
-                                    appPrefs.edit().putBoolean(KEY_SAMSUNG_WARNING_DISMISSED, true).apply()
-                                },
-                                onHidePhoneScreen = {
-                                    ConnectionService.setPhoneScreenHidden(this@MainActivity, hidden = true)
-                                },
-                            )
-                        }
                     }
                 }
             }
+        }
+    }
+
+    @Suppress("FunctionNaming", "LongParameterList")
+    @Composable
+    private fun ActiveScreenContent(
+        screen: Screen,
+        navigation: BackStack<Screen>,
+        installStatus: String,
+        installStatusKind: com.dilinkauto.client.service.InstallStatus?,
+        isSharingCarApk: Boolean,
+        isSharingLogs: Boolean,
+        settingsFocusTarget: SettingsFocusTarget?,
+        onSettingsFocusTargetChange: (SettingsFocusTarget?) -> Unit,
+        openNotificationRecovery: () -> Unit,
+    ) {
+        when (screen) {
+            Screen.Onboarding -> OnboardingScreen(
+                onComplete = {
+                    onboardingCompleted = true
+                    navigation.reset(Screen.Main)
+                    // 首次完成引导后立刻按偏好做一次自动检查（不阻塞 UI）。
+                    UpdateManager.checkForUpdate(force = false)
+                },
+                onInstallOnCar = { ip -> installOnCar(ip) },
+                installStatus = installStatus,
+                installStatusKind = installStatusKind,
+                onDismissInstallStatus = { ConnectionService.clearInstallStatus() },
+                onShareCarApk = { shareActionController.shareCarApk() },
+                isSharingCarApk = isSharingCarApk,
+            )
+            Screen.Allowlist -> AllowlistScreen(onBack = { navigation.back() })
+            Screen.Settings -> SettingsScreen(
+                onBack = {
+                    onSettingsFocusTargetChange(null)
+                    navigation.back()
+                },
+                onOpenBatteryExemption = { PermissionIntents.openBatteryExemption(this@MainActivity) },
+                onOpenDeveloperOptions = { PermissionIntents.openDeveloperOptions(this@MainActivity) },
+                onOpenAllowlist = { navigation.navigate(Screen.Allowlist) },
+                onOpenNotifications = openNotificationRecovery,
+                focusTarget = settingsFocusTarget,
+            )
+            Screen.Main -> MainScreen(
+                // issue #306：手动点「开始」用更长的空闲窗口（设置页可配）；
+                // onCreate 的自动拉起走默认的短窗口。
+                onStartService = { startConnectionService(manual = true) },
+                onStopService = { stopConnectionService() },
+                onInstallOnCar = { ip -> installOnCar(ip) },
+                onOpenSettings = {
+                    onSettingsFocusTargetChange(null)
+                    navigation.navigate(Screen.Settings)
+                },
+                onOpenSamsungGuide = {
+                    onSettingsFocusTargetChange(SettingsFocusTarget.SAMSUNG_GUIDE)
+                    navigation.navigate(Screen.Settings)
+                },
+                onDismissInstallStatus = { ConnectionService.clearInstallStatus() },
+                onShareLogs = { shareActionController.shareLogs() },
+                onShareCarApk = { shareActionController.shareCarApk() },
+                isSharingLogs = isSharingLogs,
+                isSharingCarApk = isSharingCarApk,
+                samsungWarningDismissed = samsungWarningDismissed,
+                onDismissSamsungWarning = {
+                    samsungWarningDismissed = true
+                    appPrefs.edit().putBoolean(KEY_SAMSUNG_WARNING_DISMISSED, true).apply()
+                },
+                onHidePhoneScreen = {
+                    ConnectionService.setPhoneScreenHidden(this@MainActivity, hidden = true)
+                },
+                onKeepPhoneScreenVisible = {
+                    ConnectionService.holdPhoneScreenVisible(this@MainActivity)
+                },
+            )
         }
     }
 
@@ -271,6 +302,19 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onUserInteraction() {
+        super.onUserInteraction()
+        if (ConnectionService.serviceState.value == com.dilinkauto.client.service.SessionState.STREAMING &&
+            !ConnectionService.phoneScreenHidden.value
+        ) {
+            val now = SystemClock.elapsedRealtime()
+            if (now - lastRevealActivitySignalMs >= USER_INTERACTION_THROTTLE_MS) {
+                lastRevealActivitySignalMs = now
+                ConnectionService.notifyPhoneScreenUserActivity(this)
+            }
+        }
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
@@ -323,6 +367,7 @@ class MainActivity : ComponentActivity() {
         private const val KEY_USER_STOPPED = "user_stopped_service"
         private const val KEY_SAMSUNG_WARNING_DISMISSED = "samsung_warning_dismissed"
         private const val INSTANT_DENIAL_THRESHOLD_MS = 250L
+        private const val USER_INTERACTION_THROTTLE_MS = 1_000L
 
         /** issue #338：通知栏「Show phone screen」→ 打开本页并撤掉遮罩。 */
         const val ACTION_SHOW_PHONE_SCREEN = "com.dilinkauto.client.action.SHOW_PHONE_SCREEN"

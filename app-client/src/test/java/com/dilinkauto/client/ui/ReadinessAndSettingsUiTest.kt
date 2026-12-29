@@ -17,6 +17,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
@@ -24,8 +25,11 @@ import androidx.lifecycle.LifecycleRegistry
 import androidx.test.core.app.ApplicationProvider
 import com.dilinkauto.client.R
 import com.dilinkauto.client.ShizukuManager
+import com.dilinkauto.protocol.AppPrefs
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -131,9 +135,7 @@ class ReadinessAndSettingsUiTest {
                 Box(Modifier.size(width = 412.dp, height = 1000.dp)) {
                     SettingsScreen(
                         onBack = {},
-                        onOpenAllFilesAccess = {},
                         onOpenBatteryExemption = {},
-                        onOpenAccessibility = {},
                         onOpenDeveloperOptions = {},
                         onOpenAllowlist = {},
                         focusTarget = SettingsFocusTarget.SAMSUNG_GUIDE,
@@ -145,7 +147,8 @@ class ReadinessAndSettingsUiTest {
         composeRule.onNodeWithText(res(R.string.samsung_settings_guide)).assertIsDisplayed()
         composeRule.onNodeWithText(res(R.string.samsung_guide_step_autoblocker_title)).assertIsDisplayed()
         composeRule.onNodeWithText(res(R.string.samsung_guide_step_battery_title)).assertIsDisplayed()
-        composeRule.onNodeWithText(res(R.string.samsung_guide_step_storage_title)).assertIsDisplayed()
+        composeRule.onNodeWithText("All Files Access").assertDoesNotExist()
+        composeRule.onNodeWithText("Accessibility Service").assertDoesNotExist()
     }
 
     @Test
@@ -156,9 +159,7 @@ class ReadinessAndSettingsUiTest {
             DiLinkAutoTheme {
                 SettingsScreen(
                     onBack = {},
-                    onOpenAllFilesAccess = {},
                     onOpenBatteryExemption = {},
-                    onOpenAccessibility = {},
                     onOpenDeveloperOptions = {},
                     onOpenAllowlist = {},
                     onOpenNotifications = { notificationsClicked++ },
@@ -242,6 +243,34 @@ class ReadinessAndSettingsUiTest {
     }
 
     @Test
+    @Config(qualifiers = "w412dp-h1200dp")
+    fun settingsScreenTogglesPhoneScreenAutoHidePreference() {
+        val prefs = context().getSharedPreferences(AppPrefs.FILE_NAME, Context.MODE_PRIVATE)
+        prefs.edit().remove(AppPrefs.PHONE_SCREEN_AUTO_HIDE).commit()
+
+        composeRule.setContent {
+            DiLinkAutoTheme {
+                Box(Modifier.size(width = 412.dp, height = 1200.dp)) {
+                    SettingsScreen(
+                        onBack = {},
+                        onOpenBatteryExemption = {},
+                        onOpenDeveloperOptions = {},
+                        onOpenAllowlist = {},
+                    )
+                }
+            }
+        }
+
+        val toggleNode = composeRule.onNodeWithText(res(R.string.phone_screen_auto_hide_title))
+        toggleNode.performScrollTo()
+        toggleNode.assertIsDisplayed().performClick()
+        assertFalse(prefs.getBoolean(AppPrefs.PHONE_SCREEN_AUTO_HIDE, true))
+
+        toggleNode.performClick()
+        assertTrue(prefs.getBoolean(AppPrefs.PHONE_SCREEN_AUTO_HIDE, false))
+    }
+
+    @Test
     fun settingsScreenDoesNotPollWhileIdleAndRefreshesOnResume() {
         val ctx = context()
         val pm = ctx.getSystemService(Context.POWER_SERVICE) as PowerManager
@@ -261,9 +290,7 @@ class ReadinessAndSettingsUiTest {
                 CompositionLocalProvider(LocalLifecycleOwner provides fakeOwner) {
                     SettingsScreen(
                         onBack = {},
-                        onOpenAllFilesAccess = {},
                         onOpenBatteryExemption = {},
-                        onOpenAccessibility = {},
                         onOpenDeveloperOptions = {},
                         onOpenAllowlist = {},
                     )
@@ -307,9 +334,7 @@ class ReadinessAndSettingsUiTest {
                 DiLinkAutoTheme {
                     SettingsScreen(
                         onBack = {},
-                        onOpenAllFilesAccess = {},
                         onOpenBatteryExemption = {},
-                        onOpenAccessibility = {},
                         onOpenDeveloperOptions = {},
                         onOpenAllowlist = {},
                     )

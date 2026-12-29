@@ -52,6 +52,31 @@ class PhoneScreenRevealWiringTest {
         }
     }
 
+    @Test
+    fun `timing adjustable controls and user activity reset are wired end to end`() {
+        assertTrue(
+            "ConnectionService 必须读取 AppPrefs.PHONE_SCREEN_AUTO_HIDE",
+            source.contains("AppPrefs.PHONE_SCREEN_AUTO_HIDE"),
+        )
+        assertTrue(
+            "ConnectionService 必须接入用户活动重置、本次保持显示与设置变更动作",
+            source.contains("ACTION_PHONE_SCREEN_USER_ACTIVITY") &&
+                source.contains("ACTION_HOLD_PHONE_SCREEN_VISIBLE") &&
+                source.contains("ACTION_PHONE_SCREEN_AUTO_HIDE_CHANGED") &&
+                source.contains("reschedulePhoneScreenRevealAutoHide()") &&
+                source.contains("holdPhoneScreenVisibleInternal()") &&
+                source.contains("onPhoneScreenAutoHidePrefChanged("),
+        )
+
+        val mainActivitySource = sourceOf("app-client/src/main/java/com/dilinkauto/client/MainActivity.kt")
+        assertTrue(
+            "MainActivity 必须通过 onUserInteraction 节流上报用户活动并使用分层 MaskedUnderlyingLayer 保留页面状态",
+            mainActivitySource.contains("override fun onUserInteraction()") &&
+                mainActivitySource.contains("ConnectionService.notifyPhoneScreenUserActivity(") &&
+                mainActivitySource.contains("MaskedUnderlyingLayer(masked = masked)"),
+        )
+    }
+
     private fun sourceOf(relativePath: String): String {
         var dir: File? = File(".").absoluteFile
         while (dir != null) {

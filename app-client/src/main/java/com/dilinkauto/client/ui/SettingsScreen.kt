@@ -24,12 +24,10 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Shield
-import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Usb
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
@@ -75,9 +73,7 @@ import kotlinx.coroutines.withContext
 
 /** 设置页权限状态的不可变快照，仅在值变化时触发重组。 */
 private data class SettingsPermissionSnapshot(
-    val hasAllFiles: Boolean = false,
     val hasBattery: Boolean = false,
-    val hasAccessibility: Boolean = false,
     val hasNotifications: Boolean = false,
 )
 
@@ -85,9 +81,7 @@ private fun querySettingsPermissions(
     context: android.content.Context,
     pkg: String,
 ): SettingsPermissionSnapshot = SettingsPermissionSnapshot(
-    hasAllFiles = PermissionChecker.hasAllFilesAccess(),
     hasBattery = PermissionChecker.hasBatteryExemption(context, pkg),
-    hasAccessibility = PermissionChecker.hasAccessibility(context, pkg),
     hasNotifications = PermissionChecker.hasNotificationPermission(context),
 )
 
@@ -98,9 +92,7 @@ private fun querySettingsPermissions(
 @Composable
 fun SettingsScreen(
     onBack: () -> Unit,
-    onOpenAllFilesAccess: () -> Unit,
     onOpenBatteryExemption: () -> Unit,
-    onOpenAccessibility: () -> Unit,
     onOpenDeveloperOptions: () -> Unit,
     onOpenAllowlist: () -> Unit,
     onOpenNotifications: () -> Unit = {},
@@ -125,7 +117,7 @@ fun SettingsScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    // 首次进入组合与每次 ON_RESUME 在 IO 线程刷新 Shizuku 安装状态与四项系统权限。
+    // 首次进入组合与每次 ON_RESUME 在 IO 线程刷新 Shizuku 安装状态与系统权限。
     LaunchedEffect(context, pkg, refreshTrigger) {
         permissions = withContext(Dispatchers.IO) {
             ShizukuManager.refreshInstallStatus(context)
@@ -133,9 +125,7 @@ fun SettingsScreen(
         }
     }
 
-    val hasAllFiles = permissions.hasAllFiles
     val hasBattery = permissions.hasBattery
-    val hasAccessibility = permissions.hasAccessibility
     val hasNotifications = permissions.hasNotifications
     val isSamsung = remember { isSamsungDevice() }
     var samsungGuideExpanded by rememberSaveable(focusTarget) {
@@ -170,6 +160,13 @@ fun SettingsScreen(
                 ),
         )
     }
+    var phoneScreenAutoHide by remember {
+        mutableStateOf(
+            context.getSharedPreferences(com.dilinkauto.protocol.AppPrefs.FILE_NAME, android.content.Context.MODE_PRIVATE)
+                .getBoolean(com.dilinkauto.protocol.AppPrefs.PHONE_SCREEN_AUTO_HIDE, true),
+        )
+    }
+
     var showIdleTimeoutDialog by remember { mutableStateOf(false) }
     val saveIdleTimeout: (Int) -> Unit = { minutes ->
         context.getSharedPreferences(com.dilinkauto.protocol.AppPrefs.FILE_NAME, android.content.Context.MODE_PRIVATE)
@@ -212,7 +209,6 @@ fun SettingsScreen(
                     onToggleExpanded = { samsungGuideExpanded = !samsungGuideExpanded },
                     onOpenSecuritySettings = { PermissionIntents.openSecuritySettings(context) },
                     onOpenBatteryExemption = onOpenBatteryExemption,
-                    onOpenAllFilesAccess = onOpenAllFilesAccess,
                 )
                 Spacer(Modifier.height(24.dp))
             }
@@ -222,15 +218,6 @@ fun SettingsScreen(
                 stringResource(R.string.settings_permissions),
                 modifier = Modifier.padding(bottom = 12.dp),
             )
-
-            SetupItem(
-                icon = if (hasAllFiles) Icons.Default.CheckCircle else Icons.Default.Folder,
-                title = stringResource(R.string.perm_all_files),
-                description = if (hasAllFiles) stringResource(R.string.perm_granted) else stringResource(R.string.perm_all_files_granted),
-                stateDescription = if (hasAllFiles) stringResource(R.string.perm_granted) else null,
-                onClick = onOpenAllFilesAccess,
-            )
-            Spacer(Modifier.height(8.dp))
 
             SetupItem(
                 icon = if (hasBattery) Icons.Default.CheckCircle else Icons.Default.BatterySaver,
@@ -265,15 +252,6 @@ fun SettingsScreen(
                 )
                 Spacer(Modifier.height(8.dp))
             }
-
-            SetupItem(
-                icon = if (hasAccessibility) Icons.Default.CheckCircle else Icons.Default.TouchApp,
-                title = stringResource(R.string.perm_accessibility),
-                description = if (hasAccessibility) stringResource(R.string.perm_granted) else stringResource(R.string.perm_accessibility_granted),
-                stateDescription = if (hasAccessibility) stringResource(R.string.perm_granted) else null,
-                onClick = onOpenAccessibility,
-            )
-            Spacer(Modifier.height(8.dp))
 
             SetupItem(
                 icon = Icons.Default.Usb,
@@ -366,6 +344,27 @@ fun SettingsScreen(
                     }
                     Icon(Icons.Default.ChevronRight, contentDescription = null, tint = Color.Gray)
                 }
+            }
+
+            Spacer(Modifier.height(8.dp))
+
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            ) {
+                LabeledSwitchRow(
+                    checked = phoneScreenAutoHide,
+                    onCheckedChange = { enabled ->
+                        phoneScreenAutoHide = enabled
+                        ConnectionService.setPhoneScreenAutoHide(context, enabled)
+                    },
+                    title = stringResource(R.string.phone_screen_auto_hide_title),
+                    description = stringResource(R.string.phone_screen_auto_hide_desc),
+                    contentPadding = PaddingValues(16.dp),
+                    titleFontWeight = FontWeight.Medium,
+                    descriptionColor = Color.Gray,
+                )
             }
 
             Spacer(Modifier.height(32.dp))
@@ -465,7 +464,6 @@ private fun SamsungSetupGuideCard(
     onToggleExpanded: () -> Unit,
     onOpenSecuritySettings: () -> Unit,
     onOpenBatteryExemption: () -> Unit,
-    onOpenAllFilesAccess: () -> Unit,
 ) {
     val expandStateDesc = if (expanded) {
         stringResource(R.string.samsung_guide_expanded_state)
@@ -531,13 +529,6 @@ private fun SamsungSetupGuideCard(
                         description = stringResource(R.string.samsung_guide_step_battery_desc),
                         actionLabel = stringResource(R.string.samsung_guide_open_battery),
                         onAction = onOpenBatteryExemption,
-                    )
-                    Spacer(Modifier.height(12.dp))
-                    SamsungGuideStep(
-                        title = stringResource(R.string.samsung_guide_step_storage_title),
-                        description = stringResource(R.string.samsung_guide_step_storage_desc),
-                        actionLabel = stringResource(R.string.samsung_guide_open_storage),
-                        onAction = onOpenAllFilesAccess,
                     )
                 }
             }

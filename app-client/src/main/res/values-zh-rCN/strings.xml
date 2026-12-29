@@ -36,12 +36,8 @@
     <!-- Settings -->
     <string name="settings_title">设置</string>
     <string name="settings_permissions">权限管理</string>
-    <string name="perm_all_files">所有文件访问权限</string>
-    <string name="perm_all_files_granted">用于在本地部署虚拟显示器服务</string>
     <string name="perm_battery">电池优化白名单</string>
     <string name="perm_battery_granted">熄屏时保持投屏后台常驻</string>
-    <string name="perm_accessibility">无障碍服务</string>
-    <string name="perm_accessibility_granted">支持车机屏幕反向触控操作手机</string>
     <string name="perm_granted">已授权</string>
     <string name="perm_usb_debugging">USB 调试</string>
     <string name="perm_usb_desc">手机与车机端均需开启</string>
@@ -68,12 +64,8 @@
     <!-- Onboarding -->
     <string name="onboarding_welcome_title">欢迎使用 DiLink-Auto</string>
     <string name="onboarding_welcome_desc">在汽车中控大屏上无缝使用手机应用。请先进行简单的权限设置以确保正常运行。</string>
-    <string name="onboarding_files_title">所有文件访问权限</string>
-    <string name="onboarding_files_desc">用于在手机存储中部署虚拟显示器服务端。若缺少该权限，车机将无法启动屏幕投屏。</string>
     <string name="onboarding_battery_title">电池优化白名单</string>
     <string name="onboarding_battery_desc">确保手机在熄屏休眠时依然维持网络串流。若缺少该权限，手机锁屏时投屏将中断。</string>
-    <string name="onboarding_accessibility_title">无障碍服务</string>
-    <string name="onboarding_accessibility_desc">允许车机触摸屏反向控制手机。若缺少该权限，车机上只能看画面而无法点击交互。</string>
     <string name="onboarding_notifications_title">通知权限</string>
     <string name="onboarding_notifications_desc">投屏时在通知栏显示前台控制按钮（停止服务、显示/隐藏手机屏幕）。</string>
     <string name="onboarding_car_setup_title">连接前准备</string>
@@ -107,7 +99,7 @@
 
     <!-- Samsung-Specific Warnings -->
     <string name="samsung_warning_title">检测到三星设备</string>
-    <string name="samsung_warning_desc">三星 One UI 需要额外设置：关闭自动拦截器（Auto Blocker，会拦截 USB ADB）、设置电池为无限制，并允许所有文件访问权限。详情请查看设置指南。</string>
+    <string name="samsung_warning_desc">三星 One UI 需要额外设置：关闭自动拦截器（Auto Blocker，会拦截 USB ADB）并将电池设为无限制。详情请查看设置指南。</string>
     <string name="samsung_settings_guide">三星机型设置指南</string>
 
     <!-- Settings Sections -->
@@ -122,7 +114,7 @@
     <string name="allowlist_empty">未选择任何应用 — 车机主屏幕将为空。</string>
     <string name="allowlist_no_match">没有匹配“%1$s”的应用</string>
     <string name="log_enabled">诊断日志</string>
-    <string name="log_enabled_desc">将运行日志保存至本地文件以便排查故障。关闭可获得更佳性能。</string>
+    <string name="log_enabled_desc">将诊断日志保存至应用私有存储以便排查故障（无需额外权限）。关闭可获得更佳性能。</string>
 
     <!-- Install on Car Status -->
     <string name="car_install_status_searching">正在搜索车机</string>
@@ -168,13 +160,13 @@
 
     <!-- Phone screen black mask (issue #338) -->
     <string name="notification_streaming_hidden">正在投屏 · 手机屏幕已隐藏（双击显示）</string>
-    <string name="notification_streaming_shown">正在投屏 · 手机屏幕可见</string>
+    <string name="notification_streaming_shown">正在投屏 · 手机屏幕可见（30 秒无操作自动隐藏）</string>
     <string name="notification_action_show_screen">显示手机屏幕</string>
     <string name="notification_action_hide_screen">隐藏手机屏幕</string>
     <string name="phone_screen_visible_title">手机屏幕可见</string>
     <string name="phone_screen_visible_desc">正在投屏。隐藏只覆盖此屏幕，不会结束会话。</string>
     <string name="phone_screen_hide">隐藏手机屏幕</string>
-    <string name="phone_screen_visible_hint">隐藏后双击黑屏可重新显示。</string>
+    <string name="phone_screen_visible_hint">30 秒无操作后将自动重新隐藏。隐藏后双击黑屏可再次显示。</string>
     <string name="phone_screen_mask_hint">手机屏幕已隐藏 · 双击显示</string>
     <string name="phone_screen_mask_reveal_a11y">手机屏幕已隐藏。双击可显示手机屏幕。</string>
 
@@ -232,7 +224,7 @@
     <string name="perm_notifications">通知权限</string>
     <string name="perm_notifications_desc">投屏时显示前台停止与显隐控制</string>
     <string name="perm_missing_state">未授予</string>
-    <string name="samsung_guide_subtitle">One UI 自动拦截器、电池与存储配置步骤</string>
+    <string name="samsung_guide_subtitle">One UI 自动拦截器与电池配置步骤</string>
     <string name="samsung_guide_expanded_state">已展开</string>
     <string name="samsung_guide_collapsed_state">已折叠</string>
     <string name="samsung_guide_step_autoblocker_title">1. 关闭自动拦截器</string>
@@ -241,9 +233,13 @@
     <string name="samsung_guide_step_battery_title">2. 授予无限制电池权限</string>
     <string name="samsung_guide_step_battery_desc">将 DiLink Auto 的电池使用设为「无限制」，防止 One UI 在息屏后中断投屏。</string>
     <string name="samsung_guide_open_battery">打开电池设置</string>
-    <string name="samsung_guide_step_storage_title">3. 检查所有文件访问权限</string>
-    <string name="samsung_guide_step_storage_desc">若当前 One UI 版本需要旧版存储部署，请在特殊应用权限中确认已开启所有文件访问。</string>
-    <string name="samsung_guide_open_storage">打开文件访问设置</string>
+    <string name="phone_screen_keep_visible">保持显示</string>
+    <string name="phone_screen_auto_hide_title">投屏时自动重新隐藏手机屏幕</string>
+    <string name="phone_screen_auto_hide_desc">临时显示后 30 秒无操作自动重新遮罩。关闭后将保持显示，直至手动隐藏。</string>
+    <string name="phone_screen_auto_hide_countdown">%1$d 秒后自动隐藏</string>
+    <string name="phone_screen_auto_hide_paused">本次显示已暂停自动隐藏</string>
+    <string name="phone_screen_auto_hide_disabled">已在设置中关闭自动隐藏</string>
+    <string name="phone_screen_auto_hide_reset_hint">触摸可重置计时</string>
     <string name="share_preparing">准备中…</string>
     <string name="share_no_app_available">未找到可用于分享的应用</string>
 </resources>

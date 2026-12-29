@@ -33,12 +33,8 @@
     <!-- Sozlamalar -->
     <string name="settings_title">Sozlamalar</string>
     <string name="settings_permissions">Ruxsatlar</string>
-    <string name="perm_all_files">Barcha fayllarga kirish</string>
-    <string name="perm_all_files_granted">Virtual displey serverini joylashtirish uchun kerak</string>
     <string name="perm_battery">Batareyani optimallashtirish</string>
     <string name="perm_battery_granted">Ekran o\'chiq bo\'lganda uzatishni davom ettiradi</string>
-    <string name="perm_accessibility">Maxsus imkoniyatlar xizmati</string>
-    <string name="perm_accessibility_granted">Avtomobil sensorli boshqaruvini yoqadi</string>
     <string name="perm_granted">Berilgan</string>
     <string name="perm_usb_debugging">USB orqali nosozliklarni tuzatish</string>
     <string name="perm_usb_desc">Telefon va avtomobilda talab qilinadi</string>
@@ -64,12 +60,8 @@
     <!-- Boshlang'ich sozlash -->
     <string name="onboarding_welcome_title">DiLink-Auto ga xush kelibsiz</string>
     <string name="onboarding_welcome_desc">Telefon ilovalaridan avtomobilning ichki ekranida foydalaning. Hammasi ishlashi uchun bir nechta ruxsatni sozlaymiz.</string>
-    <string name="onboarding_files_title">Barcha fayllarga kirish</string>
-    <string name="onboarding_files_desc">Virtual displey serverini telefon xotirasiga joylashtiradi. Busiz avtomobil ekran aks ettirishni boshlay olmaydi.</string>
     <string name="onboarding_battery_title">Batareyani optimallashtirish</string>
     <string name="onboarding_battery_desc">Ekran o\'chiq bo\'lganda ulanishni faol saqlaydi. Busiz telefon uyquga ketganda uzatish to\'xtaydi.</string>
-    <string name="onboarding_accessibility_title">Maxsus imkoniyatlar xizmati</string>
-    <string name="onboarding_accessibility_desc">Avtomobilning sensorli ekrani telefoningizni boshqarishiga imkon beradi. Busiz ekranni ko\'rasiz, lekin tegina olmaysiz.</string>
     <string name="onboarding_notifications_title">Bildirishnomalar</string>
     <string name="onboarding_notifications_desc">Translatsiya paytida bildirishnomada boshqaruv tugmalarini (To\'xtatish va Ekranni ko\'rsatish/yashirish) ko\'rsatadi.</string>
     <string name="onboarding_car_setup_title">Ulanishdan oldin</string>
@@ -103,7 +95,7 @@
 
     <!-- Samsung-Specific Warnings -->
     <string name="samsung_warning_title">Samsung qurilmasi aniqlandi</string>
-    <string name="samsung_warning_desc">Samsung One UI qo‘shimcha sozlashni talab qiladi: Auto Blocker-ni o‘chiring (USB ADB-ni bloklaydi), batareyaga cheksiz ruxsat bering va barcha fayllarga kirishga ruxsat eting. Batafsil Sozlamalar bo‘limida.</string>
+    <string name="samsung_warning_desc">Samsung One UI qo\'shimcha sozlashni talab qiladi: Avtobloklashni o\'chiring (USB ADB ni bloklaydi) va batareyani Cheklovsiz qilib belgilang. Batafsil Sozlamalarda.</string>
     <string name="samsung_settings_guide">Samsung sozlash qo‘llanmasi</string>
 
     <!-- Settings Sections -->
@@ -163,17 +155,17 @@
     <string name="action_cancel">Bekor qilish</string>
     <string name="allowlist_no_match">“%1$s” ga mos ilova topilmadi</string>
     <string name="log_enabled">Diagnostika jurnallari</string>
-    <string name="log_enabled_desc">Muammolarni bartaraf etish uchun jurnallarni faylga yozing. Yaxshi unumdorlik uchun oʻchiring.</string>
+    <string name="log_enabled_desc">Diagnostika jurnallarini ilovaning shaxsiy xotirasiga saqlash (qo\'shimcha ruxsat kerak emas). Yaxshiroq unumdorlik uchun o\'chiring.</string>
 
     <!-- Phone screen black mask (issue #338) -->
     <string name="notification_streaming_hidden">Translyatsiya · Telefon ekrani yashirilgan (ko‘rsatish uchun ikki marta bosing)</string>
-    <string name="notification_streaming_shown">Translyatsiya · Telefon ekrani ko‘rinadi</string>
+    <string name="notification_streaming_shown">Uzatilmoqda · Telefon ekrani ko\'rinmoqda (30 s harakatsizlikdan so\'ng yashiriladi)</string>
     <string name="notification_action_show_screen">Telefon ekranini ko‘rsatish</string>
     <string name="notification_action_hide_screen">Telefon ekranini yashirish</string>
     <string name="phone_screen_visible_title">Telefon ekrani ko‘rinadi</string>
     <string name="phone_screen_visible_desc">Translyatsiya faol. Yashirish faqat shu ekranni qoplaydi, seansni tugatmaydi.</string>
     <string name="phone_screen_hide">Telefon ekranini yashirish</string>
-    <string name="phone_screen_visible_hint">Yashirilgan ekranni qora ekranni ikki marta bosish orqali ko‘rsatish mumkin.</string>
+    <string name="phone_screen_visible_hint">30 s harakatsizlikdan so\'ng avtomatik yashiriladi. Qayta ko\'rsatish uchun qora ekranga ikki marta bosing.</string>
     <string name="phone_screen_mask_hint">Telefon ekrani yashirilgan · Ko‘rsatish uchun ikki marta bosing</string>
     <string name="phone_screen_mask_reveal_a11y">Telefon ekrani yashirilgan. Telefon ekranini ko‘rsatish uchun ikki marta bosing.</string>
 
@@ -231,7 +223,7 @@
     <string name="perm_notifications">Bildirishnomalar</string>
     <string name="perm_notifications_desc">Uzatish vaqtida boshqaruv tugmalarini ko\'rsatadi</string>
     <string name="perm_missing_state">Berilmagan</string>
-    <string name="samsung_guide_subtitle">One UI Auto Blocker, batareya va xotira bosqichlari</string>
+    <string name="samsung_guide_subtitle">One UI Avtobloklash va batareya bosqichlari</string>
     <string name="samsung_guide_expanded_state">Yoyilgan</string>
     <string name="samsung_guide_collapsed_state">Yig\'ilgan</string>
     <string name="samsung_guide_step_autoblocker_title">1. Auto Blocker funksiyasini o\'chiring</string>
@@ -240,9 +232,13 @@
     <string name="samsung_guide_step_battery_title">2. Cheklovsiz batareya ruxsatini bering</string>
     <string name="samsung_guide_step_battery_desc">Ekran o\'chganda One UI uzatishni to\'xtatmasligi uchun DiLink Auto batareyasini Cheklovsiz qilib belgilang.</string>
     <string name="samsung_guide_open_battery">Batareya sozlamalarini ochish</string>
-    <string name="samsung_guide_step_storage_title">3. Barcha fayllarga ruxsatni tekshiring</string>
-    <string name="samsung_guide_step_storage_desc">One UI versiyangiz talab qilsa, maxsus ruxsatlarda Barcha fayllarga kirishni tekshiring.</string>
-    <string name="samsung_guide_open_storage">Fayllarga ruxsatni ochish</string>
+    <string name="phone_screen_keep_visible">Ko\'rinadigan qoldirish</string>
+    <string name="phone_screen_auto_hide_title">Uzatishda telefon ekranini avto-yashirish</string>
+    <string name="phone_screen_auto_hide_desc">Ko\'rsatilgandan so\'ng 30 s harakatsizlikda ekranni qayta yopadi. Qo\'lda yashirguncha ko\'rinib turishi uchun o\'chiring.</string>
+    <string name="phone_screen_auto_hide_countdown">%1$d s dan so\'ng yashiriladi</string>
+    <string name="phone_screen_auto_hide_paused">Ushbu ko\'rsatish uchun avto-yashirish to\'xtatildi</string>
+    <string name="phone_screen_auto_hide_disabled">Sozlamalarda avto-yashirish o\'chirilgan</string>
+    <string name="phone_screen_auto_hide_reset_hint">Bosish taymerni yangilaydi</string>
     <string name="share_preparing">Tayyorlanmoqda…</string>
     <string name="share_no_app_available">Ulashish uchun ilova topilmadi</string>
 </resources>

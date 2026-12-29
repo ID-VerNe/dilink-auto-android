@@ -109,6 +109,18 @@ class Connection(
     private var readerJob: Job? = null
     private var writerJob: Job? = null
 
+    // 非内联通道（AUDIO / DATA 等）的单消费者 FIFO 队列（issue #536 第二代）：
+    // reader 只 trySend 不挂起、不静默丢帧；消费协程固定跑在 Dispatchers.IO，
+    // 不继承调用方 scope 的 dispatcher（车机 CarConnectionService 的 scope 是 Dispatchers.Main，
+    // 旧实现逐帧 scope.launch 会把音频帧投递到主线程 Looper，繁忙积压后成簇排空）。
+    private val asyncFrameQueue = kotlinx.coroutines.channels.Channel<FrameCodec.Frame>(
+        kotlinx.coroutines.channels.Channel.UNLIMITED,
+        kotlinx.coroutines.channels.BufferOverflow.SUSPEND,
+    )
+    private val asyncBacklogCount = java.util.concurrent.atomic.AtomicInteger(0)
+    private var lastAsyncBacklogLogAtMs = 0L
+    private var asyncDispatchJob: Job? = null
+
     @Volatile
     private var lastFrameReceivedAt = System.currentTimeMillis()
 
@@ -184,6 +196,8 @@ class Connection(
         // start() 只是重置看门狗基线；此刻仍然「一帧都没收到」，静默时长继续按 -1 上报。
         hasReceivedFrame = false
 
+        startAsyncDispatcher()
+
         readerJob = scope.launch(Dispatchers.IO) {
             // 8x A53 has no big cores; mark the socket-drain thread urgent so
             // background coroutines on the same pool don't starve frame reads.
@@ -212,8 +226,8 @@ class Connection(
 
                     // Video frames: handle inline for low latency.
                     // INPUT（触摸 DOWN/MOVE/UP）与 CONTROL（导航命令）顺序敏感，也必须
-                    // 内联按到达顺序处理 —— 逐帧异步派发会打乱触摸注入。只有 DATA 可能
-                    // 是重活（应用列表解码），异步派发以免阻塞读线程排空 TCP。
+                    // 内联按到达顺序处理 —— 逐帧异步派发会打乱触摸注入。AUDIO / DATA 投到
+                    // 单消费者串行队列（Dispatchers.IO），不阻塞 reader，也不并发/主线程成簇。
                     val listener = frameListeners[frame.channel]
                     if (listener != null) {
                         if (frame.channel == Channel.VIDEO ||
@@ -231,23 +245,13 @@ class Connection(
                             } catch (e: CancellationException) {
                                 throw e
                             } catch (e: Throwable) {
-                                disconnectReason = "frame handler (ch=${frame.channel}, type=0x${Integer.toHexString(frame.messageType.toInt() and 0xFF)}): ${e.javaClass.simpleName}: ${e.message}"
+                                disconnectReason = frameHandlerErrorMessage(frame, e)
                                 log(disconnectReason)
                                 if (connected.get()) disconnect()
                                 break
                             }
                         } else {
-                            scope.launch {
-                                try {
-                                    listener.invoke(frame)
-                                } catch (e: CancellationException) {
-                                    throw e
-                                } catch (e: Throwable) {
-                                    disconnectReason = "frame handler (ch=${frame.channel}, type=0x${Integer.toHexString(frame.messageType.toInt() and 0xFF)}): ${e.javaClass.simpleName}: ${e.message}"
-                                    log(disconnectReason)
-                                    if (connected.get()) disconnect()
-                                }
-                            }
+                            enqueueAsyncFrame(frame)
                         }
                     }
                 }
@@ -318,6 +322,57 @@ class Connection(
         if (enableHeartbeat) {
             keepAlive.start(heartbeatIntervalMs, heartbeatTimeoutMs)
         }
+    }
+
+    /**
+     * 非内联通道的单消费者串行派发循环（issue #536 第二代）：严格按 socket 到达顺序逐帧
+     * 调用 listener，串行且不重叠；固定运行在 [Dispatchers.IO] 而非调用方 scope 的 dispatcher。
+     */
+    private fun startAsyncDispatcher() {
+        asyncDispatchJob = scope.launch(Dispatchers.IO) {
+            for (frame in asyncFrameQueue) {
+                asyncBacklogCount.decrementAndGet()
+                if (!isActive || !connected.get()) return@launch
+                val listener = frameListeners[frame.channel]
+                if (listener != null && !invokeAsyncListener(frame, listener)) return@launch
+            }
+        }
+    }
+
+    private fun invokeAsyncListener(
+        frame: FrameCodec.Frame,
+        listener: (FrameCodec.Frame) -> Unit,
+    ): Boolean = try {
+        listener.invoke(frame)
+        true
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Throwable) {
+        disconnectReason = frameHandlerErrorMessage(frame, e)
+        log(disconnectReason)
+        if (connected.get()) disconnect()
+        false
+    }
+
+    /** reader 侧非阻塞入队；积压超过阈值时限流打一条诊断日志，不静默丢帧。 */
+    private fun enqueueAsyncFrame(frame: FrameCodec.Frame) {
+        val backlog = asyncBacklogCount.incrementAndGet()
+        if (!asyncFrameQueue.trySend(frame).isSuccess) {
+            asyncBacklogCount.decrementAndGet()
+            return
+        }
+        if (backlog > ASYNC_BACKLOG_WARN_THRESHOLD) {
+            val now = System.currentTimeMillis()
+            if (now - lastAsyncBacklogLogAtMs >= ASYNC_BACKLOG_LOG_INTERVAL_MS) {
+                lastAsyncBacklogLogAtMs = now
+                log("async frame dispatch backlog=$backlog (threshold=$ASYNC_BACKLOG_WARN_THRESHOLD)")
+            }
+        }
+    }
+
+    private fun frameHandlerErrorMessage(frame: FrameCodec.Frame, e: Throwable): String {
+        val typeHex = frame.messageType.toUByte().toString(HEX_RADIX)
+        return "frame handler (ch=${frame.channel}, type=0x$typeHex): ${e.javaClass.simpleName}: ${e.message}"
     }
 
     /**
@@ -538,6 +593,9 @@ class Connection(
             }
             log("disconnect() reason=$caller")
             readerJob?.cancel()
+            // 立即停掉非内联串行消费（含 EOF 优雅断开的 FLUSH_GRACE_MS 窗口），杜绝断开后残留派发。
+            asyncFrameQueue.close()
+            asyncDispatchJob?.cancel()
             keepAlive.stop()
             if (disconnectReason.startsWith("reader: EOF")) {
                 // Graceful peer close (DISCONNECT then FIN): frames already queued
@@ -571,6 +629,9 @@ class Connection(
     }
 
     companion object {
+        internal const val ASYNC_BACKLOG_WARN_THRESHOLD = 32
+        private const val ASYNC_BACKLOG_LOG_INTERVAL_MS = 1_000L
+        private const val HEX_RADIX = 16
         const val QUEUE_CAPACITY = 64
         const val DEFAULT_WRITE_TIMEOUT_MS = 10_000L
         private const val HEARTBEAT_INTERVAL_MS = ConnectionKeepAlive.DEFAULT_HEARTBEAT_INTERVAL_MS

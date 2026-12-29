@@ -2,6 +2,9 @@ package com.dilinkauto.vdserver
 
 import com.dilinkauto.protocol.VdDeploy
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.LinkOption
+import java.nio.file.StandardCopyOption
 
 /**
  * 进程监控守护：负责停止哨兵文件轮询与超时强制退出。
@@ -57,7 +60,7 @@ internal class ProcessWatchdog(
     private val log: (String) -> Unit = { PipeLog.log(it) },
     private val err: (String) -> Unit = { PipeLog.err(it) },
     private val exitProcess: (Int) -> Unit = { Runtime.getRuntime().halt(it) },
-    private val sleep: (Long) -> Unit = { Thread.sleep(it) }
+    private val sleep: (Long) -> Unit = { Thread.sleep(it) },
 ) {
 
     @Volatile
@@ -91,20 +94,34 @@ internal class ProcessWatchdog(
                 onStopRequested()
                 break
             }
-            try { sleep(pollIntervalMs) } catch (_: InterruptedException) { break }
+            try {
+                sleep(pollIntervalMs)
+            } catch (_: InterruptedException) {
+                break
+            }
         }
         val deadline = System.currentTimeMillis() + gracePeriodMs
         while (System.currentTimeMillis() < deadline) {
             if (isCleanedUp()) return
-            try { sleep(cleanupCheckIntervalMs) } catch (_: InterruptedException) { break }
+            try {
+                sleep(cleanupCheckIntervalMs)
+            } catch (_: InterruptedException) {
+                break
+            }
         }
         if (!isCleanedUp()) {
             val where = progress().takeIf { it.isNotBlank() }?.let { " (at $it)" } ?: ""
             err("Watchdog: cleanup did not complete within ${gracePeriodMs}ms — forcing panel restore + exit$where")
-            try { onForceCleanup() } catch (e: Exception) { err("Watchdog cleanup error: ${e.describe()}") }
+            try {
+                onForceCleanup()
+            } catch (e: Exception) {
+                err("Watchdog cleanup error: ${e.describe()}")
+            }
             // Give cleanup's restorePanel() time to land before
             // halt() tears the process down (halt bypasses ShutdownHook).
-            try { sleep(500) } catch (_: Exception) {}
+            try {
+                sleep(500)
+            } catch (_: Exception) {}
             exitProcess(1)
         }
     }
@@ -162,7 +179,7 @@ internal fun isStopRequestForSession(
     fileMtimeMs: Long,
     sessionStartedAtMs: Long,
     sessionPid: String,
-    sessionToken: String = ""
+    sessionToken: String = "",
 ): Boolean {
     if (VdDeploy.isValidSessionToken(sessionToken)) return true
     val target = stopRequestTargetPid(content)
@@ -181,7 +198,7 @@ internal fun isStopRequestForSession(
 internal fun shouldDropStartupStopRequest(
     content: String?,
     sessionPid: String,
-    sessionToken: String = ""
+    sessionToken: String = "",
 ): Boolean {
     if (VdDeploy.isValidSessionToken(sessionToken)) return false
     return stopRequestTargetPid(content)?.toString() != sessionPid.trim()
@@ -203,13 +220,14 @@ internal fun consumeStopRequest(
     path: String = VdDeploy.STOP_REQUEST_PATH,
     sessionStartedAtMs: Long,
     sessionPid: String,
-    sessionToken: String = ""
+    sessionToken: String = "",
 ): Boolean {
     val f = File(path)
-    if (!f.exists()) return false
+    val filePath = f.toPath()
+    if (!PrivateStateFiles.isRegularNonSymlink(filePath)) return false
     val content = runCatching { f.readText() }.getOrNull()
     if (isStopRequestForSession(content, f.lastModified(), sessionStartedAtMs, sessionPid, sessionToken)) {
-        runCatching { f.delete() }
+        runCatching { Files.deleteIfExists(filePath) }
         return true
     }
     return false
@@ -243,50 +261,65 @@ internal fun isLegacyStopRequestForTokenSession(content: String?, sessionPid: St
  */
 internal fun consumeLegacyFallbackStopRequest(
     path: String = VdDeploy.STOP_REQUEST_PATH,
-    sessionPid: String
+    sessionPid: String,
 ): Boolean {
     val f = File(path)
-    if (!f.exists()) return false
+    val filePath = f.toPath()
+    if (!PrivateStateFiles.isRegularNonSymlink(filePath)) return false
     val content = runCatching { f.readText() }.getOrNull()
     if (!isLegacyStopRequestForTokenSession(content, sessionPid)) return false
-    runCatching { f.delete() }
+    runCatching { Files.deleteIfExists(filePath) }
     return true
 }
 
 /**
- * 原子写文件：同目录 temp + rename（issue #180 评审第 1 条）。
+ * 原子写文件：同目录 temp + rename（issue #180 评审第 1 条），并强制目录 `0700`、
+ * 文件 `0600` 权限且拒绝符号链接。
  *
  * 直接 `writeText` 会先截断再写，并发读者可能读到空文件——对 pid/token 文件来说
  * 就等于"标识不存在"，停止方随之回落到旧判定。用 temp + `Files.move` 保证读者
  * 要么看到旧内容、要么看到完整的新内容。
  */
 internal fun writeTextAtomically(path: String, content: String): Boolean = runCatching {
-    val target = File(path)
-    val dir = target.absoluteFile.parentFile ?: return@runCatching false
-    if (!dir.exists()) dir.mkdirs()
-    val tmp = File.createTempFile(target.name + ".", ".tmp", dir)
+    val target = File(path).absoluteFile
+    val targetPath = target.toPath()
+    val dir = target.parentFile
+    if (dir == null || Files.isSymbolicLink(targetPath) || !PrivateStateFiles.ensurePrivateDirectory(dir)) {
+        return@runCatching false
+    }
+    val tmp = PrivateStateFiles.createPrivateTempFile(dir, target.name + ".")
+    val tmpPath = tmp.toPath()
     try {
         tmp.writeText(content)
-        java.nio.file.Files.move(
-            tmp.toPath(), target.toPath(),
-            java.nio.file.StandardCopyOption.REPLACE_EXISTING,
-            java.nio.file.StandardCopyOption.ATOMIC_MOVE
+        PrivateStateFiles.applyPermissions(tmp, isDirectory = false)
+        if (Files.isSymbolicLink(targetPath)) {
+            return@runCatching false
+        }
+        Files.move(
+            tmpPath,
+            targetPath,
+            StandardCopyOption.REPLACE_EXISTING,
+            StandardCopyOption.ATOMIC_MOVE,
         )
         true
     } finally {
-        if (tmp.exists()) tmp.delete()
+        if (Files.exists(tmpPath, LinkOption.NOFOLLOW_LINKS)) {
+            Files.deleteIfExists(tmpPath)
+        }
     }
 }.getOrDefault(false)
 
 /**
- * 只在文件内容等于 [expected] 时删除（issue #180）。
+ * 只在文件内容等于 [expected] 时删除（issue #180），并拒绝符号链接。
  *
  * 收尾时删 pid / token 文件必须这么做：下一代引擎可能已经启动并发布了自己的标识，
  * 无条件删除会把**别人的**标识抹掉。
  */
 internal fun deleteIfContentMatches(path: String, expected: String): Boolean = runCatching {
     val f = File(path)
-    if (!f.exists()) return@runCatching false
-    if (f.readText() != expected) return@runCatching false
-    f.delete()
+    val filePath = f.toPath()
+    if (!PrivateStateFiles.isRegularNonSymlink(filePath) || f.readText() != expected) {
+        return@runCatching false
+    }
+    Files.deleteIfExists(filePath)
 }.getOrDefault(false)
