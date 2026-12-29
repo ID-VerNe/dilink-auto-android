@@ -30,6 +30,10 @@ class DesktopErrorPresenterTest {
         "log_enabled",
         "JNA",
         "kernel32",
+        "desktop.log",
+        "D3D11VA",
+        "adb.exe",
+        "越界会被夹紧",
     )
 
     @Test
@@ -164,5 +168,19 @@ class DesktopErrorPresenterTest {
         assertNotNull(sanitized)
         assertFalse("脱敏结果不得包含原始密钥", sanitized!!.contains(secret))
         assertTrue("脱敏结果应包含占位符", sanitized.contains("[REDACTED]"))
+    }
+
+    @Test
+    fun `UserDisconnected 使用中性断开文案并指引连接设置`() {
+        val presented = DesktopErrorPresenter.present(
+            error = SessionError.UserDisconnected(),
+            phoneHost = "192.168.1.42",
+            reachedStreaming = false,
+            streamingDurationSeconds = null,
+        )
+        assertEquals("已主动断开连接", presented.title)
+        assertEquals(null, presented.failedStepIndex)
+        assertTrue(presented.explanation.contains("192.168.1.42"))
+        assertTrue(presented.explanation.contains("连接设置"))
     }
 }

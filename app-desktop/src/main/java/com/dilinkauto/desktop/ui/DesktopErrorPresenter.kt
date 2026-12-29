@@ -267,7 +267,7 @@ private fun presentDisconnectError(
     )
     is SessionError.UserDisconnected -> PresentedSessionError(
         title = "已主动断开连接",
-        explanation = "已断开与 $hostDisplay 的连接，窗口位置已保留。如需继续使用，可点击重新连接或前往「连接」页更换主机。",
+        explanation = "已断开与 $hostDisplay 的连接，窗口位置已保留。如需继续使用，可点击重新连接或前往「连接设置」更换主机。",
         failedStepIndex = null,
         primaryAction = RecoveryAction.RECONNECT,
         primaryActionLabel = "重新连接",

@@ -19,7 +19,12 @@ class LiveRegionSemanticsTest {
         val viewsSrc = sourceOf("app-desktop/src/main/java/com/dilinkauto/desktop/ui/MirrorStateViews.kt")
         val loadingView = viewsSrc.substringAfter("internal fun StagedLoadingView").substringBefore("internal fun DisconnectRecoveryCard")
         val disconnectCard = viewsSrc.substringAfter("internal fun DisconnectRecoveryCard").substringBefore("internal fun SelfHealRecoveryCard")
-        val selfHealCard = viewsSrc.substringAfter("internal fun SelfHealRecoveryCard").substringBefore("private fun MirrorCardBackdrop")
+        val selfHealCard = viewsSrc
+            .substringAfter("internal fun SelfHealRecoveryCard")
+            .substringBefore("internal fun DisconnectedIdleCard")
+        val idleCard = viewsSrc
+            .substringAfter("internal fun DisconnectedIdleCard")
+            .substringBefore("private fun MirrorCardBackdrop")
 
         assertTrue("StagedLoadingView 必须声明 LiveRegionMode.Polite", loadingView.contains("LiveRegionMode.Polite"))
         assertTrue(
@@ -28,6 +33,8 @@ class LiveRegionSemanticsTest {
         )
         assertTrue("DisconnectRecoveryCard 必须声明 LiveRegionMode.Assertive", disconnectCard.contains("LiveRegionMode.Assertive"))
         assertTrue("SelfHealRecoveryCard 必须声明 LiveRegionMode.Assertive", selfHealCard.contains("LiveRegionMode.Assertive"))
+        assertTrue("DisconnectedIdleCard 必须声明 LiveRegionMode.Polite", idleCard.contains("LiveRegionMode.Polite"))
+        assertFalse("DisconnectedIdleCard 不得声明 LiveRegionMode.Assertive", idleCard.contains("LiveRegionMode.Assertive"))
     }
 
     @Test
