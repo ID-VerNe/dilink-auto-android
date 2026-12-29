@@ -6,6 +6,9 @@ import android.os.IBinder
 import android.util.Log
 import com.dilinkauto.client.ui.ShizukuNav
 import com.dilinkauto.protocol.VdProbeResult
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import moe.shizuku.server.IRemoteProcess
 import moe.shizuku.server.IShizukuService
 import rikka.shizuku.Shizuku
@@ -25,6 +28,18 @@ object ShizukuManager {
 
     private const val TAG = "ShizukuManager"
     private const val REQUEST_CODE = 0
+
+    /** Shizuku 安装与授权状态的不可变快照，供 Compose 响应式订阅。 */
+    data class Status(
+        val isInstalled: Boolean = false,
+        val isAvailable: Boolean = false,
+    )
+
+    private val statusLock = Any()
+    private val _status = MutableStateFlow(Status())
+
+    /** 响应式 Shizuku 状态流，由安装检查、权限查询及 Binder/权限监听统一驱动。 */
+    val status: StateFlow<Status> = _status.asStateFlow()
 
     @Volatile
     var isAvailable: Boolean = false
@@ -47,25 +62,41 @@ object ShizukuManager {
 
         try {
             Shizuku.addBinderReceivedListener {
-                FileLog.i(TAG, "Shizuku binder received")
-                checkPermission()
+                onBinderReceived()
             }
 
             Shizuku.addBinderDeadListener {
-                isAvailable = false
-                FileLog.i(TAG, "Shizuku binder dead")
+                onBinderDead()
             }
 
             Shizuku.addRequestPermissionResultListener { code, result ->
-                if (code == REQUEST_CODE) {
-                    isAvailable = result == PackageManager.PERMISSION_GRANTED
-                    FileLog.i(TAG, "Shizuku permission: ${if (isAvailable) "granted" else "denied"}")
-                }
+                onRequestPermissionResult(code, result)
             }
 
             refreshInstallStatus(context)
         } catch (e: Exception) {
             Log.w(TAG, "Shizuku init failed: ${e.message}")
+        }
+    }
+
+    @androidx.annotation.VisibleForTesting
+    internal fun onBinderReceived() {
+        FileLog.i(TAG, "Shizuku binder received")
+        checkPermission()
+    }
+
+    @androidx.annotation.VisibleForTesting
+    internal fun onBinderDead() {
+        updateStatus(available = false)
+        FileLog.i(TAG, "Shizuku binder dead")
+    }
+
+    @androidx.annotation.VisibleForTesting
+    internal fun onRequestPermissionResult(code: Int, result: Int) {
+        if (code == REQUEST_CODE) {
+            val granted = result == PackageManager.PERMISSION_GRANTED
+            updateStatus(available = granted)
+            FileLog.i(TAG, "Shizuku permission: ${if (granted) "granted" else "denied"}")
         }
     }
 
@@ -83,22 +114,15 @@ object ShizukuManager {
             Log.w(TAG, "Shizuku install check failed: ${e.message}")
             false
         }
-        isInstalled = installed
-        if (installed) {
-            checkPermission()
-        } else {
-            isAvailable = false
-        }
+        val available = if (installed) queryPermissionSafely() else false
+        updateStatus(installed = installed, available = available)
         return installed
     }
 
     fun checkPermission(): Boolean {
-        isAvailable = try {
-            permissionStatusProvider()
-        } catch (e: Exception) {
-            false
-        }
-        return isAvailable
+        val available = queryPermissionSafely()
+        updateStatus(available = available)
+        return available
     }
 
     /**
@@ -109,12 +133,31 @@ object ShizukuManager {
         if (isAvailable) return
         try {
             if (Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED) {
-                isAvailable = true
+                updateStatus(available = true)
                 return
             }
             Shizuku.requestPermission(REQUEST_CODE)
         } catch (e: Exception) {
             Log.w(TAG, "Shizuku permission request failed: ${e.message}")
+        }
+    }
+
+    private fun queryPermissionSafely(): Boolean = try {
+        permissionStatusProvider()
+    } catch (_: Exception) {
+        false
+    }
+
+    private fun updateStatus(
+        installed: Boolean? = null,
+        available: Boolean? = null,
+    ) {
+        synchronized(statusLock) {
+            val nextInstalled = installed ?: isInstalled
+            val nextAvailable = available ?: isAvailable
+            isInstalled = nextInstalled
+            isAvailable = nextAvailable
+            _status.value = Status(isInstalled = nextInstalled, isAvailable = nextAvailable)
         }
     }
 
