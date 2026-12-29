@@ -150,8 +150,8 @@ exec_shell() {
         *e2e-occupy.pid*) rm -f "$ST/occupied" "$ST/reconnect_tick" ;;   # op_neutral 清占位 pid → 释放 9637（S21 收尾）
       esac
       exit 0 ;;
-    ls\ /sdcard/DiLinkAuto/stop-request*)
-      [ "$(flag session)" = "1" ] && echo "/sdcard/DiLinkAuto/stop-request" || true ;;
+    ls\ /data/local/tmp/dilink-auto/stop-request*|ls\ /sdcard/DiLinkAuto/stop-request*)
+      [ "$(flag session)" = "1" ] && echo "/data/local/tmp/dilink-auto/stop-request" || true ;;
     am\ force-stop*)
       case "$cmd" in
         *com.dilinkauto.client*)

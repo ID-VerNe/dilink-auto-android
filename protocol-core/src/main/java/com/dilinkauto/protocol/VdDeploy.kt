@@ -79,16 +79,20 @@ object VdDeploy {
     const val PROCESS_PATTERN = "[P]ipelineServer"
 
     /**
-     * 共享存储目录：仅存放日志（[LOG_PATH]）与会话哨兵/状态文件，与可执行字节码隔离，
-     * 避免日志导出或外部存储写入权限重新引入代码执行风险。
+     * 共享存储目录：仅存放日志（[LOG_PATH]）与收尾未完成诊断标记，与可执行字节码、
+     * 控制哨兵、会话标识及 IME 快照隔离，避免外部存储写入权限引入代码执行或状态篡改风险。
      */
     const val DIR_PATH = "/sdcard/DiLinkAuto"
 
     /**
-     * Shell 私有暂存目录（0700，属主 UID 2000）：仅用于存放可执行字节码 `vd-server.jar`，
-     * 阻断同机其它无特权 Android 应用的读写与篡改（CWE-732 / CWE-367）。
+     * Shell 私有暂存与状态目录（0700，属主 UID 2000）：存放可执行字节码 `vd-server.jar`
+     * 及所有 shell 特权控制/会话/快照文件，阻断同机其它无特权 Android 应用的读写与篡改
+     * （CWE-732 / CWE-367）。
      */
     const val JAR_DIR_PATH = "/data/local/tmp/dilink-auto"
+
+    /** Shell 私有状态目录（与 [JAR_DIR_PATH] 同一 0700 目录），用于控制哨兵、PID 与会话 token。 */
+    const val STATE_DIR_PATH = JAR_DIR_PATH
     const val JAR_NAME = "vd-server.jar"
     const val LOG_NAME = "vd-server.log"
 
@@ -316,35 +320,37 @@ object VdDeploy {
      * 旧格式停止哨兵路径。**没有 token 的引擎**（老客户端 / 老脚本 / e2e）监听它；
      * 新部署的引擎改听 [stopRequestPath]`(token)`，这个文件只剩兼容意义。
      *
-     * 放在 [DIR_PATH] 下：app_process(shell UID)、adb shell、Shizuku 三个身份都有
-     * 读写权限。
+     * 放在 shell 私有目录 [STATE_DIR_PATH]（0700，属主 UID 2000）下：app_process、
+     * adb shell、Shizuku 均以 UID 2000 运行，同时阻断无特权应用伪造停止信号。
      */
-    const val STOP_REQUEST_PATH = "$DIR_PATH/$STOP_REQUEST_NAME"
+    const val STOP_REQUEST_PATH = "$STATE_DIR_PATH/$STOP_REQUEST_NAME"
 
     /** 引擎 pid 文件名（issue #180）：引擎启动即写入自己的 pid。 */
     const val PID_NAME = "vd-server.pid"
 
     /**
-     * 引擎 pid 文件路径（issue #180）：旧格式哨兵的**内容寻址**标识。
+     * 引擎 pid 文件路径（issue #180）：旧格式哨兵的**内容寻址**标识，隔离在 shell 私有目录
+     * [STATE_DIR_PATH]（0700/0600）下。
      *
      * 引擎启动时把 `Process.myPid()` 写进来；旧格式停止方把它的内容抄进
      * [STOP_REQUEST_PATH]，引擎据此区分"写给自己的"和"上一轮残留的"请求。
      * 这条判据只对**没有 token** 的会话（旧客户端）生效 —— 它挡不住"停止那一刻
      * 才去读 pid"的晚读（读到的已经是新引擎），所以新客户端改走 per-session 哨兵名。
      */
-    const val PID_PATH = "$DIR_PATH/$PID_NAME"
+    const val PID_PATH = "$STATE_DIR_PATH/$PID_NAME"
 
     /** 会话 token 文件名：引擎启动时把自己的 token 写进来，供"停掉当前引擎"读。 */
     const val SESSION_TOKEN_NAME = "vd-server.session"
 
     /**
-     * 会话 token 文件路径（issue #180 第三版）。
+     * 会话 token 文件路径（issue #180 第三版），隔离在 shell 私有目录 [STATE_DIR_PATH]
+     * （0700/0600）下，避免无特权应用读取会话 token。
      *
      * 只有 [gracefulStopAnyCommand]（启动前置清场）读它：那一刻要停的是"当前在跑的
      * 引擎"、token 未知，而新引擎还没启动，所以晚读是安全的；本会话收尾一律用
      * 调用方记住的 token，绝不回读这里。
      */
-    const val SESSION_TOKEN_PATH = "$DIR_PATH/$SESSION_TOKEN_NAME"
+    const val SESSION_TOKEN_PATH = "$STATE_DIR_PATH/$SESSION_TOKEN_NAME"
 
     /**
      * 收尾未完成标记文件名（issue #199）。
@@ -361,11 +367,13 @@ object VdDeploy {
     /**
      * 无 UI IME 切换前的原默认输入法快照（issue #337）。
      *
+     * 隔离在 shell（UID 2000）私有目录 [JAR_DIR_PATH]（目录 0700、文件 0600）下，
+     * 避免落到共享外部存储 `/sdcard` 被第三方应用篡改（CWE-732）。
      * vd-server 把 `settings get secure default_input_method` 的原值持久化到这里，
      * 异常退出后下次启动/收尾据此恢复；`restoreIme()` 成功后删除该文件。
      */
     const val IME_SNAPSHOT_NAME = "vd-server.ime"
-    const val IME_SNAPSHOT_PATH = "$DIR_PATH/$IME_SNAPSHOT_NAME"
+    const val IME_SNAPSHOT_PATH = "$JAR_DIR_PATH/$IME_SNAPSHOT_NAME"
 
     /** token 允许的字符集：只允许能安全进文件名的字符（长度 1..64）。 */
     private val SESSION_TOKEN_REGEX = Regex("[A-Za-z0-9_-]{1,64}")
@@ -392,11 +400,11 @@ object VdDeploy {
     fun stopRequestName(token: String? = null): String =
         if (isValidSessionToken(token)) "$STOP_REQUEST_PREFIX-${token!!.trim()}" else STOP_REQUEST_NAME
 
-    /** 会话专属（或旧格式）哨兵文件路径。 */
-    fun stopRequestPath(token: String? = null): String = "$DIR_PATH/${stopRequestName(token)}"
+    /** 会话专属（或旧格式）哨兵文件路径（位于 shell 私有目录 [STATE_DIR_PATH]）。 */
+    fun stopRequestPath(token: String? = null): String = "$STATE_DIR_PATH/${stopRequestName(token)}"
 
     /**
-     * 把请求**原子地**落进哨兵：同目录 `temp` + `mv`。
+     * 把请求**原子地**落进哨兵：同目录 `temp` + `chmod 0600` + `mv`，并拒绝符号链接。
      *
      * 不能写成 `rm -f 哨兵; cat > 哨兵`：并发读者会在两个命令之间看到"文件不存在"、
      * 或读到被清空后的半成品，于是回落到 mtime 分支（旧格式判定）—— 这正是评审里
@@ -408,9 +416,12 @@ object VdDeploy {
      * 最紧只有 5s，等待与 -9 兜底都在 Kotlin 侧（[vdAwaitExit]）。
      */
     private fun atomicSentinelWrite(): String =
-        "tmp=\"\$p.tmp.\$\$\"; rm -f \"\$tmp\" 2>/dev/null; " +
-            "(cat $PID_PATH > \"\$tmp\" 2>/dev/null) || touch \"\$tmp\" 2>/dev/null; " +
-            "mv -f \"\$tmp\" \"\$p\" 2>/dev/null; exit 0"
+        "umask 077; tmp=\"\$p.tmp.\$\$\"; rm -f \"\$tmp\" 2>/dev/null; " +
+            "[ ! -L \"\$p\" ] && [ ! -L \"\$tmp\" ] && " +
+            "(([ -f $PID_PATH ] && [ ! -L $PID_PATH ] && cat $PID_PATH > \"\$tmp\" 2>/dev/null) || " +
+            "touch \"\$tmp\" 2>/dev/null) && " +
+            "[ ! -L \"\$tmp\" ] && chmod 0600 \"\$tmp\" 2>/dev/null && " +
+            "mv -f \"\$tmp\" \"\$p\" 2>/dev/null; rm -f \"\$tmp\" 2>/dev/null"
 
     /**
      * 请求**指定会话**的引擎优雅停止：写它专属的哨兵文件，瞬时返回。
@@ -419,7 +430,8 @@ object VdDeploy {
      *   回退固定名 [STOP_REQUEST_PATH]（内容寻址 + mtime，行为与引入前一致）。
      */
     fun gracefulStopCommand(sessionToken: String? = null): String =
-        "p=${stopRequestPath(sessionToken)}; " + atomicSentinelWrite()
+        "if ${prepareJarDirCommand()}; then p=${stopRequestPath(sessionToken)}; " +
+            "${atomicSentinelWrite()}; fi; exit 0"
 
     /**
      * 请求**当前在跑的任意引擎**优雅停止（启动前置清场专用）。
@@ -432,10 +444,12 @@ object VdDeploy {
      * 那会在新引擎启动后读到新 token、把新会话杀掉（issue #180 的原始症状）。
      */
     val gracefulStopAnyCommand: String
-        get() = "t=\$(head -c 64 $SESSION_TOKEN_PATH 2>/dev/null); " +
+        get() = "if ${prepareJarDirCommand()}; then " +
+            "t=\$([ -f $SESSION_TOKEN_PATH ] && [ ! -L $SESSION_TOKEN_PATH ] && " +
+            "head -c 64 $SESSION_TOKEN_PATH 2>/dev/null); " +
             "case \"\$t\" in ''|*[!A-Za-z0-9_-]*) p=$STOP_REQUEST_PATH ;; " +
-            "*) p=$DIR_PATH/$STOP_REQUEST_PREFIX-\$t ;; esac; " +
-            atomicSentinelWrite()
+            "*) p=$STATE_DIR_PATH/$STOP_REQUEST_PREFIX-\$t ;; esac; " +
+            "${atomicSentinelWrite()}; fi; exit 0"
 
     /**
      * Liveness probe, output form: prints `Y` when a vd-server process exists,
