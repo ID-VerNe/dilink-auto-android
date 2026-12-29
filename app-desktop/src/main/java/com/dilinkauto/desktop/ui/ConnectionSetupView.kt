@@ -243,7 +243,7 @@ internal fun ConnectionSetupView(
             // ADB 开发者模式显式同意开关
             LabeledToggleRow(
                 title = "启用 ADB 开发者模式",
-                description = "仅当手机未运行 Shizuku 时需要。开启后将调用本机 adb.exe 部署服务。",
+                description = "仅当手机未运行 Shizuku 时需要。开启后将调用电脑端调试工具部署服务。",
                 checked = devMode,
                 onCheckedChange = { devMode = it },
             )

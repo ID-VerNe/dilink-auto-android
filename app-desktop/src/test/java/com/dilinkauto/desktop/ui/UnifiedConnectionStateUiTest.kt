@@ -181,7 +181,7 @@ class UnifiedConnectionStateUiTest {
     }
 
     @Test
-    fun `StagedLoadingView 展示取消连接与更换主机按钮并响应点击`() {
+    fun `StagedLoadingView 展示取消连接与连接设置按钮并响应点击`() {
         var cancelClicks = 0
         var changeHostClicks = 0
 
@@ -201,7 +201,7 @@ class UnifiedConnectionStateUiTest {
         composeRule.mainClock.advanceTimeByFrame()
 
         composeRule.onNodeWithText("取消连接").assertIsDisplayed().performClick()
-        composeRule.onNodeWithText("更换主机").assertIsDisplayed().performClick()
+        composeRule.onNodeWithText("连接设置").assertIsDisplayed().performClick()
         assertEquals(1, cancelClicks)
         assertEquals(1, changeHostClicks)
     }
@@ -217,7 +217,7 @@ class UnifiedConnectionStateUiTest {
             inputConnected = false,
         )
 
-        assertEquals("前往连接配置", resolveAppGridEmptyState(DesktopConnectionUiState.Unconfigured).actionLabel)
+        assertEquals("连接设置", resolveAppGridEmptyState(DesktopConnectionUiState.Unconfigured).actionLabel)
         assertEquals(
             "查看连接进度",
             resolveAppGridEmptyState(

@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
@@ -65,7 +64,6 @@ import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.WindowPlacement
 import androidx.compose.ui.window.rememberWindowState
 import com.dilinkauto.desktop.DesktopApp
-import com.dilinkauto.desktop.SessionError
 import com.dilinkauto.desktop.SessionState
 import com.dilinkauto.desktop.display.Screens
 import kotlinx.coroutines.delay
@@ -99,13 +97,12 @@ fun DesktopWindow(app: DesktopApp, onClose: () -> Unit) {
     val phoneHost by app.phoneHostFlow.collectAsState()
     val devMode by app.devModeFlow.collectAsState()
     val recentHosts by app.recentHostsFlow.collectAsState()
+    val startupDpi by app.startupDpiFlow.collectAsState()
+    val startupHwaccel by app.startupHwaccelFlow.collectAsState()
     val ended by (session?.sessionEnded ?: NoSessionEnded).collectAsState()
     val keepAwake by app.keepAwakeOn.collectAsState()
     val hardwareInUse by (session?.hardwareDecode ?: NoHardwareDecode).collectAsState()
     val appList by (session?.apps ?: NoApps).collectAsState()
-    // 失败面板（2026-10-10）：runSession 的 catch 把连接被拒/握手被拒/部署失败/
-    // 等待 VD 超时等统一汇聚到 lastError；DISCONNECTED 且未自动关窗时，
-    // 视频区整块换成提示 + 重试按钮（见下方 VideoFailurePanel）。
     val lastError by (session?.lastError ?: NoLastError).collectAsState()
     val sessionState by (session?.state ?: NoState).collectAsState()
     val firstFrameReceived by (session?.firstFrameReceived ?: NoFirstFrameReceived).collectAsState()
@@ -281,15 +278,10 @@ fun DesktopWindow(app: DesktopApp, onClose: () -> Unit) {
                             modifier = Modifier.fillMaxSize(),
                         )
                     } else if (view == DesktopView.MIRROR && current == null && manuallyDisconnected) {
-                        DisconnectRecoveryCard(
+                        DisconnectedIdleCard(
                             phoneHost = phoneHost.orEmpty(),
-                            reachedStreaming = false,
-                            streamingDurationSeconds = null,
-                            error = SessionError.UserDisconnected(),
-                            logNotice = logNotice,
                             onReconnect = { app.restart(dpiOverride = null, hwaccelEnabled = null) },
                             onOpenConnectionSetup = { view = DesktopView.SETUP },
-                            onOpenLog = ::openLog,
                             onOpenDisplaySettings = { view = DesktopView.DISPLAY },
                             modifier = Modifier.fillMaxSize(),
                         )
@@ -409,15 +401,15 @@ fun DesktopWindow(app: DesktopApp, onClose: () -> Unit) {
                                 devMode = devMode,
                                 screens = screens,
                                 fullscreen = fullscreen,
-                                dpi = app.startupDpi,
-                                hwaccel = app.startupHwaccel,
+                                dpi = startupDpi,
+                                hwaccel = startupHwaccel,
                                 hardwareInUse = hardwareInUse,
                                 keepAwake = keepAwake,
                                 keepAwakeSupported = app.keepAwakeSupported,
                                 phoneScreenOn = phoneScreenOn,
                                 phoneScreenHint = phoneScreenHint,
                                 phoneScreenHintIsError = phoneScreenHintIsError,
-                                phoneScreenEnabled = current != null,
+                                phoneScreenEnabled = connectionState.phoneControlsEnabled,
                             ),
                             onToggleFullscreen = ::setFullscreen,
                             onMoveToScreen = { screen ->
@@ -456,13 +448,14 @@ fun DesktopWindow(app: DesktopApp, onClose: () -> Unit) {
                                     phoneScreenHint = "开关未变：输入口尚未连上，请稍后重试"
                                 }
                             },
-                            onApplyAndReconnect = { host, nextDevMode, dpi, hwaccel ->
-                                app.restart(
-                                    dpiOverride = dpi,
-                                    hwaccelEnabled = hwaccel,
-                                    phoneHost = host,
-                                    devMode = nextDevMode,
-                                )
+                            onApplyAndReconnect = { dpi, hwaccel ->
+                                if (!phoneHost.isNullOrBlank()) {
+                                    app.restart(
+                                        dpiOverride = dpi,
+                                        hwaccelEnabled = hwaccel,
+                                    )
+                                    view = DesktopView.MIRROR
+                                }
                             },
                             modifier = Modifier.fillMaxSize(),
                         )
@@ -479,42 +472,6 @@ fun DesktopWindow(app: DesktopApp, onClose: () -> Unit) {
                     )
                 }
             }
-        }
-    }
-}
-
-/**
- * 连接失败面板（2026-10-10）。
- *
- * 启动失败（连接被拒 / 握手被拒 / VD 部署失败 / 等待 VD 超时）不关窗
- * （WIN-06）—— 此前用户看到的是一片空白视频区，既不知道发生了什么，也没
- * 有就地重试的入口（只能去「显示」页点「应用并重连」）。这里显示
- * [error]（来自 `DesktopApp.Session.lastError`，由 `runSession` 的 catch
- * 汇聚）并提供「重试连接」，等价于「应用并重连」但不改任何参数。
- */
-@Composable
-internal fun VideoFailurePanel(
-    error: String?,
-    onRetry: () -> Unit,
-    onReconfigure: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Column(
-        modifier = modifier.padding(24.dp),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        ScreenTitle("连接未建立")
-        Spacer(Modifier.height(8.dp))
-        BasicText(
-            error ?: "会话已断开",
-            style = TextStyle(color = Palette.TextDim, fontSize = 13.sp, textAlign = TextAlign.Center),
-            modifier = Modifier.widthIn(max = 560.dp),
-        )
-        Spacer(Modifier.height(16.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ActionButton("重试连接", onClick = onRetry, primary = true)
-            ActionButton("打开显示设置", onClick = onReconfigure)
         }
     }
 }

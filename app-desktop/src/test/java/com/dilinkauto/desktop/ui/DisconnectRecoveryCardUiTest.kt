@@ -10,11 +10,10 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.hasClickAction
-import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.dilinkauto.desktop.SessionChannel
@@ -92,7 +91,7 @@ class DisconnectRecoveryCardUiTest {
     }
 
     @Test
-    fun `DisconnectRecoveryCard 在重连类错误下提供「重新连接」与「连接」按钮`() {
+    fun `DisconnectRecoveryCard 在重连类错误下提供「重新连接」与「连接设置」按钮`() {
         var reconnectCount = 0
         var openSetupCount = 0
 
@@ -123,8 +122,8 @@ class DisconnectRecoveryCardUiTest {
         composeRule.onNodeWithText("重新连接").assertIsDisplayed().performClick()
         composeRule.onNodeWithText("显示设置").assertIsDisplayed()
         assertEquals(1, reconnectCount)
-        // 点击次按钮「连接」需能跳到 DesktopView.SETUP（通过 onOpenConnectionSetup 回调）
-        composeRule.onNode(hasText("连接") and hasClickAction()).assertIsDisplayed().performClick()
+        // 点击次按钮「连接设置」需能跳到 DesktopView.SETUP（通过 onOpenConnectionSetup 回调）
+        composeRule.onNodeWithText("连接设置").assertIsDisplayed().performClick()
         assertEquals(1, openSetupCount)
     }
 
@@ -153,12 +152,12 @@ class DisconnectRecoveryCardUiTest {
                     onToggleKeepAwake = {},
                     onTogglePhoneScreen = {},
                     onOpenConnectionSetup = {},
-                    onApplyAndReconnect = { _, _, _, _ -> },
+                    onApplyAndReconnect = { _, _ -> },
                 )
             }
         }
 
-        composeRule.onNodeWithText("当前系统不支持保持常亮（仅 Windows 可用）").assertIsDisplayed()
+        composeRule.onNodeWithText("当前系统不支持保持常亮（仅 Windows 可用）").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("JNA", substring = true).assertDoesNotExist()
         composeRule.onNodeWithText("kernel32", substring = true).assertDoesNotExist()
     }
