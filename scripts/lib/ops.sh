@@ -136,7 +136,7 @@ op_neutral() {
   if wait_engine_gone 30; then log_ok "引擎已归零"; else log_err "引擎仍在（pid=$(engine_pid)）"; fi
   # 6) 删哨兵（issue #180 第三版起按会话分文件 `stop-request-<token>`，必须用通配；
   #    第 12 步核验用的也是通配，删除不带通配会永远留下 token 文件 → 中立态必失败）
-  dphone 'rm -f /sdcard/DiLinkAuto/stop-request*' > /dev/null 2>&1 || true
+  dphone 'rm -f /data/local/tmp/dilink-auto/stop-request*' > /dev/null 2>&1 || true
   # 7) settings 四项基线回写（R12：写回再读回验证）
   dphone "settings put system screen_off_timeout $BASELINE_SCREEN_OFF_TIMEOUT" > /dev/null 2>&1 || true
   dphone "settings put system user_rotation $BASELINE_USER_ROTATION" > /dev/null 2>&1 || true
@@ -166,7 +166,7 @@ op_neutral() {
   [ "$(dphone 'settings get system screen_off_timeout' 2>/dev/null | tr -d '\r\n ')" = "$BASELINE_SCREEN_OFF_TIMEOUT" ] || { log_err "中立核验失败：screen_off_timeout"; return 1; }
   [ "$(listening_on "$PHONE_SERIAL" 9637)" != "Y" ] || { log_err "中立核验失败：9637 未释放"; return 1; }
   # issue #180 第三版：哨兵按会话分文件（`stop-request-<token>`），残留检查用通配。
-  [ -z "$(dphone 'ls /sdcard/DiLinkAuto/stop-request* 2>/dev/null' 2>/dev/null | tr -d '\r\n ')" ] || { log_err "中立核验失败：哨兵残留"; return 1; }
+  [ -z "$(dphone 'ls /data/local/tmp/dilink-auto/stop-request* 2>/dev/null' 2>/dev/null | tr -d '\r\n ')" ] || { log_err "中立核验失败：哨兵残留"; return 1; }
   log_ok "中立态收敛完成"
   return 0
 }

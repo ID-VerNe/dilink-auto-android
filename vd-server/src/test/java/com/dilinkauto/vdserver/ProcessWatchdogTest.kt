@@ -41,7 +41,7 @@ class ProcessWatchdogTest {
             gracePeriodMs = 50,
             pollIntervalMs = 10,
             cleanupCheckIntervalMs = 10,
-            sleep = { Thread.sleep(it) }
+            sleep = { Thread.sleep(it) },
         )
 
         watchdog.runLoop()
@@ -65,7 +65,7 @@ class ProcessWatchdogTest {
             gracePeriodMs = 50,
             pollIntervalMs = 10,
             cleanupCheckIntervalMs = 10,
-            sleep = { Thread.sleep(it) }
+            sleep = { Thread.sleep(it) },
         )
 
         watchdog.runLoop()
@@ -90,7 +90,7 @@ class ProcessWatchdogTest {
             pollIntervalMs = 10,
             cleanupCheckIntervalMs = 10,
             exitProcess = { exitCode.set(it) },
-            sleep = { /* no-op in test for speed */ }
+            sleep = { /* no-op in test for speed */ },
         )
 
         watchdog.runLoop()
@@ -117,7 +117,7 @@ class ProcessWatchdogTest {
             cleanupCheckIntervalMs = 10,
             err = { errLogged.set(true) },
             exitProcess = { exitCode.set(it) },
-            sleep = { /* no-op in test */ }
+            sleep = { /* no-op in test */ },
         )
 
         watchdog.runLoop()
@@ -144,14 +144,14 @@ class ProcessWatchdogTest {
             progress = { "at 05/18 apps-moved, remainingTasks=[717]" },
             err = { messages += it },
             exitProcess = {},
-            sleep = { /* no-op in test */ }
+            sleep = { /* no-op in test */ },
         )
 
         watchdog.runLoop()
 
         assertTrue(
             "超时消息要带当前步号与剩余 task：$messages",
-            messages.any { it.contains("05/18 apps-moved") && it.contains("remainingTasks=[717]") }
+            messages.any { it.contains("05/18 apps-moved") && it.contains("remainingTasks=[717]") },
         )
     }
 
@@ -172,12 +172,39 @@ class ProcessWatchdogTest {
             pollIntervalMs = 10,
             cleanupCheckIntervalMs = 10,
             exitProcess = { exitCode.set(it) },
-            sleep = { /* no-op in test for speed */ }
+            sleep = { /* no-op in test for speed */ },
         )
 
         watchdog.runLoop()
 
         assertTrue("清理挂起未完成超时后必须强制救护屏幕", forceCleanupCalled.get())
         assertEquals("超时后退出码应为 1", 1, exitCode.get())
+    }
+
+    @Test
+    fun symlinkStopRequestDoesNotTriggerShutdown() {
+        val realFile = File(dir, "real-stop").apply { writeText("") }
+        val symlinkStop = File(dir, "stop-link").toPath()
+        val created = runCatching { Files.createSymbolicLink(symlinkStop, realFile.toPath()) }.isSuccess
+        if (!created) return
+
+        val polls = AtomicInteger(0)
+        val stopRequested = AtomicBoolean(false)
+        val watchdog = ProcessWatchdog(
+            isRunning = { polls.getAndIncrement() < 2 },
+            isCleanedUp = { true },
+            onStopRequested = { stopRequested.set(true) },
+            onForceCleanup = {},
+            stopRequestPath = symlinkStop.toString(),
+            gracePeriodMs = 20,
+            pollIntervalMs = 5,
+            cleanupCheckIntervalMs = 5,
+            sleep = { /* no-op in test */ },
+        )
+
+        watchdog.runLoop()
+
+        assertFalse("符号链接哨兵不得触发优雅停止", stopRequested.get())
+        assertTrue("符号链接目标文件必须保持未删", realFile.exists())
     }
 }

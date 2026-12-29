@@ -236,7 +236,7 @@ if [ -n "$LEFTOVER" ]; then
   sleep 1
   info "已清理残留引擎（原 pid=$LEFTOVER）"
 fi
-dev 'rm -f /sdcard/DiLinkAuto/stop-request'
+dev 'rm -f /data/local/tmp/dilink-auto/stop-request*'
 dev 'rm -f /sdcard/DiLinkAuto/vd-server.log'
 # 基线只要求「有辨识度且不等于引擎哨兵 2147483647」。原先硬编码 300000 会把设备
 # 原值永久改掉（2026-10-17 发现：MI 9 原值 1800000，跑一次桌面端套件就被改成 300000）。
@@ -555,7 +555,7 @@ if wait_engine_gone 30; then
 else
   bad "引擎仍在（pid=$(engine_pid)）"
 fi
-if [ "$(dev 'ls /sdcard/DiLinkAuto/stop-request* 2>/dev/null | head -1' | tr -d '\r\n ')" != "" ]; then
+if [ "$(dev 'ls /data/local/tmp/dilink-auto/stop-request* 2>/dev/null | head -1' | tr -d '\r\n ')" != "" ]; then
   info "哨兵文件残留（关窗路径不消费它，属已知无害残留；引擎下次启动自清）"
 fi
 
@@ -584,9 +584,9 @@ echo "产物目录：$RUN"
 if [ "$FAIL" -eq 0 ]; then
   echo "全部通过 ✓"
   # 成功路径也要清哨兵：引擎启动时会自清（PipelineServer.run 开头），所以残留不致命，
-  # 但留一份「上一轮的停止请求」在 /sdcard 上不符合零残留约定（2026-10-17 实测发现
+  # 但留一份「上一轮的停止请求」在 shell 私有目录上不符合零残留约定（2026-10-17 实测发现
   # 首跑成功后 stop-request 仍在，失败路径清了、成功路径漏了）。
-  dev 'rm -f /sdcard/DiLinkAuto/stop-request' > /dev/null 2>&1 || true
+  dev 'rm -f /data/local/tmp/dilink-auto/stop-request*' > /dev/null 2>&1 || true
   exit 0
 fi
 
@@ -606,7 +606,7 @@ if [ -n "$(engine_pid)" ]; then
   echo "   引擎：已强制清理"
 fi
 dev "settings put system screen_off_timeout ${ORIG_TIMEOUT:-300000}"
-dev 'rm -f /sdcard/DiLinkAuto/stop-request'
+dev 'rm -f /data/local/tmp/dilink-auto/stop-request*'
 echo "   screen_off_timeout：已恢复 ${ORIG_TIMEOUT:-300000}；哨兵：已删除"
 echo "失败详情与现场日志：$RUN"
 exit 1
