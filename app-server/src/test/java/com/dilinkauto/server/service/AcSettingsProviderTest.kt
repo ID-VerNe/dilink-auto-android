@@ -1,11 +1,20 @@
 package com.dilinkauto.server.service
 
 import android.content.Context
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.currentTime
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -26,13 +35,16 @@ class AcSettingsProviderTest {
     private class Harness(
         device: Class<*>? = FakeAcDevice::class.java,
         context: Context? = android.content.ContextWrapper(null),
+        scope: CoroutineScope = CoroutineScope(Dispatchers.Unconfined),
+        ioDispatcher: CoroutineDispatcher = Dispatchers.Unconfined,
+        delayMs: suspend (Long) -> Unit = { /* 单测默认不等待 */ },
     ) {
         val sink = MutableStateFlowHolder()
         val logs = mutableListOf<String>()
         val unconditionalLogs = mutableListOf<String>()
         var writeFailedCount = 0
         val provider = AcSettingsProvider(
-            scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined),
+            scope = scope,
             context = context,
             sink = sink.flow,
             onWriteFailed = { writeFailedCount++ },
@@ -41,8 +53,8 @@ class AcSettingsProviderTest {
             classLookup = { name ->
                 if (name.endsWith("BYDAutoAcDevice") && device != null) device else null
             },
-            sleepMs = { /* 单测不真睡眠 */ },
-            ioDispatcher = kotlinx.coroutines.Dispatchers.Unconfined,
+            delayMs = delayMs,
+            ioDispatcher = ioDispatcher,
         )
     }
 
@@ -158,12 +170,11 @@ class AcSettingsProviderTest {
     }
 
     @Test
-    fun `rapid repeated steps serialize through the write mutex`() {
+    fun `rapid repeated steps coalesce and converge to 25C`() {
         val h = newHarness()
         h.provider.readAllNow(reason = "test") // t=22
 
-        // 并发三次 +（writeMutex 串行）：必须得到 23/24/25 三个值，不丢失、不重复；
-        // 顺序调用证明不了互斥，必须真并发（评审意见 3）。
+        // 并发三次 +：立即累加乐观目标并合并写，最终收敛到 25℃，不丢步、不误报失败。
         runBlocking {
             coroutineScope {
                 (1..3).map {
@@ -173,11 +184,8 @@ class AcSettingsProviderTest {
         }
 
         val fake = AcSettingsProviderTestHarness.device!!
-        assertEquals(
-            "并发三次 + 必须得到 23/24/25 三个值，不丢失不重复：${fake.writes}",
-            setOf(23, 24, 25),
-            fake.writes.map { it.value }.toSet(),
-        )
+        assertTrue("至少应发出一次写且最终目标为 25：${fake.writes}", fake.writes.isNotEmpty())
+        assertEquals("合并写最终值必须收敛到 25℃：${fake.writes}", 25, fake.writes.last().value)
         assertEquals(25, h.sink.value?.temperatureC)
         assertEquals(0, h.writeFailedCount)
     }
@@ -418,6 +426,108 @@ class AcSettingsProviderTest {
         assertEquals(before.windMode, h.sink.value?.windMode)
         assertEquals(before.ventilation, h.sink.value?.ventilation)
         assertEquals(before.compressor, h.sink.value?.compressor)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `five rapid temperature taps coalesce and converge within one retry window`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        AcSettingsProviderTestHarness.device = null
+        val h = Harness(
+            scope = this,
+            ioDispatcher = dispatcher,
+            delayMs = { delay(it) },
+        )
+        h.provider.readAllNow(reason = "test") // t=22
+        val fake = AcSettingsProviderTestHarness.device!!
+        // 模拟每次写的首次回读滞后，需要走一次 400ms 重试窗口
+        fake.readBackOverrides = mutableListOf(22, 22)
+
+        // 首击先发出并进入 400ms 回读重试，随后连续再点 4 次
+        h.provider.adjustTemperature(+1) // 23
+        assertEquals("首击应立即乐观更新到 23℃", 23, h.sink.value?.temperatureC)
+        runCurrent()
+        assertEquals("首击发出一次写后挂起等待回读重试", listOf(23), fake.writes.map { it.value })
+
+        repeat(4) { h.provider.adjustTemperature(+1) } // 24 -> 25 -> 26 -> 27
+        assertEquals("连点 5 次应立即乐观更新到 27℃", 27, h.sink.value?.temperatureC)
+
+        // 新点击应立即打断 23℃ 的回读重试并合并写出 27℃（总写次数 ≤ 2）
+        runCurrent()
+        assertTrue(
+            "五连点最多发出 2 次 HAL 写且最新目标为 27℃：${fake.writes}",
+            fake.writes.size <= 2 && fake.writes.last().value == 27,
+        )
+
+        // 推进一个 CONFIRM_RETRY_MS 窗口即可完成 27℃ 的回读确认（而非 5 × 400ms）
+        advanceTimeBy(AcSettingsProvider.CONFIRM_RETRY_MS)
+        runCurrent()
+        assertEquals("应在单次重试窗口内收敛", AcSettingsProvider.CONFIRM_RETRY_MS, currentTime)
+        assertEquals(27, h.sink.value?.temperatureC)
+        assertEquals(0, h.writeFailedCount)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `concurrent refresh during confirmation retry does not block or overwrite optimistic field`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        AcSettingsProviderTestHarness.device = null
+        val h = Harness(
+            scope = this,
+            ioDispatcher = dispatcher,
+            delayMs = { delay(it) },
+        )
+        h.provider.readAllNow(reason = "test") // t=22, wind=3
+        val fake = AcSettingsProviderTestHarness.device!!
+        // 首次回读返回旧值 22，触发 400ms 挂起重试
+        fake.readBackOverrides = mutableListOf(22)
+
+        h.provider.adjustTemperature(+1) // 乐观 23
+        runCurrent()
+        assertEquals(23, h.sink.value?.temperatureC)
+
+        // 在 400ms 重试窗口内 HAL 侧风量变为 5、温度读数仍返回旧值 22
+        fake.windLevel = 5
+        fake.readBackOverrides = mutableListOf(22)
+        h.provider.refresh()
+        runCurrent()
+
+        assertEquals("refresh 不得等待 400ms 重试延迟", 0L, currentTime)
+        assertEquals("refresh 必须立刻同步已确认的其他字段（风量 5）", 5, h.sink.value?.windLevel)
+        assertEquals("refresh 不得把未确认的乐观温度 23 覆写回旧值 22", 23, h.sink.value?.temperatureC)
+
+        // 推进 400ms 后原温度写确认成功
+        advanceTimeBy(AcSettingsProvider.CONFIRM_RETRY_MS)
+        runCurrent()
+        assertEquals(23, h.sink.value?.temperatureC)
+        assertEquals(5, h.sink.value?.windLevel)
+        assertEquals(0, h.writeFailedCount)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `stop cancels active confirmation retry cooperatively without reporting failure`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        AcSettingsProviderTestHarness.device = null
+        val h = Harness(
+            scope = this,
+            ioDispatcher = dispatcher,
+            delayMs = { delay(it) },
+        )
+        h.provider.readAllNow(reason = "test") // t=22
+        val fake = AcSettingsProviderTestHarness.device!!
+        fake.readBackPin = true // 首次回读不匹配，进入 400ms 挂起重试
+
+        h.provider.adjustTemperature(+1)
+        runCurrent()
+        assertEquals(1, fake.writes.size)
+
+        // 在 400ms 重试尚未到期前调用 stop()
+        h.provider.stop()
+        advanceTimeBy(AcSettingsProvider.CONFIRM_RETRY_MS * 2)
+        runCurrent()
+
+        assertEquals("stop 协作取消不得触发 onWriteFailed", 0, h.writeFailedCount)
     }
 }
 
