@@ -1,6 +1,7 @@
 package com.dilinkauto.vdserver
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -14,7 +15,7 @@ import org.junit.Test
  *    winKeepAlive=0 winTexUpdates=66 winCb=66`，但 W 行只有 `newFps/winMs/winFrames/winTicks`，
  *    看不出是「VD/SF 源帧不足（内容没变或刷新率请求未兑现）」还是「合成/编码跟不上」。
  *  - 刷新率：`VirtualDisplayCreator.kt:213` 的旧文案只写「requested via Surface.setFrameRate」，
- *    没有机器可判读的 `request=sent|not-sent` / `path=` / `effective=unverified` 口径。
+ *    没有机器可判读的 `request=sent|not-sent` / `path=` 口径（#539 当时标 `effective=unverified`，#559 已改为实测值）。
  *
  * 补丁后的纯函数在 `FpsMissDiagnostics` / `RefreshRateDiagnostics` 两个 object 上；基线没有
  * 这两个类，这里用反射探测，缺失时退回基线旧输出（GlPipeline.kt:452-456 /
@@ -100,11 +101,12 @@ class Issue539FpsMissRedFirstTest {
             val cls = Class.forName("com.dilinkauto.vdserver.RefreshRateDiagnostics")
             val enumCls = Class.forName("com.dilinkauto.vdserver.RefreshRateDiagnostics\$Outcome")
             val method = cls.declaredMethods.first {
-                it.name == "requestLine" || it.name.startsWith("requestLine$")
+                it.name == "requestLine" && it.parameterCount == 5
             }
             method.isAccessible = true
             val constant = enumCls.enumConstants.first { (it as Enum<*>).name == outcome }
-            method.invoke(cls.getField("INSTANCE").get(null), rate, constant, sdkInt) as String
+            // issue #559：requestLine 增加实测刷新率与 displayId；实测 30.0 时 effective 填实测值。
+            method.invoke(cls.getField("INSTANCE").get(null), rate, constant, sdkInt, 30f, 8) as String
         }.getOrNull()
         if (patched != null) return patched
         return when (outcome) {
@@ -172,17 +174,18 @@ class Issue539FpsMissRedFirstTest {
         )
     }
 
-    /** 兜底 `Surface.setFrameRate` 请求行必须带机器可判读的 path=/request=/effective= 口径。 */
+    /** 兜底请求行保留 path=/request= 口径；issue #559 起 effective 填单次实测刷新率而非恒 unverified。 */
     @Test
-    fun `surface frame rate request line states path and unverified caliber`() {
+    fun `surface frame rate request line states path and measured effective caliber`() {
         val line = refreshOutcomeLine(30f, "SURFACE_SENT", 34)
         assertTrue("必须显式标注 request=sent：$line", line.contains("request=sent"))
         assertTrue(
             "必须显式标注 path=surface.setFrameRate(FIXED_SOURCE)：$line",
             line.contains("path=surface.setFrameRate(FIXED_SOURCE)"),
         )
-        assertTrue("必须显式标注 effective=unverified（返回值 void 不代表生效）：$line", line.contains("effective=unverified"))
-        assertTrue("必须指明生效值以 Pipeline 的 newFps/cbFps 为准：$line", line.contains("newFps/cbFps"))
+        assertTrue("实测成功时 effective 填实测值：$line", line.contains("effective=30.0"))
+        assertTrue("同时输出可核对 actual 与 displayId：$line", line.contains("actual=30.0") && line.contains("displayId=8"))
+        assertFalse("不再把未实测的 unverified 当常态输出：$line", line.contains("effective=unverified"))
     }
 
     /** 源码钉子：GlPipeline 的 W 行与 VirtualDisplayCreator 的刷新率日志必须改走新纯函数。 */

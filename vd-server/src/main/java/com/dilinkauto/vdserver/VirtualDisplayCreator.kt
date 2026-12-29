@@ -26,11 +26,12 @@ import java.lang.reflect.Method
  * process lifecycle. The returned [VirtualDisplay] is owned by the caller
  * (released in cleanup).
  *
- * issue #539：两条建屏路径的刷新率请求结果统一由 `RefreshRateDiagnostics.requestLine`
- * 打印（`request=sent|not-sent / path=… / sdk=… / effective=unverified`），与 `GlPipeline`
- * 告警行的 `reqRate / cbFps / newFps / cause` 对照，即可判断兜底 `Surface.setFrameRate`
- * 是否真被采纳（请求已发出 ≠ 已生效）。
+ * issue #559：两条建屏路径在 VD 创建成功后统一由 `RefreshRateDiagnostics.requestLine`
+ * 打印（`request=sent|not-sent / path=… / sdk=… / displayId=… / actual=<实测Hz> / effective=<实测Hz>`），
+ * `actual`/`effective` 为建屏后单次实测 VD 刷新率（读不到才标 `unknown`/`unverified`），
+ * 直接与 `VD refreshRate=` 请求值对照即可判断是否兑现。
  */
+@Suppress("TooManyFunctions", "LongParameterList")
 internal class VirtualDisplayCreator(
     private val displayWidth: Int,
     private val displayHeight: Int,
@@ -40,12 +41,11 @@ internal class VirtualDisplayCreator(
      *
      * issue #203：这里以前只在 `VirtualDisplayConfig.Builder` 上反射
      * `setRefreshRate(Float)` —— AOSP 上根本没有这个方法（真名是
-     * `setRequestedRefreshRate(float)`，见 [applyRefreshRate]），而且本机 ROM
-     * 连 `DisplayManagerGlobal.createVirtualDisplay(VirtualDisplayConfig, …)` 都
-     * 不存在（实车日志 `NoSuchMethodException`），于是永远落到
-     * `DisplayManager.createVirtualDisplay` 兜底分支，日志固定打
-     * `not applied`。现在兜底分支会补一次 `Surface.setFrameRate` 请求，并且
-     * **真正的生效值只能看 `GlPipeline` 周期行的 effFps/newFps**。
+     * `setRequestedRefreshRate(float)`，见 [applyRefreshRate]）。issue #559 进一步查明：
+     * 旧代码写死的 DMG `(VirtualDisplayConfig, IVirtualDisplayCallback, …)` 形参列表并不是
+     * AOSP `DisplayManagerGlobal` 的真实签名（AOSP 为 Context-first 且含 Handler/Executor），
+     * 导致 config 白建后落到公开 `DisplayManager.createVirtualDisplay` 兜底。现在枚举 DMG
+     * overload 按参数类型匹配，建屏后打印单次实测刷新率 `actual`/`effective`。
      */
     private val refreshRate: Float = 0f,
     private val execShell: (String) -> Unit,
@@ -78,6 +78,9 @@ internal class VirtualDisplayCreator(
          * 前置条件已由 OWN_DISPLAY_GROUP 满足。
          */
         const val VD_FLAGS = 0x1 or 0x8 or (1 shl 6) or (1 shl 10) or (1 shl 11) or (1 shl 12) or (1 shl 13) or (1 shl 14)
+        const val SHELL_PACKAGE_NAME = "com.android.shell"
+        const val VDC_CONFIG_NAME = "android.hardware.display.VirtualDisplayConfig"
+        const val CONTEXT_NAME = "android.content.Context"
     }
 
     var displayId: Int = -1
@@ -126,113 +129,244 @@ internal class VirtualDisplayCreator(
      */
     fun configureEnvironment() = configureDisplayEnvironment()
 
+    private class BuiltConfig(val config: Any, val rateApplied: Boolean?)
+
+    /** 构造带 surface / flags 及可选 `setRequestedRefreshRate` 的 `VirtualDisplayConfig`。 */
+    private fun buildConfigWithRate(surface: Surface): BuiltConfig {
+        val bldClass = Class.forName("android.hardware.display.VirtualDisplayConfig\$Builder")
+        val bldCtor = bldClass.getDeclaredConstructor(
+            String::class.java,
+            Int::class.javaPrimitiveType,
+            Int::class.javaPrimitiveType,
+            Int::class.javaPrimitiveType,
+        )
+        bldCtor.isAccessible = true
+        val bld = checkNotNull(bldCtor.newInstance("DiLinkAutoVD", displayWidth, displayHeight, dpi)) {
+            "VirtualDisplayConfig.Builder 构造返回 null"
+        }
+        bldClass.getDeclaredMethod("setSurface", Surface::class.java).apply {
+            isAccessible = true
+            invoke(bld, surface)
+        }
+        bldClass.getDeclaredMethod("setFlags", Int::class.javaPrimitiveType).apply {
+            isAccessible = true
+            invoke(bld, VD_FLAGS)
+        }
+        // issue #153-PA / #244：rate<=0 守卫在 applyRefreshRateIfEnabled 内，未启用完全不碰 Builder。
+        val rateApplied = applyRefreshRateIfEnabled(refreshRate, bld, bldClass, log = { log(it) })
+        val cfg = bldClass.getDeclaredMethod("build").apply { isAccessible = true }.invoke(bld)
+        return BuiltConfig(cfg, rateApplied)
+    }
+
+    @Suppress("TooGenericExceptionCaught", "ReturnCount")
     private fun createViaDisplayManagerGlobal(surface: Surface): VirtualDisplay? {
-        try {
+        return try {
             log("DisplayManagerGlobal...")
+            val built = buildConfigWithRate(surface)
             val dmgClass = Class.forName("android.hardware.display.DisplayManagerGlobal")
             val dmg = dmgClass.getDeclaredMethod("getInstance").apply { isAccessible = true }.invoke(null)
-            val cfgClass = Class.forName("android.hardware.display.VirtualDisplayConfig")
-            val bldClass = Class.forName("android.hardware.display.VirtualDisplayConfig\$Builder")
-            val bldCtor = bldClass.getDeclaredConstructor(String::class.java, Int::class.javaPrimitiveType, Int::class.javaPrimitiveType, Int::class.javaPrimitiveType)
-            bldCtor.isAccessible = true
-            val bld = bldCtor.newInstance("DiLinkAutoVD", displayWidth, displayHeight, dpi)
-            bldClass.getDeclaredMethod("setSurface", Surface::class.java).apply {
-                isAccessible = true
-                invoke(bld, surface)
+                ?: return null
+            // issue #559：AOSP 11–16 DMG 真实签名是 Context-first（含 MediaProjection / VirtualDisplay.Callback /
+            // Handler|Executor），不是 IDisplayManager 的 (Config, IVirtualDisplayCallback, …)，必须枚举按类型匹配。
+            val candidates = VdOverloadSelector.rank(
+                dmgClass.declaredMethods.filter { it.name == "createVirtualDisplay" },
+            )
+            if (candidates.isEmpty()) {
+                log("DMG 无兼容的 createVirtualDisplay overload（含 Context/Executor 变体），转 DisplayManager")
+                return null
             }
-            bldClass.getDeclaredMethod("setFlags", Int::class.javaPrimitiveType).apply {
-                isAccessible = true
-                invoke(bld, VD_FLAGS)
-            }
-            // issue #153-PA：让 VD 的合成节拍与目标 fps 一致，避免内容按物理屏
-            // 60/90Hz 反复触发合成。隐藏 Builder 上该方法在部分 ROM 不存在 ——
-            // 缺失时只记日志、VD 照常创建，绝不阻断建屏。
-            // issue #244：rate=0 的守卫抽进 applyRefreshRateIfEnabled，未启用时完全不碰 Builder。
-            when (applyRefreshRateIfEnabled(refreshRate, bld, bldClass, log = { log(it) })) {
-                null -> Unit // rate=0：不设置，保持系统默认（旧行为）
-                // issue #539：刷新率请求统一走 requestLine（request=/path=/sdk=/effective=unverified）。
-                true -> log(requestLine(RefreshRateDiagnostics.Outcome.BUILDER_ACCEPTED))
-                false -> log(requestLine(RefreshRateDiagnostics.Outcome.BUILDER_UNAVAILABLE))
-            }
-            val cfg = bldClass.getDeclaredMethod("build").apply { isAccessible = true }.invoke(bld)
-            val cbClass = Class.forName("android.hardware.display.IVirtualDisplayCallback")
-            val createVd: Method = try {
-                dmgClass.getDeclaredMethod("createVirtualDisplay", cfgClass, cbClass, android.os.Handler::class.java, String::class.java)
-            } catch (_: NoSuchMethodException) {
-                dmgClass.getDeclaredMethod("createVirtualDisplay", cfgClass, cbClass, String::class.java)
-            }
-            createVd.isAccessible = true
-            val vd = (
-                if (createVd.parameterCount == 4) {
-                    createVd.invoke(dmg, cfg, null, null, "com.android.shell")
-                } else {
-                    createVd.invoke(dmg, cfg, null, "com.android.shell")
+            val context = fakeContextOrNull()
+            for (method in candidates) {
+                val args = VdOverloadSelector.buildArgs(method, built.config, context, SHELL_PACKAGE_NAME)
+                    ?: continue
+                val vd = tryInvokeVd(method, dmg, args, "DMG")
+                if (vd != null) {
+                    log("DMG overload 命中: ${method.parameterTypes.joinToString { it.simpleName }}")
+                    onVdCreated(vd, "VD via DisplayManagerGlobal")
+                    logMeasuredRefreshRate(vd, builderOutcomeOf(built.rateApplied))
+                    return vd
                 }
-                ) as? VirtualDisplay
-            if (vd != null) {
-                displayId = try {
-                    vd.display.displayId
-                } catch (_: Exception) {
-                    findDisplayId("DiLinkAutoVD")
-                }
-                log("VD via DisplayManagerGlobal: id=$displayId")
             }
-            return vd
+            log("DMG 全部 ${candidates.size} 个候选 overload 调用未成功，转 DisplayManager 兜底")
+            null
         } catch (e: Exception) {
-            err("DisplayManagerGlobal: ${e.message}")
-            return null
+            err("DisplayManagerGlobal: ${e.describe()}")
+            null
+        } catch (t: LinkageError) {
+            // 隐藏 API 类加载 / 静态初始化失败（ExceptionInInitializerError / NoClassDefFoundError）不崩 shell。
+            err("DisplayManagerGlobal LinkageError: ${t.describe()}")
+            null
         }
     }
 
-    /** issue #539：刷新率请求日志统一入口（带 request=/path=/sdk=/effective=unverified 口径）。 */
-    private fun requestLine(outcome: RefreshRateDiagnostics.Outcome): String =
-        RefreshRateDiagnostics.requestLine(refreshRate, outcome, android.os.Build.VERSION.SDK_INT)
+    private fun builderOutcomeOf(rateApplied: Boolean?): RefreshRateDiagnostics.Outcome = when (rateApplied) {
+        true -> RefreshRateDiagnostics.Outcome.BUILDER_ACCEPTED
+        false -> RefreshRateDiagnostics.Outcome.BUILDER_UNAVAILABLE
+        null -> RefreshRateDiagnostics.Outcome.CONFIG_NO_RATE
+    }
 
+    private fun fakeContextOrNull(): Any? = try {
+        FakeContext.get()
+    } catch (_: Exception) {
+        null
+    } catch (_: LinkageError) {
+        null
+    }
+
+    @Suppress("TooGenericExceptionCaught", "SpreadOperator")
+    private fun tryInvokeVd(method: Method, target: Any, args: Array<Any?>, tag: String): VirtualDisplay? {
+        return try {
+            method.isAccessible = true
+            method.invoke(target, *args) as? VirtualDisplay
+        } catch (e: Exception) {
+            log("$tag overload(${args.size} 参) 调用失败: ${e.describe()}")
+            null
+        } catch (t: LinkageError) {
+            log("$tag overload(${args.size} 参) LinkageError: ${t.describe()}")
+            null
+        }
+    }
+
+    private fun onVdCreated(vd: VirtualDisplay, via: String) {
+        displayId = try {
+            vd.display.displayId
+        } catch (_: Exception) {
+            findDisplayId("DiLinkAutoVD")
+        }
+        log("$via: id=$displayId")
+    }
+
+    @Suppress("TooGenericExceptionCaught")
     private fun createViaDisplayManager(surface: Surface): VirtualDisplay? {
-        try {
+        return try {
             log("DisplayManager...")
+            val context = FakeContext.get()
             val ctor = DisplayManager::class.java.getDeclaredConstructor(android.content.Context::class.java)
             ctor.isAccessible = true
-            val dm = ctor.newInstance(FakeContext.get())
-            val vd = dm.createVirtualDisplay("DiLinkAutoVD", displayWidth, displayHeight, dpi, surface, VD_FLAGS)
-            displayId = try {
-                vd.display.displayId
-            } catch (_: Exception) {
-                findDisplayId("DiLinkAutoVD")
-            }
-            log("VD via DisplayManager: id=$displayId")
-            if (shouldApplyRefreshRate(refreshRate)) {
-                // issue #203：公开的 createVirtualDisplay 没有刷新率形参，VD 的显示模式只能
-                // 按系统默认值建立（这一步无法更改）。退而求其次，在 VD 输出 Surface 上打
-                // 「期望帧率」提示（API 30+ 的 Surface.setFrameRate），由 SurfaceFlinger 在
-                // 选拍时参考。
-                //
-                // 注意：这是**请求**，不是**生效**——该方法返回 void，调用成功不代表真的被
-                // 采纳（issue #203 明确要求不能只看调用成功）。真实生效值见 GlPipeline
-                // 周期行的 effFps（已发帧/秒）与 newFps（VD 交付新帧/秒），以及 #539 在
-                // W [Fps] 告警行补的 reqRate / cbFps / cause=source-limited。
-                //noinspection NewApi — SDK 判定在 applySurfaceFrameRate 内部完成
-                val applied = applySurfaceFrameRate(
-                    rate = refreshRate,
-                    sdkInt = android.os.Build.VERSION.SDK_INT,
-                    setter = FrameRateSetter { r ->
-                        surface.setFrameRate(r, Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE)
-                    },
-                    log = { log(it) },
-                )
-                // issue #539：统一成机器可判读的 request=/path=/effective=unverified 口径，
-                // 明确「请求已发出 ≠ 已生效」，请求速率与实测交付对照以 Pipeline 行为准。
-                val outcome = if (applied) {
-                    RefreshRateDiagnostics.Outcome.SURFACE_SENT
-                } else {
-                    RefreshRateDiagnostics.Outcome.SURFACE_NOT_SENT
-                }
-                log(requestLine(outcome))
-            }
-            return vd
+            val dm = ctor.newInstance(context)
+            val viaConfig = createViaDmConfigOverloads(dm, context, surface)
+            if (viaConfig != null) return viaConfig
+            createViaPublicDisplayManager(dm, surface)
         } catch (e: Exception) {
-            err("DisplayManager: ${e.message}")
+            err("DisplayManager: ${e.describe()}")
+            null
+        } catch (t: LinkageError) {
+            err("DisplayManager LinkageError: ${t.describe()}")
+            null
+        }
+    }
+
+    /** DMG 全部不可用时的次优兜底：先试 `DisplayManager` 自带 `VirtualDisplayConfig` 形参的隐藏 overload。 */
+    @Suppress("ReturnCount", "TooGenericExceptionCaught")
+    private fun createViaDmConfigOverloads(dm: DisplayManager, context: Any, surface: Surface): VirtualDisplay? {
+        val built = try {
+            buildConfigWithRate(surface)
+        } catch (e: Exception) {
+            log("构建 DisplayManager config 失败，走公开字符串接口: ${e.describe()}")
             return null
+        } catch (t: LinkageError) {
+            log("构建 DisplayManager config LinkageError，走公开字符串接口: ${t.describe()}")
+            return null
+        }
+        val candidates = VdOverloadSelector.rank(
+            dm.javaClass.declaredMethods.filter { m ->
+                m.name == "createVirtualDisplay" && m.parameterTypes.any { p -> p.name == VDC_CONFIG_NAME }
+            },
+        )
+        for (method in candidates) {
+            val args = VdOverloadSelector.buildArgs(method, built.config, context, SHELL_PACKAGE_NAME)
+                ?: continue
+            val vd = tryInvokeVd(method, dm, args, "DM-config")
+            if (vd != null) {
+                onVdCreated(vd, "VD via DisplayManager(config)")
+                val outcome = if (built.rateApplied == true) {
+                    RefreshRateDiagnostics.Outcome.DM_CONFIG_ACCEPTED
+                } else {
+                    RefreshRateDiagnostics.Outcome.CONFIG_NO_RATE
+                }
+                logMeasuredRefreshRate(vd, outcome)
+                return vd
+            }
+        }
+        return null
+    }
+
+    private fun createViaPublicDisplayManager(dm: DisplayManager, surface: Surface): VirtualDisplay? {
+        val vd = dm.createVirtualDisplay("DiLinkAutoVD", displayWidth, displayHeight, dpi, surface, VD_FLAGS)
+        onVdCreated(vd, "VD via DisplayManager")
+        val outcome = if (shouldApplyRefreshRate(refreshRate)) {
+            // issue #559 复查兜底可改刷新率手段：Display 公开 API 只有 getMode/getSupportedModes/getRefreshRate，
+            // 无 setMode/setRefreshRate；IDisplayManager.setUserPreferredDisplayMode 需 MODIFY_USER_PREFERRED_DISPLAY_MODE
+            // 权限且本机 VD supportedModes 仅单一 60Hz mode（真机 dumpsys 已证实），故无额外 mode 设置手段，
+            // 只能保留 Surface.setFrameRate(FIXED_SOURCE) 提示，并用 actual= 如实汇报实测 display mode 刷新率。
+            //noinspection NewApi — SDK 判定在 applySurfaceFrameRate 内部完成
+            val applied = applySurfaceFrameRate(
+                rate = refreshRate,
+                sdkInt = android.os.Build.VERSION.SDK_INT,
+                setter = FrameRateSetter { r ->
+                    surface.setFrameRate(r, Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE)
+                },
+                log = { log(it) },
+            )
+            if (applied) {
+                RefreshRateDiagnostics.Outcome.SURFACE_SENT
+            } else {
+                RefreshRateDiagnostics.Outcome.SURFACE_NOT_SENT
+            }
+        } else {
+            RefreshRateDiagnostics.Outcome.SURFACE_NOT_SENT
+        }
+        logMeasuredRefreshRate(vd, outcome)
+        return vd
+    }
+
+    /** 建屏成功后单次实测刷新率并打印统一 `RefreshRateDiagnostics.requestLine` 行（issue #559）。 */
+    private fun logMeasuredRefreshRate(vd: VirtualDisplay, outcome: RefreshRateDiagnostics.Outcome) {
+        val actual = measureActualRefreshRate(vd)
+        log(requestLine(outcome, actual))
+    }
+
+    private fun requestLine(outcome: RefreshRateDiagnostics.Outcome, actualRate: Float?): String =
+        RefreshRateDiagnostics.requestLine(
+            refreshRate,
+            outcome,
+            android.os.Build.VERSION.SDK_INT,
+            actualRate,
+            displayId,
+        )
+
+    @Suppress("TooGenericExceptionCaught", "ReturnCount")
+    private fun measureActualRefreshRate(vd: VirtualDisplay): Float? {
+        val modeRate = readDisplayModeRate(vd)?.takeIf { it.isFinite() && it > 0f }
+        if (modeRate != null) return modeRate
+        val displayRate = try {
+            vd.display.refreshRate.takeIf { it.isFinite() && it > 0f }
+        } catch (_: Exception) {
+            null
+        } catch (_: LinkageError) {
+            null
+        }
+        if (displayRate != null) return displayRate
+        // 进程内 Display 读取失败才回退单次 shell dumpsys（正常路径不额外起 shell 命令，不拖慢建屏）。
+        return try {
+            val out = execShellOutput(dumpsysRefreshRateCommand(displayId))
+            RefreshRateDiagnostics.parseDumpsysRefreshRate(out, displayId)
+        } catch (_: Exception) {
+            null
+        } catch (_: LinkageError) {
+            null
+        }
+    }
+
+    @Suppress("TooGenericExceptionCaught")
+    private fun readDisplayModeRate(vd: VirtualDisplay): Float? {
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.M) return null
+        return try {
+            vd.display.mode?.refreshRate
+        } catch (_: Exception) {
+            null
+        } catch (_: LinkageError) {
+            null
         }
     }
 
@@ -342,6 +476,11 @@ internal class VirtualDisplayCreator(
  */
 internal const val DTA_SURFACE_FLINGER_COMMAND =
     "dumpsys SurfaceFlinger 2>/dev/null | grep -E 'Display [0-9]+ name=|DefaultTaskDisplayArea|Offscreen Hierarchy'"
+
+/** 实测刷新率回退查询命令（仅 `vd.display` 读取失败时使用一次，避免全量拉取 dumpsys）。 */
+internal fun dumpsysRefreshRateCommand(displayId: Int): String =
+    "dumpsys display 2>/dev/null | grep -E 'mOverrideDisplayInfo=.*displayId $displayId[, ]|" +
+        "mBaseDisplayInfo=.*displayId $displayId[, ]' | head -2"
 
 /**
  * 解析 SurfaceFlinger 层树（完整或经 [DTA_SURFACE_FLINGER_COMMAND] 过滤），判断目标 display

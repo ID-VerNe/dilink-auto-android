@@ -178,41 +178,48 @@ class FpsMissDiagnosticsTest {
         )
     }
 
-    // ── 刷新率请求结果行：四种结果逐字格式 ──
+    // ── 刷新率请求与实测结果行：逐字格式（issue #559 把 effective 改为实测值） ──
+
+    private fun measuredTail(target: String): String =
+        "effective 为建屏后实测 VD 刷新率（display.mode.refreshRate），非请求值；" +
+            "若与 target=$target 不同说明 ROM 虚拟屏 mode 未兑现目标刷新率"
 
     @Test
-    fun `builder accepted line marks request sent and effective unverified`() {
+    fun `builder accepted line marks request sent and measured effective`() {
         assertEquals(
-            "VD refreshRate=30.0 request=sent path=builder sdk=34 effective=unverified" +
-                "（builder 已接受请求；是否兑现以 Pipeline 周期行 newFps/cbFps 对照 target=30.0 为准）",
-            RefreshRateDiagnostics.requestLine(30f, RefreshRateDiagnostics.Outcome.BUILDER_ACCEPTED, 34),
+            "VD refreshRate=30.0 request=sent path=builder sdk=34 displayId=8 actual=30.0 effective=30.0" +
+                "（DMG overload 带 setRequestedRefreshRate 的 VirtualDisplayConfig 建屏；${measuredTail("30.0")}）",
+            RefreshRateDiagnostics.requestLine(30f, RefreshRateDiagnostics.Outcome.BUILDER_ACCEPTED, 34, 30f, 8),
         )
     }
 
     @Test
-    fun `builder unavailable line marks request not sent`() {
+    fun `builder unavailable line marks request not sent and shows measured 60hz`() {
         assertEquals(
-            "VD refreshRate=30.0 request=not-sent path=builder-unavailable sdk=34 effective=unverified" +
-                "（本 ROM 的 Builder 无刷新率 setter，未发出请求；是否兑现以 Pipeline 周期行 newFps/cbFps 对照 target=30.0 为准）",
-            RefreshRateDiagnostics.requestLine(30f, RefreshRateDiagnostics.Outcome.BUILDER_UNAVAILABLE, 34),
+            "VD refreshRate=30.0 request=not-sent path=builder-unavailable sdk=34 " +
+                "displayId=8 actual=60.0 effective=60.0" +
+                "（Builder 无可用刷新率 setter，未在 config 中设置刷新率；${measuredTail("30.0")}）",
+            RefreshRateDiagnostics.requestLine(30f, RefreshRateDiagnostics.Outcome.BUILDER_UNAVAILABLE, 34, 60f, 8),
         )
     }
 
     @Test
-    fun `surface fallback line marks the fixed source hint as the request path`() {
+    fun `surface fallback line marks hint path and unknown when measurement fails`() {
         assertEquals(
-            "VD refreshRate=30.0 request=sent path=surface.setFrameRate(FIXED_SOURCE) sdk=34 effective=unverified" +
-                "（Surface.setFrameRate 仅提示且无返回值；是否兑现以 Pipeline 周期行 newFps/cbFps 对照 target=30.0 为准）",
-            RefreshRateDiagnostics.requestLine(30f, RefreshRateDiagnostics.Outcome.SURFACE_SENT, 34),
+            "VD refreshRate=30.0 request=sent path=surface.setFrameRate(FIXED_SOURCE) sdk=34 " +
+                "displayId=9 actual=unknown effective=unverified" +
+                "（公开 DM 无刷新率参数，Surface.setFrameRate 仅提示不改 display mode；" +
+                "实测读取失败；请用 dumpsys display 的 renderFrameRate 与 Pipeline 周期行 newFps/cbFps 核对）",
+            RefreshRateDiagnostics.requestLine(30f, RefreshRateDiagnostics.Outcome.SURFACE_SENT, 34, null, 9),
         )
     }
 
     @Test
-    fun `surface fallback unavailable line reports api level and no request`() {
+    fun `surface fallback unavailable line reports api level and measured rate`() {
         assertEquals(
-            "VD refreshRate=20.0 request=not-sent path=none sdk=29 effective=unverified" +
-                "（API 29 不满足或 Surface 拒绝，未发出请求；是否兑现以 Pipeline 周期行 newFps/cbFps 对照 target=20.0 为准）",
-            RefreshRateDiagnostics.requestLine(20f, RefreshRateDiagnostics.Outcome.SURFACE_NOT_SENT, 29),
+            "VD refreshRate=20.0 request=not-sent path=none sdk=29 displayId=9 actual=60.0 effective=60.0" +
+                "（未发出 Surface 帧率请求（rate<=0、API 29<30 或 Surface 拒绝）；${measuredTail("20.0")}）",
+            RefreshRateDiagnostics.requestLine(20f, RefreshRateDiagnostics.Outcome.SURFACE_NOT_SENT, 29, 60f, 9),
         )
     }
 }
