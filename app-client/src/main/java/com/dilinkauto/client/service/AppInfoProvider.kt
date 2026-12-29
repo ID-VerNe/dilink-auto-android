@@ -21,7 +21,11 @@ internal class AppInfoProvider(
     },
 ) {
 
-    fun build(iconGate: IconHashGate, allowedPackages: Set<String>? = null): List<AppInfo> {
+    fun build(
+        iconGate: IconHashGate,
+        allowedPackages: Set<String>? = null,
+        stagedHashes: MutableMap<String, String>? = null,
+    ): List<AppInfo> {
         val pm = context.packageManager
         // Hidden-component and early allowlist filtering live in LauncherApps (audit R3-DRY-08).
         return LauncherApps.queryEnabled(pm, allowedPackages).map { info ->
@@ -30,11 +34,16 @@ internal class AppInfoProvider(
             // AppIconCache handles persistence, multi-size resizing, and
             // in-memory Bitmap caching.
             val hash = packageHash(pm, pkg)
+            val iconPng = if (stagedHashes != null) {
+                iconGate.iconForStaged(pkg, hash, stagedHashes) { iconLoader(pm, pkg, 192, hash) }
+            } else {
+                iconGate.iconFor(pkg, hash) { iconLoader(pm, pkg, 192, hash) }
+            }
             AppInfo(
                 pkg,
                 info.loadLabel(pm).toString(),
                 AppCategorizer.categorize(pkg),
-                iconGate.iconFor(pkg, hash) { iconLoader(pm, pkg, 192, hash) },
+                iconPng,
                 hash,
             )
         }.sortedBy { it.category.id }

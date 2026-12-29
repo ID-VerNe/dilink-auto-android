@@ -186,4 +186,100 @@ class AssetDeployerExtractTest {
         deployer(data).extract("j.jar", t4)
         assertFalse(File("${t4.absolutePath}.tmp").exists())
     }
+
+    @Test
+    fun `ensureCurrent memoizes immutable asset digest and still rewrites if target changes or disappears`() {
+        val data = "memoized-vd-server-payload".toByteArray()
+        var openCount = 0
+        val countingSource = object : AssetSource {
+            override fun open(assetName: String): java.io.InputStream {
+                openCount++
+                return java.io.ByteArrayInputStream(data)
+            }
+        }
+        val d = AssetDeployer(countingSource)
+        val target = File(tmp.newFolder(), "vd-server.jar")
+        target.writeBytes(data)
+
+        // 连续两次校验未修改目标：APK 资产流只打开一次
+        assertEquals(sha256(data), d.ensureCurrent("vd-server.jar", target))
+        assertEquals(sha256(data), d.ensureCurrent("vd-server.jar", target))
+        assertEquals("重复 ensureCurrent 命中缓存，不应重复打开 APK 资产流", 1, openCount)
+
+        // 目标被篡改后，复用缓存摘要检测到不一致并重新流式写入
+        target.writeBytes("tampered-bytes".toByteArray())
+        assertEquals(sha256(data), d.ensureCurrent("vd-server.jar", target))
+        assertArrayEquals(data, target.readBytes())
+        assertEquals("篡改重写时应再打开一次资产流写出文件", 2, openCount)
+
+        // 目标被删除后，仍能用缓存摘要检测并重写恢复
+        assertTrue(target.delete())
+        assertEquals(sha256(data), d.ensureCurrent("vd-server.jar", target))
+        assertArrayEquals(data, target.readBytes())
+        assertEquals("删除重建时应打开资产流写出文件", 3, openCount)
+    }
+
+    @Test
+    fun `extract streams multi-megabyte asset without readBytes in production code`() {
+        val totalBytes = 4 * 1024 * 1024 // 4 MiB 合成流，无需在测试端分配 4 MiB ByteArray
+        val chunkSize = 64 * 1024
+        val pattern = ByteArray(chunkSize) { (it % 251).toByte() }
+        val expectedDigest = java.security.MessageDigest.getInstance("SHA-256").apply {
+            repeat(totalBytes / chunkSize) { update(pattern) }
+        }.digest().joinToString("") { "%02x".format(it) }
+
+        val streamingSource = object : AssetSource {
+            override fun open(assetName: String): java.io.InputStream = object : java.io.InputStream() {
+                private var remaining = totalBytes
+                private var pos = 0
+
+                override fun read(): Int {
+                    if (remaining <= 0) return -1
+                    val b = pattern[pos].toInt() and 0xFF
+                    pos = (pos + 1) % chunkSize
+                    remaining--
+                    return b
+                }
+
+                override fun read(b: ByteArray, off: Int, len: Int): Int {
+                    if (remaining <= 0) return -1
+                    val toCopy = minOf(len, remaining, chunkSize - pos)
+                    System.arraycopy(pattern, pos, b, off, toCopy)
+                    pos = (pos + toCopy) % chunkSize
+                    remaining -= toCopy
+                    return toCopy
+                }
+            }
+        }
+
+        val target = File(tmp.newFolder(), "app-server.apk")
+        val d = AssetDeployer(streamingSource)
+        val first = d.extract("app-server.apk", target)
+        assertTrue(first is AssetDeployer.Result.Written)
+        first as AssetDeployer.Result.Written
+        assertEquals(totalBytes, first.bytes)
+        assertEquals(expectedDigest, first.sha256)
+        assertEquals(totalBytes.toLong(), target.length())
+
+        val second = d.extract("app-server.apk", target)
+        assertTrue(second is AssetDeployer.Result.Current)
+        assertEquals(expectedDigest, (second as AssetDeployer.Result.Current).sha256)
+
+        // 源码契约：生产代码 AssetDeployer.kt 不得再调用 readBytes()
+        var dir: File? = File(".").absoluteFile
+        var deployerFile: File? = null
+        while (dir != null) {
+            val candidate = File(dir, "app-client/src/main/java/com/dilinkauto/client/service/AssetDeployer.kt")
+            if (candidate.isFile) {
+                deployerFile = candidate
+                break
+            }
+            dir = dir.parentFile
+        }
+        assertTrue("应能定位 AssetDeployer.kt", deployerFile != null)
+        assertFalse(
+            "AssetDeployer.kt 生产代码不得调用 readBytes()",
+            deployerFile!!.readText().contains("readBytes("),
+        )
+    }
 }

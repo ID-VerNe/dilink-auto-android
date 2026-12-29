@@ -120,7 +120,7 @@ class CarConnectionService : Service() {
         )
     }
 
-    private val logWriter: CarLogWriter by lazy {
+    internal val logWriter: CarLogWriter by lazy {
         CarLogWriter(TAG) { sessionCoordinator.controlConnection }
     }
 
@@ -144,6 +144,7 @@ class CarConnectionService : Service() {
             // issue #345：手机端回传的黑遮罩实际状态，直接更新 Home 开关绑定的 flow；
             // 不调用 setPhoneScreenHidden，避免再把 SET_DISPLAY_POWER 发回形成循环。
             onPhoneScreenHidden = { hidden -> _phoneScreenHidden.value = hidden },
+            onLogToggle = { syncAltitudeProvider() },
         )
     }
 
@@ -187,7 +188,8 @@ class CarConnectionService : Service() {
 
     private val _altitudeState = MutableStateFlow<AltitudeUiState?>(null)
     val altitudeState: StateFlow<AltitudeUiState?> = _altitudeState.asStateFlow()
-    private var altitudeProvider: AltitudeProvider? = null
+    internal var altitudeProvider: AltitudeProvider? = null
+    private val altitudeGateLock = Any()
 
     private val _weatherState = MutableStateFlow<WeatherUiState?>(null)
     val weatherState: StateFlow<WeatherUiState?> = _weatherState.asStateFlow()
@@ -278,7 +280,31 @@ class CarConnectionService : Service() {
     fun requestUninstall(packageName: String) = sessionCoordinator.requestUninstall(packageName)
     fun requestAppInfo(packageName: String) = sessionCoordinator.requestAppInfo(packageName)
     fun clearAppInfoData() = appListReceiver.clearAppInfoData()
-    fun onLocationPermissionGranted() = altitudeProvider?.onPermissionResult()
+
+    /** 仅在诊断日志开启或存在 UI 订阅者时才在授权后启动海拔采样。 */
+    fun onLocationPermissionGranted() {
+        synchronized(altitudeGateLock) {
+            if (isAltitudeActiveDemand()) {
+                altitudeProvider?.onPermissionResult()
+            }
+        }
+    }
+
+    internal fun isAltitudeActiveDemand(): Boolean =
+        logWriter.isEnabled || _altitudeState.subscriptionCount.value > 0
+
+    /** 按当前日志开关与 altitudeState 订阅数同步启停 AltitudeProvider。 */
+    internal fun syncAltitudeProvider() {
+        synchronized(altitudeGateLock) {
+            val provider = altitudeProvider ?: return
+            if (isAltitudeActiveDemand()) {
+                provider.start()
+            } else {
+                provider.stop()
+            }
+        }
+    }
+
     fun disconnectFromPhone() = sessionCoordinator.disconnectFromPhone()
 
     // issue #278-PA：空调弹出块的数据出入口（IO 由 provider 内部调度）。
@@ -441,9 +467,19 @@ class CarConnectionService : Service() {
             clockProvider = it
             it.start()
         }
-        AltitudeProvider(this, _altitudeState, log = { carLogSend(it) }).let {
+        AltitudeProvider(
+            context = this,
+            sink = _altitudeState,
+            log = { carLogSend(it) },
+            isLogEnabled = { logWriter.isEnabled },
+        ).let {
             altitudeProvider = it
-            it.start()
+        }
+        syncAltitudeProvider()
+        scope.launch {
+            _altitudeState.subscriptionCount.collect {
+                syncAltitudeProvider()
+            }
         }
         WeatherProvider(scope, this, carPrefs, _weatherState).let {
             weatherProvider = it

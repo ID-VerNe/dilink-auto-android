@@ -3,20 +3,30 @@ package com.dilinkauto.desktop.ui
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextClearance
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.dilinkauto.desktop.apps.AppEntry
 import com.dilinkauto.protocol.AppCategory
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -58,14 +68,14 @@ class AccessibleLayoutUiTest {
                         onToggleKeepAwake = {},
                         onTogglePhoneScreen = {},
                         onOpenConnectionSetup = {},
-                        onApplyAndReconnect = { _, _, _, _ -> },
+                        onApplyAndReconnect = { _, _ -> },
                     )
                 }
             }
         }
 
-        // 四个小节标题全部暴露 Heading 语义
-        listOf("窗口", "画质（改动需重连）", "本机", "手机").forEach { title ->
+        // 主标题与五个小节标题全部暴露 Heading 语义
+        listOf("显示设置", "连接", "窗口", "画质（改动需重连）", "本机", "手机").forEach { title ->
             composeRule.onNodeWithText(title).assert(isHeading)
         }
 
@@ -80,21 +90,118 @@ class AccessibleLayoutUiTest {
     }
 
     @Test
-    fun videoFailurePanelExposesHeadingSemantics() {
+    fun appGridToolbarReflowsWithoutHorizontalScrollAt320DpAnd200PercentScale() {
+        val apps = listOf(
+            AppEntry("com.autonavi.minimap", "高德地图", AppCategory.NAVIGATION, null),
+            AppEntry("com.tencent.qqmusic", "QQ音乐", AppCategory.MUSIC, null),
+        )
         composeRule.setContent {
             CompositionLocalProvider(LocalDensity provides Density(density = 1f, fontScale = 2.0f)) {
-                Box(Modifier.size(width = 640.dp, height = 320.dp)) {
-                    VideoFailurePanel(
-                        error = "连接超时",
-                        onRetry = {},
-                        onReconfigure = {},
+                Box(Modifier.size(width = 320.dp, height = 640.dp)) {
+                    AppGridView(
+                        apps = apps,
+                        onLaunch = {},
                     )
                 }
             }
         }
 
-        composeRule.onNodeWithText("连接未建立").assert(isHeading).assertIsDisplayed()
-        composeRule.onNodeWithText("重试连接").assertIsDisplayed()
+        val searchNode = composeRule.onNodeWithContentDescription("搜索应用")
+        searchNode.assertIsDisplayed()
+        val searchBounds = searchNode.getBoundsInRoot()
+        assertTrue("搜索框右边界不得溢出 320dp 视口，实际=${searchBounds.right}", searchBounds.right <= 320.dp)
+
+        val chipBounds = AppCategoryFilter.entries.map { filter ->
+            val node = composeRule.onNodeWithText(filter.label)
+            node.assertIsDisplayed()
+            val bounds = node.getBoundsInRoot()
+            assertTrue(
+                "分类芯片「${filter.label}」右边界不得溢出 320dp 视口，实际=${bounds.right}",
+                bounds.right <= 320.dp,
+            )
+            bounds
+        }
+        assertTrue(
+            "320dp + 200% 缩放下 5 个分类芯片应纵向折行，首尾芯片 top 应不同",
+            chipBounds.last().top > chipBounds.first().top,
+        )
+    }
+
+    @Test
+    fun appGridEmptyStateCardScrollsToActionButtonInShortViewportAt200PercentScale() {
+        composeRule.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(density = 1f, fontScale = 2.0f)) {
+                Box(Modifier.size(width = 320.dp, height = 220.dp)) {
+                    AppGridView(
+                        apps = emptyList(),
+                        onLaunch = {},
+                        connectionState = DesktopConnectionUiState.Unconfigured,
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithText("尚未配置手机主机").assert(isHeading)
+        composeRule.onNodeWithText("连接设置").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun displaySettingsValidatesDpiInlineSyncsOnSubmitAndDisablesApplyWhenHostBlank() {
+        var appliedDpi: Int? = null
+        var appliedHwaccel: Boolean? = null
+        var panelState by mutableStateOf(
+            DisplayPanelState(
+                phoneHost = "192.168.43.1",
+                devMode = false,
+                screens = emptyList(),
+                fullscreen = false,
+                dpi = 240,
+                hwaccel = true,
+                hardwareInUse = true,
+                keepAwake = false,
+                keepAwakeSupported = true,
+                phoneScreenOn = false,
+                phoneScreenEnabled = false,
+            ),
+        )
+
+        composeRule.setContent {
+            Box(Modifier.size(width = 640.dp, height = 800.dp)) {
+                DisplaySettingsView(
+                    state = panelState,
+                    onToggleFullscreen = {},
+                    onMoveToScreen = {},
+                    onToggleKeepAwake = {},
+                    onTogglePhoneScreen = {},
+                    onOpenConnectionSetup = {},
+                    onApplyAndReconnect = { dpi, hwaccel ->
+                        appliedDpi = dpi
+                        appliedHwaccel = hwaccel
+                    },
+                )
+            }
+        }
+
+        val dpiField = composeRule.onNodeWithContentDescription(dpiOverrideLabel()).performScrollTo()
+        dpiField.performTextClearance()
+        dpiField.performTextInput("999")
+
+        composeRule.onNodeWithText("应用时将自动调整为 480", substring = true)
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+            .assertIsDisplayed()
+
+        composeRule.onNodeWithText("应用并重连").performScrollTo().performClick()
+        assertEquals(480, appliedDpi)
+        assertEquals(true, appliedHwaccel)
+        composeRule.onNodeWithText("480").assertIsDisplayed()
+
+        // 响应式更新 state.dpi 立即刷新输入框；主机为空时禁用应用按钮并提示
+        panelState = panelState.copy(phoneHost = "", dpi = 320)
+        composeRule.onNodeWithText("320").assertIsDisplayed()
+        composeRule.onNodeWithText("应用并重连").performScrollTo().assertIsNotEnabled()
+        composeRule.onNodeWithText("请先前往「连接设置」配置手机 IP 地址后再应用画质设置。")
+            .performScrollTo()
+            .assertIsDisplayed()
     }
 
     @Test

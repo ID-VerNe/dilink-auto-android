@@ -141,4 +141,40 @@ class CarAppListReceiverTest {
         assertFalse("无法解析头部的非图片字节必须被拒绝", accepted)
         assertTrue("拒绝不可读图标头应记录告警日志", logs.any { it.first == "W" })
     }
+
+    @Test
+    fun `onAppList strips iconPng bytes from published appList while preserving metadata`() {
+        val baseDir = Files.createTempDirectory("dilink-receiver-strip-icon").toFile()
+        try {
+            installIconCache(AppIconCache(File(baseDir, "icons")))
+            val receiver = CarAppListReceiver(ContextWrapper(null))
+            val cancelledScope = CoroutineScope(Job().apply { cancel() })
+            val iconPayloadA = byteArrayOf(1, 2, 3, 4, 5, 6)
+            val iconPayloadB = byteArrayOf(7, 8, 9, 10)
+            val payload = AppListMessage(
+                listOf(
+                    AppInfo("com.example.nav", "Nav App", AppCategory.NAVIGATION, iconPayloadA, "hash-nav"),
+                    AppInfo("com.example.music", "Music App", AppCategory.MUSIC, iconPayloadB, "hash-music"),
+                ),
+            ).encode()
+
+            receiver.onAppList(payload, cancelledScope)
+
+            val published = receiver.appList.value
+            assertEquals(2, published.size)
+            published.forEach { app ->
+                assertTrue("已发布 appList 不应保留原始 iconPng 字节", app.iconPng.isEmpty())
+            }
+            assertEquals("com.example.nav", published[0].packageName)
+            assertEquals("Nav App", published[0].appName)
+            assertEquals(AppCategory.NAVIGATION, published[0].category)
+            assertEquals("hash-nav", published[0].iconHash)
+            assertEquals("com.example.music", published[1].packageName)
+            assertEquals("Music App", published[1].appName)
+            assertEquals(AppCategory.MUSIC, published[1].category)
+            assertEquals("hash-music", published[1].iconHash)
+        } finally {
+            baseDir.deleteRecursively()
+        }
+    }
 }

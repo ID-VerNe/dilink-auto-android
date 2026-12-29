@@ -1,6 +1,10 @@
 package com.dilinkauto.protocol
 
-import org.junit.Assert.*
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Test
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -22,7 +26,7 @@ class MessagesTest {
             appVersionName = "1.0.0",
             dpiOverride = 213,
             bitrate = 3_000_000,
-            vdAreaTier = VdAreaTier.COMPAT_2560
+            vdAreaTier = VdAreaTier.COMPAT_2560,
         )
         val encoded = original.encode()
         val decoded = HandshakeRequest.decode(encoded)
@@ -48,14 +52,19 @@ class MessagesTest {
         // 若 encode() 漏写该字段，这里会先红，而不是靠「砍掉刚编码的尾字节」蒙混过去。
         // issue #276：clock 两个 int64（各 8B）追加在 vdAreaTier 之后，故档位距尾部 20B。
         val full = HandshakeRequest(
-            deviceName = "TestPhone", screenWidth = 1080, screenHeight = 2400,
-            screenDpi = 440, appVersionCode = 100, dpiOverride = 213,
-            bitrate = 3_000_000, vdAreaTier = VdAreaTier.COMPAT_2560
+            deviceName = "TestPhone",
+            screenWidth = 1080,
+            screenHeight = 2400,
+            screenDpi = 440,
+            appVersionCode = 100,
+            dpiOverride = 213,
+            bitrate = 3_000_000,
+            vdAreaTier = VdAreaTier.COMPAT_2560,
         ).encode()
         assertEquals(VdAreaTier.COMPAT_2560, HandshakeRequest.decode(full).vdAreaTier)
         assertEquals(
             VdAreaTier.COMPAT_2560,
-            ByteBuffer.wrap(full, full.size - 4 - 8 - 8, 4).order(ByteOrder.BIG_ENDIAN).int
+            ByteBuffer.wrap(full, full.size - 4 - 8 - 8, 4).order(ByteOrder.BIG_ENDIAN).int,
         )
     }
 
@@ -70,12 +79,12 @@ class MessagesTest {
         buf.put("Test".toByteArray(Charsets.UTF_8))
         buf.putInt(1080) // screenWidth
         buf.putInt(1920) // screenHeight
-        buf.putInt(7)    // supportedFeatures
+        buf.putInt(7) // supportedFeatures
         buf.put(1.toByte()) // displayMode
-        buf.putInt(160)  // screenDpi
-        buf.putInt(100)  // appVersionCode
-        buf.putInt(60)   // targetFps
-        buf.putShort(0)  // verNameLen
+        buf.putInt(160) // screenDpi
+        buf.putInt(100) // appVersionCode
+        buf.putInt(60) // targetFps
+        buf.putShort(0) // verNameLen
         // No trailing dpiOverride — simulates an old peer.
 
         val decoded = HandshakeRequest.decode(buf.array())
@@ -120,7 +129,7 @@ class MessagesTest {
             vdDpi = 160,
             vdWidth = 3192,
             vdHeight = 1794,
-            supportedFeatures = FEATURE_VIDEO or FEATURE_AUDIO
+            supportedFeatures = FEATURE_VIDEO or FEATURE_AUDIO,
         )
         val encoded = original.encode()
         val decoded = HandshakeResponse.decode(encoded)
@@ -155,7 +164,7 @@ class MessagesTest {
             vdDpi = 200,
             vdWidth = 3192,
             vdHeight = 1794,
-            supportedFeatures = FEATURE_VIDEO or FEATURE_AUDIO
+            supportedFeatures = FEATURE_VIDEO or FEATURE_AUDIO,
         ).encode()
         // 截到 vdDpi 字段末尾（丢弃 vdWidth/vdHeight 两个 4B + supportedFeatures 4B）
         val legacy = full.copyOfRange(0, full.size - 12)
@@ -181,7 +190,7 @@ class MessagesTest {
             displayHeight = 720,
             vdWidth = 3192,
             vdHeight = 1794,
-            supportedFeatures = FEATURE_AUDIO
+            supportedFeatures = FEATURE_AUDIO,
         ).encode()
         val preS1 = full.copyOfRange(0, full.size - 4)
         val decoded = HandshakeResponse.decode(preS1)
@@ -213,7 +222,7 @@ class MessagesTest {
     fun testAppListMessageRoundTrip() {
         val apps = listOf(
             AppInfo("com.example.app1", "App One", AppCategory.MUSIC, iconPng = byteArrayOf(10, 20), iconHash = "hash1"),
-            AppInfo("com.example.app2", "App Two", AppCategory.NAVIGATION, iconPng = byteArrayOf(), iconHash = "")
+            AppInfo("com.example.app2", "App Two", AppCategory.NAVIGATION, iconPng = byteArrayOf(), iconHash = ""),
         )
         val original = AppListMessage(apps)
         val encoded = original.encode()
@@ -237,7 +246,7 @@ class MessagesTest {
             title = "Song Title",
             artist = "Artist Name",
             album = "Album Name",
-            durationMs = 210000L
+            durationMs = 210000L,
         )
         val encoded = original.encode()
         val decoded = MediaMetadata.decode(encoded)
@@ -256,7 +265,7 @@ class MessagesTest {
             versionName = "1.0",
             versionCode = 100L,
             installTime = 1234567890L,
-            targetSdk = 33
+            targetSdk = 33,
         )
         val encoded = original.encode()
         val decoded = AppInfoDataMessage.decode(encoded)
@@ -318,5 +327,109 @@ class MessagesTest {
         val decoded = HandshakeResponse.decode(data)
         assertEquals(-1, decoded.virtualDisplayId)
         assertEquals(Ports.ADB_PORT, decoded.adbPort)
+    }
+
+    @Test
+    fun testEmptyAppListEncodesAsTwoZeroBytes() {
+        val encoded = AppListMessage(emptyList()).encode()
+        assertArrayEquals(byteArrayOf(0, 0), encoded)
+        assertTrue(AppListMessage.decode(encoded).apps.isEmpty())
+    }
+
+    @Test
+    fun testUtf8MultiByteRoundTripAcrossAllFiveEncoders() {
+        val req = HandshakeRequest(
+            deviceName = "车机-导航🎵",
+            screenWidth = 1920,
+            screenHeight = 1080,
+            appVersionCode = 42,
+            appVersionName = "版本-2.0-中文",
+        )
+        assertEquals(req, HandshakeRequest.decode(req.encode()))
+
+        val lifecycleHex = "a".repeat(64)
+        val resp = HandshakeResponse(
+            accepted = true,
+            deviceName = "手机-测试📱",
+            displayWidth = 1920,
+            displayHeight = 1080,
+            vdServerJarPath = "/data/local/tmp/dilink-auto/vd-server.jar",
+            allowedPackages = setOf("com.example.nav", "com.example.music"),
+            vdServerJarSha256 = "0123456789abcdef",
+            sessionAuthToken = "fedcba9876543210",
+            lifecycleToken = lifecycleHex,
+        )
+        assertEquals(resp, HandshakeResponse.decode(resp.encode()))
+
+        val appList = AppListMessage(
+            listOf(
+                AppInfo("com.example.nav", "高德地图🗺️", AppCategory.NAVIGATION, byteArrayOf(1, 2, 3), "哈希-1"),
+                AppInfo("com.example.music", "网易云音乐🎶", AppCategory.MUSIC, ByteArray(0), "哈希-2"),
+            ),
+        )
+        val decodedList = AppListMessage.decode(appList.encode())
+        assertEquals(2, decodedList.apps.size)
+        assertEquals("高德地图🗺️", decodedList.apps[0].appName)
+        assertEquals("哈希-1", decodedList.apps[0].iconHash)
+        assertArrayEquals(byteArrayOf(1, 2, 3), decodedList.apps[0].iconPng)
+        assertEquals("网易云音乐🎶", decodedList.apps[1].appName)
+        assertEquals("哈希-2", decodedList.apps[1].iconHash)
+
+        val meta = MediaMetadata("青花瓷🎵", "周杰伦", "我很忙", 239_000L)
+        assertEquals(meta, MediaMetadata.decode(meta.encode()))
+
+        val info = AppInfoDataMessage("com.example.app", "测试应用", "1.2.3-中文", 12L, 34L, 34)
+        assertEquals(info, AppInfoDataMessage.decode(info.encode()))
+    }
+
+    @Test
+    fun testMultiByteUtf8OverflowThrowsIllegalArgumentException() {
+        // 21,846 个中文字符在 UTF-8 下占 65,538 字节（> 0xFFFF），但 String.length 远小于 65,535
+        val overflowing = "汉".repeat(21_846)
+        assertThrows(IllegalArgumentException::class.java) {
+            HandshakeRequest(deviceName = overflowing, screenWidth = 1080, screenHeight = 1920, appVersionCode = 1)
+                .encode()
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            HandshakeResponse(accepted = true, deviceName = overflowing, displayWidth = 1080, displayHeight = 1920)
+                .encode()
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            AppListMessage(listOf(AppInfo("com.example.a", overflowing, AppCategory.OTHER))).encode()
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            MediaMetadata(title = overflowing, artist = "a", album = "b", durationMs = 0L).encode()
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            AppInfoDataMessage("com.example.a", overflowing, "1.0", 1L, 1L, 33).encode()
+        }
+    }
+
+    @Test
+    fun testAppListMessageLargeBatchEncodeRoundTrip() {
+        val icon = ByteArray(30 * 1024) { (it and 0xFF).toByte() }
+        val apps = List(100) { idx ->
+            AppInfo(
+                packageName = "com.example.app$idx",
+                appName = "应用名称-$idx",
+                category = AppCategory.OTHER,
+                iconPng = icon,
+                iconHash = "hash-$idx",
+            )
+        }
+        val msg = AppListMessage(apps)
+        val startNs = System.nanoTime()
+        val encoded = msg.encode()
+        val elapsedMs = (System.nanoTime() - startNs) / 1_000_000.0
+        println(
+            "[MessagesTest] AppListMessage.encode(100 apps x 30KB): " +
+                "${encoded.size}B in ${"%.2f".format(elapsedMs)} ms",
+        )
+
+        val decoded = AppListMessage.decode(encoded)
+        assertEquals(100, decoded.apps.size)
+        assertArrayEquals(icon, decoded.apps.first().iconPng)
+        assertArrayEquals(icon, decoded.apps.last().iconPng)
+        assertEquals("应用名称-99", decoded.apps.last().appName)
     }
 }

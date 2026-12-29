@@ -2,6 +2,8 @@ package com.dilinkauto.vdserver
 
 import com.dilinkauto.protocol.VdSessionAuth
 import java.net.InetSocketAddress
+import java.nio.channels.SelectionKey
+import java.nio.channels.Selector
 import java.nio.channels.ServerSocketChannel
 import java.nio.channels.SocketChannel
 
@@ -111,36 +113,42 @@ internal object PortAcceptor {
             return null
         }
         val deadline = System.currentTimeMillis() + timeoutMs
-        while (isRunning() && System.currentTimeMillis() < deadline) {
-            val a = server.accept()
-            if (a != null) {
-                if (!isAllowedPeer(a)) {
-                    onRefusedPeer(a)
-                    try {
-                        a.close()
-                    } catch (_: Exception) {}
-                    continue
+        Selector.open().use { selector ->
+            server.register(selector, SelectionKey.OP_ACCEPT)
+            while (isRunning()) {
+                val a = server.accept()
+                if (a != null) {
+                    if (!isAllowedPeer(a)) {
+                        onRefusedPeer(a)
+                        try {
+                            a.close()
+                        } catch (_: Exception) {}
+                        continue
+                    }
+                    a.configureBlocking(false)
+                    val s = a.socket()
+                    s.sendBufferSize = socketBufBytes
+                    s.receiveBufferSize = socketBufBytes
+                    s.tcpNoDelay = true
+                    val remainingMs = (deadline - System.currentTimeMillis()).coerceAtLeast(1L)
+                    val hsTimeout = handshakeTimeoutMs.coerceAtMost(remainingMs)
+                    if (!VdSessionAuth.readAndVerifyServerHandshake(a, expectedAuthToken, hsTimeout, isRunning)) {
+                        onAuthFailed(a)
+                        try {
+                            a.close()
+                        } catch (_: Exception) {}
+                        continue
+                    }
+                    return a
                 }
-                a.configureBlocking(false)
-                val s = a.socket()
-                s.sendBufferSize = socketBufBytes
-                s.receiveBufferSize = socketBufBytes
-                s.tcpNoDelay = true
-                val remainingMs = (deadline - System.currentTimeMillis()).coerceAtLeast(1L)
-                val hsTimeout = handshakeTimeoutMs.coerceAtMost(remainingMs)
-                if (!VdSessionAuth.readAndVerifyServerHandshake(a, expectedAuthToken, hsTimeout, isRunning)) {
-                    onAuthFailed(a)
-                    try {
-                        a.close()
-                    } catch (_: Exception) {}
-                    continue
-                }
-                return a
+                val remaining = deadline - System.currentTimeMillis()
+                if (remaining <= 0L) break
+                selector.select(minOf(remaining, SELECT_SLICE_MS))
+                selector.selectedKeys().clear()
             }
-            Thread.sleep(POLL_INTERVAL_MS)
         }
         return null
     }
 
-    private const val POLL_INTERVAL_MS = 50L
+    private const val SELECT_SLICE_MS = 200L
 }

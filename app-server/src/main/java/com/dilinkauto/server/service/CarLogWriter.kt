@@ -89,6 +89,9 @@ internal class CarLogWriter(
 
     @Volatile private var started: Boolean = false
 
+    /** 当前是否开启诊断日志（供 AltitudeProvider 等按需采样门控读取）。 */
+    val isEnabled: Boolean get() = enabled
+
     /** Release builds default to off; the phone toggles via LOG_TOGGLE. */
     fun setEnabled(value: Boolean) {
         enabled = value

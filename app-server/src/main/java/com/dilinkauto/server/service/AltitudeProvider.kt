@@ -8,6 +8,7 @@ import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
 import android.os.Bundle
+import android.os.HandlerThread
 import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import com.dilinkauto.protocol.AltitudeFormat
@@ -52,12 +53,19 @@ internal class AltitudeProvider(
     /** 诊断日志出口（默认 no-op，便于单测）；实际由 [CarConnectionService] 注入 `carLogSend`，
      *  沿用 [CarLogWriter] 的开关，release 构建默认不产生噪声。 */
     private val log: (String) -> Unit = {},
+    /** 是否启用诊断日志；关闭时跳过 diagnose / clockOffset 的字符串格式化。 */
+    private val isLogEnabled: () -> Boolean = { true },
 ) {
     /** 只读出口，供 UI `collectAsState`。 */
     val state: StateFlow<AltitudeUiState?> = sink.asStateFlow()
 
     private var locationManager: LocationManager? = null
     private var listener: LocationListener? = null
+    private var handlerThread: HandlerThread? = null
+
+    /** 当前是否已注册 GPS 监听（供单测验证按需启停门控）。 */
+    internal val isRunning: Boolean
+        @Synchronized get() = listener != null
 
     @Volatile private var smoothed: Double? = null
 
@@ -77,21 +85,14 @@ internal class AltitudeProvider(
      * `@SuppressLint("MissingPermission")`：权限在调用前已自查， lint 无法跨方法跟踪
      * [ContextCompat.checkSelfPermission] 的结果，此处显式声明已检查。
      */
+    @Synchronized
     @SuppressLint("MissingPermission")
     fun start() {
-        if (!hasPermission()) {
-            // 未授权 → 海拔显示 `—`，不阻塞启动，不影响其他功能（issue #40 验收标准 2）。
-            sink.value = AltitudeUiState(meters = null)
-            return
-        }
-        val lm = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return
-        val provider = LocationManager.GPS_PROVIDER
-        if (!lm.isProviderEnabled(provider)) {
-            // GPS 关闭 → 同样降级为 null。
-            sink.value = AltitudeUiState(meters = null)
-            return
-        }
-        locationManager = lm
+        if (listener != null) return
+        val lm = resolveReadyLocationManager() ?: return
+        resetFilterStateLocked()
+        val thread = HandlerThread("AltitudeProvider").apply { start() }
+        val looper = thread.looper
         // minTimeMs=1000（1Hz）、minDistanceM=0f（不按距离过滤，海拔随行驶缓慢变化需每秒采样）。
         val listener = object : LocationListener {
             override fun onLocationChanged(location: Location) {
@@ -108,13 +109,35 @@ internal class AltitudeProvider(
             @Deprecated("API 29 起弃用，仍需实现")
             override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) = Unit
         }
-        // requestLocationUpdates(long, float, LocationListener) 在 API 30 弃用但仍可用；
-        // minSdk=26，用兼容签名避免引入额外的 PendingIntent 回路。
-        @Suppress("DEPRECATION")
-        lm.requestLocationUpdates(provider, 1000L, 0f, listener)
+        var registered = false
+        try {
+            // 传入独立后台 HandlerThread 的 Looper，避免 1Hz GPS 回调占用主线程。
+            @Suppress("DEPRECATION")
+            lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000L, 0f, listener, looper)
+            registered = true
+        } finally {
+            if (!registered) thread.quitSafely()
+        }
+        this.locationManager = lm
         this.listener = listener
+        this.handlerThread = thread
     }
 
+    private fun resolveReadyLocationManager(): LocationManager? {
+        val lm = if (hasPermission()) {
+            context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
+        } else {
+            null
+        }
+        val ready = lm?.takeIf { it.isProviderEnabled(LocationManager.GPS_PROVIDER) }
+        if (ready == null) {
+            // 未授权或 GPS 关闭 → 海拔显示 `—`，不阻塞启动，不影响其他功能（issue #40 验收标准 2）。
+            sink.value = AltitudeUiState(meters = null)
+        }
+        return ready
+    }
+
+    @Synchronized
     fun stop() {
         listener?.let {
             try {
@@ -123,6 +146,15 @@ internal class AltitudeProvider(
         }
         listener = null
         locationManager = null
+        handlerThread?.let { thread ->
+            try {
+                thread.quitSafely()
+            } catch (_: Exception) {
+                thread.quit()
+            }
+        }
+        handlerThread = null
+        resetFilterStateLocked()
     }
 
     /**
@@ -130,10 +162,19 @@ internal class AltitudeProvider(
      * 首次 [start] 时若未授权会保持 null；用户在系统对话框授权后调此方法恢复采样。
      */
     fun onPermissionResult() {
-        if (listener == null) start()
+        if (!isRunning) start()
     }
 
-    private fun handleLocation(location: Location) {
+    private fun resetFilterStateLocked() {
+        smoothed = null
+        bootstrapSamples.clear()
+        lastAcceptedMeters = 0.0
+        lastAcceptedElapsedNanos = 0L
+        lastClockOffsetLogMs = Long.MIN_VALUE / 2
+    }
+
+    @Synchronized
+    internal fun handleLocation(location: Location) {
         val altitude = if (location.hasAltitude()) location.altitude else null
         val hasVAcc = location.hasVerticalAccuracy()
         val vAcc = if (hasVAcc) location.verticalAccuracyMeters else Float.NaN
@@ -150,31 +191,28 @@ internal class AltitudeProvider(
         }
         logClockOffsetIfNeeded(location)
 
-        fun diagnose(accepted: Boolean, reason: String) {
-            // 每样本一行（1Hz），由 CarLogWriter 的开关控制；release 默认关闭，不产生噪声。
-            val altText = altitude?.let { String.format(Locale.US, "%.1f", it) } ?: "none"
-            val vAccText = if (hasVAcc) String.format(Locale.US, "%.1f", vAcc) else "none"
-            log(
-                "[Altitude] alt=$altText vAcc=$vAccText ageMs=$ageMs " +
-                    "accept=$accepted reason=$reason",
-            )
+        val meta = SampleMeta(altitude, hasVAcc, vAcc, ageMs)
+        val diagnose: (Boolean, String) -> Unit = { accepted, reason ->
+            logSample(meta, accepted, reason)
         }
+        val rejectReason = when {
+            altitude == null -> "no-altitude"
+            !AltitudeFormat.acceptLocation(altitude, ageMs) -> "stale"
+            !AltitudeFormat.acceptVerticalAccuracy(hasVAcc, vAcc) -> "vertical-accuracy"
+            else -> null
+        }
+        if (rejectReason != null) {
+            diagnose(false, rejectReason)
+            return
+        }
+        processValidatedAltitude(altitude!!, elapsedNanos, diagnose)
+    }
 
-        if (altitude == null) {
-            diagnose(accepted = false, reason = "no-altitude")
-            return
-        }
-        if (!AltitudeFormat.acceptLocation(altitude, ageMs)) {
-            // 过期缓存 → 不更新平滑值、不更新时间戳，也不清空（避免地库短暂失锁就跳 `—`）。
-            diagnose(accepted = false, reason = "stale")
-            return
-        }
-        if (!AltitudeFormat.acceptVerticalAccuracy(hasVAcc, vAcc)) {
-            // 垂直精度太差（>100m）→ 拒收，保持上一次有效显示。
-            diagnose(accepted = false, reason = "vertical-accuracy")
-            return
-        }
-
+    private fun processValidatedAltitude(
+        altitude: Double,
+        elapsedNanos: Long,
+        diagnose: (Boolean, String) -> Unit,
+    ) {
         if (smoothed == null) {
             // ── bootstrap（issue #50）：前 3 个稳定样本取中位数初始化，首样本不直采上屏 ──
             bootstrapSamples.addLast(altitude)
@@ -182,7 +220,7 @@ internal class AltitudeProvider(
                 bootstrapSamples.removeFirst()
             }
             if (!AltitudeFormat.bootstrapReady(bootstrapSamples)) {
-                diagnose(accepted = false, reason = "bootstrap-wait")
+                diagnose(false, "bootstrap-wait")
                 return
             }
             val initial = AltitudeFormat.medianOfThree(bootstrapSamples[0], bootstrapSamples[1], bootstrapSamples[2])
@@ -190,7 +228,7 @@ internal class AltitudeProvider(
             lastAcceptedMeters = altitude
             lastAcceptedElapsedNanos = elapsedNanos
             sink.value = AltitudeUiState(meters = initial.toInt())
-            diagnose(accepted = true, reason = "bootstrap-init")
+            diagnose(true, "bootstrap-init")
             return
         }
 
@@ -203,32 +241,49 @@ internal class AltitudeProvider(
             )
         ) {
             // 物理不可能跳变 → 不更新平滑值、不更新时间戳。
-            diagnose(accepted = false, reason = "jump")
-            return
+            diagnose(false, "jump")
+        } else {
+            smoothed = AltitudeFormat.emaSmooth(smoothed, altitude)
+            lastAcceptedMeters = altitude
+            lastAcceptedElapsedNanos = elapsedNanos
+            sink.value = AltitudeUiState(meters = smoothed!!.toInt())
+            diagnose(true, "ema")
         }
-
-        smoothed = AltitudeFormat.emaSmooth(smoothed, altitude)
-        lastAcceptedMeters = altitude
-        lastAcceptedElapsedNanos = elapsedNanos
-        sink.value = AltitudeUiState(meters = smoothed!!.toInt())
-        diagnose(accepted = true, reason = "ema")
     }
+
+    private fun logSample(meta: SampleMeta, accepted: Boolean, reason: String) {
+        if (!isLogEnabled()) return
+        // 每样本一行（1Hz），由 CarLogWriter 的开关控制；release 默认关闭，不产生格式化开销。
+        val altText = meta.altitude?.let { String.format(Locale.US, "%.1f", it) } ?: "none"
+        val vAccText = if (meta.hasVAcc) String.format(Locale.US, "%.1f", meta.vAcc) else "none"
+        log(
+            "[Altitude] alt=$altText vAcc=$vAccText ageMs=${meta.ageMs} " +
+                "accept=$accepted reason=$reason",
+        )
+    }
+
+    private data class SampleMeta(
+        val altitude: Double?,
+        val hasVAcc: Boolean,
+        val vAcc: Float,
+        val ageMs: Long,
+    )
 
     /**
      * 墙钟年龄为负时留一条限频诊断（issue #221），显式记录车机时钟相对 GPS 时间戳的
      * 偏移量。年龄判定本身已改用单调时钟，这条日志只用于持续观察漂移趋势。
      */
     private fun logClockOffsetIfNeeded(location: Location) {
-        val nowWallMs = System.currentTimeMillis()
-        val offsetMs = AltitudeFormat.clockOffsetMs(nowWallMs, location.time)
-        if (offsetMs >= 0L) return
+        if (!isLogEnabled()) return
+        val offsetMs = AltitudeFormat.clockOffsetMs(System.currentTimeMillis(), location.time)
         val nowElapsed = SystemClock.elapsedRealtime()
-        if (nowElapsed - lastClockOffsetLogMs < CLOCK_OFFSET_LOG_INTERVAL_MS) return
-        lastClockOffsetLogMs = nowElapsed
-        log(
-            "[Altitude] clock offset: wall clock is ${-offsetMs}ms behind GPS timestamp; " +
-                "ageMs now uses monotonic clock (issue #221)",
-        )
+        if (offsetMs < 0L && nowElapsed - lastClockOffsetLogMs >= CLOCK_OFFSET_LOG_INTERVAL_MS) {
+            lastClockOffsetLogMs = nowElapsed
+            log(
+                "[Altitude] clock offset: wall clock is ${-offsetMs}ms behind GPS timestamp; " +
+                    "ageMs now uses monotonic clock (issue #221)",
+            )
+        }
     }
 
     private fun hasPermission(): Boolean =

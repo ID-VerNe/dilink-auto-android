@@ -1,6 +1,8 @@
 package com.dilinkauto.protocol
 
-import org.junit.Assert.*
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TouchSequenceTest {
@@ -24,7 +26,7 @@ class TouchSequenceTest {
             val actionMasked: Int,
             val actionIndex: Int,
             val pointerCount: Int,
-            val activeIds: List<Int>
+            val activeIds: List<Int>,
         )
 
         val emittedEvents = mutableListOf<EmittedEvent>()
@@ -35,6 +37,7 @@ class TouchSequenceTest {
             const val ACTION_DOWN = 0
             const val ACTION_UP = 1
             const val ACTION_MOVE = 2
+            const val ACTION_CANCEL = 3
             const val ACTION_POINTER_DOWN = 5
             const val ACTION_POINTER_UP = 6
             const val ACTION_MASK = 0xFF
@@ -65,18 +68,7 @@ class TouchSequenceTest {
                     }
                 }
 
-                val ma = when (action) {
-                    0 -> {
-                        touchDownTime = now
-                        if (pts.size == 1) ACTION_DOWN
-                        else ACTION_POINTER_DOWN or (ptrIndex shl ACTION_POINTER_INDEX_SHIFT)
-                    }
-                    2 -> {
-                        if (pts.size == 1) ACTION_UP
-                        else ACTION_POINTER_UP or (ptrIndex shl ACTION_POINTER_INDEX_SHIFT)
-                    }
-                    else -> ACTION_MOVE
-                }
+                val ma = resolveAction(action, pts.size, ptrIndex, now)
 
                 val actionMasked = ma and ACTION_MASK
                 val actionIndex = (ma and ACTION_POINTER_INDEX_MASK) shr ACTION_POINTER_INDEX_SHIFT
@@ -89,8 +81,8 @@ class TouchSequenceTest {
                         actionMasked = actionMasked,
                         actionIndex = actionIndex,
                         pointerCount = pts.size,
-                        activeIds = pts.map { it.key }
-                    )
+                        activeIds = pts.map { it.key },
+                    ),
                 )
 
                 if (action == 2) {
@@ -100,6 +92,47 @@ class TouchSequenceTest {
             } catch (e: Throwable) {
                 lastException = e
                 return false
+            }
+        }
+
+        private fun resolveAction(action: Int, pointerCount: Int, ptrIndex: Int, now: Long): Int =
+            when (action) {
+                0 -> {
+                    if (pointerCount == 1) {
+                        touchDownTime = now
+                        ACTION_DOWN
+                    } else {
+                        ACTION_POINTER_DOWN or (ptrIndex shl ACTION_POINTER_INDEX_SHIFT)
+                    }
+                }
+                2 -> {
+                    if (pointerCount == 1) {
+                        ACTION_UP
+                    } else {
+                        ACTION_POINTER_UP or (ptrIndex shl ACTION_POINTER_INDEX_SHIFT)
+                    }
+                }
+                else -> ACTION_MOVE
+            }
+
+        fun injectCancel(now: Long): Boolean {
+            return try {
+                if (activePointers.isEmpty()) return false
+                val pts = activePointers.entries.toList()
+                emittedEvents.add(
+                    EmittedEvent(
+                        downTime = touchDownTime,
+                        eventTime = now,
+                        action = ACTION_CANCEL,
+                        actionMasked = ACTION_CANCEL,
+                        actionIndex = 0,
+                        pointerCount = pts.size,
+                        activeIds = pts.map { it.key },
+                    ),
+                )
+                true
+            } finally {
+                activePointers.clear()
             }
         }
     }
@@ -156,22 +189,26 @@ class TouchSequenceTest {
         // Event 0: ACTION_DOWN
         assertEquals(PipelineServerTouchStateMachine.ACTION_DOWN, sm.emittedEvents[0].actionMasked)
         assertEquals(1, sm.emittedEvents[0].pointerCount)
+        assertEquals(1000L, sm.emittedEvents[0].downTime)
 
         // Event 1: ACTION_MOVE
         assertEquals(PipelineServerTouchStateMachine.ACTION_MOVE, sm.emittedEvents[1].actionMasked)
         assertEquals(1, sm.emittedEvents[1].pointerCount)
+        assertEquals(1000L, sm.emittedEvents[1].downTime)
 
-        // Event 2: ACTION_POINTER_DOWN for ptr 1 (index 1)
+        // Event 2: ACTION_POINTER_DOWN for ptr 1 (index 1) — must preserve original downTime
         val ev2 = sm.emittedEvents[2]
         assertEquals(PipelineServerTouchStateMachine.ACTION_POINTER_DOWN, ev2.actionMasked)
         assertEquals(1, ev2.actionIndex)
         assertEquals(2, ev2.pointerCount)
         assertEquals(listOf(0, 1), ev2.activeIds)
+        assertEquals(1000L, ev2.downTime)
 
         // Event 3: ACTION_MOVE
         val ev3 = sm.emittedEvents[3]
         assertEquals(PipelineServerTouchStateMachine.ACTION_MOVE, ev3.actionMasked)
         assertEquals(2, ev3.pointerCount)
+        assertEquals(1000L, ev3.downTime)
 
         // Event 4: ACTION_POINTER_UP for ptr 1 (index 1)
         val ev4 = sm.emittedEvents[4]
@@ -179,14 +216,57 @@ class TouchSequenceTest {
         assertEquals(1, ev4.actionIndex)
         assertEquals(2, ev4.pointerCount)
         assertEquals(listOf(0, 1), ev4.activeIds)
+        assertEquals(1000L, ev4.downTime)
 
         // Event 5: ACTION_UP for remaining ptr 0
         val ev5 = sm.emittedEvents[5]
         assertEquals(PipelineServerTouchStateMachine.ACTION_UP, ev5.actionMasked)
         assertEquals(1, ev5.pointerCount)
         assertEquals(listOf(0), ev5.activeIds)
+        assertEquals(1000L, ev5.downTime)
 
         assertTrue(sm.activePointers.isEmpty())
+    }
+
+    @Test
+    fun testMultiTouchSequence_CancelEmitsSingleEventAndClearsPointers() {
+        val sm = PipelineServerTouchStateMachine()
+
+        assertTrue(sm.injectTouch(action = 0, ptr = 0, x = 100, y = 100, pressure = 1f, now = 1000L))
+        assertTrue(sm.injectTouch(action = 0, ptr = 1, x = 300, y = 300, pressure = 1f, now = 1020L))
+        assertTrue(sm.injectCancel(now = 1040L))
+
+        assertEquals(3, sm.emittedEvents.size)
+        val cancelEv = sm.emittedEvents[2]
+        assertEquals(PipelineServerTouchStateMachine.ACTION_CANCEL, cancelEv.actionMasked)
+        assertEquals(1000L, cancelEv.downTime)
+        assertEquals(1040L, cancelEv.eventTime)
+        assertEquals(2, cancelEv.pointerCount)
+        assertEquals(listOf(0, 1), cancelEv.activeIds)
+        assertTrue(sm.activePointers.isEmpty())
+
+        // Cancel when no pointers are active must be a no-op
+        assertFalse(sm.injectCancel(now = 1060L))
+        assertEquals(3, sm.emittedEvents.size)
+    }
+
+    @Test
+    fun testTouchCancelWireRoundTrip() {
+        val cancelEvent = TouchEvent(
+            action = InputMsg.TOUCH_CANCEL,
+            pointerId = 0,
+            x = 0.25f,
+            y = 0.75f,
+            pressure = 0f,
+            timestamp = 123456L,
+        )
+        val decoded = TouchEvent.decode(cancelEvent.encode())
+        assertEquals(InputMsg.TOUCH_CANCEL, decoded.action)
+        assertEquals(0, decoded.pointerId)
+        assertEquals(0.25f, decoded.x, 1e-6f)
+        assertEquals(0.75f, decoded.y, 1e-6f)
+        assertEquals(0f, decoded.pressure, 1e-6f)
+        assertEquals(123456L, decoded.timestamp)
     }
 
     @Test
@@ -240,16 +320,18 @@ class TouchSequenceTest {
         // cases) and rejects out-of-range pointer ids before pool indexing.
         // What remains true at the protocol layer is that an 11-pointer batch is
         // still well-formed wire data — the receiver must cap, not the wire.
-        val batch = TouchMoveBatch((0..10).map { i ->
-            TouchEvent(
-                action = InputMsg.TOUCH_MOVE,
-                pointerId = i,
-                x = i / 11f,
-                y = i / 11f,
-                pressure = 1f,
-                timestamp = 1200L + i
-            )
-        })
+        val batch = TouchMoveBatch(
+            (0..10).map { i ->
+                TouchEvent(
+                    action = InputMsg.TOUCH_MOVE,
+                    pointerId = i,
+                    x = i / 11f,
+                    y = i / 11f,
+                    pressure = 1f,
+                    timestamp = 1200L + i,
+                )
+            },
+        )
         val decoded = TouchMoveBatch.decode(batch.encode())
         assertEquals(11, decoded.pointers.size)
         assertEquals(10, decoded.pointers.last().pointerId)
