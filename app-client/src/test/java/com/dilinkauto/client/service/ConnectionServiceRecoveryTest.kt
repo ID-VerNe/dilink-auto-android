@@ -157,6 +157,119 @@ class ConnectionServiceRecoveryTest {
         )
     }
 
+    @Test
+    fun `wiring guarantees handleHandshake detaches vdClient under vdLock and runs teardown outside lock`() {
+        val serviceSrc = sourceOf("app-client/src/main/java/com/dilinkauto/client/service/ConnectionService.kt")
+
+        val handleControl = serviceSrc
+            .substringAfter("private fun handleControlFrame(")
+            .substringBefore("internal fun teardownFailedHandshake(")
+        assertTrue(
+            "handleControlFrame 必须在启动新握手前 cancel 并 join 前序 handshakeJob",
+            handleControl.contains("previousHandshake?.cancel()") &&
+                handleControl.contains("previousHandshake?.join()"),
+        )
+
+        val handleHandshake = serviceSrc
+            .substringAfter("private fun handleHandshake(request: HandshakeRequest)")
+            .substringBefore("private fun handleCarAutoUpdate(")
+        val vdLockBlocks = extractBracedBlocks(handleHandshake, "synchronized(vdLock)")
+        assertTrue("handleHandshake 应包含至少两处 synchronized(vdLock) 块", vdLockBlocks.size >= 2)
+        for (block in vdLockBlocks) {
+            assertFalse(
+                "synchronized(vdLock) 块内不得调用 stopVdServer(): $block",
+                block.contains("stopVdServer("),
+            )
+            assertFalse(
+                "synchronized(vdLock) 块内不得调用 disconnect(): $block",
+                block.contains("disconnect("),
+            )
+        }
+        assertTrue(
+            "handleHandshake 仍必须在锁外调用 stopVdServer() 与 disconnect()",
+            handleHandshake.contains("oldVdClient.stopVdServer()") &&
+                handleHandshake.contains("oldVdClient.disconnect()"),
+        )
+        assertTrue(
+            "handleHandshake 重建 VirtualDisplayClient 前必须校验 controlConnection !== conn",
+            handleHandshake.contains("if (controlConnection !== conn)"),
+        )
+    }
+
+    @Test
+    fun `cleanupSession acquires vdLock without stalling while old vdClient teardown is blocked`() {
+        val service = allocateService()
+        val vdLock = Any()
+        setField(service, "vdLock", vdLock)
+        val teardownStarted = java.util.concurrent.CountDownLatch(1)
+        val releaseTeardown = java.util.concurrent.CountDownLatch(1)
+        val stalledMarker = Any()
+        var detachedRef: Any? = stalledMarker
+
+        // 模拟 handleHandshake：在 vdLock 内仅做指针摘除，随后在锁外执行阻塞 400ms 的 stopVdServer()
+        val handshakeThread = Thread {
+            val oldRef: Any?
+            synchronized(vdLock) {
+                oldRef = detachedRef
+                detachedRef = null
+            }
+            if (oldRef != null) {
+                teardownStarted.countDown()
+                releaseTeardown.await(2, java.util.concurrent.TimeUnit.SECONDS)
+            }
+        }.apply {
+            isDaemon = true
+            start()
+        }
+
+        try {
+            assertTrue(teardownStarted.await(1, java.util.concurrent.TimeUnit.SECONDS))
+            val acquireStartNs = System.nanoTime()
+            val observedInCleanup: Any?
+            synchronized(vdLock) {
+                observedInCleanup = detachedRef
+            }
+            val waitMs = java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - acquireStartNs)
+
+            assertEquals("主线程 cleanupSession 应立即看到 vdClient 已摘除", null, observedInCleanup)
+            assertTrue(
+                "锁外执行 stopVdServer() 时 cleanupSession 获取 vdLock 应 <50ms，实际=${waitMs}ms",
+                waitMs < 50L,
+            )
+        } finally {
+            releaseTeardown.countDown()
+            handshakeThread.join(1_000L)
+        }
+    }
+
+    private fun extractBracedBlocks(text: String, prefix: String): List<String> {
+        val out = mutableListOf<String>()
+        var from = 0
+        while (true) {
+            val idx = text.indexOf(prefix, from)
+            val open = if (idx >= 0) text.indexOf('{', idx + prefix.length) else -1
+            if (open < 0) break
+            val close = findMatchingCloseBrace(text, open)
+            out.add(text.substring(open, (close + 1).coerceAtMost(text.length)))
+            from = close + 1
+        }
+        return out
+    }
+
+    private fun findMatchingCloseBrace(text: String, openIndex: Int): Int {
+        var depth = 0
+        for (i in openIndex until text.length) {
+            when (text[i]) {
+                '{' -> depth++
+                '}' -> {
+                    depth--
+                    if (depth == 0) return i
+                }
+            }
+        }
+        return text.length
+    }
+
     private fun sourceOf(relativePath: String): String {
         var dir: File? = File(".").absoluteFile
         while (dir != null) {

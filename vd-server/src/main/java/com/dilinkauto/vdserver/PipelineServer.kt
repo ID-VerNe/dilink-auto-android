@@ -171,6 +171,9 @@ class PipelineServer(
 
     /** PR #208 评审：最近一次被放弃（超时/失败/跳过）的收尾步骤，供后续步骤做保护。 */
     @Volatile private var abandonedStep: TeardownStep? = null
+
+    /** 收尾阶段 `APPS_MOVED` 产出的最新 `dumpsys activity activities` 快照，供 `DISPLAY_SNAPSHOT` 复用。 */
+    @Volatile private var teardownActivitiesDump: String? = null
     private var displayId = -1
 
     /**
@@ -969,7 +972,7 @@ class PipelineServer(
         }
     }
     private fun readLifecycleCommands(ch: SocketChannel) {
-        val r = NioReader(ch, 4096, frameIntervalNanos / 1_000_000)
+        val r = NioReader(ch, 4096)
         try {
             while (running) {
                 val cmd = r.readByteBlocking().toInt() and 0xFF
@@ -1113,7 +1116,7 @@ class PipelineServer(
     }
 
     private fun readTouchAndCommands(ch: SocketChannel) {
-        val r = NioReader(ch, 65536, frameIntervalNanos / 1_000_000)
+        val r = NioReader(ch, 65536)
         try {
             while (running) {
                 val f = try {
@@ -1218,21 +1221,14 @@ class PipelineServer(
                 } catch (_: Exception) {}
             }
         },
-        // 2. 先把前台 app 搬回，再把 VD 上**所有**残留 task 搬回并 resize（issue #48）；
-        //    只搬顶层会让 quickSwitch 历史任务带着 VD 的 density/bounds 留在物理屏。
-        //    issue #199 A：批量迁移 —— 两层合起来只读 2 次 dumpsys、只等 1 个沉降窗口。
+        // 2. 统一收尾任务搬迁：1 次前置 dumpsys 识别顶层应用与全部可搬 root task，
+        //    按顶层优先顺序 move-stack → 1 次沉降 → 1 次 wm size + resize → 1 次后置 dumpsys，
+        //    并把最新快照缓存给 DISPLAY_SNAPSHOT 复用（最多 2 次 dumpsys，零搬迁仅 1 次）。
         TeardownStepPlan(TeardownStep.APPS_MOVED, TEARDOWN_BUDGET_APPS_MOVED_MS) {
-            val movedByTopApp = carCommands.moveTopApp(displayId, 0, probe = false)
-            // issue #220：move-stack 是异步入队的，紧接着的 dumpsys 仍是迁移前快照；
-            // 把 moveTopApp 实际搬走的 task 交给批量路径跳过，避免同一 task 搬两次。
-            // issue #258：批量路径自己跳过 home root task（物理屏已重建新的 home root task）。
-            carCommands.moveAllTasksToDisplay(
-                displayId,
-                0,
-                skipTasks = setOfNotNull(movedByTopApp),
-            ) { remaining ->
+            val result = carCommands.relocateVirtualDisplayTasks(displayId, 0) { remaining ->
                 teardownPendingTasks = remaining.joinToString(prefix = "[", postfix = "]")
             }
+            teardownActivitiesDump = result.latestActivitiesDump
         },
         // 3. Restore screen BEFORE killing shell (order matters: shell.exec needs the shell alive)
         TeardownStepPlan(TeardownStep.PANEL_RESTORED, 1_500L) {
@@ -1248,7 +1244,7 @@ class PipelineServer(
         // PR #208 评审：这一步**依赖** apps-moved。搬迁超时后快照读到的是竞态数据，
         // 而且被放弃的搬迁线程还在用 shell/dumpsys，再插一次 dumpsys 只会互相拖慢。
         TeardownStepPlan(TeardownStep.DISPLAY_SNAPSHOT, 1_200L, dependsOn = TeardownStep.APPS_MOVED) {
-            carCommands.logTeardownDisplaySnapshot(displayId)
+            carCommands.logTeardownDisplaySnapshot(displayId, teardownActivitiesDump)
         },
         // 4. Stop the LifeWriter thread before killing the shell — it may be mid-write.
         TeardownStepPlan(TeardownStep.LIFECYCLE_STOPPED, 600L) { lifecycle.stop() },
@@ -1331,6 +1327,7 @@ class PipelineServer(
 
     private fun cleanup() {
         if (!cleanupStarted.compareAndSet(false, true)) return
+        teardownActivitiesDump = null
         try {
             // 所有退出判据（reader / pipeline / watchdog）都只看 running，必须先翻。
             running = false

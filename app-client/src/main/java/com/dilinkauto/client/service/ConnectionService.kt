@@ -765,9 +765,11 @@ class ConnectionService : Service() {
                 // coroutine that dispatches this frame inline. Run it on the
                 // handshake job; the previous handshake is cancelled first so a
                 // rotation re-handshake cannot interleave with its predecessor.
-                handshakeJob?.cancel()
+                val previousHandshake = handshakeJob
+                previousHandshake?.cancel()
                 handshakeJob = serviceScope.launch(Dispatchers.IO) {
                     try {
+                        previousHandshake?.join()
                         handleHandshake(req)
                     } catch (e: CancellationException) {
                         throw e
@@ -865,18 +867,18 @@ class ConnectionService : Service() {
         cacheDefaultIme()
 
         // Mid-stream re-handshake: the car rotated and is reusing the control
-        // connection. Tear down the old VD before creating a new one at the
-        // new orientation. Old VD exits via its watchdog, restoring the panel.
-        // A-03: the whole read-modify-write is under vdLock — two overlapping
-        // handshakes (rotation + reconnect) used to both pass the null check
-        // and both bind 19647; the loser leaked its ServerSocket.
+        // connection. Detach the old VD client under vdLock and run blocking
+        // stopVdServer()/disconnect() I/O outside the lock so main-thread
+        // cleanupSession() never stalls on vdLock.
+        val oldVdClient: VirtualDisplayClient?
         synchronized(vdLock) {
-            vdClient?.let {
-                FileLog.i(TAG, "Re-handshake: tearing down old VD (rotation)")
-                it.stopVdServer()
-                it.disconnect()
-            }
+            oldVdClient = vdClient
             vdClient = null
+        }
+        if (oldVdClient != null) {
+            FileLog.i(TAG, "Re-handshake: tearing down old VD (rotation)")
+            oldVdClient.stopVdServer()
+            oldVdClient.disconnect()
         }
 
         // Create VD at car viewport size. The DPI/size computation (anti-crop
@@ -902,6 +904,10 @@ class ConnectionService : Service() {
         // A-03: created under vdLock so a concurrent handshake cannot double-bind.
         // 每次会话生成新的 256-bit 生命周期鉴权令牌，绝不写入日志或共享存储。
         val lifecycleTokenHex = synchronized(vdLock) {
+            if (controlConnection !== conn) {
+                FileLog.i(TAG, "Handshake superseded or session cleaned up before VD bind — aborting")
+                return
+            }
             val client = vdClient ?: VirtualDisplayClient(
                 scope = serviceScope,
                 appContext = this@ConnectionService,
