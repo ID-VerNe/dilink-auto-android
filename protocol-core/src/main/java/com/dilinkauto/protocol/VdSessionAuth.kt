@@ -1,12 +1,17 @@
 package com.dilinkauto.protocol
 
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.InternalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.nio.channels.SelectionKey
+import java.nio.channels.Selector
 import java.nio.channels.SocketChannel
 import java.security.MessageDigest
 import java.security.SecureRandom
+import kotlin.coroutines.coroutineContext
 
 /**
  * vd-server 每会话随机密钥握手协议（端口 9638/9639/9640）。
@@ -107,32 +112,18 @@ object VdSessionAuth {
         }
         val deadline = System.currentTimeMillis() + timeoutMs
         val outBuf = ByteBuffer.wrap(encodeHandshake(token))
-        while (outBuf.hasRemaining()) {
-            val written = channel.write(outBuf)
-            if (written == 0) {
-                if (System.currentTimeMillis() >= deadline) {
-                    throw IOException("Timed out writing vd-server auth handshake")
-                }
-                delay(5)
+        val selector = Selector.open()
+        try {
+            writeAllSuspending(channel, outBuf, selector, deadline)
+            val ackBuf = ByteBuffer.allocate(1)
+            readAllSuspending(channel, ackBuf, selector, deadline)
+            ackBuf.flip()
+            val ack = ackBuf.get()
+            if (ack != AUTH_OK) {
+                throw IOException("vd-server rejected auth handshake (unexpected ack=0x${Integer.toHexString(ack.toInt() and 0xFF)})")
             }
-        }
-        val ackBuf = ByteBuffer.allocate(1)
-        while (ackBuf.hasRemaining()) {
-            val read = channel.read(ackBuf)
-            if (read < 0) {
-                throw IOException("vd-server rejected auth handshake (connection closed)")
-            }
-            if (read == 0) {
-                if (System.currentTimeMillis() >= deadline) {
-                    throw IOException("Timed out waiting for vd-server auth ack")
-                }
-                delay(5)
-            }
-        }
-        ackBuf.flip()
-        val ack = ackBuf.get()
-        if (ack != AUTH_OK) {
-            throw IOException("vd-server rejected auth handshake (unexpected ack=0x${Integer.toHexString(ack.toInt() and 0xFF)})")
+        } finally {
+            runCatching { selector.close() }
         }
     }
 
@@ -168,41 +159,134 @@ object VdSessionAuth {
             false
         }
     }
+}
 
-    private fun readFullyNonBlocking(
-        channel: SocketChannel,
-        buf: ByteBuffer,
-        deadlineMs: Long,
-        isRunning: () -> Boolean,
-    ): Boolean {
+private const val SELECT_SLICE_MS = 200L
+
+private suspend fun writeAllSuspending(
+    channel: SocketChannel,
+    buf: ByteBuffer,
+    selector: Selector,
+    deadlineMs: Long,
+) {
+    while (buf.hasRemaining()) {
+        if (channel.write(buf) > 0) continue
+        val remaining = deadlineMs - System.currentTimeMillis()
+        if (remaining <= 0L) {
+            throw IOException("Timed out writing vd-server auth handshake")
+        }
+        awaitChannelReadySuspending(channel, selector, SelectionKey.OP_WRITE, remaining)
+    }
+}
+
+private suspend fun readAllSuspending(
+    channel: SocketChannel,
+    buf: ByteBuffer,
+    selector: Selector,
+    deadlineMs: Long,
+) {
+    while (buf.hasRemaining()) {
+        val read = channel.read(buf)
+        if (read < 0) {
+            throw IOException("vd-server rejected auth handshake (connection closed)")
+        }
+        if (read > 0) continue
+        val remaining = deadlineMs - System.currentTimeMillis()
+        if (remaining <= 0L) {
+            throw IOException("Timed out waiting for vd-server auth ack")
+        }
+        awaitChannelReadySuspending(channel, selector, SelectionKey.OP_READ, remaining)
+    }
+}
+
+@Suppress("ReturnCount")
+private fun readFullyNonBlocking(
+    channel: SocketChannel,
+    buf: ByteBuffer,
+    deadlineMs: Long,
+    isRunning: () -> Boolean,
+): Boolean {
+    val selector = Selector.open()
+    return try {
         while (buf.hasRemaining()) {
             if (!isRunning()) return false
             val n = channel.read(buf)
             if (n < 0) return false
-            if (n == 0) {
-                if (System.currentTimeMillis() >= deadlineMs) return false
-                Thread.sleep(POLL_SLEEP_MS)
+            if (n == 0 && !awaitRemainingBlocking(channel, selector, SelectionKey.OP_READ, deadlineMs)) {
+                return false
             }
         }
-        return true
+        true
+    } finally {
+        runCatching { selector.close() }
     }
+}
 
-    private fun writeFullyNonBlocking(
-        channel: SocketChannel,
-        buf: ByteBuffer,
-        deadlineMs: Long,
-        isRunning: () -> Boolean,
-    ): Boolean {
+@Suppress("ReturnCount")
+private fun writeFullyNonBlocking(
+    channel: SocketChannel,
+    buf: ByteBuffer,
+    deadlineMs: Long,
+    isRunning: () -> Boolean,
+): Boolean {
+    val selector = Selector.open()
+    return try {
         while (buf.hasRemaining()) {
             if (!isRunning()) return false
             val n = channel.write(buf)
-            if (n == 0) {
-                if (System.currentTimeMillis() >= deadlineMs) return false
-                Thread.sleep(POLL_SLEEP_MS)
+            if (n == 0 && !awaitRemainingBlocking(channel, selector, SelectionKey.OP_WRITE, deadlineMs)) {
+                return false
             }
         }
-        return true
+        true
+    } finally {
+        runCatching { selector.close() }
     }
+}
 
-    private const val POLL_SLEEP_MS = 5L
+private fun awaitRemainingBlocking(
+    channel: SocketChannel,
+    selector: Selector,
+    ops: Int,
+    deadlineMs: Long,
+): Boolean {
+    val remaining = deadlineMs - System.currentTimeMillis()
+    if (remaining <= 0L) return false
+    awaitChannelReadyBlocking(channel, selector, ops, remaining)
+    return true
+}
+
+@OptIn(InternalCoroutinesApi::class)
+private suspend fun awaitChannelReadySuspending(
+    channel: SocketChannel,
+    selector: Selector,
+    ops: Int,
+    timeoutMs: Long,
+) {
+    channel.register(selector, ops)
+    val handle = coroutineContext[Job]?.invokeOnCompletion(
+        onCancelling = true,
+        invokeImmediately = true,
+    ) {
+        selector.wakeup()
+    }
+    try {
+        coroutineContext.ensureActive()
+        selector.select(timeoutMs.coerceAtLeast(1L))
+        selector.selectedKeys().clear()
+    } finally {
+        handle?.dispose()
+    }
+    coroutineContext.ensureActive()
+}
+
+private fun awaitChannelReadyBlocking(
+    channel: SocketChannel,
+    selector: Selector,
+    ops: Int,
+    remainingMs: Long,
+) {
+    channel.register(selector, ops)
+    selector.select(minOf(remainingMs, SELECT_SLICE_MS).coerceAtLeast(1L))
+    selector.selectedKeys().clear()
 }

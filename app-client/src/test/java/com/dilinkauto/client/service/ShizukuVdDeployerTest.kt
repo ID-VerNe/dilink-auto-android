@@ -46,6 +46,7 @@ class ShizukuVdDeployerTest {
         val logPath = "${testDir.absolutePath}/vd-server.log"
         val authToken = VdSessionAuth.newAuthToken()
 
+        var verifyCalls = 0
         val outcome = ShizukuVdDeployer.deploy(
             carWidth = 1920,
             carHeight = 1080,
@@ -66,7 +67,7 @@ class ShizukuVdDeployerTest {
                 stagedSha = sha
                 true
             },
-            jarVerifierOverride = { _, _ -> true },
+            jarVerifierOverride = { _, _ -> verifyCalls++ > 0 },
         )
 
         assertNotNull(outcome)
@@ -119,7 +120,7 @@ class ShizukuVdDeployerTest {
             expectedSha256 = validSha256,
             executorOverride = fakeExecutor(calls1),
             jarStagerOverride = { _, _ -> false },
-            jarVerifierOverride = { _, _ -> true },
+            jarVerifierOverride = { _, _ -> false },
         )
         assertNull("暂存失败必须 fail-closed 返回 null", stageFailed)
         assertTrue(calls1.isEmpty())
@@ -207,5 +208,69 @@ class ShizukuVdDeployerTest {
             "启动命令应通过环境变量注入 DILINK_LIFECYCLE_TOKEN: $launchCmd",
             launchCmd!!.contains("${VdLifecycle.ENV_LIFECYCLE_TOKEN}='$tokenHex'"),
         )
+    }
+
+    @Test
+    fun `deploy skips staging when remote jar already matches sha256 and preserves launch guard`() = runBlocking {
+        val calls = mutableListOf<String>()
+        var stagerInvoked = false
+        var verifierInvoked = 0
+        val outcome = ShizukuVdDeployer.deploy(
+            carWidth = 1920,
+            carHeight = 1080,
+            vdWidth = 1920,
+            vdHeight = 1080,
+            dpi = 240,
+            targetFps = 30,
+            targetBitrate = 4000000,
+            authToken = VdSessionAuth.newAuthToken(),
+            jarPath = VdDeploy.JAR_PATH,
+            expectedSha256 = validSha256,
+            executorOverride = fakeExecutor(calls),
+            jarStagerOverride = { _, _ ->
+                stagerInvoked = true
+                true
+            },
+            jarVerifierOverride = { _, _ ->
+                verifierInvoked++
+                true
+            },
+        )
+
+        assertNotNull(outcome)
+        assertTrue(outcome!!.launched)
+        assertFalse("远端 JAR 摘要已匹配时不得调用 jarStagerOverride", stagerInvoked)
+        assertTrue("应先调用一次远端摘要校验", verifierInvoked == 1)
+        val launchCmd = calls.firstOrNull { it.startsWith("launch:") }
+        assertNotNull(launchCmd)
+        assertTrue("跳过暂存后启动命令仍必须保留 sha256sum 守卫: $launchCmd", launchCmd!!.contains("sha256sum '${VdDeploy.JAR_PATH}'"))
+    }
+
+    @Test
+    fun `deploy falls back to staging when pre-verify returns false and fails closed if staging fails`() = runBlocking {
+        val calls = mutableListOf<String>()
+        var stagerInvoked = false
+        val outcome = ShizukuVdDeployer.deploy(
+            carWidth = 1920,
+            carHeight = 1080,
+            vdWidth = 1920,
+            vdHeight = 1080,
+            dpi = 240,
+            targetFps = 30,
+            targetBitrate = 4000000,
+            authToken = VdSessionAuth.newAuthToken(),
+            jarPath = VdDeploy.JAR_PATH,
+            expectedSha256 = validSha256,
+            executorOverride = fakeExecutor(calls),
+            jarStagerOverride = { _, _ ->
+                stagerInvoked = true
+                false
+            },
+            jarVerifierOverride = { _, _ -> false },
+        )
+
+        assertTrue("远端校验未通过时必须回退调用暂存器", stagerInvoked)
+        assertNull("回退暂存失败必须 fail-closed 返回 null", outcome)
+        assertTrue("暂存失败不得执行任何 launch 命令", calls.isEmpty())
     }
 }

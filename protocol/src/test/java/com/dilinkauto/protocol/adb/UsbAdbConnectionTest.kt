@@ -266,4 +266,80 @@ class UsbAdbConnectionTest {
             conn.shutdown()
         }
     }
+
+    @Test
+    fun `awaitConnected wakes within 20ms of A_CNXN without 100ms polling delay`() {
+        val conn = FakeUsbAdbConnection { _, _ -> ScriptedResponse() }
+        val scheduler = Executors.newSingleThreadScheduledExecutor()
+        try {
+            var deliveredAtNs = 0L
+            scheduler.schedule(
+                {
+                    deliveredAtNs = System.nanoTime()
+                    conn.handleMessage(
+                        AdbProtocol.A_CNXN,
+                        0x01000000,
+                        AdbProtocol.MAX_PAYLOAD,
+                        "device::".toByteArray(),
+                    )
+                },
+                30L,
+                TimeUnit.MILLISECONDS,
+            )
+            val ok = conn.awaitConnected(5_000L)
+            val wakeupMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - deliveredAtNs)
+
+            assertTrue("收到 A_CNXN 后 awaitConnected 应返回 true", ok)
+            assertTrue(
+                "收到 A_CNXN 后应在 20ms 内唤醒（无 100ms 轮询延迟），实际=${wakeupMs}ms",
+                wakeupMs < 20L,
+            )
+        } finally {
+            scheduler.shutdownNow()
+            conn.shutdown()
+        }
+    }
+
+    @Test
+    fun `awaitConnected returns false immediately when close runs before A_CNXN`() {
+        val conn = FakeUsbAdbConnection { _, _ -> ScriptedResponse() }
+        val scheduler = Executors.newSingleThreadScheduledExecutor()
+        try {
+            var closedAtNs = 0L
+            scheduler.schedule(
+                {
+                    closedAtNs = System.nanoTime()
+                    conn.close()
+                },
+                30L,
+                TimeUnit.MILLISECONDS,
+            )
+            val ok = conn.awaitConnected(30_000L)
+            val wakeupMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - closedAtNs)
+
+            assertTrue("close() 早于 A_CNXN 时应返回 false", !ok)
+            assertTrue(
+                "close() 后应立即解除等待 (<50ms)，实际=${wakeupMs}ms",
+                wakeupMs < 50L,
+            )
+        } finally {
+            scheduler.shutdownNow()
+            conn.shutdown()
+        }
+    }
+
+    @Test
+    fun `awaitConnected returns false when timeout expires without A_CNXN`() {
+        val conn = FakeUsbAdbConnection { _, _ -> ScriptedResponse() }
+        try {
+            val startNs = System.nanoTime()
+            val ok = conn.awaitConnected(60L)
+            val elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNs)
+
+            assertTrue("未收到 A_CNXN 时应超时返回 false", !ok)
+            assertTrue("应遵守给定超时而非 30s 挂死，实际=${elapsedMs}ms", elapsedMs < 500L)
+        } finally {
+            conn.shutdown()
+        }
+    }
 }

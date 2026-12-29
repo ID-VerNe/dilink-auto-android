@@ -81,6 +81,9 @@ internal class CarCommandRouter(
     /** 注入的等待函数：生产用 [Thread.sleep]，单测可替换为假时钟统计模拟 sleep 时长。 */
     internal var sleepMs: (Long) -> Unit = { Thread.sleep(it) }
 
+    /** 注入的单调时钟：生产用 [System.nanoTime]，单测可替换为假时钟验证预算截断。 */
+    internal var nanoTime: () -> Long = { System.nanoTime() }
+
     /** issue #527：前台包名上次上报值（含「已上报过无前台」态），避免重复刷帧。 */
     private var hasReportedForeground = false
     private var lastForegroundPackage: String? = null
@@ -884,53 +887,40 @@ internal class CarCommandRouter(
      * 用「一次沉降 + 一次 dumpsys」覆盖所有 task。日志格式逐字保持一致。
      */
     private fun logTaskConfig(dump: String?, taskId: Int, toDisplay: Int) {
-        try {
-            val located = dump?.let { ActivityDumpParser.findTaskSection(it, taskId) }
-            // issue #239：`findTaskSection` 按 dump 中 display 段的出现顺序取第一个命中，
-            // VD 残留段排在目标屏段之前时会把残留任务块当成归属。命中不是 `toDisplay`
-            // 时一律回到目标段内重新定位；目标段里读不到该 task 就记 `<unknown>`，
-            // 绝不回落到别的 display 的 bounds（那正是现场假数据的来源）。
-            val block = when {
-                located == null -> null
-                located.first == toDisplay -> ActivityDumpParser.taskBlock(located.second, taskId)
-                else -> ActivityDumpParser.displaySection(dump, toDisplay)
-                    ?.let { ActivityDumpParser.taskBlock(it, taskId) }
-            }
-            val display = if (block != null) toDisplay.toString() else "<unknown>"
-            val bounds = block?.let { ActivityDumpParser.extractBounds(it) } ?: "<unknown>"
-            val compat = block?.let { ActivityDumpParser.extractCompat(it) } ?: "<unknown>"
-            val windowMode = block?.let { ActivityDumpParser.extractWindowMode(it) } ?: "<unknown>"
-            val density = block?.let { ActivityDumpParser.extractDensity(it) } ?: "<unknown>"
-            PipeLog.log(
-                "[teardown-move] task=$taskId moved-to=$toDisplay displayId=$display " +
-                    "bounds=$bounds compat=$compat windowMode=$windowMode densityDpi=$density",
-            )
-        } catch (e: Exception) {
-            PipeLog.err("[teardown-move] task=$taskId probe failed: ${e.message}")
-        }
+        TeardownTaskRelocator.logTaskConfig(dump, taskId, toDisplay)
     }
+
+    internal fun relocateVirtualDisplayTasks(
+        fromDisplay: Int,
+        toDisplay: Int,
+        budgetMs: Long = TEARDOWN_PROBE_DELAY_MS * 4,
+        onPending: (List<Int>) -> Unit = {},
+    ): TeardownRelocationResult = TeardownTaskRelocator.relocate(
+        fromDisplay = fromDisplay,
+        toDisplay = toDisplay,
+        budgetMs = budgetMs,
+        onPending = onPending,
+        hooks = TeardownTaskRelocator.Hooks(
+            selfPackage = SELF_PACKAGE,
+            settleDelayMs = TEARDOWN_PROBE_DELAY_MS,
+            exec = exec,
+            execOut = execOut,
+            sdkInt = sdkInt,
+            sleepMs = sleepMs,
+            nanoTime = nanoTime,
+            shouldSkipTopApp = ::shouldSkipTopApp,
+            fillTask = ::fillTask,
+            logTaskConfig = ::logTaskConfig,
+        ),
+    )
 
     /**
      * issue #48 取证：cleanup 时打一行物理屏与 VD 残留任务的快照。
-     *
-     * 只读 `dumpsys window displays`（display#0 的 `init=/cur=`）与
-     * `dumpsys activity activities`（仍停留在 VD 上的 task id），不改任何状态。
-     * 目的：断开后「某些应用 DPI 不对」的现场，能直接看到物理屏配置是否被
-     * 覆写、哪些任务没有随顶层任务一起搬回。
+     * 若调用方已传入 [activitiesDump]（如 [relocateVirtualDisplayTasks] 的后置/前置快照），
+     * 则直接复用而不再重复执行 `dumpsys activity activities`。
      */
-    fun logTeardownDisplaySnapshot(vdDisplayId: Int) {
-        try {
-            val windowDump = execOut("dumpsys window displays 2>/dev/null")
-            val zero = ActivityDumpParser.displayZeroConfig(windowDump)
-            val activitiesDump = execOut("dumpsys activity activities 2>/dev/null")
-            val residual = if (vdDisplayId >= 0) ActivityDumpParser.tasksInDisplay(activitiesDump, vdDisplayId) else emptyList()
-            PipeLog.log(
-                "[teardown-display] display#0 init=${zero?.first ?: "<unknown>"} cur=${zero?.second ?: "<unknown>"} " +
-                    "vd=$vdDisplayId residualTasks=${residual.joinToString(prefix = "[", postfix = "]")}",
-            )
-        } catch (e: Exception) {
-            PipeLog.err("[teardown-display] probe failed: ${e.message}")
-        }
+    fun logTeardownDisplaySnapshot(vdDisplayId: Int, activitiesDump: String? = null) {
+        TeardownTaskRelocator.logDisplaySnapshot(vdDisplayId, activitiesDump, execOut)
     }
 
     internal companion object {

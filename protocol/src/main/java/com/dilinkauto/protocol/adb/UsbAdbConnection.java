@@ -29,6 +29,7 @@ public class UsbAdbConnection {
     /** stdin 写完后等命令结束（读满 → sha256sum → mv）的整体预算（issue #470）。 */
     private static final long INPUT_TIMEOUT_MS = 60_000L;
     private static final long SHELL_TIMEOUT_MS = 30_000L;
+    private static final long CONNECT_TIMEOUT_MS = 30_000L;
     private static final long POLL_SLICE_MS = 5_000L;
 
     private final Context context;
@@ -46,6 +47,7 @@ public class UsbAdbConnection {
      * A_OKAY，拿到许可才发下一包。普通 shell() 不注册信号量，A_OKAY 分支的 release 为 no-op。
      */
     private final ConcurrentHashMap<Integer, Semaphore> streamOkays = new ConcurrentHashMap<>();
+    private volatile CompletableFuture<Boolean> connectFuture = new CompletableFuture<>();
     private volatile boolean connected = false;
     private volatile boolean closed = false;
     private Thread readerThread;
@@ -142,6 +144,11 @@ public class UsbAdbConnection {
         // Load or generate RSA key pair for ADB auth
         keyPair = getOrCreateKeyPair();
 
+        // Arm connect future before starting readerThread / sending CNXN so an immediate
+        // A_CNXN or early readLoop exit cannot race ahead of the waiter.
+        CompletableFuture<Boolean> pendingConnect = new CompletableFuture<>();
+        connectFuture = pendingConnect;
+
         // Start reader thread
         readerThread = new Thread(this::readLoop, "UsbAdbReader");
         readerThread.setDaemon(true);
@@ -153,12 +160,7 @@ public class UsbAdbConnection {
 
         // Wait for connection to complete (auth + connect response)
         // 30s timeout — user may need to approve "Allow USB debugging?" on phone
-        long deadline = System.currentTimeMillis() + 30_000;
-        while (!connected && System.currentTimeMillis() < deadline) {
-            try { Thread.sleep(100); } catch (InterruptedException e) { break; }
-        }
-
-        if (!connected) {
+        if (!awaitConnected(pendingConnect, CONNECT_TIMEOUT_MS)) {
             logE("ADB connection timed out");
             close();
             return false;
@@ -166,6 +168,32 @@ public class UsbAdbConnection {
 
         log("USB ADB connected!");
         return true;
+    }
+
+    /** Package-private test seam for awaiting the active connect future with a bounded timeout. */
+    boolean awaitConnected(long timeoutMs) {
+        return awaitConnected(connectFuture, timeoutMs);
+    }
+
+    private boolean awaitConnected(CompletableFuture<Boolean> future, long timeoutMs) {
+        if (connected) {
+            return true;
+        }
+        try {
+            return Boolean.TRUE.equals(future.get(timeoutMs, TimeUnit.MILLISECONDS)) && connected;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return false;
+        } catch (TimeoutException | ExecutionException | CancellationException e) {
+            return false;
+        }
+    }
+
+    private void failPendingConnect(String reason) {
+        CompletableFuture<Boolean> future = connectFuture;
+        if (future != null && !future.isDone()) {
+            future.completeExceptionally(new IOException(reason));
+        }
     }
 
     /**
@@ -328,6 +356,7 @@ public class UsbAdbConnection {
     public void close() {
         closed = true;
         connected = false;
+        failPendingConnect("USB ADB connection closed");
         // Unblock any shell() polls stuck on streamClosed.get()==null:
         // mark every stream closed and drop an empty token on each data queue
         // so poll() returns instead of blocking until the 30s deadline.
@@ -454,8 +483,10 @@ public class UsbAdbConnection {
         }
         } catch (Exception e) {
             logE("readLoop error: " + e.getMessage());
+        } finally {
+            failPendingConnect("USB ADB readLoop exited");
+            log("readLoop exited");
         }
-        log("readLoop exited");
     }
 
     void handleMessage(int command, int arg0, int arg1, byte[] data) {
@@ -471,6 +502,10 @@ public class UsbAdbConnection {
                 // arg1 = max payload size from device
                 if (arg1 > 0) maxPayload = Math.min(arg1, AdbProtocol.MAX_PAYLOAD);
                 connected = true;
+                CompletableFuture<Boolean> pending = connectFuture;
+                if (pending != null) {
+                    pending.complete(Boolean.TRUE);
+                }
                 log("USB ADB authenticated: maxPayload=" + maxPayload + " keyInfo=" + keyDiagInfo);
                 break;
 

@@ -169,4 +169,84 @@ class PortAcceptorTest {
             t.interrupt()
         }
     }
+
+    @Test
+    fun acceptCarChannelWakesImmediatelyOnConnect() {
+        val server = PortAcceptor.openAndBind(0, "127.0.0.1")
+        val port = (server.localAddress as InetSocketAddress).port
+        val token = VdSessionAuth.newAuthToken()
+        val acceptedDone = CountDownLatch(1)
+        var clientChannel: SocketChannel? = null
+        var acceptedChannel: SocketChannel? = null
+
+        val acceptThread = daemonThread("TestAcceptLatency") {
+            acceptedChannel = PortAcceptor.acceptCarChannel(
+                server = server,
+                timeoutMs = 3000,
+                socketBufBytes = 32768,
+                isAllowedPeer = { true },
+                isRunning = { true },
+                expectedAuthToken = token,
+            )
+            acceptedDone.countDown()
+        }
+
+        try {
+            // 让 acceptCarChannel 进入 Selector.select 等待后再发起连接
+            Thread.sleep(30)
+            val connectStartNs = System.nanoTime()
+            clientChannel = SocketChannel.open(InetSocketAddress("127.0.0.1", port))
+            val hs = ByteBuffer.wrap(VdSessionAuth.encodeHandshake(token))
+            while (hs.hasRemaining()) clientChannel.write(hs)
+            val ack = ByteBuffer.allocate(1)
+            while (ack.hasRemaining()) {
+                assertTrue(clientChannel.read(ack) > 0)
+            }
+            assertTrue(acceptedDone.await(1, TimeUnit.SECONDS))
+            val elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - connectStartNs)
+
+            assertNotNull(acceptedChannel)
+            assertTrue(
+                "Selector 驱动的 acceptCarChannel 回环建连应 <50ms，实际=${elapsedMs}ms",
+                elapsedMs < 50L,
+            )
+        } finally {
+            runCatching { clientChannel?.close() }
+            runCatching { acceptedChannel?.close() }
+            runCatching { server.close() }
+            acceptThread.interrupt()
+        }
+    }
+
+    @Test
+    fun acceptCarChannelHonorsIsRunningShutdown() {
+        val server = PortAcceptor.openAndBind(0, "127.0.0.1")
+        val token = VdSessionAuth.newAuthToken()
+        val running = AtomicBoolean(true)
+        val stopDone = CountDownLatch(1)
+        var stopResult: SocketChannel? = null
+        val stopThread = daemonThread("TestAcceptStop") {
+            stopResult = PortAcceptor.acceptCarChannel(
+                server = server,
+                timeoutMs = 5000,
+                socketBufBytes = 32768,
+                isAllowedPeer = { true },
+                isRunning = { running.get() },
+                expectedAuthToken = token,
+            )
+            stopDone.countDown()
+        }
+        try {
+            Thread.sleep(30)
+            val stopStartNs = System.nanoTime()
+            running.set(false)
+            assertTrue("isRunning=false 应在 500ms 内退出", stopDone.await(500, TimeUnit.MILLISECONDS))
+            val stopElapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - stopStartNs)
+            assertNull(stopResult)
+            assertTrue("退出耗时应受 200ms 切片约束 (<400ms)，实际=${stopElapsedMs}ms", stopElapsedMs < 400L)
+        } finally {
+            runCatching { server.close() }
+            stopThread.interrupt()
+        }
+    }
 }
