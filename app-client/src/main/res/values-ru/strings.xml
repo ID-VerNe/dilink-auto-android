@@ -243,4 +243,6 @@
     <string name="samsung_guide_step_storage_title">3. Проверьте доступ ко всем файлам</string>
     <string name="samsung_guide_step_storage_desc">Проверьте доступ ко всем файлам в особых правах, если вашей сборке One UI требуется развертывание через хранилище.</string>
     <string name="samsung_guide_open_storage">Открыть доступ к файлам</string>
+    <string name="share_preparing">Подготовка…</string>
+    <string name="share_no_app_available">Нет приложения для отправки</string>
 </resources>

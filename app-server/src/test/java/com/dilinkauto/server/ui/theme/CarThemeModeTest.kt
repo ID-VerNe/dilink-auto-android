@@ -101,6 +101,8 @@ class CarThemeModeTest {
         assertContrastAtLeast(4.5, scheme.secondary, scheme.background, "$themeName secondary/background")
         assertContrastAtLeast(4.5, scheme.secondary, scheme.surface, "$themeName secondary/surface")
         assertContrastAtLeast(4.5, scheme.onError, scheme.error, "$themeName onError/error")
+        assertContrastAtLeast(4.5, scheme.error, scheme.surfaceVariant, "$themeName error/surfaceVariant")
+        assertContrastAtLeast(4.5, scheme.error, scheme.surface, "$themeName error/surface")
         assertContrastAtLeast(4.5, scheme.error, extended.navBarBackground, "$themeName error/navBar")
         assertContrastAtLeast(4.5, scheme.onSurface, extended.navBarBackground, "$themeName onSurface/navBar")
         assertContrastAtLeast(

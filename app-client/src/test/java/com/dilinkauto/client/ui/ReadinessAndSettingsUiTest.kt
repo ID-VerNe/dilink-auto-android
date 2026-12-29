@@ -6,7 +6,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -162,5 +165,75 @@ class ReadinessAndSettingsUiTest {
 
         composeRule.onNodeWithText(res(R.string.perm_notifications)).assertIsDisplayed().performClick()
         assertEquals(1, notificationsClicked)
+    }
+
+    @Test
+    fun mainScreenSamsungWarningUsesDismissLabelAndHidesWhenDismissed() {
+        ShadowBuild.setManufacturer("samsung")
+        var dismissClicks = 0
+
+        composeRule.setContent {
+            DiLinkAutoTheme {
+                MainScreen(
+                    onStartService = {},
+                    onStopService = {},
+                    onInstallOnCar = {},
+                    onOpenSettings = {},
+                    onShareLogs = {},
+                    samsungWarningDismissed = false,
+                    onDismissSamsungWarning = { dismissClicks++ },
+                )
+            }
+        }
+
+        composeRule.onNodeWithText(res(R.string.samsung_warning_title)).assertIsDisplayed()
+        composeRule.onNodeWithText(res(R.string.updates_dismiss_btn)).assertIsDisplayed().performClick()
+        assertEquals(1, dismissClicks)
+    }
+
+    @Test
+    fun mainScreenHidesSamsungWarningWhenAlreadyDismissed() {
+        ShadowBuild.setManufacturer("samsung")
+
+        composeRule.setContent {
+            DiLinkAutoTheme {
+                MainScreen(
+                    onStartService = {},
+                    onStopService = {},
+                    onInstallOnCar = {},
+                    onOpenSettings = {},
+                    onShareLogs = {},
+                    samsungWarningDismissed = true,
+                )
+            }
+        }
+
+        composeRule.onNodeWithText(res(R.string.samsung_warning_title)).assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h1000dp")
+    fun shareButtonsDisableAndShowPreparingWhenActive() {
+        composeRule.mainClock.autoAdvance = false
+
+        composeRule.setContent {
+            DiLinkAutoTheme {
+                MainScreen(
+                    onStartService = {},
+                    onStopService = {},
+                    onInstallOnCar = {},
+                    onOpenSettings = {},
+                    onShareLogs = {},
+                    isSharingLogs = true,
+                    isSharingCarApk = true,
+                )
+            }
+        }
+        composeRule.mainClock.advanceTimeBy(100)
+
+        val preparingNodes = composeRule.onAllNodesWithText(res(R.string.share_preparing))
+        assertEquals(2, preparingNodes.fetchSemanticsNodes().size)
+        composeRule.onAllNodes(hasText(res(R.string.share_preparing)))[0].assertIsNotEnabled()
+        composeRule.onAllNodes(hasText(res(R.string.share_preparing)))[1].assertIsNotEnabled()
     }
 }

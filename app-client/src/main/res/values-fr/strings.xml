@@ -243,4 +243,6 @@
     <string name="samsung_guide_step_storage_title">3. Vérifier l\'accès à tous les fichiers</string>
     <string name="samsung_guide_step_storage_desc">Vérifiez l\'accès à tous les fichiers dans Accès spécial si votre version One UI en a besoin.</string>
     <string name="samsung_guide_open_storage">Ouvrir l\'accès aux fichiers</string>
+    <string name="share_preparing">Préparation…</string>
+    <string name="share_no_app_available">Aucune application disponible pour partager</string>
 </resources>

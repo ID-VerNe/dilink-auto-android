@@ -53,6 +53,9 @@ fun resolveDarkTheme(mode: CarThemeMode, systemInDarkTheme: Boolean): Boolean = 
  * 大触控目标、高对比度、低干扰，日间强光与夜间暗光均可清晰辨识。
  */
 
+/** WCAG 2.2 AA 深色主题错误色（在 surfaceVariant #1E2430 上对比度 5.30:1）。 */
+private const val DARK_ERROR_HEX = 0xFFF46B68L
+
 /** WCAG 2.2 AA 浅色主题高对比度色值常量（仅文件内使用，不对外暴露）。 */
 private const val LIGHT_OUTLINE_HEX = 0xFF64748BL
 private const val LIGHT_WARNING_HEX = 0xFF92400EL
@@ -74,7 +77,7 @@ val CarDark = darkColorScheme(
     onSurface = Color(UiPalette.ON_SURFACE),
     onSurfaceVariant = Color(UiPalette.ON_SURFACE_VARIANT),
     outline = Color(UiPalette.OUTLINE),
-    error = Color(0xFFEF5350),
+    error = Color(DARK_ERROR_HEX),
     onError = Color(UiPalette.ON_PRIMARY),
 )
 

@@ -5,6 +5,9 @@ import com.dilinkauto.protocol.VdDeploy
 import java.io.BufferedOutputStream
 import java.io.File
 import java.io.FileOutputStream
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -34,6 +37,7 @@ internal class LogArchiver(
      */
     private val keepArchives: Int = 30,
 ) {
+    private val zipLock = Any()
 
     /**
      * Moves the current log aside and prunes old archives.
@@ -80,9 +84,24 @@ internal class LogArchiver(
      *
      * @return the archive, or null on failure.
      */
-    fun zip(extraFiles: List<File> = emptyList()): File? = try {
-        val zipFile = File(logDir, ZIP_NAME)
-        ZipOutputStream(BufferedOutputStream(FileOutputStream(zipFile))).use { zos ->
+    fun zip(extraFiles: List<File> = emptyList()): File? = synchronized(zipLock) {
+        var tmpFile: File? = null
+        try {
+            if (!logDir.exists()) logDir.mkdirs()
+            val zipFile = File(logDir, ZIP_NAME)
+            tmpFile = File.createTempFile("logs-", ".zip.tmp", logDir)
+            writeZipEntries(tmpFile, extraFiles)
+            moveAtomically(tmpFile, zipFile)
+            zipFile
+        } catch (e: Exception) {
+            tmpFile?.delete()
+            Log.e(TAG, "Failed to zip logs: ${e.message}")
+            null
+        }
+    }
+
+    private fun writeZipEntries(dest: File, extraFiles: List<File>) {
+        ZipOutputStream(BufferedOutputStream(FileOutputStream(dest))).use { zos ->
             val logFiles = logDir.listFiles { f -> f.name.endsWith(".log") } ?: emptyArray()
             for (file in logFiles) {
                 zos.putNextEntry(ZipEntry(file.name))
@@ -104,10 +123,19 @@ internal class LogArchiver(
                 zos.closeEntry()
             }
         }
-        zipFile
-    } catch (e: Exception) {
-        Log.e(TAG, "Failed to zip logs: ${e.message}")
-        null
+    }
+
+    private fun moveAtomically(source: File, target: File) {
+        try {
+            Files.move(
+                source.toPath(),
+                target.toPath(),
+                StandardCopyOption.REPLACE_EXISTING,
+                StandardCopyOption.ATOMIC_MOVE,
+            )
+        } catch (_: AtomicMoveNotSupportedException) {
+            Files.move(source.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+        }
     }
 
     companion object {

@@ -40,10 +40,14 @@ import com.dilinkauto.client.ui.PermissionIntents
 import com.dilinkauto.client.ui.PhoneScreenMask
 import com.dilinkauto.client.ui.SettingsFocusTarget
 import com.dilinkauto.client.ui.SettingsScreen
+import com.dilinkauto.protocol.AppPrefs
 
 class MainActivity : ComponentActivity() {
 
     private val prefs by lazy { getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE) }
+    private val appPrefs by lazy { getSharedPreferences(AppPrefs.FILE_NAME, Context.MODE_PRIVATE) }
+    private val shareActionController by lazy { ShareActionController(this) }
+    private var samsungWarningDismissed by mutableStateOf(false)
     private var onboardingCompleted: Boolean
         get() = prefs.getBoolean(KEY_ONBOARDING_DONE, false)
         set(value) {
@@ -88,6 +92,7 @@ class MainActivity : ComponentActivity() {
         // Prevent screen lock while streaming — HyperOS may override system timeout settings
         window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
+        samsungWarningDismissed = appPrefs.getBoolean(KEY_SAMSUNG_WARNING_DISMISSED, false)
         navigation.reset(if (onboardingCompleted) Screen.Main else Screen.Onboarding)
         handlePhoneScreenIntent(intent)
 
@@ -110,6 +115,8 @@ class MainActivity : ComponentActivity() {
                 val installStatusKind by ConnectionService.installStatusKindFlow.collectAsState()
                 val serviceState by ConnectionService.serviceState.collectAsState()
                 val phoneScreenHidden by ConnectionService.phoneScreenHidden.collectAsState()
+                val isSharingCarApk by shareActionController.isSharingCarApk.collectAsState()
+                val isSharingLogs by shareActionController.isSharingLogs.collectAsState()
                 // issue #338：遮罩只在 STREAMING 且状态为隐藏时渲染；断连/待机自动消失。
                 val masked = shouldShowPhoneScreenMask(serviceState, phoneScreenHidden)
                 var settingsFocusTarget by remember { mutableStateOf<SettingsFocusTarget?>(null) }
@@ -160,7 +167,8 @@ class MainActivity : ComponentActivity() {
                                 installStatus = installStatus,
                                 installStatusKind = installStatusKind,
                                 onDismissInstallStatus = { ConnectionService.clearInstallStatus() },
-                                onShareCarApk = { CarApkSharer.share(this@MainActivity) },
+                                onShareCarApk = { shareActionController.shareCarApk() },
+                                isSharingCarApk = isSharingCarApk,
                             )
                             Screen.Allowlist -> AllowlistScreen(onBack = { navigation.back() })
                             Screen.Settings -> SettingsScreen(
@@ -191,8 +199,15 @@ class MainActivity : ComponentActivity() {
                                     navigation.navigate(Screen.Settings)
                                 },
                                 onDismissInstallStatus = { ConnectionService.clearInstallStatus() },
-                                onShareLogs = { LogSharer.share(this@MainActivity) },
-                                onShareCarApk = { CarApkSharer.share(this@MainActivity) },
+                                onShareLogs = { shareActionController.shareLogs() },
+                                onShareCarApk = { shareActionController.shareCarApk() },
+                                isSharingLogs = isSharingLogs,
+                                isSharingCarApk = isSharingCarApk,
+                                samsungWarningDismissed = samsungWarningDismissed,
+                                onDismissSamsungWarning = {
+                                    samsungWarningDismissed = true
+                                    appPrefs.edit().putBoolean(KEY_SAMSUNG_WARNING_DISMISSED, true).apply()
+                                },
                                 onHidePhoneScreen = {
                                     ConnectionService.setPhoneScreenHidden(this@MainActivity, hidden = true)
                                 },
@@ -306,6 +321,7 @@ class MainActivity : ComponentActivity() {
         private const val PREFS_NAME = "dilinkauto_onboarding"
         private const val KEY_ONBOARDING_DONE = "has_completed_onboarding"
         private const val KEY_USER_STOPPED = "user_stopped_service"
+        private const val KEY_SAMSUNG_WARNING_DISMISSED = "samsung_warning_dismissed"
         private const val INSTANT_DENIAL_THRESHOLD_MS = 250L
 
         /** issue #338：通知栏「Show phone screen」→ 打开本页并撤掉遮罩。 */

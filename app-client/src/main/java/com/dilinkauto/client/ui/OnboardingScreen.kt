@@ -149,6 +149,7 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
  *
  * 步骤与轮询状态位于 [OnboardingState]；车机安装实时状态展示位于 [CarSetupInstallSection]（audit R3-SRP-05）。
  */
+@Suppress("FunctionNaming", "LongMethod", "LongParameterList", "CyclomaticComplexMethod")
 @Composable
 fun OnboardingScreen(
     onComplete: () -> Unit,
@@ -157,6 +158,7 @@ fun OnboardingScreen(
     installStatusKind: InstallStatus? = null,
     onDismissInstallStatus: () -> Unit = {},
     onShareCarApk: () -> Unit = {},
+    isSharingCarApk: Boolean = false,
 ) {
     val context = LocalContext.current
     val pkg = context.packageName
@@ -523,6 +525,7 @@ fun OnboardingScreen(
                         onDismissInstallStatus()
                     },
                     onShareCarApk = onShareCarApk,
+                    isSharingCarApk = isSharingCarApk,
                 )
             }
         }

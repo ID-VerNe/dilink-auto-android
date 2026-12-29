@@ -245,4 +245,6 @@
     <string name="samsung_guide_step_storage_title">3. Review All Files Access</string>
     <string name="samsung_guide_step_storage_desc">Verify All Files Access in Special app access if legacy storage deployment is needed on your One UI build.</string>
     <string name="samsung_guide_open_storage">Open All Files Access</string>
+    <string name="share_preparing">Preparing…</string>
+    <string name="share_no_app_available">No app available to share</string>
 </resources>

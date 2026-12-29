@@ -244,4 +244,6 @@
     <string name="samsung_guide_step_storage_title">3. 检查所有文件访问权限</string>
     <string name="samsung_guide_step_storage_desc">若当前 One UI 版本需要旧版存储部署，请在特殊应用权限中确认已开启所有文件访问。</string>
     <string name="samsung_guide_open_storage">打开文件访问设置</string>
+    <string name="share_preparing">准备中…</string>
+    <string name="share_no_app_available">未找到可用于分享的应用</string>
 </resources>

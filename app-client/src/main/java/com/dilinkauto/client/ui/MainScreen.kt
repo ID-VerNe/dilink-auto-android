@@ -23,7 +23,6 @@ import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -69,7 +68,7 @@ import kotlinx.coroutines.withContext
 /**
  * Main phone screen: status, start/stop, car-install card, share-logs.
  */
-@Suppress("FunctionNaming", "LongMethod", "LongParameterList")
+@Suppress("FunctionNaming", "LongMethod", "LongParameterList", "CyclomaticComplexMethod")
 @Composable
 fun MainScreen(
     onStartService: () -> Unit,
@@ -81,6 +80,10 @@ fun MainScreen(
     onDismissInstallStatus: () -> Unit = { ConnectionService.clearInstallStatus() },
     onOpenSamsungGuide: () -> Unit = onOpenSettings,
     onShareCarApk: () -> Unit = {},
+    isSharingLogs: Boolean = false,
+    isSharingCarApk: Boolean = false,
+    samsungWarningDismissed: Boolean = false,
+    onDismissSamsungWarning: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val pkg = context.packageName
@@ -103,7 +106,6 @@ fun MainScreen(
     val phoneScreenHidden by ConnectionService.phoneScreenHidden.collectAsState()
     val isRunning = serviceState != com.dilinkauto.client.service.SessionState.IDLE
     val isSamsung = remember { isSamsungDevice() }
-    var samsungWarningDismissed by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
@@ -176,8 +178,12 @@ fun MainScreen(
                             TextButton(onClick = onOpenSamsungGuide) {
                                 Text(stringResource(R.string.samsung_settings_guide), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
                             }
-                            TextButton(onClick = { samsungWarningDismissed = true }) {
-                                Text(stringResource(R.string.onboarding_skip_btn), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            TextButton(onClick = onDismissSamsungWarning) {
+                                Text(
+                                    stringResource(R.string.updates_dismiss_btn),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
                             }
                         }
                     }
@@ -236,6 +242,7 @@ fun MainScreen(
                 onInstallOnCar = onInstallOnCar,
                 onDismissInstallStatus = onDismissInstallStatus,
                 onShareCarApk = onShareCarApk,
+                isSharingCarApk = isSharingCarApk,
             )
 
             Spacer(Modifier.height(24.dp))
@@ -260,6 +267,12 @@ fun MainScreen(
                     }
                     Button(
                         onClick = onShareLogs,
+                        enabled = !isSharingLogs,
+                        modifier = if (isSharingLogs) {
+                            Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+                        } else {
+                            Modifier
+                        },
                         shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = Color(0xFF2196F3),
@@ -268,9 +281,26 @@ fun MainScreen(
                             // left as-is — stated explicitly so it is not mistaken for
                             // an oversight next time this colour is touched.
                             contentColor = MaterialTheme.colorScheme.onPrimary,
+                            disabledContainerColor = SHARE_DISABLED_CONTAINER,
+                            disabledContentColor = SHARE_DISABLED_CONTENT,
                         ),
                     ) {
-                        Text(stringResource(R.string.share_logs_button), style = MaterialTheme.typography.bodySmall)
+                        if (isSharingLogs) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(14.dp),
+                                    strokeWidth = 2.dp,
+                                    color = SHARE_DISABLED_CONTENT,
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    stringResource(R.string.share_preparing),
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                            }
+                        } else {
+                            Text(stringResource(R.string.share_logs_button), style = MaterialTheme.typography.bodySmall)
+                        }
                     }
                 }
             }
@@ -507,6 +537,7 @@ fun StatusCard(state: com.dilinkauto.client.service.SessionState) {
     }
 }
 
+@Suppress("FunctionNaming", "LongMethod", "LongParameterList", "CyclomaticComplexMethod")
 @Composable
 fun CarInstallCard(
     installStatus: String,
@@ -514,6 +545,7 @@ fun CarInstallCard(
     onInstallOnCar: (String?) -> Unit,
     onDismissInstallStatus: () -> Unit = { ConnectionService.clearInstallStatus() },
     onShareCarApk: () -> Unit = {},
+    isSharingCarApk: Boolean = false,
 ) {
     val context = LocalContext.current
     // C-6：优先消费协调器产出的结构化枚举；无枚举信号时回落旧串 parse 兜底。
@@ -658,23 +690,17 @@ fun CarInstallCard(
                     }
                 }
                 // issue #525：ADB 安装不可用时，经系统分享菜单（LocalSend 等）把车机包发到车机。
-                TextButton(
+                ShareCarApkButton(
+                    isSharing = isSharingCarApk,
                     onClick = onShareCarApk,
-                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp),
-                ) {
-                    Icon(
-                        Icons.Default.Share,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Spacer(Modifier.width(4.dp))
-                    Text(
-                        stringResource(R.string.share_car_apk),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                }
+                )
             }
         }
     }
 }
+
+@Suppress("MagicNumber")
+private val SHARE_DISABLED_CONTAINER = Color(0xFF1D3B56)
+
+@Suppress("MagicNumber")
+private val SHARE_DISABLED_CONTENT = Color(0xFFB0BEC5)

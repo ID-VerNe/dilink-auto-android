@@ -241,4 +241,6 @@
     <string name="samsung_guide_step_storage_title">3. Revisar Acesso a todos os arquivos</string>
     <string name="samsung_guide_step_storage_desc">Verifique o Acesso a todos os arquivos em Acesso especial se a sua versão do One UI precisar.</string>
     <string name="samsung_guide_open_storage">Abrir Acesso a todos os arquivos</string>
+    <string name="share_preparing">Preparando…</string>
+    <string name="share_no_app_available">Nenhum app disponível para compartilhar</string>
 </resources>

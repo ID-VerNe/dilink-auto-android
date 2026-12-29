@@ -243,4 +243,6 @@
     <string name="samsung_guide_step_storage_title">3. Барлық файлдарға рұқсатты тексеріңіз</string>
     <string name="samsung_guide_step_storage_desc">One UI нұсқасына қажет болса, арнайы рұқсаттарда барлық файлдарға қолжетімділікті тексеріңіз.</string>
     <string name="samsung_guide_open_storage">Файлдарға рұқсатты ашу</string>
+    <string name="share_preparing">Дайындалуда…</string>
+    <string name="share_no_app_available">Бөлісуге арналған қолданба табылмады</string>
 </resources>

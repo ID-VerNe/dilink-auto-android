@@ -243,4 +243,6 @@
     <string name="samsung_guide_step_storage_title">3. Barcha fayllarga ruxsatni tekshiring</string>
     <string name="samsung_guide_step_storage_desc">One UI versiyangiz talab qilsa, maxsus ruxsatlarda Barcha fayllarga kirishni tekshiring.</string>
     <string name="samsung_guide_open_storage">Fayllarga ruxsatni ochish</string>
+    <string name="share_preparing">Tayyorlanmoqda…</string>
+    <string name="share_no_app_available">Ulashish uchun ilova topilmadi</string>
 </resources>
