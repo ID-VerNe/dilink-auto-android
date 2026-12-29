@@ -422,6 +422,10 @@ Batched MOVE events -- all active pointers in one message. Each pointer is 24 by
 
 The `count` byte is the wire contract, so the frame protocol accepts up to 255 pointers. The **receiver** caps them: `TouchInjector.MAX_POINTERS` is 10, matching the wire encoder's emitted `pointerId` range (`0..MAX_POINTERS-1`), and `PointerCap` evicts the lowest entries rather than letting an over-full batch jam injection for the rest of the session. The wire must not enforce the cap — it is the injector's table size, not a protocol limit — and `TouchSequenceTest` pins that split, while `PointerCapTest` pins the two bounds staying in step.
 
+### TOUCH_CANCEL (0x05) -- Car -> VD server
+
+Gesture cancel event. Same `TouchEvent` payload format as TOUCH_DOWN. The VD server emits a single `MotionEvent.ACTION_CANCEL` for all active pointers and clears its active pointer table; if no pointers are active, it is a no-op. Legacy VD server builds ignore this message type.
+
 ### KEY_EVENT (0x10) -- Car -> VD server
 
 Key event (e.g., media keys, navigation keys). Reserved for future use.

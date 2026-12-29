@@ -16,14 +16,15 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.getBoundsInRoot
-import androidx.compose.ui.test.hasClickAction
-import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextClearance
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.dilinkauto.desktop.DesktopApp
@@ -112,6 +113,8 @@ class DesktopCardsAccessibilityTest {
         )
         switchRow.performClick()
         switchRow.assert(SemanticsMatcher.expectValue(SemanticsProperties.ToggleableState, ToggleableState.On))
+        composeRule.onNodeWithText("adb.exe", substring = true).assertDoesNotExist()
+        composeRule.onNodeWithText("电脑端调试工具", substring = true).assertIsDisplayed()
     }
 
     @Test
@@ -206,19 +209,19 @@ class DesktopCardsAccessibilityTest {
     }
 
     @Test
-    fun displaySettingsHostErrorExposesAssertiveLiveRegion() {
+    fun displaySettingsShowsReadOnlySummaryUsesSwitchesAndPoliteDpiClampNotice() {
         val state = DisplayPanelState(
-            phoneHost = "bad host!",
-            devMode = false,
+            phoneHost = "192.168.43.1",
+            devMode = true,
             screens = emptyList(),
             fullscreen = false,
-            dpi = 0,
+            dpi = 240,
             hwaccel = true,
             hardwareInUse = true,
             keepAwake = false,
             keepAwakeSupported = true,
             phoneScreenOn = false,
-            phoneScreenEnabled = true,
+            phoneScreenEnabled = false,
         )
         composeRule.setContent {
             Box(Modifier.size(width = 640.dp, height = 720.dp)) {
@@ -229,13 +232,35 @@ class DesktopCardsAccessibilityTest {
                     onToggleKeepAwake = {},
                     onTogglePhoneScreen = {},
                     onOpenConnectionSetup = {},
-                    onApplyAndReconnect = { _, _, _, _ -> },
+                    onApplyAndReconnect = { _, _ -> },
                 )
             }
         }
 
-        composeRule.onNodeWithText("应用并重连").performScrollTo().performClick()
-        composeRule.onNode(hasLiveRegion(LiveRegionMode.Assertive)).assertIsDisplayed()
+        // 只读连接摘要与「连接设置」跳转按钮
+        composeRule.onNodeWithText("当前主机：192.168.43.1").assertIsDisplayed()
+        composeRule.onNodeWithText("ADB 开发者模式：已开启").assertIsDisplayed()
+        composeRule.onNodeWithText("连接设置").assert(hasButtonRole).assertIsDisplayed()
+
+        // 四个开关统一采用 LabeledToggleRow (Role.Switch)，手机屏幕在输入未就绪时禁用
+        composeRule.onAllNodes(hasSwitchRole).assertCountEquals(4)
+        composeRule.onNodeWithText("显示手机屏幕", substring = true)
+            .performScrollTo()
+            .assert(hasSwitchRole)
+            .assertIsNotEnabled()
+
+        // 无内部工程术语残留
+        composeRule.onNodeWithText("adb.exe", substring = true).assertDoesNotExist()
+        composeRule.onNodeWithText("D3D11VA", substring = true).assertDoesNotExist()
+        composeRule.onNodeWithText("越界会被夹紧", substring = true).assertDoesNotExist()
+
+        // 越界 DPI 触发 Polite 实时区域提示
+        val dpiField = composeRule.onNodeWithContentDescription(dpiOverrideLabel()).performScrollTo()
+        dpiField.performTextClearance()
+        dpiField.performTextInput("999")
+        composeRule.onNodeWithText("应用时将自动调整为 480", substring = true)
+            .assert(hasLiveRegion(LiveRegionMode.Polite))
+            .assertIsDisplayed()
     }
 
     @Test
@@ -291,7 +316,7 @@ class DesktopCardsAccessibilityTest {
         composeRule.onAllNodesWithText("!").assertCountEquals(0)
 
         val reconnect = composeRule.onNodeWithText("重新连接").performScrollTo()
-        val connect = composeRule.onNode(hasText("连接") and hasClickAction()).performScrollTo()
+        val connect = composeRule.onNodeWithText("连接设置").performScrollTo()
         val settings = composeRule.onNodeWithText("显示设置").performScrollTo()
 
         reconnect.assert(hasButtonRole).assertIsDisplayed()
@@ -337,6 +362,11 @@ class DesktopCardsAccessibilityTest {
 
         composeRule.onNodeWithText("自动恢复已达上限").assert(isHeading)
         composeRule.onAllNodesWithText("!").assertCountEquals(0)
+        composeRule.onNodeWithText("desktop.log", substring = true).assertDoesNotExist()
+        composeRule.onNodeWithText("打开日志查看详情", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("握手").assertDoesNotExist()
+        composeRule.onNodeWithText("虚拟显示").assertDoesNotExist()
+        composeRule.onNodeWithText("首帧画面").assertDoesNotExist()
 
         val reconnect = composeRule.onNodeWithText("重新连接").performScrollTo()
         val openLog = composeRule.onNodeWithText("打开日志").performScrollTo()
@@ -350,6 +380,39 @@ class DesktopCardsAccessibilityTest {
         val continueBounds = continueWatch.getBoundsInRoot()
         assertTrue("按钮右边界不得溢出 320dp 视口，实际=${continueBounds.right}", continueBounds.right <= 320.dp)
         assertTrue("第三个按钮应自动折行到下一行", continueBounds.top > reconnectBounds.top)
+    }
+
+    @Test
+    fun disconnectedIdleCardIsNeutralPoliteAndOmitsStepsAndTechnicalDetails() {
+        composeRule.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(density = 1f, fontScale = 2.0f)) {
+                Box(Modifier.size(width = 320.dp, height = 360.dp)) {
+                    DisconnectedIdleCard(
+                        phoneHost = "192.168.43.1",
+                        onReconnect = {},
+                        onOpenConnectionSetup = {},
+                        onOpenDisplaySettings = {},
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithText("已主动断开连接").assert(isHeading)
+        composeRule.onNodeWithText("192.168.43.1", substring = true)
+            .assert(hasLiveRegion(LiveRegionMode.Polite))
+        composeRule.onAllNodes(hasLiveRegion(LiveRegionMode.Assertive)).assertCountEquals(0)
+        composeRule.onAllNodesWithText("!").assertCountEquals(0)
+        composeRule.onNodeWithText("握手").assertDoesNotExist()
+        composeRule.onNodeWithText("虚拟显示").assertDoesNotExist()
+        composeRule.onNodeWithText("首帧画面").assertDoesNotExist()
+        composeRule.onNodeWithText("展开技术详情 ▸").assertDoesNotExist()
+
+        val reconnect = composeRule.onNodeWithText("重新连接").performScrollTo()
+        val setup = composeRule.onNodeWithText("连接设置").performScrollTo()
+        val display = composeRule.onNodeWithText("显示设置").performScrollTo()
+        reconnect.assert(hasButtonRole).assertIsDisplayed()
+        setup.assert(hasButtonRole).assertIsDisplayed()
+        display.assert(hasButtonRole).assertIsDisplayed()
     }
 
     @Test

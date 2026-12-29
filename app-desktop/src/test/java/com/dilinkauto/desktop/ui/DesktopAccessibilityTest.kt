@@ -27,7 +27,7 @@ class DesktopAccessibilityTest {
 
     @Test
     fun `DisplaySettings 使用 NumericTextField 并将 DPI 标签绑定为 contentDescription`() {
-        val textFieldBlock = displaySettingsSrc.substringAfter("NumericTextField(").substringBefore("CheckRow(")
+        val textFieldBlock = displaySettingsSrc.substringAfter("NumericTextField(").substringBefore("LabeledToggleRow(")
         assertTrue(
             "DPI 输入框必须使用共享原语 NumericTextField 并传入 contentDescription = dpiLabel",
             textFieldBlock.contains("contentDescription = dpiLabel"),
@@ -35,7 +35,7 @@ class DesktopAccessibilityTest {
     }
 
     @Test
-    fun `ConnectionSetupView 与 DisplaySettings 为主机 IP 输入框绑定无障碍名称与错误语义`() {
+    fun `ConnectionSetupView 为主机 IP 输入框绑定无障碍名称与错误语义且 DisplaySettings 不再重复主机输入框`() {
         val setupFieldBlock = connectionSetupSrc.substringAfter("TextInputField(").substringBefore("ActionButton(")
         assertTrue(
             "ConnectionSetupView 主机 IP TextInputField 必须绑定 contentDescription = hostLabel",
@@ -45,15 +45,9 @@ class DesktopAccessibilityTest {
             "ConnectionSetupView 主机 IP TextInputField 必须绑定 errorMessage = activeValidationError",
             setupFieldBlock.contains("errorMessage = activeValidationError"),
         )
-
-        val displayFieldBlock = displaySettingsSrc.substringAfter("TextInputField(").substringBefore("ActionButton(")
         assertTrue(
-            "DisplaySettings 主机 IP TextInputField 必须绑定 contentDescription = hostLabel",
-            displayFieldBlock.contains("contentDescription = hostLabel"),
-        )
-        assertTrue(
-            "DisplaySettings 主机 IP TextInputField 必须绑定 errorMessage = hostError",
-            displayFieldBlock.contains("errorMessage = hostError"),
+            "DisplaySettings 不应重复渲染主机 TextInputField，而应引导至连接设置",
+            !displaySettingsSrc.contains("TextInputField("),
         )
     }
 

@@ -82,9 +82,17 @@ class DesktopAccessibilityContractTest {
     @Test
     fun shortcutDrawerIsDockedBesideSwingPanelAndUsesButtonRoleForClose() {
         val shortcutDrawerSrc = sourceOf("app-desktop/src/main/java/com/dilinkauto/desktop/ui/ShortcutDrawer.kt")
+        val iconButtonBlock = uiPrimitivesSrc.substringAfter("internal fun IconActionButton(")
+            .substringBefore("internal val NoSessionEnded")
         assertTrue(
-            "ShortcutDrawer 关闭按钮必须声明 Role.Button",
-            shortcutDrawerSrc.contains(".clickable(role = Role.Button, onClick = onClose)"),
+            "ShortcutDrawer 关闭按钮必须复用共享原语 IconActionButton",
+            shortcutDrawerSrc.contains("IconActionButton("),
+        )
+        assertTrue(
+            "IconActionButton 必须声明 Role.Button、Palette.Border 与 defaultMinSize",
+            iconButtonBlock.contains(".clickable(role = Role.Button, onClick = onClick)") &&
+                iconButtonBlock.contains("Palette.Border") &&
+                iconButtonBlock.contains(".defaultMinSize(minWidth = 28.dp, minHeight = 28.dp)"),
         )
         assertTrue(
             "DesktopWindow 主视频容器必须使用 weight(1f) 与停靠式 ShortcutDrawer 并列排布（audit WIN-01）",

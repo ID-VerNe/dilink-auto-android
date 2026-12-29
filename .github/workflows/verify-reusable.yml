@@ -1,7 +1,8 @@
 name: Verify (Reusable)
 
 # 共享只读门禁 workflow：供 build.yml（PR / push main）与 build-release.yml（发版前置阻塞门禁）复用。
-# 只跑发版辅助脚本单测、debug lint、debug 编译与单测，不挂载 environment: release，也不注入任何 RELEASE_* 签名 secret。
+# 并行执行脚本静态检查、全模块 lint、debug 编译与全量单测、离线脚本测试与桌面端测试；
+# 不挂载 environment: release，也不注入任何 RELEASE_* 签名 secret（audit B-09/F-09）。
 on:
   workflow_call:
     inputs:
@@ -20,68 +21,150 @@ permissions:
   contents: read
 
 jobs:
-  verify:
-    # 本仓库没有 self-hosted runner，统一走 ubuntu-latest。
+  script-lint:
+    # 脚本静态门禁：与 Android 构建并行执行，秒级拦截 Python / Shell 缺陷。
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
 
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Install script linters
+        run: python -m pip install --no-cache-dir ruff==0.17.8 shellcheck-py==0.12.0.1
+
+      - name: Lint Python scripts (ruff)
+        run: ruff check scripts/ debug-logs/
+
+      - name: Lint shell scripts (shellcheck)
+        run: |
+          mapfile -t sh_files < <(find scripts -name '*.sh' -o -path 'scripts/lib/mock-adb/adb' | sort)
+          shellcheck -x -P SCRIPTDIR "${sh_files[@]}"
+
+  lint:
+    # 本仓库没有 self-hosted runner，Android 校验统一走 ubuntu-latest。
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      # 完整拉取历史，确保 Spotless ratchetFrom("origin/main") 在 PR 与 push 上都能解析基线引用。
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Validate Gradle Wrapper
+        uses: gradle/actions/wrapper-validation@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+
+      - name: Set up Android and Gradle
+        uses: ./.github/actions/setup-android-gradle
+        with:
+          # Audit B-03 缓存投毒防护：PR 场景始终只读缓存。
+          cache-read-only: ${{ inputs.cache-read-only || github.event_name == 'pull_request' }}
+
+      # L2 门禁：lint 与 test 必须同时存在（PIPE-CI-001）。
+      # 显式覆盖全部四个 Android 模块（:app-client / :app-server / :vd-server / :protocol），
+      # 各模块均配置 abortOnError = true；:app-client 与 :protocol 无存量基线，
+      # :app-server（app-server/lint-baseline.xml）与 :vd-server（vd-server/lint-baseline.xml）
+      # 用模块内 baseline 锁定存量 error，新增 error 仍会红；烧基线另开 issue。
+      # Detekt 存量由各模块 detekt-baseline.xml 锁定，Spotless ktlint 通过
+      # ratchetFrom("origin/main") 仅强校验变更文件；新增违规一律红。
+      - name: Lint
+        run: |
+          chmod +x gradlew
+          ./gradlew :app-client:lintDebug :app-server:lintDebug :vd-server:lintDebug :protocol:lintDebug detekt spotlessCheck
+
+  build-and-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Validate Gradle Wrapper
+        uses: gradle/actions/wrapper-validation@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
 
       # 发版辅助脚本（版本计算 / notes 截断 / 产物断言）的 stdlib 单测（issue #394）。
       - name: Run release helper unit tests
         run: python3 -m unittest discover -s scripts/tests -v
 
+      - name: Set up Android and Gradle
+        uses: ./.github/actions/setup-android-gradle
+        with:
+          # Audit B-03 缓存投毒防护：PR 场景始终只读缓存。
+          cache-read-only: ${{ inputs.cache-read-only || github.event_name == 'pull_request' }}
+
+      # 门禁命令与 docs/PR_GUIDE.md「开 PR 前自查」对齐：debug 编译 + 五个 Linux/Android 兼容模块单测。
+      # :vd-server:testDebugUnitTest 承载 BuildRevisionNotInlinedTest（issue #178）：
+      # 版本串若被编译期内联进 PipelineServer$Companion，这里必须红。
+      # :app-server 仅跑 testDebugUnitTest，避免触发 release 签名 secret 校验。
+      # 不注入任何签名 secret —— 这条 job 不产发布产物（audit B-09/F-09）。
+      - name: Build and test
+        run: |
+          chmod +x gradlew
+          ./gradlew :app-client:assembleDebug :app-client:testDebugUnitTest :vd-server:testDebugUnitTest :app-server:testDebugUnitTest :protocol-core:test :protocol:testDebugUnitTest
+
+      - name: Upload APK Artifact
+        if: ${{ inputs.upload-debug-apk }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dilink-auto-client-debug
+          path: app-client/build/outputs/apk/debug/app-client-*.apk
+
+  script-tests:
+    # 与 lint / build-and-test / test-desktop 并行的轻量脚本门禁：不下载 Android SDK、不编译 APK、不注入任何 secret。
+    # 覆盖全部 bash 脚本语法与漏检自检、全部脚本 Python py_compile、4 条接缝单测、
+    # --list/--dry-run 以及发版 Python 脚本离线冒烟测试。
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Install Pillow
+        run: python -m pip install --disable-pip-version-check pillow
+
+      - name: Run offline script harness
+        run: bash scripts/lib/mock-adb/run-mock-test.sh --offline-only
+
+      - name: Run release Python smoke tests
+        run: python scripts/test_release_scripts.py -v
+
+  test-desktop:
+    # 桌面端 :app-desktop 锁定 windows-x86_64 FFmpeg/JavaCPP 原生库，与 Android 校验并行跑在 windows-latest。
+    # :app-desktop 与 :protocol-core 均为纯 Kotlin/JVM 模块，无需安装 Android SDK。
+    # 同样保留 Audit B-03 的只读缓存防护与零 secret 约束。
+    runs-on: windows-latest
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Validate Gradle Wrapper
+        uses: gradle/actions/wrapper-validation@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+
       - name: Set up JDK 17
-        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           java-version: "17"
           distribution: "temurin"
 
       - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
-          # Audit B-03 缓存投毒防护：PR 场景始终只读缓存。
           cache-read-only: ${{ inputs.cache-read-only || github.event_name == 'pull_request' }}
 
-      - name: Set up Android SDK
-        run: |
-          # 复用 ubuntu-latest runner 预装 Android SDK（含 cmdline-tools），只补缺的组件。
-          MISSING=()
-          if [ ! -f "$ANDROID_HOME/platforms/android-34/build.prop" ]; then
-            MISSING+=("platforms;android-34")
-          fi
-          if [ ! -d "$ANDROID_HOME/build-tools/34.0.0" ]; then
-            MISSING+=("build-tools;34.0.0")
-          fi
-          if [ "${#MISSING[@]}" -gt 0 ]; then
-            SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
-            if [ ! -x "$SDKMANAGER" ]; then
-              SDKMANAGER="$(command -v sdkmanager)"
-            fi
-            (yes || true) | "$SDKMANAGER" --licenses > /dev/null
-            "$SDKMANAGER" "${MISSING[@]}" > /dev/null
-          fi
-
-      # L2 门禁：lint 与 test 必须同时存在（PIPE-CI-001）。
-      # 存量 14 条 lint error 由 app-client/lint-baseline.xml 锁定，新增 error 仍会红；
-      # baseline 不是“已修复”，烧基线另开 issue。
-      - name: Lint
-        run: |
-          chmod +x gradlew
-          ./gradlew :app-client:lintDebug
-
-      # 门禁命令与 docs/PR_GUIDE.md「开 PR 前自查」对齐：debug 编译 + 单测。
-      # :vd-server:testDebugUnitTest 承载 BuildRevisionNotInlinedTest（issue #178）：
-      # 版本串若被编译期内联进 PipelineServer$Companion，这里必须红。
-      # 不注入任何签名 secret —— 这条 job 不产发布产物。
-      - name: Build and test
-        run: |
-          chmod +x gradlew
-          ./gradlew :app-client:assembleDebug :app-client:testDebugUnitTest :vd-server:testDebugUnitTest
-
-      - name: Upload APK Artifact
-        if: ${{ inputs.upload-debug-apk }}
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: dilink-auto-client-debug
-          path: app-client/build/outputs/apk/debug/app-client-*.apk
+      - name: Test desktop
+        run: .\gradlew.bat :app-desktop:test

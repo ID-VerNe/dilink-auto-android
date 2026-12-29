@@ -352,19 +352,19 @@ private fun forwardTouch(
             )
         }
         MotionEvent.ACTION_CANCEL -> {
-            // Gesture cancelled — release ALL pointers to prevent ghost fingers
-            for (i in 0 until event.pointerCount) {
-                service.sendTouchEvent(
-                    TouchEvent(
-                        action = InputMsg.TOUCH_UP,
-                        pointerId = event.getPointerId(i),
-                        x = event.getX(i) / view.width,
-                        y = event.getY(i) / view.height,
-                        pressure = 0f,
-                        timestamp = event.eventTime,
-                    ),
-                )
-            }
+            // 手势取消：发送单条 TOUCH_CANCEL，由手机端注入 ACTION_CANCEL 并清空活跃指针，避免误触发点击
+            val hasPointer = event.pointerCount > 0
+            val idx = if (hasPointer) event.actionIndex.coerceIn(0, event.pointerCount - 1) else 0
+            service.sendTouchEvent(
+                TouchEvent(
+                    action = InputMsg.TOUCH_CANCEL,
+                    pointerId = if (hasPointer) event.getPointerId(idx) else 0,
+                    x = if (hasPointer) event.getX(idx) / view.width else 0f,
+                    y = if (hasPointer) event.getY(idx) / view.height else 0f,
+                    pressure = 0f,
+                    timestamp = event.eventTime,
+                ),
+            )
         }
         else -> return false
     }

@@ -36,11 +36,10 @@ class CarAppListReceiver(
             log("Malformed APP_LIST ignored: ${e.message}", "W")
             return
         }
-        // Set the app list immediately so the grid can render placeholder
-        // (category-icon) tiles while icons are still decoding. The phone's
-        // icon PNGs are persisted on Dispatchers.IO below — never on Main.
-        // 源 PNG 仅在 Dispatchers.IO 上暂存内存并批量解码，不阻塞主线程且不写 eMMC。
-        _appList.value = apps
+        // 仅向 UI 状态发布剥离了原始 iconPng 的元数据副本，避免最多 64 MiB 原始 PNG
+        // 驻留堆内存直到断连；原始 PNG 仅在下方 Dispatchers.IO 协程中用于安全校验与解码。
+        val strippedApps = apps.map { it.copy(iconPng = EMPTY_ICON_BYTES) }
+        _appList.value = strippedApps
         scope.launch(Dispatchers.IO) {
             var newIcons = 0
             var totalIconBytes = 0L
@@ -63,8 +62,8 @@ class CarAppListReceiver(
             // Decode + resize all icons on a background thread BEFORE the grid renders.
             val density = context.resources.displayMetrics.density
             val gridIconPx = (64 * density).toInt()
-            val prepared = ServerApp.iconCache.prepareAll(apps, gridIconPx)
-            log("App list: ${apps.size} apps, $prepared icons prepared @ ${gridIconPx}px", "I")
+            val prepared = ServerApp.iconCache.prepareAll(strippedApps, gridIconPx)
+            log("App list: ${strippedApps.size} apps, $prepared icons prepared @ ${gridIconPx}px", "I")
         }
     }
 
@@ -125,6 +124,9 @@ class CarAppListReceiver(
     }
 
     companion object {
+        /** 共享空字节数组，用于剥离已发布 [AppInfo.iconPng] 的原始 PNG 引用。 */
+        private val EMPTY_ICON_BYTES = ByteArray(0)
+
         /**
          * 单张图标解码前的宽高上限（audit S-M5, D-M5 对齐）。
          */

@@ -134,6 +134,7 @@ class TextInputCodecTest {
 
     @Test
     fun `wire constants are pinned`() {
+        assertEquals(0x05.toByte(), InputMsg.TOUCH_CANCEL)
         assertEquals(0x20, FEATURE_TEXT_INPUT)
         assertEquals(0x20.toByte(), InputMsg.TEXT_COMMIT)
         assertEquals(0x21.toByte(), InputMsg.TEXT_DELETE)
@@ -152,7 +153,8 @@ class TextInputCodecTest {
     fun `new input and control message types do not collide with existing values`() {
         val inputValues = listOf(
             InputMsg.TOUCH_DOWN, InputMsg.TOUCH_MOVE, InputMsg.TOUCH_UP, InputMsg.TOUCH_MOVE_BATCH,
-            InputMsg.KEY_EVENT, InputMsg.TEXT_COMMIT, InputMsg.TEXT_DELETE, InputMsg.TEXT_EDITOR_ACTION
+            InputMsg.TOUCH_CANCEL, InputMsg.KEY_EVENT, InputMsg.TEXT_COMMIT, InputMsg.TEXT_DELETE,
+            InputMsg.TEXT_EDITOR_ACTION,
         )
         assertEquals(inputValues.size, inputValues.toSet().size)
 
@@ -162,7 +164,7 @@ class TextInputCodecTest {
             ControlMsg.GO_BACK, ControlMsg.GO_RECENT, ControlMsg.APP_STARTED, ControlMsg.APP_STOPPED,
             ControlMsg.VD_STACK_EMPTY, ControlMsg.VD_SERVER_READY, ControlMsg.APP_UNINSTALL,
             ControlMsg.APP_INFO, ControlMsg.VD_PORTS_BOUND, ControlMsg.SET_DISPLAY_POWER,
-            ControlMsg.REQUEST_SYNC_FRAME, ControlMsg.REQUEST_DISPLAY_HEAL, ControlMsg.TEXT_INPUT_STATE
+            ControlMsg.REQUEST_SYNC_FRAME, ControlMsg.REQUEST_DISPLAY_HEAL, ControlMsg.TEXT_INPUT_STATE,
         )
         assertEquals(controlValues.size, controlValues.toSet().size)
 

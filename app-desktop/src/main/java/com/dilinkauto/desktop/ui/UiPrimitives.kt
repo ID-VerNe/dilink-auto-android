@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -561,6 +562,85 @@ internal fun ActionButton(
                 color = textColor,
                 fontSize = 13.sp,
                 fontWeight = if (primary) FontWeight.SemiBold else FontWeight.Medium,
+            ),
+        )
+    }
+}
+
+/**
+ * 无 material 依赖的可选筛选芯片原语：未选态采用 `Palette.Border`（在 `Backdrop` 上 4.65:1），
+ * 选中态采用 `Palette.PrimaryContainer` / `Palette.OnPrimaryContainer`，带焦点环、
+ * `Role.Tab` 语义与 `defaultMinSize` 以支持 200% 字体缩放（WCAG 2.2 SC 1.4.11 / SC 1.4.4）。
+ */
+@Suppress("FunctionNaming")
+@Composable
+internal fun SelectableChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(8.dp)
+    val bgColor = if (selected) Palette.PrimaryContainer else Palette.Button
+    val textColor = if (selected) Palette.OnPrimaryContainer else Palette.TextDim
+    Box(
+        modifier = modifier
+            .defaultMinSize(minHeight = 32.dp)
+            .accessibleFocusRing(shape, showInnerGap = selected)
+            .clip(shape)
+            .background(bgColor)
+            .then(if (selected) Modifier else Modifier.border(1.dp, Palette.Border, shape))
+            .selectable(
+                selected = selected,
+                role = Role.Tab,
+                onClick = onClick,
+            )
+            .padding(horizontal = 14.dp, vertical = 7.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        BasicText(
+            text = label,
+            style = TextStyle(
+                color = textColor,
+                fontSize = 12.sp,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            ),
+        )
+    }
+}
+
+/**
+ * 无 material 依赖的图标操作按钮原语：采用 `Palette.Border`（在 `SurfaceLow` 上 4.27:1）、
+ * 焦点环、必填 `contentDescription`、`Role.Button` 语义，并使用 `defaultMinSize(28.dp, 28.dp)`
+ * 配合内边距替代固定 `.size(28.dp)`，防止 200% 字体缩放裁切（WCAG 2.2 SC 1.4.11 / SC 1.4.4）。
+ */
+@Suppress("FunctionNaming")
+@Composable
+internal fun IconActionButton(
+    glyph: String,
+    contentDescription: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(6.dp)
+    Box(
+        modifier = modifier
+            .defaultMinSize(minWidth = 28.dp, minHeight = 28.dp)
+            .accessibleFocusRing(shape)
+            .clip(shape)
+            .background(Palette.Button)
+            .border(1.dp, Palette.Border, shape)
+            .semantics { this.contentDescription = contentDescription }
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 6.dp, vertical = 4.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        BasicText(
+            text = glyph,
+            style = TextStyle(
+                color = Palette.Text,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium,
             ),
         )
     }

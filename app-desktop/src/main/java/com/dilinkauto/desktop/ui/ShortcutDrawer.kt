@@ -4,7 +4,6 @@ package com.dilinkauto.desktop.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,7 +12,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -23,8 +21,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -138,7 +134,6 @@ internal fun ShortcutDrawer(
 
 @Composable
 private fun ShortcutDrawerHeader(onClose: () -> Unit) {
-    val closeShape = RoundedCornerShape(6.dp)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -155,26 +150,11 @@ private fun ShortcutDrawerHeader(onClose: () -> Unit) {
             ),
             modifier = Modifier.semantics { heading() },
         )
-        Box(
-            modifier = Modifier
-                .size(28.dp)
-                .accessibleFocusRing(closeShape)
-                .clip(closeShape)
-                .background(Palette.Button)
-                .border(1.dp, Palette.Divider, closeShape)
-                .semantics { contentDescription = "关闭快捷键面板" }
-                .clickable(role = Role.Button, onClick = onClose),
-            contentAlignment = Alignment.Center,
-        ) {
-            BasicText(
-                text = "✕",
-                style = TextStyle(
-                    color = Palette.Text,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium,
-                ),
-            )
-        }
+        IconActionButton(
+            glyph = "✕",
+            contentDescription = "关闭快捷键面板",
+            onClick = onClose,
+        )
     }
 }
 
