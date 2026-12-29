@@ -214,17 +214,15 @@ internal class VirtualDisplayCreator(
     }
 
     @Suppress("TooGenericExceptionCaught", "SpreadOperator")
-    private fun tryInvokeVd(method: Method, target: Any, args: Array<Any?>, tag: String): VirtualDisplay? {
-        return try {
-            method.isAccessible = true
-            method.invoke(target, *args) as? VirtualDisplay
-        } catch (e: Exception) {
-            log("$tag overload(${args.size} 参) 调用失败: ${e.describe()}")
-            null
-        } catch (t: LinkageError) {
-            log("$tag overload(${args.size} 参) LinkageError: ${t.describe()}")
-            null
-        }
+    private fun tryInvokeVd(method: Method, target: Any, args: Array<Any?>, tag: String): VirtualDisplay? = try {
+        method.isAccessible = true
+        method.invoke(target, *args) as? VirtualDisplay
+    } catch (e: Exception) {
+        log("$tag overload(${args.size} 参) 调用失败: ${e.describe()}")
+        null
+    } catch (t: LinkageError) {
+        log("$tag overload(${args.size} 参) LinkageError: ${t.describe()}")
+        null
     }
 
     private fun onVdCreated(vd: VirtualDisplay, via: String) {

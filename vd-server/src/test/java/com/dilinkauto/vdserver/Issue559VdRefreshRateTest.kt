@@ -6,8 +6,6 @@ import android.hardware.display.VirtualDisplayConfig
 import android.media.projection.MediaProjection
 import android.os.Handler
 import android.view.Surface
-import java.lang.reflect.Method
-import java.util.concurrent.Executor
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -15,6 +13,8 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.lang.reflect.Method
+import java.util.concurrent.Executor
 
 /**
  * issue #559 红基线测试（纯 JVM）：VD 刷新率建屏 overload 选择与实测刷新率日志口径。
