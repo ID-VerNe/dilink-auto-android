@@ -1178,32 +1178,32 @@ class ConnectionService : Service() {
             val allowedPackages = appListBuilder.allowedPackages().orEmpty()
             val localJarFile = java.io.File(filesDir, VdDeploy.JAR_NAME)
             val retry = newShizukuWaitRetry()
-            val result = retry.run { attempt ->
-                // 先探就绪：未就绪时不调用部署，避免每轮打一条误导性的暂存失败日志。
-                if (!ShizukuManager.checkPermission()) return@run ShizukuWaitRetry.Step.WAIT_AND_RETRY
-
-                val outcome = ShizukuVdDeployer.deploy(
-                    carWidth = carWidth,
-                    carHeight = carHeight,
-                    vdWidth = vdWidth,
-                    vdHeight = vdHeight,
-                    dpi = dpi,
-                    targetFps = targetFps,
-                    targetBitrate = targetBitrate,
-                    carHost = controlConnection?.remoteAddress ?: VdDeployArgs.CAR_HOST_ANY,
-                    allowedPackages = allowedPackages,
-                    dpiSource = dpiSource,
-                    expectedSha256 = jarSha256,
-                    localJarFile = localJarFile,
-                    authToken = authToken,
-                    lifecycleTokenHex = lifecycleTokenHex,
-                )
-                if (outcome == null || !outcome.launched) {
-                    return@run handleShizukuDeployFailure(outcome, attempt)
-                }
-                onShizukuDeployLaunched(outcome, vdWidth, vdHeight, dpi, jarSha256)
-                ShizukuWaitRetry.Step.SUCCESS
-            }
+            val result = runShizukuDeployLoop(
+                retry = retry,
+                isDeployReady = { ShizukuManager.isDeployReady() },
+                deploy = {
+                    ShizukuVdDeployer.deploy(
+                        carWidth = carWidth,
+                        carHeight = carHeight,
+                        vdWidth = vdWidth,
+                        vdHeight = vdHeight,
+                        dpi = dpi,
+                        targetFps = targetFps,
+                        targetBitrate = targetBitrate,
+                        carHost = controlConnection?.remoteAddress ?: VdDeployArgs.CAR_HOST_ANY,
+                        allowedPackages = allowedPackages,
+                        dpiSource = dpiSource,
+                        expectedSha256 = jarSha256,
+                        localJarFile = localJarFile,
+                        authToken = authToken,
+                        lifecycleTokenHex = lifecycleTokenHex,
+                    )
+                },
+                onDeployFailure = { outcome, attempt -> handleShizukuDeployFailure(outcome, attempt) },
+                onLaunched = { outcome ->
+                    onShizukuDeployLaunched(outcome, vdWidth, vdHeight, dpi, jarSha256)
+                },
+            )
             if (result is ShizukuWaitRetry.Result.WaitBudgetExhausted) {
                 FileLog.e(
                     TAG,
@@ -1241,7 +1241,8 @@ class ConnectionService : Service() {
      * 交给 [ShizukuWaitRetry] 退避后重试。
      */
     private fun handleShizukuDeployFailure(outcome: VdDeployOutcome?, attempt: Int): ShizukuWaitRetry.Step {
-        val step = shizukuFailureStep(ShizukuManager.checkPermission())
+        // 短路顺序：binder 不可 ping 时不调 checkPermission()，避免把缓存权限重新刷回 isAvailable=true。
+        val step = shizukuFailureStep(ShizukuManager.isBinderAlive() && ShizukuManager.checkPermission())
         if (step == ShizukuWaitRetry.Step.FAIL_CLOSED) {
             val message = if (outcome == null) {
                 "Shizuku VD server staging/verification/auth failed — tearing down (fail-closed)"
