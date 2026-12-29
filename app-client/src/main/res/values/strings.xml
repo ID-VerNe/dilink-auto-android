@@ -14,7 +14,7 @@
     <string name="notification_connected">Connected to car</string>
     <string name="notification_waiting">Waiting for car connection…</string>
     <string name="notification_streaming_hidden">Streaming · Phone screen hidden (double-tap to show)</string>
-    <string name="notification_streaming_shown">Streaming · Phone screen visible</string>
+    <string name="notification_streaming_shown">Streaming · Phone screen visible (auto-hides after 30s of inactivity)</string>
     <string name="accessibility_description">DiLink Auto uses accessibility to forward touch events from the car display to your phone.</string>
 
     <!-- Main Screen -->
@@ -38,12 +38,8 @@
     <!-- Settings -->
     <string name="settings_title">Settings</string>
     <string name="settings_permissions">Permissions</string>
-    <string name="perm_all_files">All Files Access</string>
-    <string name="perm_all_files_granted">Needed to deploy the virtual display server</string>
     <string name="perm_battery">Battery Optimization</string>
     <string name="perm_battery_granted">Keeps streaming alive when screen is off</string>
-    <string name="perm_accessibility">Accessibility Service</string>
-    <string name="perm_accessibility_granted">Enables car touchscreen control</string>
     <string name="perm_granted">Granted</string>
     <string name="perm_usb_debugging">USB Debugging</string>
     <string name="perm_usb_desc">Required on both phone and car</string>
@@ -70,12 +66,8 @@
     <!-- Onboarding -->
     <string name="onboarding_welcome_title">Welcome to DiLink-Auto</string>
     <string name="onboarding_welcome_desc">Use your phone apps on your car\'s built-in screen. Let\'s set up a few permissions to make everything work.</string>
-    <string name="onboarding_files_title">All Files Access</string>
-    <string name="onboarding_files_desc">Deploys the virtual display server to your phone\'s storage. Without this, the car can\'t start screen mirroring.</string>
     <string name="onboarding_battery_title">Battery Optimization</string>
     <string name="onboarding_battery_desc">Keeps the connection alive when your screen is off. Without this, streaming stops whenever your phone sleeps.</string>
-    <string name="onboarding_accessibility_title">Accessibility Service</string>
-    <string name="onboarding_accessibility_desc">Lets the car\'s touchscreen control your phone. Without this, you\'ll see the screen but can\'t tap anything.</string>
     <string name="onboarding_notifications_title">Notifications</string>
     <string name="onboarding_notifications_desc">Shows foreground controls for Stop and Show/Hide phone screen while streaming.</string>
     <string name="onboarding_car_setup_title">Before You Connect</string>
@@ -109,7 +101,7 @@
 
     <!-- Samsung-Specific Warnings -->
     <string name="samsung_warning_title">Samsung Device Detected</string>
-    <string name="samsung_warning_desc">Samsung One UI requires extra setup: disable Auto Blocker (blocks USB ADB), grant Unrestricted battery, and allow All Files Access. See Settings for details.</string>
+    <string name="samsung_warning_desc">Samsung One UI requires extra setup: disable Auto Blocker (blocks USB ADB) and grant Unrestricted battery. See Settings for details.</string>
     <string name="samsung_settings_guide">Samsung Setup Guide</string>
 
     <!-- Settings Sections -->
@@ -131,7 +123,7 @@
     <string name="allowlist_empty">No apps selected — the car home screen will be empty.</string>
     <string name="allowlist_no_match">No apps match “%1$s”</string>
     <string name="log_enabled">Diagnostic logs</string>
-    <string name="log_enabled_desc">Write logs to file for troubleshooting. Disable for better performance.</string>
+    <string name="log_enabled_desc">Save diagnostic logs to app-private storage for troubleshooting (no extra permission required). Disable for better performance.</string>
 
     <!-- Install on Car Status -->
     <string name="car_install_status_searching">Searching for car</string>
@@ -166,7 +158,14 @@
     <string name="phone_screen_visible_title">Phone screen is visible</string>
     <string name="phone_screen_visible_desc">Mirroring is active. Hiding only covers this screen; it does not end the session.</string>
     <string name="phone_screen_hide">Hide phone screen</string>
-    <string name="phone_screen_visible_hint">Hidden screens can be revealed by double-tapping the black screen.</string>
+    <string name="phone_screen_keep_visible">Keep visible</string>
+    <string name="phone_screen_auto_hide_title">Auto-hide phone screen while streaming</string>
+    <string name="phone_screen_auto_hide_desc">Re-covers the phone screen after 30s of inactivity once revealed. Turn off to keep it visible until hidden manually.</string>
+    <string name="phone_screen_auto_hide_countdown">Hiding again in %1$ds</string>
+    <string name="phone_screen_auto_hide_paused">Auto-hide paused for this reveal</string>
+    <string name="phone_screen_auto_hide_disabled">Auto-hide is off in Settings</string>
+    <string name="phone_screen_auto_hide_reset_hint">Touch resets timer</string>
+    <string name="phone_screen_visible_hint">Automatically re-hides after 30s of inactivity. Double-tap the black screen to show it again.</string>
     <string name="phone_screen_mask_hint">Phone screen hidden · Double-tap to show</string>
     <string name="phone_screen_mask_reveal_a11y">Phone screen hidden. Double-tap to show the phone screen.</string>
 
@@ -233,7 +232,7 @@
     <string name="perm_notifications">Notifications</string>
     <string name="perm_notifications_desc">Shows foreground controls while streaming</string>
     <string name="perm_missing_state">Not granted</string>
-    <string name="samsung_guide_subtitle">One UI Auto Blocker, battery, and storage steps</string>
+    <string name="samsung_guide_subtitle">One UI Auto Blocker and battery steps</string>
     <string name="samsung_guide_expanded_state">Expanded</string>
     <string name="samsung_guide_collapsed_state">Collapsed</string>
     <string name="samsung_guide_step_autoblocker_title">1. Disable Auto Blocker</string>
@@ -242,7 +241,4 @@
     <string name="samsung_guide_step_battery_title">2. Grant Unrestricted battery</string>
     <string name="samsung_guide_step_battery_desc">Set DiLink Auto battery usage to Unrestricted so One UI does not stop streaming when the screen turns off.</string>
     <string name="samsung_guide_open_battery">Open Battery Settings</string>
-    <string name="samsung_guide_step_storage_title">3. Review All Files Access</string>
-    <string name="samsung_guide_step_storage_desc">Verify All Files Access in Special app access if legacy storage deployment is needed on your One UI build.</string>
-    <string name="samsung_guide_open_storage">Open All Files Access</string>
 </resources>

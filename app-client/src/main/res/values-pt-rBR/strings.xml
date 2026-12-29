@@ -31,12 +31,8 @@
     <!-- Settings -->
     <string name="settings_title">Configurações</string>
     <string name="settings_permissions">Permissões</string>
-    <string name="perm_all_files">Acesso a Todos os Arquivos</string>
-    <string name="perm_all_files_granted">Necessário para implantar o servidor de display virtual</string>
     <string name="perm_battery">Otimização de Bateria</string>
     <string name="perm_battery_granted">Mantém a transmissão ativa com a tela desligada</string>
-    <string name="perm_accessibility">Serviço de Acessibilidade</string>
-    <string name="perm_accessibility_granted">Permite o controle por toque do carro</string>
     <string name="perm_granted">Concedido</string>
     <string name="perm_usb_debugging">Depuração USB</string>
     <string name="perm_usb_desc">Necessário no telefone e no carro</string>
@@ -62,12 +58,8 @@
     <!-- Onboarding -->
     <string name="onboarding_welcome_title">Bem-vindo ao DiLink-Auto</string>
     <string name="onboarding_welcome_desc">Use os apps do seu telefone na tela do carro. Vamos configurar algumas permissões para tudo funcionar.</string>
-    <string name="onboarding_files_title">Acesso a Todos os Arquivos</string>
-    <string name="onboarding_files_desc">Implanta o servidor de display virtual no armazenamento do telefone. Sem isso, o carro não pode iniciar o espelhamento.</string>
     <string name="onboarding_battery_title">Otimização de Bateria</string>
     <string name="onboarding_battery_desc">Mantém a conexão ativa com a tela desligada. Sem isso, a transmissão para quando o telefone dorme.</string>
-    <string name="onboarding_accessibility_title">Serviço de Acessibilidade</string>
-    <string name="onboarding_accessibility_desc">Permite que a tela do carro controle seu telefone. Sem isso, você verá a tela mas não poderá tocar.</string>
     <string name="onboarding_notifications_title">Notificações</string>
     <string name="onboarding_notifications_desc">Exibe os controles em primeiro plano para Parar e Mostrar/Ocultar a tela do telefone durante a transmissão.</string>
     <string name="onboarding_car_setup_title">Antes de Conectar</string>
@@ -101,7 +93,7 @@
 
     <!-- Samsung-Specific Warnings -->
     <string name="samsung_warning_title">Dispositivo Samsung Detectado</string>
-    <string name="samsung_warning_desc">Samsung One UI requer configuração extra: desabilite o Auto Blocker (bloqueia USB ADB), conceda bateria Irrestrita e permita Acesso a Todos os Arquivos. Veja Configurações para detalhes.</string>
+    <string name="samsung_warning_desc">O Samsung One UI exige configuração extra: desative o Bloqueador Automático (bloqueia USB ADB) e defina a bateria como Sem restrições. Veja em Configurações.</string>
     <string name="samsung_settings_guide">Guia de Configuração Samsung</string>
 
     <!-- Settings Sections -->
@@ -161,17 +153,17 @@
     <string name="action_cancel">Cancelar</string>
     <string name="allowlist_no_match">Nenhum aplicativo corresponde a “%1$s”</string>
     <string name="log_enabled">Logs de diagnóstico</string>
-    <string name="log_enabled_desc">Gravar logs em arquivo para solução de problemas. Desative para melhor desempenho.</string>
+    <string name="log_enabled_desc">Salvar logs de diagnóstico no armazenamento privado do app (sem permissão extra). Desative para melhor desempenho.</string>
 
     <!-- Phone screen black mask (issue #338) -->
     <string name="notification_streaming_hidden">Transmissão · Tela do celular oculta (toque duas vezes para mostrar)</string>
-    <string name="notification_streaming_shown">Transmissão · Tela do celular visível</string>
+    <string name="notification_streaming_shown">Transmitindo · Tela do celular visível (oculta após 30s de inatividade)</string>
     <string name="notification_action_show_screen">Mostrar tela do celular</string>
     <string name="notification_action_hide_screen">Ocultar tela do celular</string>
     <string name="phone_screen_visible_title">A tela do celular está visível</string>
     <string name="phone_screen_visible_desc">A transmissão está ativa. Ocultar cobre apenas esta tela; não encerra a sessão.</string>
     <string name="phone_screen_hide">Ocultar tela do celular</string>
-    <string name="phone_screen_visible_hint">Telas ocultas podem ser reveladas tocando duas vezes na tela preta.</string>
+    <string name="phone_screen_visible_hint">Oculta automaticamente após 30s de inatividade. Toque duas vezes na tela preta para mostrar novamente.</string>
     <string name="phone_screen_mask_hint">Tela do celular oculta · Toque duas vezes para mostrar</string>
     <string name="phone_screen_mask_reveal_a11y">Tela do celular oculta. Toque duas vezes para mostrar a tela do celular.</string>
 
@@ -229,7 +221,7 @@
     <string name="perm_notifications">Notificações</string>
     <string name="perm_notifications_desc">Exibe controles em primeiro plano durante o espelhamento</string>
     <string name="perm_missing_state">Não concedida</string>
-    <string name="samsung_guide_subtitle">Etapas do One UI para Bloqueador Automático, bateria e armazenamento</string>
+    <string name="samsung_guide_subtitle">Passos do Bloqueador Automático e bateria na One UI</string>
     <string name="samsung_guide_expanded_state">Expandido</string>
     <string name="samsung_guide_collapsed_state">Recolhido</string>
     <string name="samsung_guide_step_autoblocker_title">1. Desativar o Bloqueador Automático</string>
@@ -238,7 +230,11 @@
     <string name="samsung_guide_step_battery_title">2. Conceder bateria Sem restrições</string>
     <string name="samsung_guide_step_battery_desc">Defina a bateria do DiLink Auto como Sem restrições para o One UI não interromper com a tela desligada.</string>
     <string name="samsung_guide_open_battery">Abrir configurações de bateria</string>
-    <string name="samsung_guide_step_storage_title">3. Revisar Acesso a todos os arquivos</string>
-    <string name="samsung_guide_step_storage_desc">Verifique o Acesso a todos os arquivos em Acesso especial se a sua versão do One UI precisar.</string>
-    <string name="samsung_guide_open_storage">Abrir Acesso a todos os arquivos</string>
+    <string name="phone_screen_keep_visible">Manter visível</string>
+    <string name="phone_screen_auto_hide_title">Ocultar tela do celular automaticamente ao transmitir</string>
+    <string name="phone_screen_auto_hide_desc">Cobre a tela do celular novamente após 30s de inatividade ao exibir. Desative para mantê-la visível até ocultar manualmente.</string>
+    <string name="phone_screen_auto_hide_countdown">Ocultando novamente em %1$ds</string>
+    <string name="phone_screen_auto_hide_paused">Ocultação automática pausada nesta exibição</string>
+    <string name="phone_screen_auto_hide_disabled">Ocultação automática desativada nas Configurações</string>
+    <string name="phone_screen_auto_hide_reset_hint">Tocar reinicia o tempo</string>
 </resources>

@@ -81,33 +81,46 @@ internal class LogArchiver(
      * @return the archive, or null on failure.
      */
     fun zip(extraFiles: List<File> = emptyList()): File? = try {
-        val zipFile = File(logDir, ZIP_NAME)
-        ZipOutputStream(BufferedOutputStream(FileOutputStream(zipFile))).use { zos ->
-            val logFiles = logDir.listFiles { f -> f.name.endsWith(".log") } ?: emptyArray()
-            for (file in logFiles) {
-                zos.putNextEntry(ZipEntry(file.name))
-                file.inputStream().use { it.copyTo(zos) }
-                zos.closeEntry()
+        val logFiles = logDir.listFiles { f -> f.isFile && f.name.endsWith(".log") } ?: emptyArray()
+        val readableExtras = extraFiles.filter { it.exists() && it.isFile && it.canRead() }
+        if (logFiles.isEmpty() && readableExtras.isEmpty()) {
+            null
+        } else {
+            if (!logDir.exists()) logDir.mkdirs()
+            val zipFile = File(logDir, ZIP_NAME)
+            ZipOutputStream(BufferedOutputStream(FileOutputStream(zipFile))).use { zos ->
+                val staged = mutableSetOf<String>()
+                for (file in logFiles) {
+                    if (staged.add(file.absolutePath)) {
+                        appendFileToZip(zos, file)
+                    }
+                }
+                // 无 MANAGE_EXTERNAL_STORAGE 时，外部共享目录的 vd-server.log 可能不可读；
+                // 逐个校验并捕获异常跳过，确保应用私有日志仍可正常打包分享。
+                for (file in readableExtras) {
+                    if (staged.add(file.absolutePath)) {
+                        appendFileToZip(zos, file)
+                    }
+                }
             }
-            // The vd-server log used to live in the shell's own dir, outside
-            // logDir. It now resolves to VdDeploy.LOG_PATH (audit A-L23) —
-            // which is inside logDir, so the scan above already staged it.
-            // Adding it again as an extra would throw ZipException
-            // ("duplicate entry") and fail the whole share; track what is
-            // staged and skip duplicates instead.
-            val staged = logFiles.mapTo(mutableSetOf()) { it.absolutePath }
-            for (file in extraFiles) {
-                if (!file.exists()) continue
-                if (!staged.add(file.absolutePath)) continue
-                zos.putNextEntry(ZipEntry(file.name))
-                file.inputStream().use { it.copyTo(zos) }
-                zos.closeEntry()
-            }
+            zipFile
         }
-        zipFile
     } catch (e: Exception) {
         Log.e(TAG, "Failed to zip logs: ${e.message}")
         null
+    }
+
+    private fun appendFileToZip(zos: ZipOutputStream, file: File) {
+        try {
+            // 先打开输入流再写入 ZipEntry，避免不可读文件在压缩包里留下空条目。
+            file.inputStream().use { input ->
+                zos.putNextEntry(ZipEntry(file.name))
+                input.copyTo(zos)
+                zos.closeEntry()
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Skipping unreadable log file ${file.name}: ${e.message}")
+        }
     }
 
     companion object {

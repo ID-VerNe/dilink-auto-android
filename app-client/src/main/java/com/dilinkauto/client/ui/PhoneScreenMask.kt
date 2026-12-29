@@ -16,8 +16,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
@@ -27,12 +29,15 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.invisibleToUser
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -128,6 +133,43 @@ fun PhoneScreenMask(onReveal: () -> Unit) {
                 textAlign = TextAlign.Center,
             )
         }
+    }
+}
+
+/**
+ * 黑遮罩下方的底层页面容器：遮罩开启时保留子树挂载（不丢失搜索词、滚动位置与弹窗状态），
+ * 同时阻断底层指针事件、键盘焦点进入与 TalkBack 无障碍遍历，避免隐藏层被误操作或误朗读。
+ */
+@OptIn(ExperimentalComposeUiApi::class)
+@Suppress("FunctionNaming")
+@Composable
+internal fun MaskedUnderlyingLayer(
+    masked: Boolean,
+    content: @Composable () -> Unit,
+) {
+    val isolationModifier = if (masked) {
+        Modifier
+            .fillMaxSize()
+            .focusProperties {
+                canFocus = false
+                enter = { FocusRequester.Cancel }
+            }
+            .clearAndSetSemantics {
+                invisibleToUser()
+            }
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        event.changes.forEach { it.consume() }
+                    }
+                }
+            }
+    } else {
+        Modifier.fillMaxSize()
+    }
+    Box(modifier = isolationModifier) {
+        content()
     }
 }
 

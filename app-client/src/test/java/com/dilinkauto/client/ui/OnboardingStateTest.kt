@@ -17,17 +17,15 @@ class OnboardingStateTest {
 
         val expected = listOf(
             OnboardingStepId.WELCOME,
-            OnboardingStepId.ALL_FILES,
             OnboardingStepId.BATTERY,
-            OnboardingStepId.ACCESSIBILITY,
             OnboardingStepId.NOTIFICATIONS,
             OnboardingStepId.CAR_SETUP,
             OnboardingStepId.DONE,
         )
         assertEquals(expected, steps33)
         assertEquals(expected, steps34)
-        assertEquals(7, steps33.size)
-        assertEquals(5, steps33.indexOf(OnboardingStepId.CAR_SETUP))
+        assertEquals(5, steps33.size)
+        assertEquals(3, steps33.indexOf(OnboardingStepId.CAR_SETUP))
     }
 
     @Test
@@ -37,17 +35,15 @@ class OnboardingStateTest {
 
         val expected = listOf(
             OnboardingStepId.WELCOME,
-            OnboardingStepId.ALL_FILES,
             OnboardingStepId.BATTERY,
-            OnboardingStepId.ACCESSIBILITY,
             OnboardingStepId.CAR_SETUP,
             OnboardingStepId.DONE,
         )
         assertEquals(expected, steps29)
         assertEquals(expected, steps32)
         assertFalse(steps32.contains(OnboardingStepId.NOTIFICATIONS))
-        assertEquals(6, steps32.size)
-        assertEquals(4, steps32.indexOf(OnboardingStepId.CAR_SETUP))
+        assertEquals(4, steps32.size)
+        assertEquals(2, steps32.indexOf(OnboardingStepId.CAR_SETUP))
     }
 
     @Test
@@ -81,12 +77,12 @@ class OnboardingStateTest {
     @Test
     fun `clampStep keeps restored step within valid bounds`() {
         val tooHigh = OnboardingState(initialStep = 6)
-        tooHigh.clampStep(lastStepIndex = 5)
-        assertEquals(5, tooHigh.currentStep)
+        tooHigh.clampStep(lastStepIndex = 4)
+        assertEquals(4, tooHigh.currentStep)
 
         val negativeInit = OnboardingState(initialStep = -3)
         assertEquals(0, negativeInit.currentStep)
-        negativeInit.clampStep(lastStepIndex = 5)
+        negativeInit.clampStep(lastStepIndex = 4)
         assertEquals(0, negativeInit.currentStep)
     }
 
@@ -94,9 +90,7 @@ class OnboardingStateTest {
     fun `shouldAutoAdvance only fires for granted permission steps when not suppressed`() {
         val state = OnboardingState(initialStep = 2)
 
-        assertTrue(state.shouldAutoAdvance(OnboardingStepId.ALL_FILES, isGranted = true))
         assertTrue(state.shouldAutoAdvance(OnboardingStepId.BATTERY, isGranted = true))
-        assertTrue(state.shouldAutoAdvance(OnboardingStepId.ACCESSIBILITY, isGranted = true))
         assertTrue(state.shouldAutoAdvance(OnboardingStepId.NOTIFICATIONS, isGranted = true))
 
         assertFalse(state.shouldAutoAdvance(OnboardingStepId.BATTERY, isGranted = false))
@@ -106,10 +100,10 @@ class OnboardingStateTest {
 
         // 回退后抑制自动前进，避免用户退回已授权步骤后又被立刻跳走
         assertTrue(state.previous())
-        assertFalse(state.shouldAutoAdvance(OnboardingStepId.ALL_FILES, isGranted = true))
+        assertFalse(state.shouldAutoAdvance(OnboardingStepId.BATTERY, isGranted = true))
 
         // 用户主动点击授权后重新允许自动前进
         state.allowAutoAdvance()
-        assertTrue(state.shouldAutoAdvance(OnboardingStepId.ALL_FILES, isGranted = true))
+        assertTrue(state.shouldAutoAdvance(OnboardingStepId.BATTERY, isGranted = true))
     }
 }

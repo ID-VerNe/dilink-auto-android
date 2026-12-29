@@ -261,8 +261,11 @@ class ConnectionService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        FileLog.init(this)
         FileLog.loadEnabled(getSharedPreferences(AppPrefs.FILE_NAME, MODE_PRIVATE))
         FileLog.rotate() // Archive previous log, start fresh
+        phoneScreenRevealPolicy.setAutoHideEnabled(isPhoneScreenAutoHideEnabled())
+        publishPhoneScreenRevealState()
         // Clear stale static state from previous service instance
         activeConnection = null
         _serviceState.value = State.IDLE
@@ -577,6 +580,19 @@ class ConnectionService : Service() {
                 } else {
                     FileLog.i(TAG, "Phone screen mask action ignored: state=${_serviceState.value} hidden=$hidden")
                 }
+            }
+            ACTION_PHONE_SCREEN_USER_ACTIVITY -> {
+                reschedulePhoneScreenRevealAutoHide()
+            }
+            ACTION_HOLD_PHONE_SCREEN_VISIBLE -> {
+                holdPhoneScreenVisibleInternal()
+            }
+            ACTION_PHONE_SCREEN_AUTO_HIDE_CHANGED -> {
+                val enabled = intent.getBooleanExtra(
+                    EXTRA_PHONE_SCREEN_AUTO_HIDE,
+                    isPhoneScreenAutoHideEnabled(),
+                )
+                onPhoneScreenAutoHidePrefChanged(enabled)
             }
             // START_STICKY 的系统重启以 **intent=null** 重新投递 onStartCommand。
             // 此前没有 null 分支：AMS 重启进程后服务再也不会回到监听态（真机
@@ -1557,13 +1573,61 @@ class ConnectionService : Service() {
     }
 
     /**
-     * issue #529：调度手机侧显露（`phone_action`）的自动重新遮罩 —— 30s 后经同一
+     * issue #529：调度手机侧显露（`phone_action`）的自动重新遮罩 —— 30s 无交互后经同一
      * 单写入口写 `hidden=true (reveal_timeout)`（同步车机「Phone screen」开关与通知）。
-     * 每次新的显露重新计时，旧任务取消。
+     * 若设置页已关闭自动隐藏则跳过定时器；每次新的显露重新计时，旧任务取消。
      */
     private fun schedulePhoneScreenRevealAutoHide() {
         phoneScreenRevealJob?.cancel()
-        phoneScreenRevealPolicy.onPhoneReveal(SystemClock.elapsedRealtime())
+        phoneScreenRevealJob = null
+        val autoHideEnabled = isPhoneScreenAutoHideEnabled()
+        phoneScreenRevealPolicy.onPhoneReveal(
+            nowMs = SystemClock.elapsedRealtime(),
+            autoHideEnabled = autoHideEnabled,
+        )
+        publishPhoneScreenRevealState()
+        if (!autoHideEnabled) return
+        launchPhoneScreenRevealAutoHideTimer()
+    }
+
+    /** 显露期间收到用户触摸/输入/滚动时，重置 30 秒无操作倒计时并刷新 UI 截止时间。 */
+    private fun reschedulePhoneScreenRevealAutoHide() {
+        if (_serviceState.value != State.STREAMING || _phoneScreenHidden.value) return
+        if (!phoneScreenRevealPolicy.onUserInteraction(SystemClock.elapsedRealtime())) return
+        phoneScreenRevealJob?.cancel()
+        publishPhoneScreenRevealState()
+        launchPhoneScreenRevealAutoHideTimer()
+    }
+
+    /** 本次显露保持可见：取消当前自动隐藏定时器并置位单次保持标记。 */
+    private fun holdPhoneScreenVisibleInternal() {
+        if (_serviceState.value != State.STREAMING || _phoneScreenHidden.value) return
+        phoneScreenRevealJob?.cancel()
+        phoneScreenRevealJob = null
+        phoneScreenRevealPolicy.holdVisible()
+        publishPhoneScreenRevealState()
+        FileLog.i(TAG, "Phone screen auto-hide paused for current reveal")
+    }
+
+    /** 设置页切换自动隐藏偏好时同步策略：关闭立即取消当前定时器，开启且未保持则重新开始计时。 */
+    private fun onPhoneScreenAutoHidePrefChanged(enabled: Boolean) {
+        phoneScreenRevealPolicy.setAutoHideEnabled(enabled)
+        if (!enabled) {
+            phoneScreenRevealJob?.cancel()
+            phoneScreenRevealJob = null
+            publishPhoneScreenRevealState()
+        } else if (
+            _serviceState.value == State.STREAMING &&
+            !_phoneScreenHidden.value &&
+            !phoneScreenRevealPolicy.isHeld
+        ) {
+            schedulePhoneScreenRevealAutoHide()
+        } else {
+            publishPhoneScreenRevealState()
+        }
+    }
+
+    private fun launchPhoneScreenRevealAutoHideTimer() {
         phoneScreenRevealJob = serviceScope.launch {
             delay(PhoneScreenRevealPolicy.DEFAULT_REVEAL_AUTO_HIDE_MS)
             if (_serviceState.value == State.STREAMING &&
@@ -1575,11 +1639,20 @@ class ConnectionService : Service() {
         }
     }
 
+    private fun isPhoneScreenAutoHideEnabled(): Boolean =
+        getSharedPreferences(AppPrefs.FILE_NAME, MODE_PRIVATE)
+            .getBoolean(AppPrefs.PHONE_SCREEN_AUTO_HIDE, true)
+
+    private fun publishPhoneScreenRevealState() {
+        _phoneScreenRevealState.value = phoneScreenRevealPolicy.snapshot()
+    }
+
     /** issue #529：取消自动重新遮罩并复位策略（显式隐藏 / 非 STREAMING / 会话清理）。 */
     private fun cancelPhoneScreenRevealAutoHide() {
         phoneScreenRevealJob?.cancel()
         phoneScreenRevealJob = null
         phoneScreenRevealPolicy.reset()
+        publishPhoneScreenRevealState()
     }
 
     private fun acquireWakeLock() = notifier.acquireWakeLock()
@@ -1640,6 +1713,10 @@ class ConnectionService : Service() {
         /** issue #338：手机本地切换黑屏遮罩（来自 MainActivity 双击显示、通知动作、页面按钮）。 */
         const val ACTION_SET_PHONE_SCREEN = "com.dilinkauto.client.SET_PHONE_SCREEN"
         const val EXTRA_PHONE_SCREEN_HIDDEN = "com.dilinkauto.client.extra.PHONE_SCREEN_HIDDEN"
+        const val ACTION_PHONE_SCREEN_USER_ACTIVITY = "com.dilinkauto.client.PHONE_SCREEN_USER_ACTIVITY"
+        const val ACTION_HOLD_PHONE_SCREEN_VISIBLE = "com.dilinkauto.client.HOLD_PHONE_SCREEN_VISIBLE"
+        const val ACTION_PHONE_SCREEN_AUTO_HIDE_CHANGED = "com.dilinkauto.client.PHONE_SCREEN_AUTO_HIDE_CHANGED"
+        const val EXTRA_PHONE_SCREEN_AUTO_HIDE = "com.dilinkauto.client.extra.PHONE_SCREEN_AUTO_HIDE"
         const val NOTIFICATION_ID = 1001
 
         /** Propagate log toggle to car. Called from settings UI and onCreate. */
@@ -1668,6 +1745,10 @@ class ConnectionService : Service() {
         private val _phoneScreenHidden = MutableStateFlow(false)
         val phoneScreenHidden: StateFlow<Boolean> = _phoneScreenHidden.asStateFlow()
 
+        /** 临时显露期间的自动重新隐藏状态（开关、保持标记与倒计时截止时刻）。 */
+        private val _phoneScreenRevealState = MutableStateFlow(PhoneScreenRevealState())
+        val phoneScreenRevealState: StateFlow<PhoneScreenRevealState> = _phoneScreenRevealState.asStateFlow()
+
         /** 从手机侧（Activity/通知）请求隐藏或显示手机屏幕；只作用于当前 STREAMING 会话。 */
         fun setPhoneScreenHidden(context: Context, hidden: Boolean) {
             val intent = Intent(context, ConnectionService::class.java).apply {
@@ -1675,6 +1756,44 @@ class ConnectionService : Service() {
                 putExtra(EXTRA_PHONE_SCREEN_HIDDEN, hidden)
             }
             context.startService(intent)
+        }
+
+        /** 显露期间上报用户交互信号（由 MainActivity 节流调用），重置 30 秒无操作倒计时。 */
+        fun notifyPhoneScreenUserActivity(context: Context) {
+            if (_serviceState.value != State.STREAMING || _phoneScreenHidden.value) return
+            val intent = Intent(context, ConnectionService::class.java).apply {
+                action = ACTION_PHONE_SCREEN_USER_ACTIVITY
+            }
+            context.startService(intent)
+        }
+
+        /** 请求在本次显露期间保持手机屏幕可见（暂停 30 秒自动隐藏）。 */
+        fun holdPhoneScreenVisible(context: Context) {
+            if (_serviceState.value != State.STREAMING || _phoneScreenHidden.value) return
+            val intent = Intent(context, ConnectionService::class.java).apply {
+                action = ACTION_HOLD_PHONE_SCREEN_VISIBLE
+            }
+            context.startService(intent)
+        }
+
+        /** 更新设置页「自动重新隐藏手机屏幕」偏好，并在服务运行中立刻通知取消/重排定时器。 */
+        fun setPhoneScreenAutoHide(context: Context, enabled: Boolean) {
+            context.getSharedPreferences(AppPrefs.FILE_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean(AppPrefs.PHONE_SCREEN_AUTO_HIDE, enabled)
+                .apply()
+            val currentState = _phoneScreenRevealState.value
+            _phoneScreenRevealState.value = currentState.copy(
+                autoHideEnabled = enabled,
+                autoHideDeadlineElapsedMs = if (enabled) currentState.autoHideDeadlineElapsedMs else null,
+            )
+            if (_serviceState.value != State.IDLE) {
+                val intent = Intent(context, ConnectionService::class.java).apply {
+                    action = ACTION_PHONE_SCREEN_AUTO_HIDE_CHANGED
+                    putExtra(EXTRA_PHONE_SCREEN_AUTO_HIDE, enabled)
+                }
+                context.startService(intent)
+            }
         }
 
         private val _installStatusFlow = MutableStateFlow("")

@@ -4,19 +4,32 @@ import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Button
+import androidx.compose.material3.Text
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.dilinkauto.client.R
+import com.dilinkauto.client.service.PhoneScreenRevealState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -120,5 +133,106 @@ class PhoneScreenMaskTest {
         composeRule.runOnUiThread { otherFocusRequester.requestFocus() }
         composeRule.mainClock.advanceTimeBy(100L)
         composeRule.onNodeWithTag(PHONE_SCREEN_MASK_FOCUS_BORDER_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    fun `masked underlying layer preserves child state across mask toggles while hiding semantics when masked`() {
+        var maskedState by mutableStateOf(false)
+
+        composeRule.setContent {
+            DiLinkAutoTheme {
+                Box(Modifier.size(width = 320.dp, height = 480.dp)) {
+                    MaskedUnderlyingLayer(masked = maskedState) {
+                        var count by remember { mutableIntStateOf(0) }
+                        Button(onClick = { count++ }) {
+                            Text("Count: $count")
+                        }
+                    }
+                }
+            }
+        }
+
+        composeRule.onNodeWithText("Count: 0").assertIsDisplayed().performClick()
+        composeRule.onNodeWithText("Count: 1").assertIsDisplayed()
+
+        // 遮罩开启后底层语义被隔离，不可被无障碍或语义树直接触达
+        maskedState = true
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Count: 1").assertDoesNotExist()
+
+        // 遮罩关闭后底层状态完好保留（未因卸载而重置为 0）
+        maskedState = false
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Count: 1").assertIsDisplayed()
+    }
+
+    @Test
+    fun `phone screen visible card shows countdown and keep visible button without live region on tick`() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val now = android.os.SystemClock.elapsedRealtime()
+        var hideClicks = 0
+        var keepVisibleClicks = 0
+
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            DiLinkAutoTheme {
+                PhoneScreenVisibleCard(
+                    revealState = PhoneScreenRevealState(
+                        autoHideEnabled = true,
+                        heldVisible = false,
+                        autoHideDeadlineElapsedMs = now + 20_000L,
+                    ),
+                    onHidePhoneScreen = { hideClicks++ },
+                    onKeepPhoneScreenVisible = { keepVisibleClicks++ },
+                )
+            }
+        }
+        composeRule.mainClock.advanceTimeBy(100L)
+
+        val isPolite = SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite)
+        val hasNoLiveRegion = SemanticsMatcher.keyNotDefined(SemanticsProperties.LiveRegion)
+
+        composeRule.onNodeWithText(context.getString(R.string.phone_screen_visible_title))
+            .assertIsDisplayed()
+            .assert(isPolite)
+        composeRule.onNodeWithText(context.getString(R.string.phone_screen_auto_hide_reset_hint))
+            .assertIsDisplayed()
+            .assert(hasNoLiveRegion)
+
+        composeRule.onNodeWithText(context.getString(R.string.phone_screen_keep_visible))
+            .assertIsDisplayed()
+            .performClick()
+        assertEquals(1, keepVisibleClicks)
+
+        composeRule.onNodeWithText(context.getString(R.string.phone_screen_hide))
+            .assertIsDisplayed()
+            .performClick()
+        assertEquals(1, hideClicks)
+    }
+
+    @Test
+    fun `phone screen visible card shows paused and disabled states without keep visible button`() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        var state by mutableStateOf(
+            PhoneScreenRevealState(autoHideEnabled = true, heldVisible = true, autoHideDeadlineElapsedMs = null),
+        )
+
+        composeRule.setContent {
+            DiLinkAutoTheme {
+                PhoneScreenVisibleCard(
+                    revealState = state,
+                    onHidePhoneScreen = {},
+                    onKeepPhoneScreenVisible = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithText(context.getString(R.string.phone_screen_auto_hide_paused)).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.phone_screen_keep_visible)).assertDoesNotExist()
+
+        state = PhoneScreenRevealState(autoHideEnabled = false, heldVisible = false, autoHideDeadlineElapsedMs = null)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(context.getString(R.string.phone_screen_auto_hide_disabled)).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.phone_screen_keep_visible)).assertDoesNotExist()
     }
 }

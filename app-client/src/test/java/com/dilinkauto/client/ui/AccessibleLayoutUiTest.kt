@@ -128,9 +128,7 @@ class AccessibleLayoutUiTest {
                     Box(Modifier.size(width = 640.dp, height = 320.dp)) {
                         SettingsScreen(
                             onBack = {},
-                            onOpenAllFilesAccess = {},
                             onOpenBatteryExemption = {},
-                            onOpenAccessibility = {},
                             onOpenDeveloperOptions = {},
                             onOpenAllowlist = {},
                         )
