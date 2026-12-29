@@ -5,6 +5,7 @@ import java.awt.image.BufferedImage
 import java.io.ByteArrayInputStream
 import java.util.concurrent.ConcurrentHashMap
 import javax.imageio.ImageIO
+import javax.imageio.stream.MemoryCacheImageInputStream
 
 /**
  * 应用图标缓存（会话内内存缓存，包名 → 已解码位图）。
@@ -72,45 +73,38 @@ class AppIconStore(
         const val MAX_ICON_BYTES = AppIconLimits.MAX_ICON_BYTES
 
         /**
-         * 默认解码器：把 PNG 字节解成 [BufferedImage]。失败（或不合法）返回 null，
-         * 由调用方决定回退策略。
+         * 默认解码器：在单次纯内存 `ImageReader` 流程内完成 PNG header 尺寸校验与位图解码，
+         * 失败或不合法时返回 null，由调用方决定回退策略。
          *
-         * **先读 header 再解码**（audit D-M5）：[ImageIO.read] 本身没有任何尺寸
-         * 限额，所以先用 [ImageIO.createImageInputStream] + `ImageReader` 取宽高，
-         * 超限直接拒解码 —— 炸弹在分配位图**之前**就被挡住。
+         * 使用 [MemoryCacheImageInputStream] 避免默认磁盘缓存流在临时目录创建文件，
+         * 并在调用 `reader.read` 分配位图前先校验 [AppIconLimits.MAX_ICON_DIM]（audit D-M5）。
          */
         fun decodePng(png: ByteArray): BufferedImage? {
             if (png.size > AppIconLimits.MAX_ICON_BYTES) return null
-            val header = runCatching { readHeader(png) }.getOrNull() ?: return null
-            val (width, height) = header
-            // getWidth/getHeight 在 header 不完整时可能返回 -1：同样按"拒解码"处理
-            if (width <= 0 || height <= 0) return null
-            if (width > AppIconLimits.MAX_ICON_DIM || height > AppIconLimits.MAX_ICON_DIM) return null
-            return runCatching { ImageIO.read(ByteArrayInputStream(png)) }.getOrNull()
-        }
-
-        /**
-         * 读 PNG header 拿宽高；读不出来（格式不认识 / 文件过短）返回 null。
-         *
-         * 用 [ImageIO.getImageReaders] 逐个问"你能读这个吗"而不是按扩展名猜 ——
-         * 输入是网络字节，没有文件名可依。
-         */
-        private fun readHeader(png: ByteArray): Pair<Int, Int>? {
-            val stream = ImageIO.createImageInputStream(ByteArrayInputStream(png))
-                ?: return null
-            stream.use { input ->
-                val readers = ImageIO.getImageReaders(input)
-                if (!readers.hasNext()) return null
-                val reader = readers.next()
-                // ImageReader 不是 kotlin.io.use 的 Closeable（平台类型窄化问题），
-                // 用 try/finally + dispose() 显式收尾。
-                try {
-                    reader.input = input
-                    return reader.getWidth(0) to reader.getHeight(0)
-                } finally {
-                    runCatching { reader.dispose() }
+            return runCatching {
+                MemoryCacheImageInputStream(ByteArrayInputStream(png)).use { input ->
+                    val readers = ImageIO.getImageReaders(input)
+                    if (!readers.hasNext()) {
+                        null
+                    } else {
+                        val reader = readers.next()
+                        try {
+                            reader.setInput(input, true, true)
+                            val width = reader.getWidth(0)
+                            val height = reader.getHeight(0)
+                            val validDims = width in 1..AppIconLimits.MAX_ICON_DIM &&
+                                height in 1..AppIconLimits.MAX_ICON_DIM
+                            if (validDims) {
+                                reader.read(0, reader.defaultReadParam)
+                            } else {
+                                null
+                            }
+                        } finally {
+                            runCatching { reader.dispose() }
+                        }
+                    }
                 }
-            }
+            }.getOrNull()
         }
     }
 }

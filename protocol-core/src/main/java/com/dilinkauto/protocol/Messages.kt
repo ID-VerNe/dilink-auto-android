@@ -99,14 +99,14 @@ fun requireComponentName(component: String): String {
  * wrap negative through [java.nio.ByteBuffer.putShort] and desynchronise the
  * peer's parser. Fail loudly at the encoder instead.
  */
-private fun requireUtf8Prefix(value: String) {
-    val size = value.toByteArray(Charsets.UTF_8).size
-    require(size <= 0xFFFF) { "UTF-8 payload too long for a 16-bit prefix: $size" }
+private fun encodeUtf8Field(value: String): ByteArray {
+    val bytes = value.toByteArray(Charsets.UTF_8)
+    require(bytes.size <= 0xFFFF) { "UTF-8 payload too long for a 16-bit prefix: ${bytes.size}" }
+    return bytes
 }
 
-private fun ByteBuffer.putUtf8(value: String) {
-    requireUtf8Prefix(value)
-    val bytes = value.toByteArray(Charsets.UTF_8)
+private fun ByteBuffer.putUtf8Bytes(bytes: ByteArray) {
+    require(bytes.size <= 0xFFFF) { "UTF-8 payload too long for a 16-bit prefix: ${bytes.size}" }
     putShort(bytes.size.toShort())
     put(bytes)
 }
@@ -177,12 +177,12 @@ data class HandshakeRequest(
     val carWallAtHandshakeMs: Long = 0,
 ) {
     fun encode(): ByteArray {
-        val nameBytes = deviceName.toByteArray(Charsets.UTF_8)
-        val verNameBytes = appVersionName.toByteArray(Charsets.UTF_8)
+        val nameBytes = encodeUtf8Field(deviceName)
+        val verNameBytes = encodeUtf8Field(appVersionName)
         val buf = ByteBuffer.allocate(4 + 2 + nameBytes.size + 4 + 4 + 4 + 1 + 4 + 4 + 4 + 2 + verNameBytes.size + 4 + 4 + 4 + 8 + 8)
             .order(ByteOrder.BIG_ENDIAN)
         buf.putInt(protocolVersion)
-        buf.putUtf8(deviceName)
+        buf.putUtf8Bytes(nameBytes)
         buf.putInt(screenWidth)
         buf.putInt(screenHeight)
         buf.putInt(supportedFeatures)
@@ -190,7 +190,7 @@ data class HandshakeRequest(
         buf.putInt(screenDpi)
         buf.putInt(appVersionCode)
         buf.putInt(targetFps)
-        buf.putUtf8(appVersionName)
+        buf.putUtf8Bytes(verNameBytes)
         buf.putInt(dpiOverride)
         buf.putInt(bitrate)
         buf.putInt(vdAreaTier)
@@ -387,24 +387,28 @@ data class HandshakeResponse(
     val lifecycleToken: String = "",
 ) {
     fun encode(): ByteArray {
-        val nameBytes = deviceName.toByteArray(Charsets.UTF_8)
-        val jarPathBytes = vdServerJarPath.toByteArray(Charsets.UTF_8)
+        val nameBytes = encodeUtf8Field(deviceName)
+        val jarPathBytes = encodeUtf8Field(vdServerJarPath)
         val allowedCsv = VdDeployArgs.formatAllowedPackages(allowedPackages)
-        val allowedBytes = allowedCsv.toByteArray(Charsets.UTF_8)
+        val allowedBytes = encodeUtf8Field(allowedCsv)
         val jarShaBytes = if (vdServerJarSha256.isNotEmpty()) {
-            vdServerJarSha256.toByteArray(Charsets.UTF_8)
+            encodeUtf8Field(vdServerJarSha256)
         } else {
             ByteArray(0)
         }
         val authBytes = if (sessionAuthToken.isNotEmpty()) {
-            sessionAuthToken.toByteArray(Charsets.UTF_8)
+            encodeUtf8Field(sessionAuthToken)
         } else {
             ByteArray(0)
         }
         val normalizedLifecycleToken = VdLifecycle.decodeAuthTokenHex(lifecycleToken)
             ?.let { VdLifecycle.encodeAuthTokenHex(it) }
             .orEmpty()
-        val lifecycleBytes = normalizedLifecycleToken.toByteArray(Charsets.UTF_8)
+        val lifecycleBytes = if (normalizedLifecycleToken.isNotEmpty()) {
+            encodeUtf8Field(normalizedLifecycleToken)
+        } else {
+            ByteArray(0)
+        }
         // 所有尾字段均为空时完全不写尾字节（保持旧布局与截断测试）；只要任一非空就按固定顺序
         // 写出占位空串，避免前序字段缺失导致后续字段错位。
         val tailExtra = when {
@@ -420,25 +424,25 @@ data class HandshakeResponse(
         ).order(ByteOrder.BIG_ENDIAN)
         buf.putInt(protocolVersion)
         buf.put(if (accepted) 1.toByte() else 0.toByte())
-        buf.putUtf8(deviceName)
+        buf.putUtf8Bytes(nameBytes)
         buf.putInt(displayWidth)
         buf.putInt(displayHeight)
         buf.putInt(virtualDisplayId)
         buf.putInt(adbPort)
-        buf.putUtf8(vdServerJarPath)
+        buf.putUtf8Bytes(jarPathBytes)
         buf.put(connectionMethod)
         buf.putInt(vdDpi)
         buf.putInt(vdWidth)
         buf.putInt(vdHeight)
         buf.putInt(supportedFeatures)
-        buf.putUtf8(allowedCsv)
+        buf.putUtf8Bytes(allowedBytes)
         if (tailExtra > 0) {
-            buf.putUtf8(vdServerJarSha256)
+            buf.putUtf8Bytes(jarShaBytes)
             if (authBytes.isNotEmpty() || lifecycleBytes.isNotEmpty()) {
-                buf.putUtf8(sessionAuthToken)
+                buf.putUtf8Bytes(authBytes)
             }
             if (lifecycleBytes.isNotEmpty()) {
-                buf.putUtf8(normalizedLifecycleToken)
+                buf.putUtf8Bytes(lifecycleBytes)
             }
         }
         return buf.array()
@@ -614,28 +618,35 @@ enum class AppCategory(val id: Byte) {
 
 data class AppListMessage(val apps: List<AppInfo>) {
     fun encode(): ByteArray {
-        val appBuffers = apps.map { app ->
-            val pkgBytes = app.packageName.toByteArray(Charsets.UTF_8)
-            val nameBytes = app.appName.toByteArray(Charsets.UTF_8)
-            val iconBytes = app.iconPng
-            val hashBytes = app.iconHash.toByteArray(Charsets.UTF_8)
-            ByteBuffer.allocate(2 + pkgBytes.size + 2 + nameBytes.size + 1 + 4 + iconBytes.size + 2 + hashBytes.size)
-                .order(ByteOrder.BIG_ENDIAN)
-                .apply {
-                    putUtf8(app.packageName)
-                    putUtf8(app.appName)
-                    put(app.category.id)
-                    putInt(iconBytes.size)
-                    put(iconBytes)
-                    putUtf8(app.iconHash)
-                }
-                .array()
+        val count = apps.size
+        require(count <= 0xFFFF) { "AppList count too large for a 16-bit prefix: $count" }
+        val pkgBytesList = arrayOfNulls<ByteArray>(count)
+        val nameBytesList = arrayOfNulls<ByteArray>(count)
+        val hashBytesList = arrayOfNulls<ByteArray>(count)
+        var totalSize = 2L
+        for (i in 0 until count) {
+            val app = apps[i]
+            val pkgBytes = encodeUtf8Field(app.packageName)
+            val nameBytes = encodeUtf8Field(app.appName)
+            val hashBytes = encodeUtf8Field(app.iconHash)
+            pkgBytesList[i] = pkgBytes
+            nameBytesList[i] = nameBytes
+            hashBytesList[i] = hashBytes
+            totalSize += 2 + pkgBytes.size + 2 + nameBytes.size + 1 + 4 +
+                app.iconPng.size.toLong() + 2 + hashBytes.size
         }
-        val totalSize = 2 + appBuffers.sumOf { it.size }
-        require(apps.size <= 0xFFFF) { "AppList count too large for a 16-bit prefix: ${apps.size}" }
-        val buf = ByteBuffer.allocate(totalSize).order(ByteOrder.BIG_ENDIAN)
-        buf.putShort(apps.size.toShort())
-        appBuffers.forEach { buf.put(it) }
+        require(totalSize <= Int.MAX_VALUE) { "AppList payload too large: $totalSize bytes" }
+        val buf = ByteBuffer.allocate(totalSize.toInt()).order(ByteOrder.BIG_ENDIAN)
+        buf.putShort(count.toShort())
+        for (i in 0 until count) {
+            val app = apps[i]
+            buf.putUtf8Bytes(pkgBytesList[i]!!)
+            buf.putUtf8Bytes(nameBytesList[i]!!)
+            buf.put(app.category.id)
+            buf.putInt(app.iconPng.size)
+            buf.put(app.iconPng)
+            buf.putUtf8Bytes(hashBytesList[i]!!)
+        }
         return buf.array()
     }
 
@@ -681,14 +692,14 @@ data class MediaMetadata(
     val durationMs: Long,
 ) {
     fun encode(): ByteArray {
-        val titleBytes = title.toByteArray(Charsets.UTF_8)
-        val artistBytes = artist.toByteArray(Charsets.UTF_8)
-        val albumBytes = album.toByteArray(Charsets.UTF_8)
+        val titleBytes = encodeUtf8Field(title)
+        val artistBytes = encodeUtf8Field(artist)
+        val albumBytes = encodeUtf8Field(album)
         val totalSize = 2 + titleBytes.size + 2 + artistBytes.size + 2 + albumBytes.size + 8
         val buf = ByteBuffer.allocate(totalSize).order(ByteOrder.BIG_ENDIAN)
-        buf.putUtf8(title)
-        buf.putUtf8(artist)
-        buf.putUtf8(album)
+        buf.putUtf8Bytes(titleBytes)
+        buf.putUtf8Bytes(artistBytes)
+        buf.putUtf8Bytes(albumBytes)
         buf.putLong(durationMs)
         return buf.array()
     }
@@ -926,15 +937,15 @@ data class AppInfoDataMessage(
     val targetSdk: Int,
 ) {
     fun encode(): ByteArray {
-        val pkgBytes = packageName.toByteArray(Charsets.UTF_8)
-        val nameBytes = appName.toByteArray(Charsets.UTF_8)
-        val verBytes = versionName.toByteArray(Charsets.UTF_8)
+        val pkgBytes = encodeUtf8Field(packageName)
+        val nameBytes = encodeUtf8Field(appName)
+        val verBytes = encodeUtf8Field(versionName)
         val buf = ByteBuffer.allocate(
             2 + pkgBytes.size + 2 + nameBytes.size + 2 + verBytes.size + 8 + 8 + 4,
         ).order(ByteOrder.BIG_ENDIAN)
-        buf.putUtf8(packageName)
-        buf.putUtf8(appName)
-        buf.putUtf8(versionName)
+        buf.putUtf8Bytes(pkgBytes)
+        buf.putUtf8Bytes(nameBytes)
+        buf.putUtf8Bytes(verBytes)
         buf.putLong(versionCode)
         buf.putLong(installTime)
         buf.putInt(targetSdk)

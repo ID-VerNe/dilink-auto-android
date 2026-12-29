@@ -563,8 +563,11 @@ class ConnectionService : Service() {
                 installCarApp(explicitIp)
             }
             ACTION_ALLOWLIST_UPDATED -> {
-                // Allowlist screen changed the selection — re-send so the car grid updates live.
-                appListBuilder.sendAppList(controlConnection)
+                // Allowlist screen changed the selection — debounce bursts before rebuilding & sending.
+                appListBuilder.sendAppList(
+                    controlConnection,
+                    debounceMs = AppListBuilder.ALLOWLIST_DEBOUNCE_MS,
+                )
             }
             ACTION_SET_PHONE_SCREEN -> {
                 val hidden = intent.getBooleanExtra(EXTRA_PHONE_SCREEN_HIDDEN, true)

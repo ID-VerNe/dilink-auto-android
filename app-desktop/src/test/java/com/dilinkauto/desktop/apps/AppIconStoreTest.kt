@@ -5,7 +5,10 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.nio.file.Files
+import javax.imageio.ImageIO
 
 /** [AppIconStore] 单测：空图标沿用、解码失败不清旧、以及包名维度的增删。 */
 class AppIconStoreTest {
@@ -120,5 +123,61 @@ class AppIconStoreTest {
         // 关键是 decodePng 对超限字节直接返回 null 而不去解码
         assertNull(result)
         assertNull(store.put("com.example.padded", padded))
+    }
+
+    @Test
+    fun decodePng_createsZeroTempFilesWhenImageIoDiskCacheEnabled() {
+        val tempCacheDir = Files.createTempDirectory("dilink-imageio-cache").toFile()
+        val previousUseCache = ImageIO.getUseCache()
+        val previousCacheDir = ImageIO.getCacheDirectory()
+        try {
+            ImageIO.setUseCache(true)
+            ImageIO.setCacheDirectory(tempCacheDir)
+            assertTrue("测试前提：ImageIO 全局磁盘缓存保持开启", ImageIO.getUseCache())
+
+            val decoded = AppIconStore.decodePng(TestIcons.pngBytes(width = 64, height = 64))
+            assertNotNull(decoded)
+            assertEquals(64, decoded!!.width)
+            assertEquals(64, decoded.height)
+
+            val createdFiles = tempCacheDir.listFiles()?.toList().orEmpty()
+            assertTrue("单次内存解码不得在缓存目录创建临时文件，实际=$createdFiles", createdFiles.isEmpty())
+            assertTrue("decodePng 不得篡改全局 ImageIO.getUseCache 状态", ImageIO.getUseCache())
+        } finally {
+            ImageIO.setCacheDirectory(previousCacheDir)
+            ImageIO.setUseCache(previousUseCache)
+            tempCacheDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun decodePng_truncatedPixelDataAfterValidHeader_returnsNullAndKeepsPreviousIcon() {
+        val fullPng = TestIcons.pngBytes(width = 32, height = 32)
+        // 保留 PNG 签名与完整 IHDR（前 45 字节左右），截断后续 IDAT 像素流
+        val truncated = fullPng.copyOf(45)
+        assertNull("头部合法但像素截断的 PNG 必须返回 null", AppIconStore.decodePng(truncated))
+
+        val store = AppIconStore()
+        val existing = store.put("com.example.a", fullPng)
+        assertNotNull(existing)
+        assertSame("解码截断 PNG 失败时必须保留既有缓存图标", existing, store.put("com.example.a", truncated))
+    }
+
+    @Test
+    fun decodePng_hundredIconsSinglePassBenchmark() {
+        val icons = List(100) { idx ->
+            TestIcons.pngBytes(argb = (0xFF000000.toInt() or (idx * 257)), width = 128, height = 128)
+        }
+        // 预热
+        AppIconStore.decodePng(icons.first())
+
+        val startNs = System.nanoTime()
+        var decodedCount = 0
+        for (png in icons) {
+            if (AppIconStore.decodePng(png) != null) decodedCount++
+        }
+        val elapsedMs = (System.nanoTime() - startNs) / 1_000_000.0
+        println("[AppIconStoreTest] 100x 128x128 PNG single-pass decode: ${"%.2f".format(elapsedMs)} ms")
+        assertEquals(100, decodedCount)
     }
 }
