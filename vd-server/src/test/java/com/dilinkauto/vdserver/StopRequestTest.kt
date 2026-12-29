@@ -8,7 +8,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 import java.io.FileInputStream
+import java.nio.file.FileSystems
 import java.nio.file.Files
+import java.nio.file.attribute.PosixFilePermissions
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
@@ -69,7 +71,7 @@ class StopRequestTest {
         assertFalse("上一轮残留不得杀掉本会话（issue #180）", consumeStopRequest(path, sessionStart, SELF_PID))
         assertTrue(
             "残留只忽略、不删除：删除会与写入方的 temp+mv 抢同一路径（评审 3）",
-            f.exists()
+            f.exists(),
         )
     }
 
@@ -137,7 +139,7 @@ class StopRequestTest {
 
         assertTrue(
             "内容寻址优先：写给自己 pid 的请求不受 mtime 影响",
-            consumeStopRequest(path, sessionStart, SELF_PID)
+            consumeStopRequest(path, sessionStart, SELF_PID),
         )
         assertFalse(f.exists())
     }
@@ -149,7 +151,7 @@ class StopRequestTest {
 
         assertFalse(
             "写给别的 pid 的请求不属于本会话",
-            consumeStopRequest(path, sessionStart, SELF_PID)
+            consumeStopRequest(path, sessionStart, SELF_PID),
         )
         assertTrue("不得删除别人的请求（目标引擎可能还在读）", f.exists())
     }
@@ -194,7 +196,7 @@ class StopRequestTest {
 
         assertTrue(
             "会话专属文件只看文件名归属，mtime 不参与判定",
-            consumeStopRequest(tokenPath(SELF_TOKEN), sessionStart, SELF_PID, SELF_TOKEN)
+            consumeStopRequest(tokenPath(SELF_TOKEN), sessionStart, SELF_PID, SELF_TOKEN),
         )
         assertFalse("受理后消费掉", f.exists())
     }
@@ -219,11 +221,11 @@ class StopRequestTest {
 
         assertFalse(
             "旧 token 的哨兵不是本会话的文件",
-            consumeStopRequest(tokenPath(SELF_TOKEN), newSessionStart, SELF_PID, SELF_TOKEN)
+            consumeStopRequest(tokenPath(SELF_TOKEN), newSessionStart, SELF_PID, SELF_TOKEN),
         )
         assertFalse(
             "旧格式固定名不是本会话的文件（token 模式不读它）",
-            consumeStopRequest(tokenPath(SELF_TOKEN), newSessionStart, SELF_PID, SELF_TOKEN)
+            consumeStopRequest(tokenPath(SELF_TOKEN), newSessionStart, SELF_PID, SELF_TOKEN),
         )
         assertTrue("旧 token 的文件留给它自己的引擎/启动清场处理", staleOldTokenSentinel.exists())
         assertTrue("固定名残留同样不由本会话删除", staleLegacy.exists())
@@ -236,7 +238,7 @@ class StopRequestTest {
         val legacy = File(legacyPath).apply { writeText(SELF_PID) }
         assertFalse(
             "token 会话只读自己的文件",
-            consumeStopRequest(tokenPath(SELF_TOKEN), System.currentTimeMillis(), SELF_PID, SELF_TOKEN)
+            consumeStopRequest(tokenPath(SELF_TOKEN), System.currentTimeMillis(), SELF_PID, SELF_TOKEN),
         )
         assertTrue("固定名残留不由本会话消费/删除", legacy.exists())
 
@@ -244,11 +246,11 @@ class StopRequestTest {
         // （`VdDeploy.stopRequestPath(sessionToken)`），文件名本身就是归属。
         assertTrue(
             "会话专属文件即属本会话",
-            isStopRequestForSession(SELF_PID, 0L, 0L, SELF_PID, SELF_TOKEN)
+            isStopRequestForSession(SELF_PID, 0L, 0L, SELF_PID, SELF_TOKEN),
         )
         assertTrue(
             "旧格式（无 token）仍按内容寻址受理",
-            isStopRequestForSession(SELF_PID, System.currentTimeMillis(), 0L, SELF_PID, "")
+            isStopRequestForSession(SELF_PID, System.currentTimeMillis(), 0L, SELF_PID, ""),
         )
     }
 
@@ -261,7 +263,7 @@ class StopRequestTest {
         assertTrue("写给别的 pid → 清掉", shouldDropStartupStopRequest("424242", SELF_PID))
         assertFalse(
             "写给自己 pid 的真停止请求必须保留（初始化窗口内用户按停止）",
-            shouldDropStartupStopRequest(SELF_PID, SELF_PID)
+            shouldDropStartupStopRequest(SELF_PID, SELF_PID),
         )
     }
 
@@ -273,7 +275,7 @@ class StopRequestTest {
     fun `startup cleanup in token mode keeps its own sentinel and ignores the legacy one`() {
         assertFalse(
             "会话专属哨兵必须保留（真停止不能在建屏期被吞掉）",
-            shouldDropStartupStopRequest(null, SELF_PID, SELF_TOKEN)
+            shouldDropStartupStopRequest(null, SELF_PID, SELF_TOKEN),
         )
         assertFalse(shouldDropStartupStopRequest(SELF_PID, SELF_PID, SELF_TOKEN))
     }
@@ -294,14 +296,14 @@ class StopRequestTest {
             createVirtualDisplay = {
                 calls += "createVd"
                 true
-            }
+            },
         )
 
         assertTrue(created)
         assertEquals(
             "顺序契约：先清场、再武装、最后建屏，不能交换",
             listOf("clear", "arm", "createVd"),
-            calls
+            calls,
         )
     }
 
@@ -316,7 +318,7 @@ class StopRequestTest {
             createVirtualDisplay = {
                 calls += "createVd"
                 false
-            }
+            },
         )
 
         assertFalse(created)
@@ -335,7 +337,7 @@ class StopRequestTest {
         assertEquals(
             "不得留下 temp 文件（同目录扫描会被当成残留）",
             0,
-            dir.listFiles()!!.count { it.name.contains(".tmp") }
+            dir.listFiles()!!.count { it.name.contains(".tmp") },
         )
     }
 
@@ -366,7 +368,7 @@ class StopRequestTest {
         assertTrue(isLegacyStopRequestForTokenSession(SELF_PID, SELF_PID))
         assertTrue(
             "车机部署路径的停止必须被受理",
-            consumeLegacyFallbackStopRequest(legacyPath, SELF_PID)
+            consumeLegacyFallbackStopRequest(legacyPath, SELF_PID),
         )
         assertFalse("受理后消费掉", legacy.exists())
     }
@@ -379,7 +381,7 @@ class StopRequestTest {
         assertFalse(isLegacyStopRequestForTokenSession("", SELF_PID))
         assertFalse(
             "空内容 + 新 mtime 不能让 token 会话退出（那正是 #180 的旧路径）",
-            consumeLegacyFallbackStopRequest(legacyPath, SELF_PID)
+            consumeLegacyFallbackStopRequest(legacyPath, SELF_PID),
         )
         assertTrue("不匹配的请求保留（可能属于别的引擎）", legacy.exists())
     }
@@ -422,16 +424,19 @@ class StopRequestTest {
             log = {},
             err = {},
             exitProcess = {},
-            sleep = { Thread.sleep(it) }
+            sleep = { Thread.sleep(it) },
         )
-        val thread = Thread { watchdog.runLoop() }.apply { isDaemon = true; start() }
+        val thread = Thread { watchdog.runLoop() }.apply {
+            isDaemon = true
+            start()
+        }
         try {
             // 车机部署的引擎：手机端收尾写固定名 + 抄本进程 pid（= 当前引擎 pid）
             File(legacyPath).writeText(SELF_PID)
 
             assertTrue(
                 "必须在一次轮询内被消费（远小于 12s 的优雅退出预算）",
-                stopLatch.await(2, TimeUnit.SECONDS)
+                stopLatch.await(2, TimeUnit.SECONDS),
             )
             assertFalse("不得走 -9 兜底（那会跳过 cleanup）", forced.get())
             assertFalse("哨兵已消费", File(legacyPath).exists())
@@ -448,8 +453,68 @@ class StopRequestTest {
         assertFalse("固定名不是「别人会话的」", isOtherSessionSentinelName("stop-request", "stop-request-self"))
         assertFalse(
             "写入中的 temp 文件（temp + mv）不能被清场删掉",
-            isOtherSessionSentinelName("stop-request-oldToken.tmp.4321", "stop-request-self")
+            isOtherSessionSentinelName("stop-request-oldToken.tmp.4321", "stop-request-self"),
         )
+    }
+
+    @Test
+    fun `atomic write sets 0700 directory and 0600 file permissions on posix filesystems`() {
+        val privateDir = File(dir, "private-state")
+        val target = File(privateDir, "vd-server.session")
+        assertTrue(writeTextAtomically(target.absolutePath, SELF_TOKEN))
+        assertEquals(SELF_TOKEN, target.readText())
+        if (FileSystems.getDefault().supportedFileAttributeViews().contains("posix")) {
+            assertEquals(
+                "rwx------",
+                PosixFilePermissions.toString(Files.getPosixFilePermissions(privateDir.toPath())),
+            )
+            assertEquals(
+                "rw-------",
+                PosixFilePermissions.toString(Files.getPosixFilePermissions(target.toPath())),
+            )
+        }
+    }
+
+    @Test
+    fun `atomic write rejects symlink target and symlink parent directory`() {
+        val victim = File(dir, "victim.txt").apply { writeText("keep") }
+        val symlinkTarget = File(dir, "vd-server.pid").toPath()
+        val createdFileLink = runCatching { Files.createSymbolicLink(symlinkTarget, victim.toPath()) }.isSuccess
+        if (createdFileLink) {
+            assertFalse("目标为符号链接时必须拒绝写入", writeTextAtomically(symlinkTarget.toString(), SELF_PID))
+            assertEquals("keep", victim.readText())
+        }
+
+        val realSubDir = File(dir, "real-dir").apply { mkdirs() }
+        val symlinkDir = File(dir, "link-dir").toPath()
+        val createdDirLink = runCatching { Files.createSymbolicLink(symlinkDir, realSubDir.toPath()) }.isSuccess
+        if (createdDirLink) {
+            val viaSymlinkDir = File(symlinkDir.toFile(), "vd-server.session").absolutePath
+            assertFalse("父目录为符号链接时必须拒绝写入", writeTextAtomically(viaSymlinkDir, SELF_TOKEN))
+            assertFalse(File(realSubDir, "vd-server.session").exists())
+        }
+    }
+
+    @Test
+    fun `consume stop request refuses symlinked sentinel files`() {
+        val realFile = File(dir, "real-sentinel").apply { writeText(SELF_PID) }
+        val tokenLink = File(tokenPath(SELF_TOKEN)).toPath()
+        val legacyLink = File(legacyPath).toPath()
+        val createdLinks = runCatching {
+            Files.createSymbolicLink(tokenLink, realFile.toPath())
+            Files.createSymbolicLink(legacyLink, realFile.toPath())
+        }.isSuccess
+        if (createdLinks) {
+            assertFalse(
+                "会话专属哨兵为符号链接时必须拒绝消费",
+                consumeStopRequest(tokenLink.toString(), System.currentTimeMillis() - 1_000, SELF_PID, SELF_TOKEN),
+            )
+            assertFalse(
+                "旧格式兜底哨兵为符号链接时必须拒绝消费",
+                consumeLegacyFallbackStopRequest(legacyLink.toString(), SELF_PID),
+            )
+            assertTrue("符号链接目标文件不得被删除", realFile.exists())
+        }
     }
 
     private companion object {

@@ -1017,7 +1017,7 @@ class PipelineServer(
     }
 
     /**
-     * issue #180：把本进程的标识发布到共享存储（原子写，评审第 2 条）。
+     * issue #180：把本进程的标识发布到 shell 私有目录（原子写，评审第 2 条）。
      *
      *  - [VdDeploy.PID_PATH]：本进程 pid，旧格式停止方的内容寻址标识；
      *  - [VdDeploy.SESSION_TOKEN_PATH]：本会话 token，供"停掉当前引擎"（启动前置
@@ -1082,9 +1082,10 @@ class PipelineServer(
     /** 本会话以外的 `stop-request-<token>` 残留（token 模式下由 [clearStartupStopRequest] 清掉）。 */
     private fun otherSessionSentinelFiles(): List<File> {
         val own = File(stopRequestPath).name
-        val dir = File(VdDeploy.DIR_PATH)
+        val dir = File(VdDeploy.STATE_DIR_PATH)
+        if (java.nio.file.Files.isSymbolicLink(dir.toPath())) return emptyList()
         return dir.listFiles { f ->
-            f.isFile && isOtherSessionSentinelName(f.name, own)
+            !java.nio.file.Files.isSymbolicLink(f.toPath()) && f.isFile && isOtherSessionSentinelName(f.name, own)
         }?.toList().orEmpty()
     }
 
@@ -1095,7 +1096,7 @@ class PipelineServer(
     }
 
     /**
-     * issue #180：收尾时撤掉本会话发布在共享存储上的标识（评审第 2 条：原来只写不删）。
+     * issue #180：收尾时撤掉本会话发布在 shell 私有目录上的标识（评审第 2 条：原来只写不删）。
      *
      * 只删**内容仍属于本进程**的文件：下一代引擎可能已经启动并发布了自己的 pid/token，
      * 无条件删除会把它的标识抹掉（见 [deleteIfContentMatches]）。

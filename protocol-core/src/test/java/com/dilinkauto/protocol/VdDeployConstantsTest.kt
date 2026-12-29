@@ -31,8 +31,11 @@ class VdDeployConstantsTest {
     @Test
     fun `paths are the documented constants`() {
         assertEquals("/data/local/tmp/dilink-auto", VdDeploy.JAR_DIR_PATH)
+        assertEquals("/data/local/tmp/dilink-auto", VdDeploy.STATE_DIR_PATH)
         assertEquals("/data/local/tmp/dilink-auto/vd-server.jar", VdDeploy.JAR_PATH)
         assertFalse("可执行 JAR 不得位于 /sdcard/ 共享存储", VdDeploy.JAR_PATH.startsWith("/sdcard/"))
+        assertEquals("/data/local/tmp/dilink-auto/vd-server.ime", VdDeploy.IME_SNAPSHOT_PATH)
+        assertFalse("IME 快照不得位于 /sdcard/ 共享存储", VdDeploy.IME_SNAPSHOT_PATH.startsWith("/sdcard/"))
         assertEquals("/sdcard/DiLinkAuto/vd-server.log", VdDeploy.LOG_PATH)
     }
 
@@ -189,13 +192,14 @@ class VdDeployConstantsTest {
     }
 
     @Test
-    fun `stop request path lives under the deploy dir`() {
-        assertEquals("/sdcard/DiLinkAuto/stop-request", VdDeploy.STOP_REQUEST_PATH)
-        assertTrue(VdDeploy.STOP_REQUEST_PATH.startsWith(VdDeploy.DIR_PATH))
+    fun `stop request path lives under the shell-private state dir`() {
+        assertEquals("/data/local/tmp/dilink-auto/stop-request", VdDeploy.STOP_REQUEST_PATH)
+        assertTrue(VdDeploy.STOP_REQUEST_PATH.startsWith(VdDeploy.STATE_DIR_PATH))
+        assertFalse("停止哨兵不得位于 /sdcard/ 共享存储", VdDeploy.STOP_REQUEST_PATH.startsWith("/sdcard/"))
         // issue #180 第三版：token 决定各自的哨兵文件名，旧格式固定名保持同名兼容。
         assertEquals("stop-request", VdDeploy.stopRequestName(null))
         assertEquals("stop-request", VdDeploy.stopRequestName("-"))
-        assertEquals("/sdcard/DiLinkAuto/stop-request-AbC123", VdDeploy.stopRequestPath("AbC123"))
+        assertEquals("/data/local/tmp/dilink-auto/stop-request-AbC123", VdDeploy.stopRequestPath("AbC123"))
         assertEquals(VdDeploy.STOP_REQUEST_PATH, VdDeploy.stopRequestPath("a/b"))
         assertTrue(VdDeploy.isValidSessionToken("AbC123_-xyz"))
         assertFalse(VdDeploy.isValidSessionToken(""))
@@ -214,6 +218,11 @@ class VdDeployConstantsTest {
     @Test
     fun `graceful stop command writes the session sentinel atomically and returns immediately`() {
         val cmd = VdDeploy.gracefulStopCommand("AbC123")
+        assertTrue("必须先准备 shell 私有目录: $cmd", cmd.contains(VdDeploy.prepareJarDirCommand()))
+        assertTrue("必须设置 umask 077: $cmd", cmd.contains("umask 077"))
+        assertTrue("必须拒绝目标符号链接: $cmd", cmd.contains("[ ! -L \"\$p\" ]"))
+        assertTrue("必须拒绝临时文件符号链接: $cmd", cmd.contains("[ ! -L \"\$tmp\" ]"))
+        assertTrue("mv 前必须收紧临时文件为 0600: $cmd", cmd.contains("chmod 0600 \"\$tmp\""))
         assertTrue("必须写本会话专属文件: $cmd", cmd.contains("p=${VdDeploy.stopRequestPath("AbC123")}"))
         assertTrue("必须用同目录 temp + mv 原子替换: $cmd", cmd.contains("mv -f \"\$tmp\" \"\$p\""))
         assertFalse(
@@ -232,7 +241,8 @@ class VdDeployConstantsTest {
     fun `graceful stop command falls back to the legacy sentinel without a token`() {
         val cmd = VdDeploy.gracefulStopCommand()
         assertTrue("无 token 必须写固定名: $cmd", cmd.contains("p=${VdDeploy.STOP_REQUEST_PATH}"))
-        assertEquals("/sdcard/DiLinkAuto/vd-server.pid", VdDeploy.PID_PATH)
+        assertEquals("/data/local/tmp/dilink-auto/vd-server.pid", VdDeploy.PID_PATH)
+        assertFalse("PID 文件不得位于 /sdcard/ 共享存储", VdDeploy.PID_PATH.startsWith("/sdcard/"))
         assertTrue(
             "必须把 pid 文件内容抄进哨兵（旧格式内容寻址）: $cmd",
             cmd.contains("cat ${VdDeploy.PID_PATH} > \"\$tmp\""),
@@ -247,13 +257,18 @@ class VdDeployConstantsTest {
     @Test
     fun `graceful stop any command reads the session file and falls back to the legacy path`() {
         val cmd = VdDeploy.gracefulStopAnyCommand
+        assertEquals("/data/local/tmp/dilink-auto/vd-server.session", VdDeploy.SESSION_TOKEN_PATH)
+        assertFalse("会话 token 文件不得位于 /sdcard/ 共享存储", VdDeploy.SESSION_TOKEN_PATH.startsWith("/sdcard/"))
+        assertTrue("必须先准备 shell 私有目录: $cmd", cmd.contains(VdDeploy.prepareJarDirCommand()))
+        assertTrue("必须拒绝会话 token 符号链接: $cmd", cmd.contains("[ ! -L ${VdDeploy.SESSION_TOKEN_PATH} ]"))
         assertTrue("必须读会话 token: $cmd", cmd.contains("head -c 64 ${VdDeploy.SESSION_TOKEN_PATH}"))
         assertTrue("token 必须做字符集校验（会拼进文件名）: $cmd", cmd.contains("*[!A-Za-z0-9_-]*"))
         assertTrue(
             "token 合法时写会话哨兵: $cmd",
-            cmd.contains("p=${VdDeploy.DIR_PATH}/${VdDeploy.STOP_REQUEST_PREFIX}-\$t"),
+            cmd.contains("p=${VdDeploy.STATE_DIR_PATH}/${VdDeploy.STOP_REQUEST_PREFIX}-\$t"),
         )
         assertTrue("token 缺失时回退固定名: $cmd", cmd.contains("p=${VdDeploy.STOP_REQUEST_PATH}"))
+        assertTrue("mv 前必须收紧临时文件为 0600: $cmd", cmd.contains("chmod 0600 \"\$tmp\""))
         assertTrue("同样是原子替换: $cmd", cmd.contains("mv -f \"\$tmp\" \"\$p\""))
         assertTrue(cmd.endsWith("exit 0"))
         assertFalse(cmd.contains("sleep"))
