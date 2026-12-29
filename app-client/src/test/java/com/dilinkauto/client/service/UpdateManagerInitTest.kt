@@ -186,8 +186,21 @@ class UpdateManagerInitTest {
         UpdateManager.awaitStartupRestore()
         assertEquals("1.4.2", UpdateManager.dismissedVersion.value)
 
-        // Manual check from Settings clears dismissed version.
-        UpdateManager.checkForUpdate(force = true)
-        assertEquals(null, UpdateManager.dismissedVersion.value)
+        // Manual check from Settings clears dismissed version without hitting the network.
+        val stubManifest = UpdateManifest(
+            version = BuildConfig.VERSION_NAME,
+            tag = "v${BuildConfig.VERSION_NAME}",
+            htmlUrl = "",
+            notes = "",
+            phoneApk = UpdateAsset(name = "phone.apk", size = 0L, sha256 = "", url = ""),
+        )
+        UpdateManager.manifestFetcherForTest = { stubManifest }
+        try {
+            UpdateManager.checkForUpdate(force = true)
+            UpdateManager.awaitCheck()
+            assertEquals(null, UpdateManager.dismissedVersion.value)
+        } finally {
+            UpdateManager.manifestFetcherForTest = null
+        }
     }
 }

@@ -76,6 +76,12 @@ object UpdateManager {
     @Volatile
     private var restoreJob: Job? = null
 
+    @Volatile
+    private var checkJob: Job? = null
+
+    @Volatile
+    internal var manifestFetcherForTest: (() -> UpdateManifest)? = null
+
     private var restoreGeneration: Long = 0L
 
     /** 携带用户可见/可映射错误文案的内部失败。 */
@@ -100,6 +106,7 @@ object UpdateManager {
         prefs = p
         synchronized(stateLock) {
             restoreJob?.cancel()
+            checkJob?.cancel()
             val generation = ++restoreGeneration
             latestManifest = null
             downloadedFile = null
@@ -136,6 +143,10 @@ object UpdateManager {
 
     internal suspend fun awaitStartupRestore() {
         restoreJob?.join()
+    }
+
+    internal suspend fun awaitCheck() {
+        checkJob?.join()
     }
 
     /** 读落盘元数据并交给 [UpdatePendingPolicy] 判定；一致才恢复 [UpdateState.ReadyToInstall]。 */
@@ -261,14 +272,14 @@ object UpdateManager {
         }
         val app = appContext ?: return
         val p = prefs ?: return
-        scope.launch {
+        checkJob = scope.launch {
             restoreJob?.join()
             if (shouldSkipAutoCheck(force, p)) return@launch
             if (transition { UpdateStateMachine.startCheck(it) } == null) return@launch
 
             FileLog.i(TAG, "Checking for update (force=$force)")
             try {
-                val manifest = fetchLatestManifest()
+                val manifest = manifestFetcherForTest?.invoke() ?: fetchLatestManifest()
                 val current = BuildConfig.VERSION_NAME
                 if (current.isBlank()) {
                     recordCheckAttempt(p)
