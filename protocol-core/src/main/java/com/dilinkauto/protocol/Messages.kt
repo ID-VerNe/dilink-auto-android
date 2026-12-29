@@ -506,7 +506,7 @@ data class HandshakeResponse(
 // ─── Touch Input ───
 
 data class TouchEvent(
-    val action: Byte, // TOUCH_DOWN, TOUCH_MOVE, TOUCH_UP
+    val action: Byte, // TOUCH_DOWN, TOUCH_MOVE, TOUCH_UP, TOUCH_CANCEL
     val pointerId: Int,
     val x: Float, // Normalized 0.0-1.0 (relative to display)
     val y: Float, // Normalized 0.0-1.0

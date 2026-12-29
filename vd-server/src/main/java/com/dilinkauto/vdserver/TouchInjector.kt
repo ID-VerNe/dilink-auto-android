@@ -3,7 +3,10 @@ package com.dilinkauto.vdserver
 import android.os.SystemClock
 import android.view.InputDevice
 import android.view.MotionEvent
-import com.dilinkauto.protocol.*
+import com.dilinkauto.protocol.FrameCodec
+import com.dilinkauto.protocol.InputMsg
+import com.dilinkauto.protocol.TouchEvent
+import com.dilinkauto.protocol.TouchMoveBatch
 import java.io.OutputStream
 import java.lang.reflect.Method
 
@@ -33,7 +36,7 @@ internal class TouchInjector(
     private val shellProvider: () -> OutputStream?,
     private val logErr: (String) -> Unit,
     /** issue #64：成功路径的诊断日志（带时钟，由 PipelineServer 注入）。 */
-    private val logInfo: (String) -> Unit = {}
+    private val logInfo: (String) -> Unit = {},
 ) {
     private var inputManager: Any? = null
     private var injectInputEventMethod: Method? = null
@@ -47,7 +50,22 @@ internal class TouchInjector(
     private val diag = TouchDiagnostics(logInfo)
 
     /** Whether the InputManager reflection path is wired and ready. */
-    val hasInjection: Boolean get() = inputManager != null && injectInputEventMethod != null
+    val hasInjection: Boolean get() = (inputManager != null && injectInputEventMethod != null) || eventEmitter != null
+
+    /** 单测钩子：默认走系统时钟与 InputManager 反射注入。 */
+    internal var uptimeMillis: () -> Long = { SystemClock.uptimeMillis() }
+    internal var eventEmitter: ((EmittedTouch) -> Unit)? = null
+
+    internal fun activePointerIds(): Set<Int> = activePointers.keys.toSet()
+
+    internal data class EmittedTouch(
+        val downTime: Long,
+        val eventTime: Long,
+        val action: Int,
+        val pointerCount: Int,
+        val pointerIds: List<Int>,
+        val displayId: Int,
+    )
 
     /** 一次批量 MOVE 里的单个指针更新（坐标已换算成 VD 像素）。 */
     private data class PointerUpdate(val pointerId: Int, val x: Int, val y: Int, val pressure: Float)
@@ -64,22 +82,33 @@ internal class TouchInjector(
             val stub = Class.forName("android.hardware.input.IInputManager\$Stub")
             inputManager = stub.getDeclaredMethod("asInterface", android.os.IBinder::class.java).invoke(null, binder)
             injectInputEventMethod = inputManager!!.javaClass.getMethod("injectInputEvent", android.view.InputEvent::class.java, Int::class.javaPrimitiveType)
-            try { setDisplayIdMethod = MotionEvent::class.java.getDeclaredMethod("setDisplayId", Int::class.javaPrimitiveType) } catch (_: Exception) {}
+            try {
+                setDisplayIdMethod = MotionEvent::class.java.getDeclaredMethod(
+                    "setDisplayId",
+                    Int::class.javaPrimitiveType,
+                )
+            } catch (_: Exception) {}
             PipeLog.log("InputManager ready")
-        } catch (e: Exception) { logErr("InputManager: ${e.message}") }
+        } catch (e: Exception) {
+            logErr("InputManager: ${e.message}")
+        }
     }
 
     /** Decode a touch frame and inject it. */
     fun handleTouchFrame(f: FrameCodec.Frame) {
-        val now = SystemClock.uptimeMillis()
+        val now = uptimeMillis()
         diag.noteFrame()
         when (f.messageType) {
             InputMsg.TOUCH_MOVE_BATCH -> {
                 val b = TouchMoveBatch.decode(f.payload)
-                injectMoveBatch(b.pointers.map {
-                    PointerUpdate(it.pointerId, (it.x * displayWidth).toInt(), (it.y * displayHeight).toInt(), it.pressure)
-                }, now)
+                injectMoveBatch(
+                    b.pointers.map {
+                        PointerUpdate(it.pointerId, (it.x * displayWidth).toInt(), (it.y * displayHeight).toInt(), it.pressure)
+                    },
+                    now,
+                )
             }
+            InputMsg.TOUCH_CANCEL -> injectCancel()
             InputMsg.TOUCH_DOWN, InputMsg.TOUCH_MOVE, InputMsg.TOUCH_UP -> {
                 val e = TouchEvent.decode(f.payload)
                 val action = when (f.messageType) {
@@ -89,6 +118,17 @@ internal class TouchInjector(
                 }
                 injectTouch(action, e.pointerId, (e.x * displayWidth).toInt(), (e.y * displayHeight).toInt(), e.pressure, now)
             }
+        }
+    }
+
+    /** 注入单条 ACTION_CANCEL 并清空所有活跃指针；无活跃指针或回退路径下直接跳过。 */
+    private fun injectCancel() {
+        try {
+            if (!hasInjection) return
+            val pts = snapshotIntoPools() ?: return
+            emit(MotionEvent.ACTION_CANCEL, pts.size, displayIdProvider())
+        } finally {
+            activePointers.clear()
         }
     }
 
@@ -106,7 +146,7 @@ internal class TouchInjector(
     private fun injectMoveBatch(updates: List<PointerUpdate>, nowMs: Long) {
         if (updates.isEmpty()) return
         // 反射通道不可用时 MOVE 无法表达（`input -d tap` 只有点按），保持旧行为：不落命令。
-        if (inputManager == null || injectInputEventMethod == null) return
+        if (!hasInjection) return
         val displayId = displayIdProvider()
         try {
             val missing = TouchBatchPlan.pointersMissingDown(
@@ -147,13 +187,15 @@ internal class TouchInjector(
         synthesized: Boolean = false,
     ) {
         val displayId = displayIdProvider()
-        if (inputManager == null || injectInputEventMethod == null) {
+        if (!hasInjection) {
             // issue #64：回退路径也记录按下/抬起，至少能看到事件到达了手机。
             when (action) {
                 ACTION_DOWN -> if (synthesized) diag.noteSynthDown(nowMs, ptr, x, y) else diag.noteDown(nowMs, ptr, x, y, displayId)
                 ACTION_UP -> diag.noteUp(nowMs, ptr, x, y, displayId)
             }
-            try { if (action == ACTION_DOWN || action == ACTION_UP) execShell("input -d $displayId tap $x $y") } catch (_: Exception) {}
+            try {
+                if (action == ACTION_DOWN || action == ACTION_UP) execShell("input -d $displayId tap $x $y")
+            } catch (_: Exception) {}
             return
         }
         // S-09: pointerId is an unvalidated Int off the wire. The protocol encoder only
@@ -186,13 +228,19 @@ internal class TouchInjector(
 
             val ma = when (action) {
                 ACTION_DOWN -> {
-                    touchDownTime = SystemClock.uptimeMillis()
-                    if (pts.size == 1) MotionEvent.ACTION_DOWN
-                    else MotionEvent.ACTION_POINTER_DOWN or (ptrIndex shl MotionEvent.ACTION_POINTER_INDEX_SHIFT)
+                    if (pts.size == 1) {
+                        touchDownTime = uptimeMillis()
+                        MotionEvent.ACTION_DOWN
+                    } else {
+                        MotionEvent.ACTION_POINTER_DOWN or (ptrIndex shl MotionEvent.ACTION_POINTER_INDEX_SHIFT)
+                    }
                 }
                 ACTION_UP -> {
-                    if (pts.size == 1) MotionEvent.ACTION_UP
-                    else MotionEvent.ACTION_POINTER_UP or (ptrIndex shl MotionEvent.ACTION_POINTER_INDEX_SHIFT)
+                    if (pts.size == 1) {
+                        MotionEvent.ACTION_UP
+                    } else {
+                        MotionEvent.ACTION_POINTER_UP or (ptrIndex shl MotionEvent.ACTION_POINTER_INDEX_SHIFT)
+                    }
                 }
                 else -> MotionEvent.ACTION_MOVE
             }
@@ -237,7 +285,13 @@ internal class TouchInjector(
     /** 用当前 pool 内容发一条事件；失败只记日志，不影响后续帧。 */
     private fun emit(ma: Int, count: Int, displayId: Int) {
         try {
-            val now = SystemClock.uptimeMillis()
+            val now = uptimeMillis()
+            val customEmitter = eventEmitter
+            if (customEmitter != null) {
+                val ids = List(count) { i -> propsPool[i].id }
+                customEmitter(EmittedTouch(touchDownTime, now, ma, count, ids, displayId))
+                return
+            }
             val ev = MotionEvent.obtain(touchDownTime, now, ma, count, propsPool, coordsPool, 0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_TOUCHSCREEN, 0)
             setDisplayIdMethod?.invoke(ev, displayId)
             injectInputEventMethod!!.invoke(inputManager, ev, 0)
