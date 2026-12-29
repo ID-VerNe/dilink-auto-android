@@ -8,8 +8,8 @@ package com.dilinkauto.server.decoder
  * 0 与上限两端，但既有诊断只有累计计数，看不出簇有多大、间隔多长。本类在 `AudioPlayer.onFrame`
  * 入口按到达时刻记帧间间隔，用**固定 6 桶直方图**（只占 6 个 Long，零逐帧分配、有界）回答：
  *
- * - b0（< 5 ms）：同一次唤醒 / 线程池并发投递的成簇帧（如 `Connection` 对 AUDIO 通道逐帧
- *   `scope.launch` 到多线程 IO 池，见 `Connection.kt:240`）；
+ * - b0（< 5 ms）：同一次唤醒 / 异步派发的成簇帧（#536 修复前 `Connection` 对 AUDIO 逐帧
+ *   `scope.launch` 到车机主线程 Looper 并发投递；#536 第二代已改为 Dispatchers.IO 单消费者串行派发）；
  * - b2（15–30 ms）：≈ 正常 1 帧节拍（21.333 ms）；
  * - b4 / b5（≥ 60 / ≥ 150 ms）：簇间空档，直接对应 `starved`（欠载补静音）风险。
  *
