@@ -1,8 +1,8 @@
 package com.dilinkauto.client
 
+import com.dilinkauto.client.service.ShizukuWaitRetry
 import com.dilinkauto.client.service.runShizukuDeployLoop
 import com.dilinkauto.client.service.shizukuFailureStep
-import com.dilinkauto.client.service.ShizukuWaitRetry
 import com.dilinkauto.protocol.VdDeployOutcome
 import kotlinx.coroutines.runBlocking
 import org.junit.After
