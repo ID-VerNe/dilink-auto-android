@@ -56,6 +56,16 @@ object ShizukuManager {
         Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED
     }
 
+    /**
+     * issue #537 第三代：真实 binder 存活探针接缝。
+     * Shizuku 13.x 的 `checkSelfPermission()` 缓存了静态 `permissionGranted`，binder 死亡后仍可能返回已授权，
+     * 因此部署就绪判定必须同时探 binder 是否可 ping，不能只看权限缓存。
+     */
+    @androidx.annotation.VisibleForTesting
+    internal var binderAliveProvider: () -> Boolean = {
+        probeBinderAlive()
+    }
+
     fun init(context: Context) {
         if (listenersRegistered) return
         listenersRegistered = true
@@ -119,10 +129,37 @@ object ShizukuManager {
         return installed
     }
 
+    /** 仅查询授权标志（不探 binder 存活），保留给握手 `useShizuku` 快照与 binder received 回调使用。 */
     fun checkPermission(): Boolean {
         val available = queryPermissionSafely()
         updateStatus(available = available)
         return available
+    }
+
+    /** 查询 Shizuku binder 当前是否存在且可 ping；探针异常一律按不可用处理。 */
+    fun isBinderAlive(): Boolean = try {
+        binderAliveProvider()
+    } catch (_: Exception) {
+        false
+    }
+
+    /**
+     * issue #537 第三代：部署链路专用的 Shizuku 就绪判定（binder 存活且已授权）。
+     * 结果同步回 [isAvailable]/[status]，避免 `onBinderDead()` 置 false 后又被缓存权限刷回 true。
+     */
+    fun isDeployReady(): Boolean {
+        val ready = isBinderAlive() && queryPermissionSafely()
+        updateStatus(available = ready)
+        return ready
+    }
+
+    private fun probeBinderAlive(): Boolean {
+        return try {
+            val binder: IBinder = Shizuku.getBinder() ?: return false
+            binder.pingBinder()
+        } catch (_: Exception) {
+            false
+        }
     }
 
     /**

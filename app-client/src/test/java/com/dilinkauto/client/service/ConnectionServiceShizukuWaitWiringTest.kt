@@ -1,5 +1,6 @@
 package com.dilinkauto.client.service
 
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -13,7 +14,8 @@ import java.io.File
  * 7 次空转。这里钉住：
  *  1. `startVdServerViaShizuku` 经 `ShizukuWaitRetry` 状态机等待/重试，而不是一等失败就拆；
  *  2. 确定性失败仍保留原 fail-closed 日志并 `cleanupSession()`；
- *  3. 未就绪时不调用 `ShizukuVdDeployer.deploy`（先 `checkPermission()` 探明）。
+ *  3. 未就绪时不调用 `ShizukuVdDeployer.deploy`（先 `isDeployReady()` 探 binder 存活 + 权限）；
+ *  4. 第三代：预探与失败重探都不得只依赖 Shizuku SDK 会缓存的 `checkSelfPermission()`。
  */
 class ConnectionServiceShizukuWaitWiringTest {
 
@@ -45,12 +47,32 @@ class ConnectionServiceShizukuWaitWiringTest {
             body.contains("WaitBudgetExhausted") && body.contains("cleanupSession()"),
         )
         assertTrue(
-            "issue #537：未就绪时不得直接调用 ShizukuVdDeployer.deploy，必须先 checkPermission() 探明",
-            body.contains("ShizukuManager.checkPermission()"),
+            "issue #537 第三代：未就绪预探必须用 isDeployReady()（binder 存活 + 权限），不能用裸 checkPermission()",
+            body.contains("isDeployReady = { ShizukuManager.isDeployReady() }") &&
+                body.contains("runShizukuDeployLoop("),
         )
         assertTrue(
             "issue #537：等待过程必须打可 grep 的等待日志（retry #N / delay）",
             body.contains("Shizuku not ready") || body.contains("ShizukuWaitRetry"),
+        )
+    }
+
+    @Test
+    fun `deploy failure re-probes binder liveness before falling back to fail-closed`() {
+        val body = startVdServerViaShizukuBody(connectionServiceSource())
+        val failureBody = body
+            .substringAfter("private fun handleShizukuDeployFailure(")
+            .substringBefore("private fun onShizukuDeployLaunched(")
+
+        assertTrue(
+            "issue #537 第三代：handleShizukuDeployFailure 必须先用 isBinderAlive() 短路探 binder 存活",
+            failureBody.contains(
+                "shizukuFailureStep(ShizukuManager.isBinderAlive() && ShizukuManager.checkPermission())",
+            ),
+        )
+        assertFalse(
+            "issue #537 第三代：handleShizukuDeployFailure 不得直接用裸 checkPermission() 判 FAIL_CLOSED",
+            failureBody.contains("shizukuFailureStep(ShizukuManager.checkPermission())"),
         )
     }
 
