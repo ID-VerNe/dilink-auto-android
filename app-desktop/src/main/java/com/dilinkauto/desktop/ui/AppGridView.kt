@@ -4,12 +4,12 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -20,8 +20,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -40,7 +38,6 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -70,8 +67,8 @@ internal fun resolveAppGridEmptyState(connectionState: DesktopConnectionUiState)
     return when (connectionState.phase) {
         ConnectionPhase.UNCONFIGURED -> AppGridEmptyState(
             title = "尚未配置手机主机",
-            description = "请先前往「连接」页配置手机 IP 并建立连接，连接成功后将自动同步可启动应用。",
-            actionLabel = "前往连接配置",
+            description = "请先前往「连接设置」配置手机 IP 并建立连接，连接成功后将自动同步可启动应用。",
+            actionLabel = "连接设置",
         )
         ConnectionPhase.CONNECTING -> AppGridEmptyState(
             title = "正在连接手机",
@@ -190,17 +187,14 @@ private fun AppGridEmptyStateCard(
     statusLiveRegionModifier: Modifier,
     modifier: Modifier = Modifier,
 ) {
-    Box(
-        modifier = modifier.fillMaxSize().padding(24.dp),
-        contentAlignment = Alignment.Center,
-    ) {
+    ScrollableCardBackdrop(modifier = modifier) {
         Column(
             modifier = Modifier
                 .widthIn(max = 460.dp)
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(12.dp))
                 .background(Palette.Card)
-                .border(1.dp, Palette.Divider, RoundedCornerShape(12.dp))
+                .border(1.dp, Palette.Border, RoundedCornerShape(12.dp))
                 .padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -263,6 +257,7 @@ private fun AppGridNoMatchesState(
 }
 
 @Suppress("FunctionNaming")
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AppGridToolbar(
     query: String,
@@ -270,25 +265,24 @@ private fun AppGridToolbar(
     selectedCategory: AppCategoryFilter,
     onSelectCategory: (AppCategoryFilter) -> Unit,
 ) {
-    Row(
+    FlowRow(
         modifier = Modifier
             .fillMaxWidth()
             .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         AppSearchField(
             value = query,
             onValueChange = onQueryChange,
-            modifier = Modifier.weight(1f, fill = false).widthIn(min = 180.dp, max = 300.dp),
-        )
-        Spacer(Modifier.weight(1f))
-        Row(
             modifier = Modifier
-                .horizontalScroll(rememberScrollState())
-                .selectableGroup(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
+                .widthIn(min = 180.dp, max = 300.dp)
+                .fillMaxWidth(),
+        )
+        WrappingActionRow(
+            modifier = Modifier.selectableGroup(),
+            horizontalSpacing = 8.dp,
+            verticalSpacing = 8.dp,
         ) {
             AppCategoryFilter.entries.forEach { filter ->
                 CategoryFilterChip(
@@ -324,32 +318,11 @@ private fun CategoryFilterChip(
     selected: Boolean,
     onClick: () -> Unit,
 ) {
-    val shape = RoundedCornerShape(8.dp)
-    val bgColor = if (selected) Palette.PrimaryContainer else Palette.Button
-    val textColor = if (selected) Palette.OnPrimaryContainer else Palette.TextDim
-    Box(
-        modifier = Modifier
-            .accessibleFocusRing(shape, showInnerGap = selected)
-            .clip(shape)
-            .background(bgColor)
-            .then(if (selected) Modifier else Modifier.border(1.dp, Palette.Divider, shape))
-            .selectable(
-                selected = selected,
-                role = Role.Tab,
-                onClick = onClick,
-            )
-            .padding(horizontal = 14.dp, vertical = 7.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        BasicText(
-            text = label,
-            style = TextStyle(
-                color = textColor,
-                fontSize = 12.sp,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-            ),
-        )
-    }
+    SelectableChip(
+        label = label,
+        selected = selected,
+        onClick = onClick,
+    )
 }
 
 @Composable
@@ -360,7 +333,7 @@ private fun AppTile(app: AppEntry, onClick: () -> Unit) {
             .accessibleFocusRing(shape)
             .clip(shape)
             .background(Palette.Card)
-            .border(1.dp, Palette.Divider, shape)
+            .border(1.dp, Palette.Border, shape)
             .clickable(role = Role.Button, onClick = onClick)
             .padding(12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,

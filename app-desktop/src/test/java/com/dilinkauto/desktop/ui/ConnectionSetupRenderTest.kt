@@ -94,7 +94,7 @@ class ConnectionSetupRenderTest {
                         onToggleKeepAwake = {},
                         onTogglePhoneScreen = {},
                         onOpenConnectionSetup = {},
-                        onApplyAndReconnect = { _, _, _, _ -> },
+                        onApplyAndReconnect = { _, _ -> },
                     )
                 }
             }
@@ -150,6 +150,28 @@ class ConnectionSetupRenderTest {
         }
         assertTrue("窄视口 200% 字体缩放下 DisconnectRecoveryCard 渲染输出不应为空", narrowRecoveryBytes.isNotEmpty())
         outDir?.let { File(it, "dilink-disconnect-recovery-narrow-200.png").writeBytes(narrowRecoveryBytes) }
+
+        val idleBytes = renderScene(1280, 800) {
+            Row(Modifier.fillMaxSize().background(Palette.Backdrop)) {
+                NavRail(
+                    view = DesktopView.MIRROR,
+                    onSelectView = {},
+                    onGoHome = {},
+                    onGoBack = {},
+                    onGoRecent = {},
+                )
+                Box(Modifier.fillMaxSize()) {
+                    DisconnectedIdleCard(
+                        phoneHost = "192.168.43.1",
+                        onReconnect = {},
+                        onOpenConnectionSetup = {},
+                        onOpenDisplaySettings = {},
+                    )
+                }
+            }
+        }
+        assertTrue("DisconnectedIdleCard 渲染输出不应为空", idleBytes.isNotEmpty())
+        outDir?.let { File(it, "dilink-disconnected-idle.png").writeBytes(idleBytes) }
     }
 
     private fun renderScene(
