@@ -40,10 +40,12 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -65,8 +67,23 @@ import com.dilinkauto.client.R
 import com.dilinkauto.client.ShizukuManager
 import com.dilinkauto.client.service.ConnectionService
 import com.dilinkauto.client.service.IdleExitPolicy
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
-private const val SETTINGS_POLL_INTERVAL_MS = 2000L
+/** 设置页权限状态的不可变快照，仅在值变化时触发重组。 */
+private data class SettingsPermissionSnapshot(
+    val hasBattery: Boolean = false,
+    val hasNotifications: Boolean = false,
+)
+
+private fun querySettingsPermissions(
+    context: android.content.Context,
+    pkg: String,
+): SettingsPermissionSnapshot = SettingsPermissionSnapshot(
+    hasBattery = PermissionChecker.hasBatteryExemption(context, pkg),
+    hasNotifications = PermissionChecker.hasNotificationPermission(context),
+)
 
 /**
  * Settings screen: permissions, debug, about.
@@ -85,34 +102,31 @@ fun SettingsScreen(
     val context = LocalContext.current
     val pkg = context.packageName
     val lifecycleOwner = LocalLifecycleOwner.current
-    var permissionsKey by remember { mutableIntStateOf(0) }
+    val coroutineScope = rememberCoroutineScope()
+    var refreshTrigger by remember { mutableIntStateOf(0) }
+    var permissions by remember { mutableStateOf(SettingsPermissionSnapshot()) }
 
-    // Immediate re-check when returning from system settings or permission prompts.
+    // 返回设置页时触发一次后台刷新，不再常驻轮询。
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
-                ShizukuManager.refreshInstallStatus(context)
-                permissionsKey++
+                refreshTrigger++
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    // Periodic re-check (including Shizuku package installation and permission status).
-    LaunchedEffect(Unit) {
-        ShizukuManager.refreshInstallStatus(context)
-        permissionsKey++
-        while (true) {
-            kotlinx.coroutines.delay(SETTINGS_POLL_INTERVAL_MS)
+    // 首次进入组合与每次 ON_RESUME 在 IO 线程刷新 Shizuku 安装状态与系统权限。
+    LaunchedEffect(context, pkg, refreshTrigger) {
+        permissions = withContext(Dispatchers.IO) {
             ShizukuManager.refreshInstallStatus(context)
-            permissionsKey++
+            querySettingsPermissions(context, pkg)
         }
     }
 
-    // Permission checks
-    val hasBattery = remember(permissionsKey) { PermissionChecker.hasBatteryExemption(context, pkg) }
-    val hasNotifications = remember(permissionsKey) { PermissionChecker.hasNotificationPermission(context) }
+    val hasBattery = permissions.hasBattery
+    val hasNotifications = permissions.hasNotifications
     val isSamsung = remember { isSamsungDevice() }
     var samsungGuideExpanded by rememberSaveable(focusTarget) {
         mutableStateOf(focusTarget == SettingsFocusTarget.SAMSUNG_GUIDE)
@@ -257,9 +271,10 @@ fun SettingsScreen(
 
             Spacer(Modifier.height(8.dp))
 
-            // Shizuku
-            val shizukuInstalled = remember(permissionsKey) { ShizukuManager.isInstalled }
-            val shizukuAvailable = remember(permissionsKey) { ShizukuManager.isAvailable }
+            // Shizuku：直接订阅响应式 StateFlow，Binder 或权限回调变更时自动刷新。
+            val shizukuStatus by ShizukuManager.status.collectAsState()
+            val shizukuInstalled = shizukuStatus.isInstalled
+            val shizukuAvailable = shizukuStatus.isAvailable
             val shizukuIcon = when {
                 shizukuAvailable -> Icons.Default.Shield
                 shizukuInstalled -> Icons.Default.Security
@@ -283,16 +298,19 @@ fun SettingsScreen(
                 // and a ripple, so a branch that falls through is a control that
                 // lies about being interactive (audit UX-13).
                 onClick = {
-                    val installedNow = ShizukuManager.refreshInstallStatus(context)
-                    val availableNow = ShizukuManager.isAvailable
-                    when {
-                        availableNow -> ShizukuNav.openShizukuApp(context)
-                        installedNow -> {
-                            ShizukuManager.requestPermission()
-                            ShizukuNav.openShizukuApp(context)
-                            permissionsKey++
+                    coroutineScope.launch {
+                        val statusNow = withContext(Dispatchers.IO) {
+                            ShizukuManager.refreshInstallStatus(context)
+                            ShizukuManager.status.value
                         }
-                        else -> ShizukuNav.openShizukuStorePage(context)
+                        when {
+                            statusNow.isAvailable -> ShizukuNav.openShizukuApp(context)
+                            statusNow.isInstalled -> {
+                                ShizukuManager.requestPermission()
+                                ShizukuNav.openShizukuApp(context)
+                            }
+                            else -> ShizukuNav.openShizukuStorePage(context)
+                        }
                     }
                 },
             )
@@ -390,8 +408,10 @@ fun SettingsScreen(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
-                    val versionName = com.dilinkauto.client.service.AppVersion.nameOrEmpty(context)
-                        .ifEmpty { stringResource(R.string.value_unknown) }
+                    val rawVersionName = remember(context) {
+                        com.dilinkauto.client.service.AppVersion.nameOrEmpty(context)
+                    }
+                    val versionName = rawVersionName.ifEmpty { stringResource(R.string.value_unknown) }
                     Text(stringResource(R.string.about_version, versionName), fontWeight = FontWeight.Medium, color = Color.White)
                     Spacer(Modifier.height(4.dp))
                     Text(stringResource(R.string.about_tagline), style = MaterialTheme.typography.bodySmall, color = Color.Gray)

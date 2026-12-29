@@ -76,26 +76,39 @@ object ShizukuVdDeployer {
             return null
         }
 
-        // 将可信 JAR 原子暂存到 shell 私有目录（0700/0600），或核验目标文件 SHA-256
-        val stagedOk = when {
-            jarStagerOverride != null -> jarStagerOverride(safeJarPath, normalizedSha256)
-            localJarFile != null -> ShizukuManager.stageJarFile(localJarFile, normalizedSha256, safeJarPath)
-            else -> true
-        }
-        if (!stagedOk) {
-            FileLog.e(TAG, "Failed to stage VD server jar to $safeJarPath — aborting deploy (fail-closed)")
-            return null
-        }
-
-        val verifiedOk = when {
+        // 先核验远端 shell 私有目录中的 JAR 是否已匹配期望 SHA-256；命中则跳过 stdin 暂存，
+        // 避免重连与旋转握手时重复拉起 Shizuku shell 并通过管道重传完整 JAR。
+        val alreadyVerified = when {
             jarVerifierOverride != null -> jarVerifierOverride(safeJarPath, normalizedSha256)
-            executorOverride != null -> true // 单测仅注入 executorOverride 时由 launchCommand 内的 shell 守卫覆盖
-            localJarFile != null -> true // stageJarFile 已在特权 shell 内完成 sha256sum + 原子 mv
+            executorOverride != null -> false
             else -> ShizukuManager.verifyJarSha256(normalizedSha256, safeJarPath)
         }
-        if (!verifiedOk) {
-            FileLog.e(TAG, "VD server jar SHA-256 verification failed at $safeJarPath — aborting deploy (fail-closed)")
-            return null
+        if (alreadyVerified) {
+            FileLog.i(TAG, "Remote VD server jar already matches expected SHA-256 — skipping staging")
+        } else {
+            val stagedOk = when {
+                jarStagerOverride != null -> jarStagerOverride(safeJarPath, normalizedSha256)
+                localJarFile != null -> ShizukuManager.stageJarFile(localJarFile, normalizedSha256, safeJarPath)
+                executorOverride != null && jarVerifierOverride == null -> true
+                else -> false
+            }
+            if (!stagedOk) {
+                FileLog.e(TAG, "Failed to stage VD server jar to $safeJarPath — aborting deploy (fail-closed)")
+                return null
+            }
+
+            // stageJarFile 已在特权 shell 内完成 sha256sum + 原子 mv；当测试显式注入 jarVerifierOverride 时再核验一次。
+            val verifiedAfterStage = when {
+                jarVerifierOverride != null -> jarVerifierOverride(safeJarPath, normalizedSha256)
+                else -> true
+            }
+            if (!verifiedAfterStage) {
+                FileLog.e(
+                    TAG,
+                    "VD server jar SHA-256 verification failed at $safeJarPath — aborting deploy (fail-closed)",
+                )
+                return null
+            }
         }
 
         val plan = VdDeploy.buildDeployPlan(

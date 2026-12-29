@@ -95,6 +95,7 @@ sealed interface ConnectionFeedbackState {
  * 负责多通道（9636/9638/9639/9640）连接生命周期、握手与视口/黑屏自愈重握手编排、
  * 以及连接状态机转换（从 [CarConnectionService] 剥离以遵循 SRP）。
  */
+@Suppress("LongParameterList")
 internal class CarSessionCoordinator(
     private val context: Context,
     private val scope: CoroutineScope,
@@ -119,6 +120,8 @@ internal class CarSessionCoordinator(
      * `phoneScreenHidden` 供 Home 开关同步；只更新本地显示，不反向发控制命令。
      */
     private val onPhoneScreenHidden: (Boolean) -> Unit,
+    /** 诊断日志开关变更回调：供宿主按需启停 AltitudeProvider 等仅用于诊断的采样器。 */
+    private val onLogToggle: (Boolean) -> Unit = {},
 ) {
     private val adbTracker: CarAdbTracker get() = adbTrackerProvider()
 
@@ -1281,6 +1284,7 @@ internal class CarSessionCoordinator(
                 val enabled = frame.payload.isNotEmpty() && frame.payload[0].toInt() == 1
                 logWriter.setEnabled(enabled)
                 videoDecoder.debugFrameStats = enabled
+                onLogToggle(enabled)
                 carLogSend("Logging ${if (enabled) "enabled" else "disabled"} by phone")
             }
         }

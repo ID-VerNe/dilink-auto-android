@@ -13,16 +13,22 @@ object ControlMsg {
     const val GO_RECENT: Byte = 0x1F
     const val APP_STARTED: Byte = 0x13
     const val APP_STOPPED: Byte = 0x14
+
     /** Phone → Car: VD display has no activities (stack empty after back) */
     const val VD_STACK_EMPTY: Byte = 0x15
+
     /** Car → Phone: VD server is running, connect to it on localhost:port */
     const val VD_SERVER_READY: Byte = 0x20
+
     /** Car → Phone: request to uninstall an app (payload: package name UTF-8) */
     const val APP_UNINSTALL: Byte = 0x1B
+
     /** Car → Phone: request to open app info/settings (payload: package name UTF-8) */
     const val APP_INFO: Byte = 0x17
+
     /** Phone → Car: VD server has bound video (9638) and input (9639) ports — connect now */
     const val VD_PORTS_BOUND: Byte = 0x31
+
     /**
      * Car/PC → Phone: 开关手机黑遮罩（payload: 1 字节，0=隐藏/盖遮罩 1=显示/撤罩）。
      *
@@ -31,6 +37,7 @@ object ControlMsg {
      * 仅表达控制端意图，手机端本地切换的实际状态通过 [PHONE_SCREEN_STATE] 回传。
      */
     const val SET_DISPLAY_POWER: Byte = 0x32
+
     /**
      * Car/PC → Phone: 要一个同步帧（IDR），payload 为空。
      *
@@ -39,6 +46,7 @@ object ControlMsg {
      * 与 SET_DISPLAY_POWER 同走输入口 9639 的 CONTROL 通道，由 vd-server 执行。
      */
     const val REQUEST_SYNC_FRAME: Byte = 0x33
+
     /**
      * Car/PC → Phone: VD 内容持续纯黑但解码仍在出帧时，请求手机侧做一次显示自愈。
      *
@@ -48,6 +56,7 @@ object ControlMsg {
      * `visibleRequested=false`，内容纯黑且无法自恢复）。payload 为空。
      */
     const val REQUEST_DISPLAY_HEAL: Byte = 0x34
+
     /**
      * Phone → Car: 手机侧文本输入桥状态（issue #337）。
      *
@@ -55,6 +64,7 @@ object ControlMsg {
      * [TextInput.STATE_FAILED]。老车机忽略未知类型，不影响会话。
      */
     const val TEXT_INPUT_STATE: Byte = 0x35
+
     /**
      * Phone → Car: 手机屏黑遮罩的实际显示/隐藏状态（issue #345）。
      *
@@ -67,8 +77,8 @@ object ControlMsg {
 
 /** Video channel message types */
 object VideoMsg {
-    const val CONFIG: Byte = 0x01  // SPS/PPS config data
-    const val FRAME: Byte = 0x02  // H.264 frame (may contain multiple NAL units)
+    const val CONFIG: Byte = 0x01 // SPS/PPS config data
+    const val FRAME: Byte = 0x02 // H.264 frame (may contain multiple NAL units)
 }
 
 /**
@@ -81,21 +91,24 @@ object VideoMsg {
  * 访问单元（48 kHz 下 1024 samples = 21.333 ms，平均约 341 B）。
  */
 object AudioMsg {
-    const val CONFIG: Byte = 0x01  // AudioPayload.encodeConfig
-    const val FRAME: Byte = 0x02  // AudioPayload.encodeFrame
+    const val CONFIG: Byte = 0x01 // AudioPayload.encodeConfig
+    const val FRAME: Byte = 0x02 // AudioPayload.encodeFrame
 }
 
 /** Data channel message types */
 object DataMsg {
     const val APP_LIST: Byte = 0x03
+
     /** Phone → Car: an app was uninstalled (payload: package name UTF-8) */
     const val APP_UNINSTALLED: Byte = 0x06
+
     /** Phone → Car: app info data (payload: AppInfoDataMessage) */
     const val APP_INFO_DATA: Byte = 0x07
     const val MEDIA_METADATA: Byte = 0x10
     const val MEDIA_PLAYBACK_STATE: Byte = 0x11
     const val MEDIA_ACTION: Byte = 0x12
     const val NAVIGATION_STATE: Byte = 0x20
+
     /**
      * Phone → Car: 手机电量 / 充电状态（issue #151）。
      *
@@ -107,8 +120,10 @@ object DataMsg {
      * 老车机会直接忽略未知类型，不会把这一帧当成别的消息执行。
      */
     const val PHONE_STATUS: Byte = 0x21
+
     /** Car → Phone: log line (UTF-8 text). Phone writes to FileLog */
     const val CAR_LOG: Byte = 0x30.toByte()
+
     /** Phone ↔ Car: toggle logging (payload: 1-byte 0 or 1) */
     const val LOG_TOGGLE: Byte = 0x31.toByte()
 }
@@ -118,14 +133,20 @@ object InputMsg {
     const val TOUCH_DOWN: Byte = 0x01
     const val TOUCH_MOVE: Byte = 0x02
     const val TOUCH_UP: Byte = 0x03
+
     /** Batched MOVE: N pointers in one message. Payload: count(1) + N * (pointerId(4) + x(4) + y(4) + pressure(4) + timestamp(8)) */
     const val TOUCH_MOVE_BATCH: Byte = 0x04
+
+    /** Car → Phone: 取消当前手势，载荷同 [TouchEvent]（25 字节），手机侧注入单条 ACTION_CANCEL 并清空活跃指针 */
+    const val TOUCH_CANCEL: Byte = 0x05
     const val KEY_EVENT: Byte = 0x10
+
     /** Car → Phone: 提交最终文本，payload 为 UTF-8（校验见 [TextInput]），issue #337 */
     const val TEXT_COMMIT: Byte = 0x20
+
     /** Car → Phone: 向前删除，payload 为 4 字节大端整数（1..64），issue #337 */
     const val TEXT_DELETE: Byte = 0x21
+
     /** Car → Phone: 编辑器动作，payload 为 4 字节大端整数（1..7），issue #337 */
     const val TEXT_EDITOR_ACTION: Byte = 0x22
 }
-

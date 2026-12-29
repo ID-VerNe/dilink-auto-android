@@ -122,8 +122,6 @@ class AccessibleLayoutUiTest {
 
     @Test
     fun settingsScreenExposesScreenTitleAndAllFourSectionHeadings() {
-        // SettingsScreen 内有 2s 轮询 LaunchedEffect，关闭 autoAdvance 防止 waitForIdle 阻塞
-        composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
             DiLinkAutoTheme {
                 CompositionLocalProvider(LocalDensity provides Density(density = 1f, fontScale = 2.0f)) {
@@ -138,7 +136,6 @@ class AccessibleLayoutUiTest {
                 }
             }
         }
-        composeRule.mainClock.advanceTimeBy(100)
 
         composeRule.onNodeWithText(res(R.string.settings_title)).assert(isHeading)
         listOf(

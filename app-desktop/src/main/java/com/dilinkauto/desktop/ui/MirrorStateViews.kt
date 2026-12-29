@@ -172,7 +172,7 @@ internal fun StagedLoadingView(
             )
             WrappingActionRow {
                 ActionButton("取消连接", onClick = onCancel)
-                ActionButton("更换主机", onClick = onChangeHost)
+                ActionButton("连接设置", onClick = onChangeHost)
             }
         }
     }
@@ -288,12 +288,8 @@ internal fun SelfHealRecoveryCard(
                 badgeAccent = Palette.Warning,
                 dotColor = Palette.Warning,
                 title = "自动恢复已达上限",
-                subtitle = "$causeText\n你可以发起新一轮重连、查看 desktop.log，或在手机确为暗色界面时选择继续观看。",
+                subtitle = "$causeText\n你可以发起新一轮重连、打开日志查看详情，或在手机确为暗色界面时选择继续观看。",
                 liveRegionMode = LiveRegionMode.Assertive,
-            )
-            ConnectionStepsStrip(
-                activeStep = -1,
-                isActiveLoading = false,
             )
             WrappingActionRow {
                 ActionButton("重新连接", onClick = onReconnect, primary = true, usePrimaryContainer = true)
@@ -302,6 +298,52 @@ internal fun SelfHealRecoveryCard(
             }
             if (!logNotice.isNullOrBlank()) {
                 LogNoticeBanner(logNotice)
+            }
+        }
+    }
+}
+
+/**
+ * 主动断开后的中性空闲卡片：无告警徽标、无四步启动进度条、无技术详情折叠区，
+ * 仅以 Polite 语义播报状态并提供「重新连接」「连接设置」「显示设置」三个操作按钮。
+ */
+@Suppress("FunctionNaming")
+@Composable
+internal fun DisconnectedIdleCard(
+    phoneHost: String,
+    onReconnect: () -> Unit,
+    onOpenConnectionSetup: () -> Unit,
+    onOpenDisplaySettings: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val presented = remember(phoneHost) {
+        DesktopErrorPresenter.present(
+            error = SessionError.UserDisconnected(),
+            phoneHost = phoneHost,
+            reachedStreaming = false,
+            streamingDurationSeconds = null,
+        )
+    }
+
+    MirrorCardBackdrop(modifier = modifier) {
+        MirrorCardContainer {
+            CardHeader(
+                badgeGlyph = "◌",
+                badgeAccent = Palette.TextDim,
+                dotColor = Palette.TextDim,
+                title = presented.title,
+                subtitle = presented.explanation,
+                liveRegionMode = LiveRegionMode.Polite,
+            )
+            WrappingActionRow {
+                ActionButton(
+                    label = "重新连接",
+                    onClick = onReconnect,
+                    primary = true,
+                    usePrimaryContainer = true,
+                )
+                ActionButton(label = "连接设置", onClick = onOpenConnectionSetup)
+                ActionButton(label = "显示设置", onClick = onOpenDisplaySettings)
             }
         }
     }
@@ -638,7 +680,7 @@ private fun RecoveryActionsRow(
                     primary = true,
                     usePrimaryContainer = true,
                 )
-                ActionButton(label = "连接", onClick = onOpenConnectionSetup)
+                ActionButton(label = "连接设置", onClick = onOpenConnectionSetup)
                 ActionButton(label = "显示设置", onClick = onOpenDisplaySettings)
             }
         }

@@ -17,6 +17,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -104,6 +105,26 @@ class ShortcutDrawerTest {
         }
 
         composeRule.onNodeWithText("快捷键面板").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun shortcutDrawerCloseButtonExpandsWithoutClippingAt200PercentScale() {
+        var closeCount = 0
+        composeRule.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(density = 1f, fontScale = 2.0f)) {
+                Box(Modifier.size(width = SHORTCUT_DRAWER_WIDTH, height = 320.dp)) {
+                    ShortcutDrawer(onClose = { closeCount++ })
+                }
+            }
+        }
+
+        val closeNode = composeRule.onNodeWithContentDescription("关闭快捷键面板")
+        closeNode.assertIsDisplayed()
+        val bounds = closeNode.getBoundsInRoot()
+        val height = bounds.bottom - bounds.top
+        assertTrue("200% 缩放下关闭按钮高度应扩展至 > 28dp 避免裁切，实际=$height", height > 28.dp)
+        closeNode.performClick()
+        assertEquals(1, closeCount)
     }
 
     @Test
