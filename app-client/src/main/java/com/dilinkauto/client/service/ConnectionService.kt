@@ -35,6 +35,7 @@ import com.dilinkauto.protocol.ControlMsg
 import com.dilinkauto.protocol.DataMsg
 import com.dilinkauto.protocol.DeviceInfo
 import com.dilinkauto.protocol.Discovery
+import com.dilinkauto.protocol.FEATURE_NAVIGATION
 import com.dilinkauto.protocol.FEATURE_TEXT_INPUT
 import com.dilinkauto.protocol.ForegroundNotifier
 import com.dilinkauto.protocol.FrameCodec
@@ -253,6 +254,11 @@ class ConnectionService : Service() {
      * 只有双方都置位，onDisplayReady 才向 vd-server 发 `CMD_ENABLE_TEXT_IME`。
      */
     @Volatile private var peerTextInputRequested: Boolean = false
+
+    /** 本次握手车机是否请求了导航状态同步（`FEATURE_NAVIGATION`）。 */
+    @Volatile private var peerNavigationRequested: Boolean = false
+    private var navigationForwardJob: Job? = null
+    private val navigationThrottle = NavigationStateThrottle()
 
     /**
      * 本会话 vd-server 的 token（issue #180 第三版）。
@@ -921,7 +927,11 @@ class ConnectionService : Service() {
         // 返回 true 表示本次握手已被接管（不发握手响应、不建 VD、不部署），必须直接结束。
         if (handleCarAutoUpdate(request, conn)) return
         peerTextInputRequested = (request.supportedFeatures and FEATURE_TEXT_INPUT) != 0
-        FileLog.i(TAG, "Text input bridge requested by car=$peerTextInputRequested")
+        peerNavigationRequested = (request.supportedFeatures and FEATURE_NAVIGATION) != 0
+        FileLog.i(
+            TAG,
+            "Text input bridge requested by car=$peerTextInputRequested, navigation=$peerNavigationRequested",
+        )
         FileLog.i(TAG, "Car display: ${request.screenWidth}x${request.screenHeight} @${request.screenDpi}dpi fps=${request.targetFps} bitrate=${request.bitrate}")
         targetFps = request.targetFps
         targetBitrate = if (request.bitrate > 0) request.bitrate else VideoConfig.DEFAULT_BITRATE
@@ -1111,6 +1121,11 @@ class ConnectionService : Service() {
             // 重连后车机日志都被静默关掉（issue #72）。放在握手响应之后，是因为
             // 车机在发 HANDSHAKE_REQUEST 之前就注册好了 Channel.DATA 处理器。
             syncLogToggle(conn)
+            if (peerNavigationRequested) {
+                startNavigationForwarding(conn)
+            } else {
+                stopNavigationForwarding()
+            }
 
             // If Shizuku is available, deploy VD server directly BEFORE waiting for lifecycle connection
             if (useShizuku) {
@@ -1208,6 +1223,32 @@ class ConnectionService : Service() {
         } catch (e: Exception) {
             FileLog.w(TAG, "Failed to sync log toggle to car: ${e.message}")
         }
+    }
+
+    /** 双方协商 `FEATURE_NAVIGATION` 后订阅进程内导航状态并节流上行至车机。 */
+    private fun startNavigationForwarding(conn: Connection) {
+        navigationForwardJob?.cancel()
+        navigationThrottle.reset()
+        navigationForwardJob = serviceScope.launch(Dispatchers.IO) {
+            NavigationStateBus.state.collect { navState ->
+                if (navState == null || !conn.isConnected || controlConnection !== conn) return@collect
+                val nowMs = SystemClock.elapsedRealtime()
+                if (!navigationThrottle.shouldSend(navState, nowMs)) return@collect
+                try {
+                    if (conn.trySendData(DataMsg.NAVIGATION_STATE, navState.encode())) {
+                        navigationThrottle.markSent(navState, nowMs)
+                    }
+                } catch (e: Exception) {
+                    FileLog.w(TAG, "Failed to send NAVIGATION_STATE: ${e.message}")
+                }
+            }
+        }
+    }
+
+    private fun stopNavigationForwarding() {
+        navigationForwardJob?.cancel()
+        navigationForwardJob = null
+        navigationThrottle.reset()
     }
 
     // ─── VD Server Connection ───
@@ -1476,6 +1517,8 @@ class ConnectionService : Service() {
         cancelPhoneScreenRevealAutoHide()
         _serviceState.value = State.WAITING
         peerTextInputRequested = false
+        peerNavigationRequested = false
+        stopNavigationForwarding()
         val ime = savedDefaultIme
         savedDefaultIme = null
         // issue #180：token 跟会话一起快照——收尾协程可能在下一轮部署之后才跑，

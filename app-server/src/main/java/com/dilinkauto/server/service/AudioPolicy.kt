@@ -1,6 +1,7 @@
 package com.dilinkauto.server.service
 
 import com.dilinkauto.protocol.FEATURE_AUDIO
+import com.dilinkauto.protocol.FEATURE_NAVIGATION
 import com.dilinkauto.protocol.FEATURE_TEXT_INPUT
 import com.dilinkauto.protocol.FEATURE_VIDEO
 
@@ -23,10 +24,19 @@ import com.dilinkauto.protocol.FEATURE_VIDEO
  * 自己的意愿**（`HandshakeRequest.supportedFeatures` 的 KDoc 定义），不代表手机端
  * 能采集；手机端能力走 `HandshakeResponse.supportedFeatures` 单独回传。
  */
-internal fun carRequestFeatures(audioEnabled: Boolean, textInputEnabled: Boolean = true): Int =
+internal fun carRequestFeatures(
+    audioEnabled: Boolean,
+    textInputEnabled: Boolean = true,
+    navigationEnabled: Boolean = true,
+): Int =
     FEATURE_VIDEO or
         (if (audioEnabled) FEATURE_AUDIO else 0) or
+        (if (navigationEnabled) FEATURE_NAVIGATION else 0) or
         (if (textInputEnabled) FEATURE_TEXT_INPUT else 0)
+
+/** 手机（采集端）回传的能力位里是否置了导航状态同步位。 */
+internal fun phoneSupportsNavigation(features: Int): Boolean =
+    features and FEATURE_NAVIGATION != 0
 
 /**
  * issue #337：手机（采集端）回传的能力位里是否置了文本输入桥位。

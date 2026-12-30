@@ -2,6 +2,7 @@ package com.dilinkauto.client.service
 
 import android.os.Build
 import com.dilinkauto.protocol.FEATURE_AUDIO
+import com.dilinkauto.protocol.FEATURE_NAVIGATION
 import com.dilinkauto.protocol.FEATURE_TEXT_INPUT
 import com.dilinkauto.protocol.FEATURE_VIDEO
 
@@ -32,5 +33,11 @@ internal fun phoneAudioFeatures(sdkInt: Int): Int =
  * 握手请求里的 `FEATURE_TEXT_INPUT` 位决定（双向都置位才在 onDisplayReady 发
  * `CMD_ENABLE_TEXT_IME`）。
  */
-internal fun phoneFeatures(sdkInt: Int, textInputEnabled: Boolean = true): Int =
-    phoneAudioFeatures(sdkInt) or (if (textInputEnabled) FEATURE_TEXT_INPUT else 0)
+internal fun phoneFeatures(
+    sdkInt: Int,
+    textInputEnabled: Boolean = true,
+    navigationEnabled: Boolean = true,
+): Int =
+    phoneAudioFeatures(sdkInt) or
+        (if (textInputEnabled) FEATURE_TEXT_INPUT else 0) or
+        (if (navigationEnabled) FEATURE_NAVIGATION else 0)

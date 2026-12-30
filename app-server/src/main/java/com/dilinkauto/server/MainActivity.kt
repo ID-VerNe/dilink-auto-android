@@ -32,6 +32,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.dilinkauto.server.service.CarConnectionService
 import com.dilinkauto.server.service.isHandledMediaKeyCode
+import com.dilinkauto.server.service.isVoiceAssistKeyCode
 import com.dilinkauto.server.ui.screen.CarShell
 import com.dilinkauto.server.ui.theme.CarTheme
 import com.dilinkauto.server.ui.theme.CarThemeMode
@@ -257,21 +258,26 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
-        if (isHandledMediaKeyCode(keyCode)) {
-            val svc = carService
-            if (svc != null && svc.state.value == CarConnectionService.State.STREAMING) {
+        val svc = carService
+        if (svc != null && svc.state.value == CarConnectionService.State.STREAMING) {
+            if (isHandledMediaKeyCode(keyCode)) {
                 if ((event?.repeatCount ?: 0) == 0) {
                     if (svc.handleMediaKeyEvent(keyCode)) return true
                 } else {
                     return true
                 }
+            } else if (isVoiceAssistKeyCode(keyCode)) {
+                if ((event?.repeatCount ?: 0) == 0) {
+                    svc.handleVoiceAssistKeyEvent()
+                }
+                return true
             }
         }
         return super.onKeyDown(keyCode, event)
     }
 
     override fun onKeyUp(keyCode: Int, event: KeyEvent?): Boolean {
-        if (isHandledMediaKeyCode(keyCode)) {
+        if (isHandledMediaKeyCode(keyCode) || isVoiceAssistKeyCode(keyCode)) {
             val svc = carService
             if (svc != null && svc.state.value == CarConnectionService.State.STREAMING) {
                 return true

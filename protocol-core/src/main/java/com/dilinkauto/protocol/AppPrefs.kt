@@ -65,4 +65,7 @@ object AppPrefs {
 
     // 车机端昼夜主题模式：AUTO（跟随系统）/ LIGHT（浅色）/ DARK（深色），默认 AUTO。
     const val THEME_MODE = "theme_mode"
+
+    // 车机端横屏导航栏位置：LEFT（左舵靠左）/ RIGHT（右舵靠右），默认 LEFT。
+    const val DOCK_POSITION = "dock_position"
 }

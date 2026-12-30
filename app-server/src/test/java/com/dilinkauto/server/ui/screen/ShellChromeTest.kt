@@ -39,4 +39,29 @@ class ShellChromeTest {
     fun `竖屏无 chip 时不渲染空条`() {
         assertFalse(ShellChrome.showTopInfoBar(isLandscape = false, chipsEmpty = true))
     }
+
+    @Test
+    fun `横屏支持左侧与右侧导航栏切换且竖屏不受影响`() {
+        assertEquals(
+            InfoPlacement.LEFT_RAIL,
+            ShellChrome.infoPlacement(isLandscape = true, dockPosition = CarDockPosition.LEFT),
+        )
+        assertEquals(
+            InfoPlacement.RIGHT_RAIL,
+            ShellChrome.infoPlacement(isLandscape = true, dockPosition = CarDockPosition.RIGHT),
+        )
+        assertEquals(
+            InfoPlacement.TOP_BAR,
+            ShellChrome.infoPlacement(isLandscape = false, dockPosition = CarDockPosition.RIGHT),
+        )
+    }
+
+    @Test
+    fun `CarDockPosition 持久化值解码兼容缺省与非法值`() {
+        assertEquals(CarDockPosition.LEFT, CarDockPosition.fromStored(null))
+        assertEquals(CarDockPosition.LEFT, CarDockPosition.fromStored(""))
+        assertEquals(CarDockPosition.LEFT, CarDockPosition.fromStored("bottom"))
+        assertEquals(CarDockPosition.LEFT, CarDockPosition.fromStored("left"))
+        assertEquals(CarDockPosition.RIGHT, CarDockPosition.fromStored("right"))
+    }
 }

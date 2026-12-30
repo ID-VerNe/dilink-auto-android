@@ -115,6 +115,8 @@ internal class CarCommandRouter(
      */
     private val layerRecheckInFlight = AtomicBoolean(false)
     private val stackCheckInFlight = AtomicBoolean(false)
+    private val voiceAssistLock = Any()
+    private var lastVoiceAssistAtNs: Long = Long.MIN_VALUE
 
     /**
      * 校验包名是否在车机可见应用白名单内。
@@ -197,6 +199,14 @@ internal class CarCommandRouter(
             }
             // 车机端"解码存活但内容持续纯黑"时请求显示自愈（issue #15），payload 忽略。
             ControlMsg.REQUEST_DISPLAY_HEAL -> healDisplay()
+            // 方向盘语音键触发手机默认语音助手（500ms 防抖 + commandExecutor 异步执行，不阻塞 TouchReader）。
+            ControlMsg.TRIGGER_VOICE_ASSIST -> {
+                if (tryAcquireVoiceAssistDebounce()) {
+                    submitBlockingCommand("TRIGGER_VOICE_ASSIST") { triggerVoiceAssist() }
+                } else {
+                    PipeLog.log("TRIGGER_VOICE_ASSIST: debounced within ${VOICE_ASSIST_DEBOUNCE_MS}ms")
+                }
+            }
         }
     }
 
@@ -223,6 +233,31 @@ internal class CarCommandRouter(
             PipeLog.err("$label: dropped (command queue full or shut down)")
         }
     }
+
+    private fun tryAcquireVoiceAssistDebounce(): Boolean = synchronized(voiceAssistLock) {
+        val now = nanoTime()
+        if (lastVoiceAssistAtNs != Long.MIN_VALUE && now - lastVoiceAssistAtNs < VOICE_ASSIST_DEBOUNCE_NS) {
+            return false
+        }
+        lastVoiceAssistAtNs = now
+        true
+    }
+
+    private fun triggerVoiceAssist() {
+        val primaryOut = execOut(VOICE_COMMAND_CMD)
+        if (isUnresolvedAmStart(primaryOut)) {
+            PipeLog.log("TRIGGER_VOICE_ASSIST: VOICE_COMMAND unresolved ($primaryOut), falling back to ASSIST")
+            execOut(ASSIST_COMMAND_CMD)
+        } else {
+            PipeLog.log("TRIGGER_VOICE_ASSIST: launched VOICE_COMMAND")
+        }
+    }
+
+    private fun isUnresolvedAmStart(output: String?): Boolean =
+        output.isNullOrBlank() ||
+            output.contains("Error:", ignoreCase = true) ||
+            output.contains("Unable to resolve", ignoreCase = true) ||
+            output.contains("No Activity found", ignoreCase = true)
 
     private fun openAppInfo(safePkg: String) {
         val s = execOut("cmd package resolve-activity --brief -a android.settings.APPLICATION_DETAILS_SETTINGS com.android.settings")?.trim()
@@ -962,6 +997,12 @@ internal class CarCommandRouter(
          * 队列无限膨胀；超出上限的请求直接记日志丢弃。
          */
         const val BLOCKING_COMMAND_QUEUE_CAPACITY = 16
+
+        /** 方向盘语音键防抖窗口：500ms 内重复帧丢弃，避免连续拉起多次语音助手。 */
+        const val VOICE_ASSIST_DEBOUNCE_MS = 500L
+        private const val VOICE_ASSIST_DEBOUNCE_NS = VOICE_ASSIST_DEBOUNCE_MS * 1_000_000L
+        private const val VOICE_COMMAND_CMD = "am start -a android.intent.action.VOICE_COMMAND"
+        private const val ASSIST_COMMAND_CMD = "am start -a android.intent.action.ASSIST"
 
         fun createBlockingCommandExecutor(
             queueCapacity: Int = BLOCKING_COMMAND_QUEUE_CAPACITY,
