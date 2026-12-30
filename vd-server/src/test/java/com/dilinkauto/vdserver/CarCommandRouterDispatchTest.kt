@@ -558,27 +558,41 @@ Display #7 (activities from top to bottom):
     fun `shutdown stops queued and subsequent blocking commands`() {
         val firstEntered = CountDownLatch(1)
         val releaseFirst = CountDownLatch(1)
+        val executor = CarCommandRouter.createBlockingCommandExecutor()
 
-        val r = Rig()
-        r.launchResolve = "com.app.queued/.MainActivity"
+        val r = Rig(commandExecutor = executor)
+        // 按包名返回各自的组件，避免正在执行的任务把 "com.app.queued" 带进 am start 造成误报。
+        r.launchResolveByPkg = { cmd ->
+            when {
+                cmd.contains("'com.app.running'") -> "com.app.running/.MainActivity"
+                cmd.contains("'com.app.queued'") -> "com.app.queued/.MainActivity"
+                else -> null
+            }
+        }
         r.execOutHook = { cmd ->
             if (cmd.contains("resolve-activity") && cmd.contains("'com.app.running'")) {
                 firstEntered.countDown()
-                releaseFirst.await(5, TimeUnit.SECONDS)
+                // 无超时等待：由 shutdownNow() 中断，避免墙钟超时后首任务继续执行造成竞态。
+                releaseFirst.await()
             }
         }
 
-        r.router.dispatch(control(ControlMsg.LAUNCH_APP, "com.app.running".toByteArray()))
-        assertTrue(firstEntered.await(2, TimeUnit.SECONDS))
-        r.router.dispatch(control(ControlMsg.LAUNCH_APP, "com.app.queued".toByteArray()))
+        try {
+            r.router.dispatch(control(ControlMsg.LAUNCH_APP, "com.app.running".toByteArray()))
+            assertTrue(firstEntered.await(2, TimeUnit.SECONDS))
+            r.router.dispatch(control(ControlMsg.LAUNCH_APP, "com.app.queued".toByteArray()))
 
-        r.router.shutdown()
-        releaseFirst.countDown()
-        r.router.dispatch(control(ControlMsg.APP_INFO, "com.app.aftershutdown".toByteArray()))
-        Thread.sleep(100)
+            r.router.shutdown()
+            releaseFirst.countDown()
+            assertTrue("shutdown 后阻塞命令执行器应尽快终止", executor.awaitTermination(5, TimeUnit.SECONDS))
+            r.router.dispatch(control(ControlMsg.APP_INFO, "com.app.aftershutdown".toByteArray()))
 
-        assertFalse("shutdown 后排队中的 LAUNCH_APP 不得执行", r.execOuts.any { it.contains("com.app.queued") })
-        assertFalse("shutdown 后新增的 APP_INFO 不得执行", r.execOuts.any { it.contains("APPLICATION_DETAILS_SETTINGS") })
+            assertFalse("shutdown 后排队中的 LAUNCH_APP 不得执行", r.execOuts.any { it.contains("com.app.queued") })
+            assertFalse("shutdown 后新增的 APP_INFO 不得执行", r.execOuts.any { it.contains("APPLICATION_DETAILS_SETTINGS") })
+        } finally {
+            releaseFirst.countDown()
+            r.router.shutdown()
+        }
     }
 
     @Test
