@@ -244,4 +244,21 @@
     <string name="video_recovery_reconnect">Qayta ulanish</string>
     <string name="video_recovery_continue_watching">Davom etish</string>
     <string name="video_recovery_refresh_throttled">Qayta yangilashdan oldin biroz kuting</string>
+
+    <string name="home_settings_button">Ekran va ulanish sozlamalari</string>
+    <string name="settings_scope_immediate">Darhol qo\'llanadi</string>
+    <string name="settings_scope_reconnect">Qayta ulanganda qo\'llanadi</string>
+    <string name="settings_reconnect_pending_notice">Qayta ulanishda qo\'llanadigan o\'zgarishlar: %d</string>
+    <string name="settings_apply_and_reconnect">Qo\'llash va qayta ulash</string>
+    <string name="dock_position_title">Navigatsiya paneli joylashuvi</string>
+    <string name="dock_position_desc">Gorizontal rejimda chap yoki o\'ng tomonni tanlang</string>
+    <string name="dock_position_left">Chapda</string>
+    <string name="dock_position_right">O\'ngda</string>
+    <string name="nav_card_icon_desc">Navigatsiya yo\'nalishi</string>
+    <string name="nav_card_active_fallback">Navigatsiya faol</string>
+    <string name="dashboard_title">Panel</string>
+    <string name="dashboard_split_button">Bo\'lish</string>
+    <string name="dashboard_fullscreen_button">To\'liq ekran</string>
+    <string name="dashboard_media_idle">Media ijro etilmayapti</string>
+    <string name="dashboard_shortcuts_title">Tezkor ishga tushirish</string>
 </resources>

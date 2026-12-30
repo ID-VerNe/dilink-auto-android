@@ -39,6 +39,7 @@ import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Navigation
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.outlined.PushPin
@@ -119,6 +120,7 @@ internal object HomeLayoutBudget {
  * Home screen content: compact top utility header + app grid (or connection status) + slim now playing bar.
  * No navigation controls — those are in the persistent nav bar.
  */
+@Suppress("FunctionNaming", "LongMethod", "LongParameterList")
 @Composable
 fun HomeContent(
     service: CarConnectionService,
@@ -126,6 +128,7 @@ fun HomeContent(
     pinnedApps: Set<String> = emptySet(),
     onTogglePin: (String) -> Unit = {},
     pinnedRepo: PinnedAppsRepository? = null,
+    onOpenSettings: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val state by service.state.collectAsState()
@@ -167,7 +170,7 @@ fun HomeContent(
     }
 
     Column(modifier.fillMaxSize()) {
-        // 顶部单行 48dp 工具栏：整合手机屏幕遮罩开关与可展开搜索入口，只在连接会话内出现。
+        // 顶部单行 48dp 工具栏：整合手机屏幕遮罩开关、可展开搜索与连接态设置入口，只在连接会话内出现。
         if (sessionConnected) {
             HomeUtilityHeader(
                 service = service,
@@ -177,6 +180,12 @@ fun HomeContent(
                 onExpandSearch = onExpandSearch,
                 onSearchQueryChange = onSearchQueryChange,
                 onCloseSearch = onCloseSearch,
+                onOpenSettings = onOpenSettings,
+            )
+            HomeNavigationCardHost(
+                service = service,
+                onOpenNavigationApp = onAppClick,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
             )
         }
 
@@ -235,6 +244,7 @@ fun HomeContent(
  * - 搜索展开态：单行紧凑 [BasicTextField] 置于 48dp 圆角容器内，右侧 48dp 关闭按钮清除查询并收起，不发生纵向裁切。
  * 所有可点控件均满足车载 48dp 最小触控热区。
  */
+@Suppress("FunctionNaming", "LongMethod", "LongParameterList")
 @Composable
 private fun HomeUtilityHeader(
     service: CarConnectionService,
@@ -244,6 +254,7 @@ private fun HomeUtilityHeader(
     onExpandSearch: () -> Unit,
     onSearchQueryChange: (String) -> Unit,
     onCloseSearch: () -> Unit,
+    onOpenSettings: () -> Unit,
 ) {
     val hidden by service.phoneScreenHidden.collectAsState()
     val onCheckedChange = remember(service) {
@@ -348,11 +359,36 @@ private fun HomeUtilityHeader(
                 },
             )
 
-            if (showSearch) {
-                Spacer(Modifier.width(12.dp))
-                // 右侧：圆形搜索入口按钮（48dp 触控热区，内部 40dp 圆形底色）
+            Spacer(Modifier.width(12.dp))
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (showSearch) {
+                    // 圆形搜索入口按钮（48dp 触控热区，内部 40dp 圆形底色）
+                    IconButton(
+                        onClick = onExpandSearch,
+                        modifier = Modifier.requiredSize(HomeLayoutBudget.MIN_TOUCH_TARGET_DP.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.surface),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Search,
+                                contentDescription = stringResource(R.string.search_apps),
+                                tint = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(22.dp),
+                            )
+                        }
+                    }
+                }
+                // 连接态设置入口按钮（即使白名单为空也保留，48dp 触控热区，内部 40dp 圆形底色）
                 IconButton(
-                    onClick = onExpandSearch,
+                    onClick = onOpenSettings,
                     modifier = Modifier.requiredSize(HomeLayoutBudget.MIN_TOUCH_TARGET_DP.dp),
                 ) {
                     Box(
@@ -363,8 +399,8 @@ private fun HomeUtilityHeader(
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
-                            imageVector = Icons.Default.Search,
-                            contentDescription = stringResource(R.string.search_apps),
+                            imageVector = Icons.Default.Settings,
+                            contentDescription = stringResource(R.string.home_settings_button),
                             tint = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.size(22.dp),
                         )

@@ -244,4 +244,21 @@
     <string name="video_recovery_reconnect">Reconectar</string>
     <string name="video_recovery_continue_watching">Continuar assistindo</string>
     <string name="video_recovery_refresh_throttled">Aguarde um momento antes de atualizar novamente</string>
+
+    <string name="home_settings_button">Configurações de tela e conexão</string>
+    <string name="settings_scope_immediate">Aplica imediatamente</string>
+    <string name="settings_scope_reconnect">Aplica ao reconectar</string>
+    <string name="settings_reconnect_pending_notice">%d alteração(ões) ao reconectar</string>
+    <string name="settings_apply_and_reconnect">Aplicar e reconectar</string>
+    <string name="dock_position_title">Posição da barra de navegação</string>
+    <string name="dock_position_desc">Escolha o lado esquerdo ou direito no modo paisagem</string>
+    <string name="dock_position_left">Esquerda</string>
+    <string name="dock_position_right">Direita</string>
+    <string name="nav_card_icon_desc">Manobra de navegação</string>
+    <string name="nav_card_active_fallback">Navegação ativa</string>
+    <string name="dashboard_title">Painel</string>
+    <string name="dashboard_split_button">Dividir</string>
+    <string name="dashboard_fullscreen_button">Tela cheia</string>
+    <string name="dashboard_media_idle">Nenhuma mídia reproduzindo</string>
+    <string name="dashboard_shortcuts_title">Acesso rápido</string>
 </resources>

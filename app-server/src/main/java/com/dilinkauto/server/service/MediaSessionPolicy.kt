@@ -42,6 +42,20 @@ internal fun isHandledMediaKeyCode(keyCode: Int): Boolean = when (keyCode) {
 }
 
 /**
+ * 判断按键码是否为方向盘语音助手触发键。
+ *
+ * 独立于 [isHandledMediaKeyCode]，仅在投屏会话 `STREAMING` 时转发至手机触发语音助手，
+ * 不涉及蓝牙 HFP 或麦克风上行。
+ */
+internal fun isVoiceAssistKeyCode(keyCode: Int): Boolean = when (keyCode) {
+    KeyEvent.KEYCODE_VOICE_ASSIST,
+    KeyEvent.KEYCODE_ASSIST,
+    KeyEvent.KEYCODE_SEARCH,
+    -> true
+    else -> false
+}
+
+/**
  * 将硬件媒体键码映射为协议层 [MediaAction]（纯 JVM 可测）。
  *
  * [isPlaying] 用于 `KEYCODE_MEDIA_PLAY_PAUSE` 切换键决定发 `PAUSE` 还是 `PLAY`。

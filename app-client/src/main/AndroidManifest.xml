@@ -91,6 +91,16 @@
                 android:resource="@xml/method_headless" />
         </service>
 
+        <!-- 车机导航摘要同步：解析主流地图通知的转向/距离/预计到达信息（未授权时静默降级） -->
+        <service
+            android:name=".service.NavigationNotificationListenerService"
+            android:exported="true"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

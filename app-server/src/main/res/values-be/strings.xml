@@ -244,4 +244,21 @@
     <string name="video_recovery_reconnect">Перападключыць</string>
     <string name="video_recovery_continue_watching">Працягнуць</string>
     <string name="video_recovery_refresh_throttled">Пачакайце крыху перад наступным абнаўленнем</string>
+
+    <string name="home_settings_button">Налады экрана і падключэння</string>
+    <string name="settings_scope_immediate">Прымяняецца адразу</string>
+    <string name="settings_scope_reconnect">Прымяняецца пасля перападключэння</string>
+    <string name="settings_reconnect_pending_notice">Змяненняў да перападключэння: %d</string>
+    <string name="settings_apply_and_reconnect">Прымяніць і перападключыць</string>
+    <string name="dock_position_title">Размяшчэнне панэлі навігацыі</string>
+    <string name="dock_position_desc">Абярыце левы або правы бок у альбомным рэжыме</string>
+    <string name="dock_position_left">Злева</string>
+    <string name="dock_position_right">Справа</string>
+    <string name="nav_card_icon_desc">Манеўр навігацыі</string>
+    <string name="nav_card_active_fallback">Навігацыя актыўная</string>
+    <string name="dashboard_title">Панэль</string>
+    <string name="dashboard_split_button">Падзяліць</string>
+    <string name="dashboard_fullscreen_button">На ўвесь экран</string>
+    <string name="dashboard_media_idle">Няма прайгравання</string>
+    <string name="dashboard_shortcuts_title">Хуткі запуск</string>
 </resources>

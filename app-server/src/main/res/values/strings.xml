@@ -275,4 +275,24 @@
     <string name="video_recovery_reconnect">Reconnect</string>
     <string name="video_recovery_continue_watching">Continue Watching</string>
     <string name="video_recovery_refresh_throttled">Please wait a moment before refreshing again</string>
+
+    <!-- Connected settings drawer & dock position -->
+    <string name="home_settings_button">Display &amp; connection settings</string>
+    <string name="settings_scope_immediate">Applies immediately</string>
+    <string name="settings_scope_reconnect">Applies on reconnect</string>
+    <string name="settings_reconnect_pending_notice">%d change(s) apply on reconnect</string>
+    <string name="settings_apply_and_reconnect">Apply &amp; Reconnect</string>
+    <string name="dock_position_title">Navigation rail position</string>
+    <string name="dock_position_desc">Choose left or right side in landscape mode</string>
+    <string name="dock_position_left">Left</string>
+    <string name="dock_position_right">Right</string>
+
+    <!-- Live navigation card & split-screen dashboard -->
+    <string name="nav_card_icon_desc">Navigation maneuver</string>
+    <string name="nav_card_active_fallback">Navigation active</string>
+    <string name="dashboard_title">Dashboard</string>
+    <string name="dashboard_split_button">Split</string>
+    <string name="dashboard_fullscreen_button">Full screen</string>
+    <string name="dashboard_media_idle">No media playing</string>
+    <string name="dashboard_shortcuts_title">Quick launch</string>
 </resources>

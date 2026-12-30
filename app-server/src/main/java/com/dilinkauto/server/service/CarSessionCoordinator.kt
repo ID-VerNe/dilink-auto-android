@@ -17,6 +17,7 @@ import com.dilinkauto.protocol.LaunchAppMessage
 import com.dilinkauto.protocol.MediaAction
 import com.dilinkauto.protocol.MediaActionMessage
 import com.dilinkauto.protocol.MediaMetadata
+import com.dilinkauto.protocol.NavigationState
 import com.dilinkauto.protocol.PhoneScreenState
 import com.dilinkauto.protocol.PhoneStatus
 import com.dilinkauto.protocol.PlaybackState
@@ -248,6 +249,9 @@ internal class CarSessionCoordinator(
     internal var connectionOpener: (suspend (host: String, port: Int, scope: CoroutineScope) -> Connection)? = null
     internal var gatewayPollInitialDelayMsOverride: Long? = null
     internal var gatewayPollIntervalMsOverride: Long? = null
+    internal var monoClockMsProvider: (() -> Long)? = null
+
+    private fun nowMonoMs(): Long = monoClockMsProvider?.invoke() ?: SystemClock.elapsedRealtime()
 
     private fun cancelTrackedJobsLocked(cancelConnectionScope: Boolean = true) {
         if (cancelConnectionScope) {
@@ -317,6 +321,10 @@ internal class CarSessionCoordinator(
     private val _phoneTextInputSupported = MutableStateFlow(false)
     val phoneTextInputSupported: StateFlow<Boolean> = _phoneTextInputSupported.asStateFlow()
 
+    /** 手机端握手响应是否置了 FEATURE_NAVIGATION。 */
+    private val _phoneNavigationSupported = MutableStateFlow(false)
+    val phoneNavigationSupported: StateFlow<Boolean> = _phoneNavigationSupported.asStateFlow()
+
     /**
      * issue #337：文本输入桥状态（[TextInput.STATE_UNSUPPORTED] / [TextInput.STATE_READY] /
      * [TextInput.STATE_FAILED]）。0 = 未协商或手机未报告；1 = 无 UI IME 已就绪；2 = 失败。
@@ -334,6 +342,17 @@ internal class CarSessionCoordinator(
 
     private val _vdStackEmpty = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     val vdStackEmpty: SharedFlow<Unit> = _vdStackEmpty.asSharedFlow()
+
+    /** 仅内存的断线重连前台应用恢复快照（不持久化，冷启动为空）。 */
+    @Volatile internal var pendingReconnectSnapshot: ReconnectAppSnapshot? = null
+
+    /** 同设备重连后自动恢复前台应用事件，通知 CarShell 切回 APP 页。 */
+    private val _autoResumedApp = MutableSharedFlow<String>(extraBufferCapacity = 1)
+    val autoResumedApp: SharedFlow<String> = _autoResumedApp.asSharedFlow()
+
+    /** 用户显式断开事件，通知 CarShell 清理缓存的最近应用列表。 */
+    private val _explicitDisconnectEvent = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    val explicitDisconnectEvent: SharedFlow<Unit> = _explicitDisconnectEvent.asSharedFlow()
 
     private val _videoReady = MutableStateFlow(false)
     val videoReady: StateFlow<Boolean> = _videoReady.asStateFlow()
@@ -389,6 +408,9 @@ internal class CarSessionCoordinator(
     private val _playbackState = MutableStateFlow<PlaybackState?>(null)
     val playbackState: StateFlow<PlaybackState?> = _playbackState.asStateFlow()
 
+    private val _navigationState = MutableStateFlow<NavigationState?>(null)
+    val navigationState: StateFlow<NavigationState?> = _navigationState.asStateFlow()
+
     /**
      * 媒体会话代际计数：每次建立新控制连接与每次断连收尾时递增。
      * 与 `@Synchronized` 配合，把「校验代际 + 写媒体状态」与「递增代际 + 清空媒体状态」串行化，
@@ -407,6 +429,14 @@ internal class CarSessionCoordinator(
         mediaSessionGeneration += 1L
         _mediaMetadata.value = null
         _playbackState.value = null
+        (_navigationState as MutableStateFlow<NavigationState?>?)?.value = null
+    }
+
+    @Synchronized
+    internal fun applyNavigationStateIfCurrent(generation: Long, state: NavigationState): Boolean {
+        if (generation != mediaSessionGeneration) return false
+        _navigationState.value = if (state.isActive) state else null
+        return true
     }
 
     @Synchronized
@@ -726,6 +756,7 @@ internal class CarSessionCoordinator(
                     carLogSend("All connections ready — connected")
                     _state.value = CarConnectionService.State.CONNECTED
                     setStatusMessage(R.string.status_waiting_video)
+                    tryConsumeReconnectResume(currentAvailablePackages())
                 } else if (wifiReady && !usbReady && !shizukuMode) {
                     setStatusMessage(R.string.status_waiting_usb)
                 } else if (!wifiReady && usbReady) {
@@ -740,6 +771,7 @@ internal class CarSessionCoordinator(
                     carLogSend("Video ready — streaming")
                     _state.value = CarConnectionService.State.STREAMING
                     consecutiveFailures = 0
+                    tryConsumeReconnectResume(currentAvailablePackages())
                 }
             }
 
@@ -1157,6 +1189,8 @@ internal class CarSessionCoordinator(
                 _phoneName.value = response.deviceName
                 _phoneAudioSupported.value = phoneSupportsAudio(response.supportedFeatures)
                 _phoneTextInputSupported.value = phoneSupportsTextInput(response.supportedFeatures)
+                _phoneNavigationSupported.value = phoneSupportsNavigation(response.supportedFeatures)
+                _navigationState.value = null
                 _textInputState.value = TextInput.STATE_UNSUPPORTED
                 _foregroundApp.value = null
                 carLogSend(
@@ -1230,6 +1264,7 @@ internal class CarSessionCoordinator(
             }
             ControlMsg.VD_STACK_EMPTY -> {
                 carLogSend("VD stack empty — switching to home")
+                pendingReconnectSnapshot = null
                 _foregroundApp.value = null
                 _vdStackEmpty.tryEmit(Unit)
             }
@@ -1277,6 +1312,16 @@ internal class CarSessionCoordinator(
                     }
                 } catch (e: ProtocolDecodeException) {
                     carLogSend("Malformed MEDIA_PLAYBACK_STATE ignored: ${e.message}", "W")
+                }
+            }
+            DataMsg.NAVIGATION_STATE -> {
+                try {
+                    val nav = NavigationState.decode(frame.payload)
+                    if (!applyNavigationStateIfCurrent(sessionGen, nav)) {
+                        carLogSend("Stale NAVIGATION_STATE ignored (gen=$sessionGen)", "W")
+                    }
+                } catch (e: ProtocolDecodeException) {
+                    carLogSend("Malformed NAVIGATION_STATE ignored: ${e.message}", "W")
                 }
             }
             DataMsg.APP_UNINSTALLED -> appListReceiver.onAppUninstalled(frame.payload)
@@ -1500,12 +1545,14 @@ internal class CarSessionCoordinator(
         submitAudioTeardown(audioExecutor, stop = { audioPlayer.stop() }, disconnect = { audio?.disconnect() })
     }
 
-    fun handleDisconnect() {
+    @Suppress("LongMethod", "ReturnCount")
+    fun handleDisconnect(scheduleAutoRetry: Boolean = true) {
         if (!teardownGuard.compareAndSet(false, true)) {
             carLogSend("handleDisconnect: already tearing down this generation — ignoring re-entry", "W")
             return
         }
         carLogSend("handleDisconnect — state=${_state.value} usb=${adbTracker.usbReady} wifi=$wifiReady")
+        captureReconnectSnapshotBeforeClear()
         withWifiTrackLock {
             cancelTrackedJobsLocked()
         }
@@ -1523,6 +1570,7 @@ internal class CarSessionCoordinator(
 
         _phoneName.value = ""
         _phoneTextInputSupported.value = false
+        (_phoneNavigationSupported as MutableStateFlow<Boolean>?)?.value = false
         _textInputState.value = TextInput.STATE_UNSUPPORTED
         _foregroundApp.value = null
         _videoReady.value = false
@@ -1579,6 +1627,7 @@ internal class CarSessionCoordinator(
         }
 
         carLogSend("Connection lost — will reconnect")
+        if (!scheduleAutoRetry) return
 
         scope.launch {
             consecutiveFailures++
@@ -1594,6 +1643,8 @@ internal class CarSessionCoordinator(
 
     fun disconnectFromPhone() {
         carLogSend("User disconnect — will not auto-reconnect")
+        pendingReconnectSnapshot = null
+        (_explicitDisconnectEvent as MutableSharedFlow<Unit>?)?.tryEmit(Unit)
         carPrefs.userDisconnected = true
         // issue #201：记下断开时刻，作为自动重连的冷却起点（用户点重连时清零）。
         lastUserDisconnectAtMs = SystemClock.elapsedRealtime()
@@ -1628,6 +1679,90 @@ internal class CarSessionCoordinator(
     fun reconnect() {
         carLogSend("User requested reconnect")
         startConnection(ConnectTrigger.USER_RECONNECT)
+    }
+
+    /**
+     * 在已连接态应用需重连生效的设置项：不置 `userDisconnected`，主动拆掉当前会话后立即按
+     * [ConnectTrigger.USER_RECONNECT] 重新发起连接。
+     */
+    fun applySettingsAndReconnect() {
+        carLogSend("Applying reconnect-scoped settings — tearing down and reconnecting")
+        val prevState = _state.value
+        if (prevState == CarConnectionService.State.STREAMING ||
+            prevState == CarConnectionService.State.CONNECTED ||
+            prevState == CarConnectionService.State.CONNECTING
+        ) {
+            scope.launch(Dispatchers.IO) {
+                try {
+                    controlConnection?.sendControl(ControlMsg.DISCONNECT)
+                } catch (_: Exception) {}
+                scope.launch {
+                    handleDisconnect(scheduleAutoRetry = false)
+                    startConnection(ConnectTrigger.USER_RECONNECT)
+                }
+            }
+        } else {
+            startConnection(ConnectTrigger.USER_RECONNECT)
+        }
+    }
+
+    /** 应用列表更新时检查是否可消费一次性的断线重连恢复快照。 */
+    internal fun onAppListUpdated(availablePackages: Set<String>) {
+        if (availablePackages.isEmpty()) return
+        tryConsumeReconnectResume(availablePackages)
+    }
+
+    private fun currentAvailablePackages(): Set<String> =
+        appListReceiver.appList.value.mapTo(HashSet()) { it.packageName }
+
+    private fun captureReconnectSnapshotBeforeClear() {
+        val prefs = carPrefs as CarPrefs?
+        if (prefs == null || prefs.userDisconnected) {
+            pendingReconnectSnapshot = null
+            return
+        }
+        val fg = (_foregroundApp as MutableStateFlow<String?>?)?.value
+        val phone = (_phoneName as MutableStateFlow<String>?)?.value
+        if (!fg.isNullOrBlank() && !phone.isNullOrBlank()) {
+            pendingReconnectSnapshot = ReconnectAppSnapshot(
+                packageName = fg,
+                phoneName = phone,
+                capturedAtMonoMs = nowMonoMs(),
+            )
+            carLogSend("Captured reconnect continuity snapshot: $fg on $phone")
+        }
+    }
+
+    /**
+     * 在 CONNECTED/STREAMING 且应用列表到达后，校验并一次性消费断线前的前台应用快照。
+     * 校验失败（超时、换机、包名已卸载或不在白名单）时清空快照并留在主页。
+     */
+    @Suppress("ReturnCount")
+    internal fun tryConsumeReconnectResume(availablePackages: Set<String>): String? {
+        val snapshot = pendingReconnectSnapshot ?: return null
+        val st = _state.value
+        if (st != CarConnectionService.State.CONNECTED && st != CarConnectionService.State.STREAMING) {
+            return null
+        }
+        if (availablePackages.isEmpty()) return null
+        val currentPhone = _phoneName.value
+        val shouldRestore = ReconnectContinuityPolicy.shouldRestoreApp(
+            snapshot = snapshot,
+            currentPhoneName = currentPhone,
+            nowMonoMs = nowMonoMs(),
+            availablePackages = availablePackages,
+            allowedPackages = handshakeAllowedPackages,
+        )
+        // 无论校验通过还是失效，一次性消费快照，避免后续会话误触发。
+        pendingReconnectSnapshot = null
+        if (!shouldRestore) {
+            carLogSend("Skipped reconnect app resume for ${snapshot.packageName} (phone=$currentPhone)")
+            return null
+        }
+        carLogSend("Auto-resumed foreground app after reconnect: ${snapshot.packageName}")
+        sendCommandToVd(ControlMsg.LAUNCH_APP, LaunchAppMessage(snapshot.packageName).encode())
+        _autoResumedApp.tryEmit(snapshot.packageName)
+        return snapshot.packageName
     }
 
     /**
@@ -1706,6 +1841,7 @@ internal class CarSessionCoordinator(
     }
 
     fun launchApp(packageName: String) {
+        pendingReconnectSnapshot = null
         sendCommandToVd(ControlMsg.LAUNCH_APP, LaunchAppMessage(packageName).encode())
     }
 
@@ -1714,12 +1850,16 @@ internal class CarSessionCoordinator(
     }
 
     fun goHome() {
+        pendingReconnectSnapshot = null
         sendCommandToVd(ControlMsg.GO_HOME)
     }
 
     fun goBack() {
         sendCommandToVd(ControlMsg.GO_BACK)
     }
+
+    /** 方向盘语音键转发至手机触发语音助手（无 HFP / 无麦克风上行）。 */
+    fun triggerVoiceAssist(): Boolean = sendCommandToVd(ControlMsg.TRIGGER_VOICE_ASSIST)
 
     /**
      * issue #338/#349：控制端切换手机屏幕黑遮罩。`hidden=true` 发 0（隐藏），

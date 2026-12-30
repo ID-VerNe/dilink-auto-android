@@ -6,6 +6,7 @@ import com.dilinkauto.protocol.AppPrefs
 import com.dilinkauto.protocol.VdAreaTier
 import com.dilinkauto.protocol.VideoConfig
 import com.dilinkauto.server.BuildConfig
+import com.dilinkauto.server.ui.screen.CarDockPosition
 import com.dilinkauto.server.ui.theme.CarThemeMode
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -174,6 +175,25 @@ internal class CarPrefs internal constructor(
         set(value) {
             prefs.edit().putString(AppPrefs.THEME_MODE, value.name).apply()
             _themeMode.value = value
+        }
+
+    // ─── 横屏侧栏停靠位置（LEFT / RIGHT，默认 LEFT）───
+    //
+    // 即时生效，不需要重连；缺失或脏值经 CarDockPosition.fromStored 回落 LEFT。
+
+    private fun readDockPosition(): CarDockPosition {
+        val raw = runCatching { prefs.getString(AppPrefs.DOCK_POSITION, null) }.getOrNull()
+        return CarDockPosition.fromStored(raw)
+    }
+
+    private val _dockPosition = MutableStateFlow(readDockPosition())
+    val dockPositionFlow: StateFlow<CarDockPosition> = _dockPosition.asStateFlow()
+
+    var dockPosition: CarDockPosition
+        get() = readDockPosition()
+        set(value) {
+            prefs.edit().putString(AppPrefs.DOCK_POSITION, value.name).apply()
+            _dockPosition.value = value
         }
 
     // ─── 天气（issue #41 / #154）───

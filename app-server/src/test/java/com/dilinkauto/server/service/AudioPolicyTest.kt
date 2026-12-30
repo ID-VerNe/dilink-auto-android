@@ -19,23 +19,38 @@ import org.junit.Test
  */
 class AudioPolicyTest {
 
-    // FEATURE_VIDEO = 0x01, FEATURE_AUDIO = 0x02, FEATURE_TEXT_INPUT = 0x20
+    // FEATURE_VIDEO = 0x01, FEATURE_AUDIO = 0x02, FEATURE_NAVIGATION = 0x10, FEATURE_TEXT_INPUT = 0x20
     // （ProtocolConstants.kt；文本位见 issue #337）
 
     @Test
-    fun `car request advertises video plus text input when audio switch is off`() {
-        assertEquals(0x01 or 0x20, carRequestFeatures(audioEnabled = false))
+    fun `car request advertises video navigation and text input when audio switch is off`() {
+        assertEquals(0x01 or 0x10 or 0x20, carRequestFeatures(audioEnabled = false))
     }
 
     @Test
-    fun `car request advertises video audio and text input when audio switch is on`() {
-        assertEquals(0x01 or 0x02 or 0x20, carRequestFeatures(audioEnabled = true))
+    fun `car request advertises video audio navigation and text input when audio switch is on`() {
+        assertEquals(0x01 or 0x02 or 0x10 or 0x20, carRequestFeatures(audioEnabled = true))
     }
 
     @Test
     fun `car request drops text input bit when text input switch is off`() {
-        assertEquals(0x01, carRequestFeatures(audioEnabled = false, textInputEnabled = false))
-        assertEquals(0x01 or 0x02, carRequestFeatures(audioEnabled = true, textInputEnabled = false))
+        assertEquals(0x01 or 0x10, carRequestFeatures(audioEnabled = false, textInputEnabled = false))
+        assertEquals(0x01 or 0x02 or 0x10, carRequestFeatures(audioEnabled = true, textInputEnabled = false))
+    }
+
+    @Test
+    fun `car request drops navigation bit when navigation is disabled`() {
+        assertEquals(0x01 or 0x20, carRequestFeatures(audioEnabled = false, navigationEnabled = false))
+        assertEquals(0x01 or 0x02 or 0x20, carRequestFeatures(audioEnabled = true, navigationEnabled = false))
+    }
+
+    @Test
+    fun `phone supports navigation only when the navigation bit is set`() {
+        assertTrue(phoneSupportsNavigation(0x10))
+        assertTrue(phoneSupportsNavigation(0x01 or 0x02 or 0x10))
+        assertFalse(phoneSupportsNavigation(0x01))
+        assertFalse(phoneSupportsNavigation(0x01 or 0x02 or 0x20))
+        assertFalse(phoneSupportsNavigation(0x00))
     }
 
     @Test

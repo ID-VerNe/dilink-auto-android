@@ -58,6 +58,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import com.dilinkauto.protocol.AppInfo
 import com.dilinkauto.protocol.MediaAction
 import com.dilinkauto.protocol.PlaybackState
 import com.dilinkauto.protocol.TextInput
@@ -67,6 +68,7 @@ import com.dilinkauto.server.data.PinnedAppsRepository
 import com.dilinkauto.server.service.AcChipLabel
 import com.dilinkauto.server.service.AcControlState
 import com.dilinkauto.server.service.CarConnectionService
+import com.dilinkauto.server.service.CarPrefs
 import com.dilinkauto.server.service.ConnectionFeedbackState
 import com.dilinkauto.server.ui.InfoBar
 import com.dilinkauto.server.ui.InfoChip
@@ -90,13 +92,59 @@ import kotlinx.coroutines.launch
  * immersive mode, rotation re-handshake) and this file owns the Compose
  * tree and screen-state routing.
  */
-enum class Screen { HOME, APP }
+enum class Screen { HOME, APP, DASHBOARD }
 
 /** UI 层日志 TAG：点击应用等交互记入 logcat（dev 模式下由 CarLogWriter 转发到手机） */
 private const val TAG = "CarShell"
 
 /** 共享错误提示 SnackbarHost 的层级权重，确保浮于导航栏与输入条之上。 */
 private const val ALERT_HOST_Z_INDEX = 10f
+
+/** 设置抽屉宽屏断点（dp），与 [CarLaunchScreen] 保持一致。 */
+private const val WIDE_SCREEN_BREAKPOINT_DP = 480
+
+/** 全屏镜像右上角分屏切换入口的层级权重。 */
+private const val DASHBOARD_TOGGLE_Z_INDEX = 2f
+
+/**
+ * 需重连才能生效的 6 项设置快照，用于已连接状态下统计设置抽屉内的待生效变更数量。
+ */
+internal data class ReconnectSettingsSnapshot(
+    val devMode: Boolean,
+    val audioEnabled: Boolean,
+    val startupDpi: Int,
+    val startupBitrate: Int,
+    val startupFps: Int,
+    val vdAreaTier: Int,
+) {
+    fun diffCount(other: ReconnectSettingsSnapshot): Int {
+        var count = 0
+        if (devMode != other.devMode) count++
+        if (audioEnabled != other.audioEnabled) count++
+        if (startupDpi != other.startupDpi) count++
+        if (startupBitrate != other.startupBitrate) count++
+        if (startupFps != other.startupFps) count++
+        if (vdAreaTier != other.vdAreaTier) count++
+        return count
+    }
+
+    companion object {
+        fun capture(prefs: CarPrefs): ReconnectSettingsSnapshot = ReconnectSettingsSnapshot(
+            devMode = prefs.devMode,
+            audioEnabled = prefs.audioEnabled,
+            startupDpi = prefs.startupDpi,
+            startupBitrate = prefs.startupBitrate,
+            startupFps = prefs.startupFps,
+            vdAreaTier = prefs.vdAreaTier,
+        )
+    }
+}
+
+/** 设置抽屉显隐状态容器，避免开关抽屉触发 [CarShell] 根部及镜像子树重组。 */
+@Stable
+private class SettingsDrawerState {
+    var visible by mutableStateOf(false)
+}
 
 /** 车机壳层共享错误提示回调，由 [CarShell] 注入并路由至界面内 Assertive SnackbarHost。 */
 internal val LocalCarAlert: ProvidableCompositionLocal<(String) -> Unit> =
@@ -150,6 +198,7 @@ internal class RailChipMetricsHolder(initial: InfoChipMetrics = InfoChipMetrics.
 /** 视频首帧等待超时阈值（ms）：超过 5 秒未出帧时在等待遮罩内暴露手动恢复按钮。 */
 private const val VIDEO_WAIT_RECOVERY_TIMEOUT_MS = 5_000L
 
+@Suppress("FunctionNaming", "LongMethod", "CyclomaticComplexMethod")
 @Composable
 fun CarShell(service: CarConnectionService) {
     var currentScreen by remember { mutableStateOf(Screen.HOME) }
@@ -170,9 +219,22 @@ fun CarShell(service: CarConnectionService) {
     val appList by service.appList.collectAsState()
     // issue #527：VD 当前前台应用（phone 端回报），仅在镜像页用于隐藏同包快捷入口；切换很低频。
     val foregroundApp by service.foregroundApp.collectAsState()
+    val phoneName by service.phoneName.collectAsState()
+    val dockPosition by service.carPrefs.dockPositionFlow.collectAsState()
     val hasApps = appList.isNotEmpty()
     val isConnected = state == CarConnectionService.State.STREAMING ||
         state == CarConnectionService.State.CONNECTED
+
+    val configuration = LocalConfiguration.current
+    val isLandscape = configuration.screenWidthDp > configuration.screenHeightDp
+    val isWide = configuration.screenWidthDp >= WIDE_SCREEN_BREAKPOINT_DP
+    val effectiveScreen = resolveEffectiveScreen(currentScreen, isLandscape)
+    val onMirrorScreen = effectiveScreen == Screen.APP || effectiveScreen == Screen.DASHBOARD
+
+    // 壳层统一管理设置抽屉开合，由叶子组件 SettingsDrawerHost 独立收集设置流。
+    val settingsDrawerState = remember { SettingsDrawerState() }
+    val onOpenSettings = remember(settingsDrawerState) { { settingsDrawerState.visible = true } }
+    val onDismissSettings = remember(settingsDrawerState) { { settingsDrawerState.visible = false } }
 
     // issue #278-PA：空调弹出设置块的开合状态，由叶子组件 AcControlSheetHost 消费。
     val acSheetState = remember { AcSheetState() }
@@ -224,6 +286,7 @@ fun CarShell(service: CarConnectionService) {
         }
     }
     var recentApps by remember { mutableStateOf<List<String>>(emptyList()) }
+    var lastConnectedPhoneName by remember { mutableStateOf("") }
 
     // During a mid-stream rotation, onCarViewportChanged sets state to CONNECTING but
     // keeps the app list (a real disconnect clears it in handleDisconnect). Keep the
@@ -232,12 +295,37 @@ fun CarShell(service: CarConnectionService) {
     val showStreamingMode = hasApps &&
         (isConnected || state == CarConnectionService.State.CONNECTING)
 
-    // 导航栏断开键二次确认弹窗：若弹窗打开期间手机端自行断开，自动收起弹窗；真实断连时清空最近启动记录。
+    // 导航栏断开键二次确认弹窗：若弹窗打开期间手机端自行断开，自动收起弹窗；
+    // 非主动断连保留 recentApps 供同设备短时重连延续，仅主动断开或更换手机时清空。
     var showDisconnectConfirm by remember { mutableStateOf(false) }
     LaunchedEffect(showStreamingMode) {
         if (!showStreamingMode) {
             showDisconnectConfirm = false
+        }
+    }
+
+    LaunchedEffect(service) {
+        service.explicitDisconnectEvent.collect {
             recentApps = emptyList()
+            lastConnectedPhoneName = ""
+            currentScreen = Screen.HOME
+        }
+    }
+
+    LaunchedEffect(phoneName) {
+        if (phoneName.isNotBlank()) {
+            if (lastConnectedPhoneName.isNotBlank() && lastConnectedPhoneName != phoneName) {
+                recentApps = emptyList()
+            }
+            lastConnectedPhoneName = phoneName
+        }
+    }
+
+    // 同设备短时意外断连重连后自动恢复原前台应用并切回镜像页
+    LaunchedEffect(service) {
+        service.autoResumedApp.collect { pkg ->
+            recentApps = NavBarLayout.recordAppLaunch(recentApps, pkg)
+            currentScreen = Screen.APP
         }
     }
 
@@ -277,9 +365,14 @@ fun CarShell(service: CarConnectionService) {
         }
     }
     val onDisconnect = remember { { showDisconnectConfirm = true } }
+    val onScreenChange: (Screen) -> Unit = remember { { screen -> currentScreen = screen } }
 
-    // issue #527：镜像页上排除正在显示的前台应用；主页网格覆盖镜像时不隐藏（保留快捷回看）。
-    val visibleForeground = if (currentScreen == Screen.APP) foregroundApp else null
+    // issue #527：镜像页/分屏页上排除正在显示的前台应用；主页网格覆盖镜像时不隐藏（保留快捷回看）。
+    val visibleForeground = if (effectiveScreen == Screen.DASHBOARD) {
+        foregroundApp
+    } else {
+        if (currentScreen == Screen.APP) foregroundApp else null
+    }
     val dockShortcuts = remember(appList, pinnedApps, recentApps, visibleForeground) {
         NavBarLayout.selectShortcuts(
             apps = appList,
@@ -290,12 +383,19 @@ fun CarShell(service: CarConnectionService) {
         )
     }
 
-    // 叶子宿主：应用详情弹窗与空调弹出设置块，各自独立收集所需状态流。
+    // 叶子宿主：应用详情弹窗、空调弹出设置块与壳层设置抽屉，各自独立收集所需状态流。
     AppInfoDialogHost(service = service)
     AcControlSheetHost(
         service = service,
         sheetState = acSheetState,
         onDismiss = onDismissAcSheet,
+    )
+    SettingsDrawerHost(
+        service = service,
+        drawerState = settingsDrawerState,
+        isWide = isWide,
+        topInsetForInfoBar = !showStreamingMode || !isLandscape,
+        onDismiss = onDismissSettings,
     )
 
     if (showDisconnectConfirm) {
@@ -363,27 +463,25 @@ fun CarShell(service: CarConnectionService) {
                 }
                 TextInputStateSync(
                     service = service,
-                    onAppScreen = currentScreen == Screen.APP,
+                    onAppScreen = onMirrorScreen,
                     holder = textInputHolder,
                 )
 
-                val configuration = LocalConfiguration.current
-                val isLandscape = configuration.screenWidthDp > configuration.screenHeightDp
+                // 横屏支持左/右侧导航栏切换，竖屏维持顶部信息条 + 底部导航栏。
+                val placement = ShellChrome.infoPlacement(isLandscape, dockPosition)
 
-                // issue #54：chip 落位只由方向决定，镜像页也常驻；不再用 currentScreen 作闸门。
-                val placement = ShellChrome.infoPlacement(isLandscape)
-
-                if (placement == InfoPlacement.LEFT_RAIL) {
+                if (placement == InfoPlacement.LEFT_RAIL || placement == InfoPlacement.RIGHT_RAIL) {
                     val railChipMetricsHolder = remember { RailChipMetricsHolder() }
-                    val leftRailInfoContent: @Composable () -> Unit = remember(
+                    val railInfoContent: @Composable () -> Unit = remember(
                         service,
+                        placement,
                         onOpenAcSheet,
                         railChipMetricsHolder,
                     ) {
                         {
                             InfoChipHost(
                                 service = service,
-                                placement = InfoPlacement.LEFT_RAIL,
+                                placement = placement,
                                 onOpenAcSheet = onOpenAcSheet,
                                 metricsHolder = railChipMetricsHolder,
                             )
@@ -394,24 +492,26 @@ fun CarShell(service: CarConnectionService) {
                             .fillMaxSize()
                             .background(MaterialTheme.colorScheme.background),
                     ) {
-                        StreamingLeftNavBar(
-                            isConnected = isConnected,
-                            onAppScreen = currentScreen == Screen.APP,
-                            textInputHolder = textInputHolder,
-                            chipMetricsHolder = railChipMetricsHolder,
-                            onBack = onBack,
-                            onHome = onHome,
-                            onRecent = onRecent,
-                            onDisconnect = onDisconnect,
-                            infoContent = leftRailInfoContent,
-                            appShortcuts = dockShortcuts,
-                            onAppShortcutClick = launchApp,
-                            modifier = Modifier.zIndex(1f),
-                        )
+                        if (placement == InfoPlacement.LEFT_RAIL) {
+                            StreamingLeftNavBar(
+                                isConnected = isConnected,
+                                onAppScreen = onMirrorScreen,
+                                textInputHolder = textInputHolder,
+                                chipMetricsHolder = railChipMetricsHolder,
+                                onBack = onBack,
+                                onHome = onHome,
+                                onRecent = onRecent,
+                                onDisconnect = onDisconnect,
+                                infoContent = railInfoContent,
+                                appShortcuts = dockShortcuts,
+                                onAppShortcutClick = launchApp,
+                                modifier = Modifier.zIndex(1f),
+                            )
+                        }
                         Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
                             CarContentArea(
                                 service = service,
-                                currentScreen = currentScreen,
+                                currentScreen = effectiveScreen,
                                 isConnected = isConnected,
                                 launchApp = launchApp,
                                 onHome = onHome,
@@ -420,6 +520,27 @@ fun CarShell(service: CarConnectionService) {
                                 pinnedRepo = pinnedRepo,
                                 textInputHolder = textInputHolder,
                                 modifier = Modifier.weight(1f).fillMaxHeight(),
+                                isLandscape = true,
+                                appList = appList,
+                                recentApps = recentApps,
+                                onOpenSettings = onOpenSettings,
+                                onScreenChange = onScreenChange,
+                            )
+                        }
+                        if (placement == InfoPlacement.RIGHT_RAIL) {
+                            StreamingLeftNavBar(
+                                isConnected = isConnected,
+                                onAppScreen = onMirrorScreen,
+                                textInputHolder = textInputHolder,
+                                chipMetricsHolder = railChipMetricsHolder,
+                                onBack = onBack,
+                                onHome = onHome,
+                                onRecent = onRecent,
+                                onDisconnect = onDisconnect,
+                                infoContent = railInfoContent,
+                                appShortcuts = dockShortcuts,
+                                onAppShortcutClick = launchApp,
+                                modifier = Modifier.zIndex(1f),
                             )
                         }
                     }
@@ -437,7 +558,7 @@ fun CarShell(service: CarConnectionService) {
                         )
                         CarContentArea(
                             service = service,
-                            currentScreen = currentScreen,
+                            currentScreen = effectiveScreen,
                             isConnected = isConnected,
                             launchApp = launchApp,
                             onHome = onHome,
@@ -446,10 +567,15 @@ fun CarShell(service: CarConnectionService) {
                             pinnedRepo = pinnedRepo,
                             textInputHolder = textInputHolder,
                             modifier = Modifier.weight(1f).fillMaxWidth(),
+                            isLandscape = false,
+                            appList = appList,
+                            recentApps = recentApps,
+                            onOpenSettings = onOpenSettings,
+                            onScreenChange = onScreenChange,
                         )
                         StreamingBottomNavBar(
                             isConnected = isConnected,
-                            onAppScreen = currentScreen == Screen.APP,
+                            onAppScreen = onMirrorScreen,
                             textInputHolder = textInputHolder,
                             onBack = onBack,
                             onHome = onHome,
@@ -471,7 +597,11 @@ fun CarShell(service: CarConnectionService) {
                         )
                     }
                 }
-                CarLaunchScreen(service = service, infoContent = launchInfoContent)
+                CarLaunchScreen(
+                    service = service,
+                    infoContent = launchInfoContent,
+                    onOpenSettings = onOpenSettings,
+                )
             }
 
             SnackbarHost(
@@ -678,7 +808,7 @@ private fun InfoChipHost(
     }
 
     when (placement) {
-        InfoPlacement.LEFT_RAIL -> {
+        InfoPlacement.LEFT_RAIL, InfoPlacement.RIGHT_RAIL -> {
             val compact = LocalRailCompact.current
             InfoChipColumn(
                 chips = infoChips,
@@ -781,6 +911,100 @@ private fun AcControlSheetHost(
 }
 
 /**
+ * 壳层设置抽屉叶子宿主：关闭时零收集（不触发壳层/镜像重组）；
+ * 已连接会话打开时自动快照 6 项需重连设置，计算待生效变更数并展示「应用并重连」操作栏；
+ * 若会话在抽屉打开期间独立断连，自动收起抽屉。
+ */
+@Suppress("FunctionNaming", "LongMethod")
+@Composable
+private fun SettingsDrawerHost(
+    service: CarConnectionService,
+    drawerState: SettingsDrawerState,
+    isWide: Boolean,
+    topInsetForInfoBar: Boolean,
+    onDismiss: () -> Unit,
+) {
+    val visible = drawerState.visible
+    if (!visible) return
+
+    val state by service.state.collectAsState()
+    val isConnected = state == CarConnectionService.State.STREAMING ||
+        state == CarConnectionService.State.CONNECTED
+    val openedWhileConnected = remember(visible) { isConnected }
+    val baselineSnapshot = remember(visible) {
+        if (isConnected) ReconnectSettingsSnapshot.capture(service.carPrefs) else null
+    }
+    LaunchedEffect(isConnected, openedWhileConnected) {
+        if (openedWhileConnected && !isConnected) {
+            onDismiss()
+        }
+    }
+
+    val themeMode by service.carPrefs.themeModeFlow.collectAsState()
+    val dockPosition by service.carPrefs.dockPositionFlow.collectAsState()
+    val devMode by service.carPrefs.devModeFlow.collectAsState()
+    val audioEnabled by service.carPrefs.audioEnabledFlow.collectAsState()
+    val phoneAudioSupported by service.phoneAudioSupported.collectAsState()
+    val startupDpi by service.carPrefs.startupDpiFlow.collectAsState()
+    val effectiveVdDpi by service.effectiveVdDpi.collectAsState()
+    val effectiveVdSafeMaxDpi by service.effectiveVdSafeMaxDpi.collectAsState()
+    val startupFps by service.carPrefs.startupFpsFlow.collectAsState()
+    val measuredFps by service.measuredFps.collectAsState()
+    val startupBitrate by service.carPrefs.startupBitrateFlow.collectAsState()
+    val vdAreaTier by service.carPrefs.vdAreaTierFlow.collectAsState()
+
+    val dpiNote = dpiHintText(DpiHint.of(startupDpi, effectiveVdDpi, effectiveVdSafeMaxDpi))
+    val currentSnapshot = ReconnectSettingsSnapshot(
+        devMode = devMode,
+        audioEnabled = audioEnabled,
+        startupDpi = startupDpi,
+        startupBitrate = startupBitrate,
+        startupFps = startupFps,
+        vdAreaTier = vdAreaTier,
+    )
+    val pendingReconnectChangeCount = if (isConnected && baselineSnapshot != null) {
+        baselineSnapshot.diffCount(currentSnapshot)
+    } else {
+        0
+    }
+    val onApplyAndReconnect = remember(service, onDismiss) {
+        {
+            onDismiss()
+            service.applySettingsAndReconnect()
+        }
+    }
+
+    LaunchSettingsDrawer(
+        visible = true,
+        isWide = isWide,
+        topInsetForInfoBar = topInsetForInfoBar,
+        themeMode = themeMode,
+        onThemeModeChange = { service.carPrefs.themeMode = it },
+        dockPosition = dockPosition,
+        onDockPositionChange = { service.carPrefs.dockPosition = it },
+        devMode = devMode,
+        onDevModeChange = { service.carPrefs.devMode = it },
+        audioEnabled = audioEnabled,
+        phoneAudioSupported = phoneAudioSupported,
+        onAudioEnabledChange = { service.carPrefs.audioEnabled = it },
+        startupDpi = startupDpi,
+        onStartupDpiChange = { service.carPrefs.startupDpi = it },
+        dpiNote = dpiNote,
+        startupFps = startupFps,
+        onStartupFpsChange = { service.setStartupFps(it) },
+        measuredFps = measuredFps,
+        startupBitrate = startupBitrate,
+        onStartupBitrateChange = { service.carPrefs.startupBitrate = it },
+        vdAreaTier = vdAreaTier,
+        onVdAreaTierChange = { service.carPrefs.vdAreaTier = it },
+        isConnected = isConnected,
+        pendingReconnectChangeCount = pendingReconnectChangeCount,
+        onApplyAndReconnect = onApplyAndReconnect,
+        onDismiss = onDismiss,
+    )
+}
+
+/**
  * Shared content area for streaming mode. Renders the mirror surface, the
  * "waiting for video" overlay when the stream isn't ready, the home screen,
  * and the shell-level media player (docked on [Screen.HOME], collapsible
@@ -801,6 +1025,11 @@ internal fun CarContentArea(
     pinnedRepo: PinnedAppsRepository,
     textInputHolder: TextInputUiHolder,
     modifier: Modifier = Modifier,
+    isLandscape: Boolean = true,
+    appList: List<AppInfo> = emptyList(),
+    recentApps: List<String> = emptyList(),
+    onOpenSettings: () -> Unit = {},
+    onScreenChange: (Screen) -> Unit = {},
     mirrorContent: @Composable (CarConnectionService, Boolean) -> Unit = { svc, visible ->
         MirrorContent(
             service = svc,
@@ -816,19 +1045,56 @@ internal fun CarContentArea(
             onTogglePin = onTogglePin,
             pinnedRepo = pinnedRepo,
             modifier = homeModifier,
+            onOpenSettings = onOpenSettings,
         )
     },
 ) {
+    val effectiveScreen = resolveEffectiveScreen(currentScreen, isLandscape)
+    val isDashboard = effectiveScreen == Screen.DASHBOARD && isLandscape
+    val isMirrorVisible = effectiveScreen == Screen.APP || isDashboard
+
     Box(modifier = modifier) {
-        mirrorContent(service, currentScreen == Screen.APP)
-        if (currentScreen == Screen.APP) {
-            VideoWaitOverlay(service = service, onHome = onHome)
-            OverlayNowPlayingHost(
-                service = service,
-                isConnected = isConnected,
-                textInputHolder = textInputHolder,
-            )
-        } else {
+        Row(modifier = Modifier.fillMaxSize()) {
+            Box(
+                modifier = Modifier
+                    .weight(if (isDashboard) DASHBOARD_MIRROR_WEIGHT else 1f)
+                    .fillMaxHeight(),
+            ) {
+                mirrorContent(service, isMirrorVisible)
+                if (isMirrorVisible) {
+                    VideoWaitOverlay(service = service, onHome = onHome)
+                }
+                if (effectiveScreen == Screen.APP) {
+                    if (isLandscape) {
+                        DashboardToggleButton(
+                            onEnterDashboard = { onScreenChange(Screen.DASHBOARD) },
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(12.dp)
+                                .zIndex(DASHBOARD_TOGGLE_Z_INDEX),
+                        )
+                    }
+                    OverlayNowPlayingHost(
+                        service = service,
+                        isConnected = isConnected,
+                        textInputHolder = textInputHolder,
+                    )
+                }
+            }
+            if (isDashboard) {
+                DashboardCompanionColumn(
+                    service = service,
+                    isConnected = isConnected,
+                    apps = appList,
+                    pinnedApps = pinnedApps,
+                    recentApps = recentApps,
+                    onExitDashboard = { onScreenChange(Screen.APP) },
+                    onLaunchApp = launchApp,
+                    modifier = Modifier.weight(DASHBOARD_COMPANION_WEIGHT),
+                )
+            }
+        }
+        if (effectiveScreen == Screen.HOME) {
             Column(Modifier.fillMaxSize()) {
                 homeContent(service, Modifier.weight(1f))
                 DockedNowPlayingHost(service = service, isConnected = isConnected)

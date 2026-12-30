@@ -27,6 +27,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Button
@@ -43,7 +44,6 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -89,11 +89,13 @@ import com.dilinkauto.server.ui.theme.carColors
  * and app icons are received. Once connected and app icons arrive, the UI
  * transitions to the streaming mode with nav bar, home, and apps.
  */
+@Suppress("FunctionNaming", "LongMethod", "CyclomaticComplexMethod")
 @Composable
 fun CarLaunchScreen(
     service: CarConnectionService,
     infoChips: InfoChipList = InfoChipList.Empty,
     infoContent: (@Composable () -> Unit)? = null,
+    onOpenSettings: (() -> Unit)? = null,
 ) {
     val state by service.state.collectAsState()
     val phoneName by service.phoneName.collectAsState()
@@ -117,16 +119,21 @@ fun CarLaunchScreen(
     val audioEnabled by service.carPrefs.audioEnabledFlow.collectAsState()
     val phoneAudioSupported by service.phoneAudioSupported.collectAsState()
     val themeMode by service.carPrefs.themeModeFlow.collectAsState()
+    val dockPosition by service.carPrefs.dockPositionFlow.collectAsState()
     // 用户主动断开在当前行程内抑制自动重连（服务冷启动时清除）；IDLE 态据此换文案，
     // 明确提示点「立即重新连接」可重新连上，避免被误当成故障。
     // 普通读取即可：进入/离开 IDLE 都由上面被观察的 state 触发重组。
     val disconnectedByUser = service.carPrefs.userDisconnected
 
-    val canShowSettings = state != CarConnectionService.State.STREAMING &&
-        state != CarConnectionService.State.CONNECTED
-    var showSettingsDrawer by remember { mutableStateOf(false) }
-    LaunchedEffect(canShowSettings) {
-        if (!canShowSettings) showSettingsDrawer = false
+    var showLocalSettingsDrawer by remember { mutableStateOf(false) }
+    val handleOpenSettings: () -> Unit = remember(onOpenSettings) {
+        {
+            if (onOpenSettings != null) {
+                onOpenSettings()
+            } else {
+                showLocalSettingsDrawer = true
+            }
+        }
     }
 
     val audioSummary = stringResource(
@@ -217,7 +224,7 @@ fun CarLaunchScreen(
                             compact = isCompactHeight,
                             onReconnect = { service.reconnect() },
                             onCancelConnect = { service.cancelConnect() },
-                            onOpenSettings = { showSettingsDrawer = true },
+                            onOpenSettings = handleOpenSettings,
                         )
 
                         if (state != CarConnectionService.State.STREAMING &&
@@ -254,7 +261,7 @@ fun CarLaunchScreen(
                         compact = false,
                         onReconnect = { service.reconnect() },
                         onCancelConnect = { service.cancelConnect() },
-                        onOpenSettings = { showSettingsDrawer = true },
+                        onOpenSettings = handleOpenSettings,
                     )
 
                     if (state != CarConnectionService.State.STREAMING &&
@@ -269,29 +276,33 @@ fun CarLaunchScreen(
                 }
             }
 
-            LaunchSettingsDrawer(
-                visible = showSettingsDrawer && canShowSettings,
-                isWide = isWide,
-                topInsetForInfoBar = infoContent != null || !infoChips.isEmpty,
-                themeMode = themeMode,
-                onThemeModeChange = { service.carPrefs.themeMode = it },
-                devMode = devMode,
-                onDevModeChange = { service.carPrefs.devMode = it },
-                audioEnabled = audioEnabled,
-                phoneAudioSupported = phoneAudioSupported,
-                onAudioEnabledChange = { service.carPrefs.audioEnabled = it },
-                startupDpi = startupDpi,
-                onStartupDpiChange = { service.carPrefs.startupDpi = it },
-                dpiNote = dpiNote,
-                startupFps = startupFps,
-                onStartupFpsChange = { service.setStartupFps(it) },
-                measuredFps = measuredFps,
-                startupBitrate = startupBitrate,
-                onStartupBitrateChange = { service.carPrefs.startupBitrate = it },
-                vdAreaTier = vdAreaTier,
-                onVdAreaTierChange = { service.carPrefs.vdAreaTier = it },
-                onDismiss = { showSettingsDrawer = false },
-            )
+            if (onOpenSettings == null) {
+                LaunchSettingsDrawer(
+                    visible = showLocalSettingsDrawer,
+                    isWide = isWide,
+                    topInsetForInfoBar = infoContent != null || !infoChips.isEmpty,
+                    themeMode = themeMode,
+                    onThemeModeChange = { service.carPrefs.themeMode = it },
+                    dockPosition = dockPosition,
+                    onDockPositionChange = { service.carPrefs.dockPosition = it },
+                    devMode = devMode,
+                    onDevModeChange = { service.carPrefs.devMode = it },
+                    audioEnabled = audioEnabled,
+                    phoneAudioSupported = phoneAudioSupported,
+                    onAudioEnabledChange = { service.carPrefs.audioEnabled = it },
+                    startupDpi = startupDpi,
+                    onStartupDpiChange = { service.carPrefs.startupDpi = it },
+                    dpiNote = dpiNote,
+                    startupFps = startupFps,
+                    onStartupFpsChange = { service.setStartupFps(it) },
+                    measuredFps = measuredFps,
+                    startupBitrate = startupBitrate,
+                    onStartupBitrateChange = { service.carPrefs.startupBitrate = it },
+                    vdAreaTier = vdAreaTier,
+                    onVdAreaTierChange = { service.carPrefs.vdAreaTier = it },
+                    onDismiss = { showLocalSettingsDrawer = false },
+                )
+            }
         }
     }
 }
@@ -625,6 +636,11 @@ internal fun LaunchSettingsDrawer(
     vdAreaTier: Int,
     onVdAreaTierChange: (Int) -> Unit,
     onDismiss: () -> Unit,
+    dockPosition: CarDockPosition = CarDockPosition.LEFT,
+    onDockPositionChange: (CarDockPosition) -> Unit = {},
+    isConnected: Boolean = false,
+    pendingReconnectChangeCount: Int = 0,
+    onApplyAndReconnect: () -> Unit = {},
 ) {
     if (!visible) return
 
@@ -658,8 +674,11 @@ internal fun LaunchSettingsDrawer(
                 ) {
                     LaunchSettingsDrawerBody(
                         topPaddingExtra = if (topInsetForInfoBar) 24.dp else 0.dp,
+                        fillMaxHeight = true,
                         themeMode = themeMode,
                         onThemeModeChange = onThemeModeChange,
+                        dockPosition = dockPosition,
+                        onDockPositionChange = onDockPositionChange,
                         devMode = devMode,
                         onDevModeChange = onDevModeChange,
                         audioEnabled = audioEnabled,
@@ -675,6 +694,9 @@ internal fun LaunchSettingsDrawer(
                         onStartupBitrateChange = onStartupBitrateChange,
                         vdAreaTier = vdAreaTier,
                         onVdAreaTierChange = onVdAreaTierChange,
+                        isConnected = isConnected,
+                        pendingReconnectChangeCount = pendingReconnectChangeCount,
+                        onApplyAndReconnect = onApplyAndReconnect,
                         onDismiss = onDismiss,
                     )
                 }
@@ -690,8 +712,11 @@ internal fun LaunchSettingsDrawer(
         ) {
             LaunchSettingsDrawerBody(
                 topPaddingExtra = 0.dp,
+                fillMaxHeight = false,
                 themeMode = themeMode,
                 onThemeModeChange = onThemeModeChange,
+                dockPosition = dockPosition,
+                onDockPositionChange = onDockPositionChange,
                 devMode = devMode,
                 onDevModeChange = onDevModeChange,
                 audioEnabled = audioEnabled,
@@ -707,17 +732,24 @@ internal fun LaunchSettingsDrawer(
                 onStartupBitrateChange = onStartupBitrateChange,
                 vdAreaTier = vdAreaTier,
                 onVdAreaTierChange = onVdAreaTierChange,
+                isConnected = isConnected,
+                pendingReconnectChangeCount = pendingReconnectChangeCount,
+                onApplyAndReconnect = onApplyAndReconnect,
                 onDismiss = onDismiss,
             )
         }
     }
 }
 
+@Suppress("FunctionNaming", "LongMethod", "LongParameterList", "CyclomaticComplexMethod")
 @Composable
 private fun LaunchSettingsDrawerBody(
-    topPaddingExtra: androidx.compose.ui.unit.Dp,
+    topPaddingExtra: Dp,
+    fillMaxHeight: Boolean,
     themeMode: CarThemeMode,
     onThemeModeChange: (CarThemeMode) -> Unit,
+    dockPosition: CarDockPosition,
+    onDockPositionChange: (CarDockPosition) -> Unit,
     devMode: Boolean,
     onDevModeChange: (Boolean) -> Unit,
     audioEnabled: Boolean,
@@ -733,11 +765,15 @@ private fun LaunchSettingsDrawerBody(
     onStartupBitrateChange: (Int) -> Unit,
     vdAreaTier: Int,
     onVdAreaTierChange: (Int) -> Unit,
+    isConnected: Boolean,
+    pendingReconnectChangeCount: Int,
+    onApplyAndReconnect: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .then(if (fillMaxHeight) Modifier.fillMaxHeight() else Modifier)
             .imePadding()
             .padding(
                 start = 20.dp,
@@ -778,15 +814,48 @@ private fun LaunchSettingsDrawerBody(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .weight(1f, fill = fillMaxHeight)
                 .verticalScroll(rememberScrollState())
                 .padding(top = 16.dp),
         ) {
+            if (isConnected) {
+                SectionHeading(
+                    text = stringResource(R.string.settings_scope_immediate),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(10.dp))
+            }
+
             ThemeModeSection(
                 selectedMode = themeMode,
                 onModeChange = onThemeModeChange,
             )
 
             Spacer(Modifier.height(16.dp))
+
+            DockPositionSection(
+                selectedPosition = dockPosition,
+                onPositionChange = onDockPositionChange,
+            )
+
+            Spacer(Modifier.height(16.dp))
+
+            if (isConnected) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .background(MaterialTheme.carColors.divider),
+                )
+                Spacer(Modifier.height(14.dp))
+                SectionHeading(
+                    text = stringResource(R.string.settings_scope_reconnect),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(12.dp))
+            }
 
             // 1. Wireless connection mode + inline setup card when enabled
             LabeledSwitchRow(
@@ -958,6 +1027,69 @@ private fun LaunchSettingsDrawerBody(
                 titleStyle = MaterialTheme.typography.titleSmall,
                 titleColor = MaterialTheme.colorScheme.onSurface,
                 descriptionColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+
+        if (isConnected && pendingReconnectChangeCount > 0) {
+            ReconnectApplyFooter(
+                pendingCount = pendingReconnectChangeCount,
+                onApplyAndReconnect = onApplyAndReconnect,
+            )
+        }
+    }
+}
+
+/**
+ * 已连接会话下修改了“需重连生效”的设置时固定在抽屉底部的提示与「应用并重连」操作栏。
+ */
+@Suppress("FunctionNaming")
+@Composable
+private fun ReconnectApplyFooter(
+    pendingCount: Int,
+    onApplyAndReconnect: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 12.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(1.dp)
+                .background(MaterialTheme.carColors.divider),
+        )
+        Spacer(Modifier.height(12.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Default.Info,
+                contentDescription = null,
+                tint = MaterialTheme.carColors.warning,
+                modifier = Modifier.size(18.dp),
+            )
+            Text(
+                text = stringResource(R.string.settings_reconnect_pending_notice, pendingCount),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.carColors.warning,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Spacer(Modifier.height(10.dp))
+        Button(
+            onClick = onApplyAndReconnect,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp),
+            shape = RoundedCornerShape(10.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.settings_apply_and_reconnect),
+                style = MaterialTheme.typography.labelLarge,
             )
         }
     }

@@ -24,6 +24,7 @@ internal class CarMediaSessionManager(
     private val sendMediaAction: (MediaAction) -> Unit,
     private val currentPlaybackState: () -> PlaybackState?,
     private val log: (String) -> Unit,
+    private val onVoiceAssist: () -> Unit = {},
 ) {
 
     private val lock = Any()
@@ -55,14 +56,21 @@ internal class CarMediaSessionManager(
 
         override fun onMediaButtonEvent(mediaButtonIntent: Intent): Boolean {
             val keyEvent = extractKeyEvent(mediaButtonIntent)
-            if (keyEvent == null || !isHandledMediaKeyCode(keyEvent.keyCode)) {
-                return super.onMediaButtonEvent(mediaButtonIntent)
+            val isVoice = keyEvent != null && isVoiceAssistKeyCode(keyEvent.keyCode)
+            val isMedia = keyEvent != null && isHandledMediaKeyCode(keyEvent.keyCode)
+            return if (!isVoice && !isMedia) {
+                super.onMediaButtonEvent(mediaButtonIntent)
+            } else {
+                if (keyEvent != null && keyEvent.action == KeyEvent.ACTION_DOWN && keyEvent.repeatCount == 0) {
+                    if (isVoice) {
+                        dispatchVoiceAssist(source = "MediaSession.onMediaButtonEvent")
+                    } else {
+                        handleMediaKeyCode(keyEvent.keyCode, source = "MediaSession.onMediaButtonEvent")
+                    }
+                }
+                // 消费该媒体/语音键的 DOWN/UP/repeat，避免框架回退再触发一次造成重复发送。
+                true
             }
-            if (keyEvent.action == KeyEvent.ACTION_DOWN && keyEvent.repeatCount == 0) {
-                handleMediaKeyCode(keyEvent.keyCode, source = "MediaSession.onMediaButtonEvent")
-            }
-            // 消费该媒体键的 DOWN/UP/repeat，避免框架回退再触发一次 onPlay/onPause 造成重复发送。
-            return true
         }
     }
 
@@ -132,6 +140,15 @@ internal class CarMediaSessionManager(
             } catch (e: Exception) {
                 log("MediaSession release failed (non-fatal): ${e.message}")
             }
+        }
+    }
+
+    private fun dispatchVoiceAssist(source: String) {
+        log("$source -> TRIGGER_VOICE_ASSIST")
+        try {
+            onVoiceAssist()
+        } catch (e: Exception) {
+            log("onVoiceAssist failed (non-fatal): ${e.message}")
         }
     }
 
