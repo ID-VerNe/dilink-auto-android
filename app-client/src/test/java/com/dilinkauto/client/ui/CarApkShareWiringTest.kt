@@ -16,7 +16,7 @@ class CarApkShareWiringTest {
 
     @Test
     fun `MainActivity wires CarApkSharer into both main and onboarding screens`() {
-        val wiring = "onShareCarApk = { CarApkSharer.share(this@MainActivity) }"
+        val wiring = "onShareCarApk = { shareActionController.shareCarApk() }"
         val count = Regex(Regex.escape(wiring)).findAll(mainActivity).count()
         assertTrue("MainActivity 引导页与主页都应注入分享车机包回调，实际 $count 处", count == 2)
     }
@@ -28,8 +28,16 @@ class CarApkShareWiringTest {
             mainScreen.contains("onShareCarApk = onShareCarApk,"),
         )
         assertTrue(
+            "MainScreen 必须把 isSharingCarApk 传给 CarInstallCard",
+            mainScreen.contains("isSharingCarApk = isSharingCarApk,"),
+        )
+        assertTrue(
             "OnboardingScreen 必须把 onShareCarApk 传给 CarSetupInstallSection",
             onboarding.contains("onShareCarApk = onShareCarApk,"),
+        )
+        assertTrue(
+            "OnboardingScreen 必须把 isSharingCarApk 传给 CarSetupInstallSection",
+            onboarding.contains("isSharingCarApk = isSharingCarApk,"),
         )
     }
 

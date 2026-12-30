@@ -43,6 +43,7 @@ object UpdateManager {
     private const val KEY_PENDING_VERSION = "update_pending_version"
     private const val KEY_PENDING_SIZE = "update_pending_size"
     private const val KEY_PENDING_SHA256 = "update_pending_sha256"
+    private const val KEY_DISMISSED_VERSION = "update_dismissed_version"
     private const val APK_TMP_NAME = "update.apk.tmp"
     private const val APK_NAME = "update.apk"
     private const val SHIZUKU_TMP_PATH = "/data/local/tmp/update.apk"
@@ -56,6 +57,9 @@ object UpdateManager {
 
     private val _updateState = MutableStateFlow<UpdateState>(UpdateState.Idle)
     val updateState: StateFlow<UpdateState> = _updateState.asStateFlow()
+
+    private val _dismissedVersion = MutableStateFlow<String?>(null)
+    val dismissedVersion: StateFlow<String?> = _dismissedVersion.asStateFlow()
 
     @Volatile
     private var appContext: Context? = null
@@ -71,6 +75,12 @@ object UpdateManager {
 
     @Volatile
     private var restoreJob: Job? = null
+
+    @Volatile
+    private var checkJob: Job? = null
+
+    @Volatile
+    internal var manifestFetcherForTest: (() -> UpdateManifest)? = null
 
     private var restoreGeneration: Long = 0L
 
@@ -96,10 +106,12 @@ object UpdateManager {
         prefs = p
         synchronized(stateLock) {
             restoreJob?.cancel()
+            checkJob?.cancel()
             val generation = ++restoreGeneration
             latestManifest = null
             downloadedFile = null
             _updateState.value = UpdateState.Idle
+            _dismissedVersion.value = p.getString(KEY_DISMISSED_VERSION, null)
             restoreJob = scope.launch {
                 try {
                     File(app.filesDir, APK_TMP_NAME).delete()
@@ -131,6 +143,10 @@ object UpdateManager {
 
     internal suspend fun awaitStartupRestore() {
         restoreJob?.join()
+    }
+
+    internal suspend fun awaitCheck() {
+        checkJob?.join()
     }
 
     /** 读落盘元数据并交给 [UpdatePendingPolicy] 判定；一致才恢复 [UpdateState.ReadyToInstall]。 */
@@ -217,6 +233,22 @@ object UpdateManager {
         prefs?.edit()?.putBoolean(AppPrefs.UPDATE_AUTO_DOWNLOAD, enabled)?.apply()
     }
 
+    /** 记录用户已忽略的新版本号，跨导航/旋转/重启保持隐藏，直到发现更新版本或手动重查。 */
+    fun dismissAvailableVersion(version: String) {
+        synchronized(stateLock) {
+            _dismissedVersion.value = version
+        }
+        prefs?.edit()?.putString(KEY_DISMISSED_VERSION, version)?.apply()
+    }
+
+    /** 清除已忽略的版本记录（手动触发检查或发现更新版本时调用）。 */
+    fun clearDismissedVersion() {
+        synchronized(stateLock) {
+            _dismissedVersion.value = null
+        }
+        prefs?.edit()?.remove(KEY_DISMISSED_VERSION)?.apply()
+    }
+
     // ─── 状态机辅助 ───
 
     private fun transition(next: (UpdateState) -> UpdateState?): UpdateState? =
@@ -235,25 +267,19 @@ object UpdateManager {
      *              true = 用户手动点「检查更新」/「重试」，绕过开关与冷却。
      */
     fun checkForUpdate(force: Boolean = false) {
+        if (force) {
+            clearDismissedVersion()
+        }
         val app = appContext ?: return
         val p = prefs ?: return
-        scope.launch {
+        checkJob = scope.launch {
             restoreJob?.join()
-            if (!force &&
-                !UpdatePolicy.autoCheckAllowed(
-                    enabled = isAutoCheckEnabled(),
-                    lastCheckMs = p.getLong(KEY_LAST_CHECK_MS, 0L),
-                    nowMs = System.currentTimeMillis(),
-                    cooldownMs = UpdatePolicy.CHECK_COOLDOWN_MS,
-                )
-            ) {
-                return@launch
-            }
+            if (shouldSkipAutoCheck(force, p)) return@launch
             if (transition { UpdateStateMachine.startCheck(it) } == null) return@launch
 
             FileLog.i(TAG, "Checking for update (force=$force)")
             try {
-                val manifest = fetchLatestManifest()
+                val manifest = manifestFetcherForTest?.invoke() ?: fetchLatestManifest()
                 val current = BuildConfig.VERSION_NAME
                 if (current.isBlank()) {
                     recordCheckAttempt(p)
@@ -263,6 +289,7 @@ object UpdateManager {
                 when (UpdatePolicy.checkDisposition(manifest.version, current)) {
                     CheckDisposition.NEWER -> {
                         latestManifest = manifest
+                        clearDismissedIfVersionChanged(manifest.version)
                         transition {
                             UpdateStateMachine.checkFoundNewer(it, manifest.version, manifest.phoneApk.size, manifest.notes)
                         }
@@ -285,6 +312,21 @@ object UpdateManager {
                 FileLog.e(TAG, "Update check failed", e)
                 failCheck(checkErrorMessage(e, app), silentOnMain = !force)
             }
+        }
+    }
+
+    private fun shouldSkipAutoCheck(force: Boolean, p: SharedPreferences): Boolean =
+        !force &&
+            !UpdatePolicy.autoCheckAllowed(
+                enabled = isAutoCheckEnabled(),
+                lastCheckMs = p.getLong(KEY_LAST_CHECK_MS, 0L),
+                nowMs = System.currentTimeMillis(),
+                cooldownMs = UpdatePolicy.CHECK_COOLDOWN_MS,
+            )
+
+    private fun clearDismissedIfVersionChanged(newVersion: String) {
+        if (_dismissedVersion.value != null && _dismissedVersion.value != newVersion) {
+            clearDismissedVersion()
         }
     }
 

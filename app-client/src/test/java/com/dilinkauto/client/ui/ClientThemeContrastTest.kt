@@ -19,6 +19,7 @@ class ClientThemeContrastTest {
             "outline on surfaceVariant" to (UiPalette.OUTLINE to CLIENT_SURFACE_VARIANT_ARGB),
             "primary on surfaceVariant" to (UiPalette.PRIMARY to CLIENT_SURFACE_VARIANT_ARGB),
             "onSurfaceVariant on UPDATE_GREEN_BG" to (UiPalette.ON_SURFACE_VARIANT to UPDATE_GREEN_BG.toArgb()),
+            "UPDATE_RED_BTN on UPDATE_RED_BG" to (UPDATE_RED_BTN.toArgb() to UPDATE_RED_BG.toArgb()),
             "outline on background" to (UiPalette.OUTLINE to UiPalette.BACKGROUND),
             "MASK_HINT on pure black" to (UiPalette.MASK_HINT to PURE_BLACK_ARGB),
         )
@@ -30,6 +31,15 @@ class ClientThemeContrastTest {
                 ratio >= MIN_NON_TEXT_CONTRAST,
             )
         }
+    }
+
+    @Test
+    fun updateErrorRetryButtonMeetsWcagAa45TextContrast() {
+        val ratio = contrastRatio(PURE_WHITE_ARGB, UPDATE_RED_BTN.toArgb())
+        assertTrue(
+            "White text on UPDATE_RED_BTN contrast ratio ${"%.2f".format(ratio)}:1 is below WCAG 2.2 SC 1.4.3 (4.5:1)",
+            ratio >= MIN_NORMAL_TEXT_CONTRAST,
+        )
     }
 
     private fun contrastRatio(fgArgb: Int, bgArgb: Int): Double {
@@ -56,7 +66,9 @@ class ClientThemeContrastTest {
 
     private companion object {
         const val PURE_BLACK_ARGB: Int = 0xFF000000.toInt()
+        const val PURE_WHITE_ARGB: Int = 0xFFFFFFFF.toInt()
         const val MIN_NON_TEXT_CONTRAST = 3.0
+        const val MIN_NORMAL_TEXT_CONTRAST = 4.5
         const val LUMINANCE_OFFSET = 0.05
         const val RED_SHIFT = 16
         const val GREEN_SHIFT = 8

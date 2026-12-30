@@ -240,4 +240,6 @@
     <string name="phone_screen_auto_hide_paused">本次显示已暂停自动隐藏</string>
     <string name="phone_screen_auto_hide_disabled">已在设置中关闭自动隐藏</string>
     <string name="phone_screen_auto_hide_reset_hint">触摸可重置计时</string>
+    <string name="share_preparing">准备中…</string>
+    <string name="share_no_app_available">未找到可用于分享的应用</string>
 </resources>

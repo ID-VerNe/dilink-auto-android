@@ -239,4 +239,6 @@
     <string name="phone_screen_auto_hide_paused">Masquage auto en pause pour cet affichage</string>
     <string name="phone_screen_auto_hide_disabled">Masquage auto désactivé dans les Paramètres</string>
     <string name="phone_screen_auto_hide_reset_hint">Toucher réinitialise le délai</string>
+    <string name="share_preparing">Préparation…</string>
+    <string name="share_no_app_available">Aucune application disponible pour partager</string>
 </resources>

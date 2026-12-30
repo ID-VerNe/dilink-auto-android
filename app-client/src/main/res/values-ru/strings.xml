@@ -239,4 +239,6 @@
     <string name="phone_screen_auto_hide_paused">Автоскрытие приостановлено для этого показа</string>
     <string name="phone_screen_auto_hide_disabled">Автоскрытие отключено в Настройках</string>
     <string name="phone_screen_auto_hide_reset_hint">Касание сбрасывает таймер</string>
+    <string name="share_preparing">Подготовка…</string>
+    <string name="share_no_app_available">Нет приложения для отправки</string>
 </resources>

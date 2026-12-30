@@ -240,4 +240,6 @@
     <string name="samsung_guide_step_battery_title">2. 授予无限制电池权限</string>
     <string name="samsung_guide_step_battery_desc">将 DiLink Auto 的电池使用设为「无限制」，防止 One UI 在息屏后中断投屏。</string>
     <string name="samsung_guide_open_battery">打开电池设置</string>
+    <string name="share_preparing">准备中…</string>
+    <string name="share_no_app_available">未找到可用于分享的应用</string>
 </resources>

@@ -239,4 +239,6 @@
     <string name="phone_screen_auto_hide_paused">Ushbu ko\'rsatish uchun avto-yashirish to\'xtatildi</string>
     <string name="phone_screen_auto_hide_disabled">Sozlamalarda avto-yashirish o\'chirilgan</string>
     <string name="phone_screen_auto_hide_reset_hint">Bosish taymerni yangilaydi</string>
+    <string name="share_preparing">Tayyorlanmoqda…</string>
+    <string name="share_no_app_available">Ulashish uchun ilova topilmadi</string>
 </resources>

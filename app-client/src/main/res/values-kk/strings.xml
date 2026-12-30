@@ -239,4 +239,6 @@
     <string name="phone_screen_auto_hide_paused">Бұл көрсету үшін автожасыру кідіртілді</string>
     <string name="phone_screen_auto_hide_disabled">Баптауларда автожасыру өшірілген</string>
     <string name="phone_screen_auto_hide_reset_hint">Түрту таймерді жаңартады</string>
+    <string name="share_preparing">Дайындалуда…</string>
+    <string name="share_no_app_available">Бөлісуге арналған қолданба табылмады</string>
 </resources>

@@ -237,4 +237,6 @@
     <string name="phone_screen_auto_hide_paused">Ocultação automática pausada nesta exibição</string>
     <string name="phone_screen_auto_hide_disabled">Ocultação automática desativada nas Configurações</string>
     <string name="phone_screen_auto_hide_reset_hint">Tocar reinicia o tempo</string>
+    <string name="share_preparing">Preparando…</string>
+    <string name="share_no_app_available">Nenhum app disponível para compartilhar</string>
 </resources>

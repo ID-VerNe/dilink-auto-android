@@ -73,30 +73,48 @@ class LiveRegionSemanticsTest {
     fun `UpdateUi exposes Polite with 25 percent throttling and Assertive for Error`() {
         val src = sourceOf("app-client/src/main/java/com/dilinkauto/client/ui/UpdateUi.kt")
         val banner = src.substringAfter("fun MainUpdateBanner").substringBefore("fun AboutUpdateSection")
-        val about = src.substringAfter("fun AboutUpdateSection")
+        val about = src.substringAfter("fun AboutUpdateSection").substringBefore("private fun UpdateAlertBannerCard")
+        val alertCard = src
+            .substringAfter("private fun UpdateAlertBannerCard")
+            .substringBefore("private fun UpdateStatusBannerCard")
+        val statusCard = src
+            .substringAfter("private fun UpdateStatusBannerCard")
+            .substringBefore("private fun UpdateDownloadProgress")
+        val downloadProgress = src
+            .substringAfter("private fun UpdateDownloadProgress")
+            .substringBefore("private fun UpdateInstallButton")
+        val progressRow = src.substringAfter("private fun UpdateProgressStatusRow")
 
-        assertTrue("MainUpdateBanner 必须声明 LiveRegionMode.Polite", banner.contains("LiveRegionMode.Polite"))
+        assertTrue("UpdateStatusBannerCard 必须声明 LiveRegionMode.Polite", statusCard.contains("LiveRegionMode.Polite"))
+        assertTrue("UpdateProgressStatusRow 必须声明 LiveRegionMode.Polite", progressRow.contains("LiveRegionMode.Polite"))
+        assertTrue("MainUpdateBanner 必须复用 UpdateStatusBannerCard", banner.contains("UpdateStatusBannerCard("))
+        assertTrue("MainUpdateBanner 必须复用 UpdateDownloadProgress", banner.contains("UpdateDownloadProgress("))
+        assertTrue("MainUpdateBanner 必须复用 UpdateProgressStatusRow", banner.contains("UpdateProgressStatusRow("))
         assertTrue(
-            "MainUpdateBanner 下载进度必须使用 25% 里程碑节流与 clearAndSetSemantics",
-            banner.contains("downloadProgressMilestone") && banner.contains("clearAndSetSemantics"),
+            "UpdateDownloadProgress 必须使用 25% 里程碑节流、LiveRegionMode.Polite 与 clearAndSetSemantics",
+            downloadProgress.contains("downloadProgressMilestone") &&
+                downloadProgress.contains("clearAndSetSemantics") &&
+                downloadProgress.contains("LiveRegionMode.Polite"),
+        )
+        assertTrue(
+            "UpdateAlertBannerCard 必须声明 LiveRegionMode.Assertive",
+            alertCard.contains("LiveRegionMode.Assertive"),
         )
         val bannerPermBranch = banner
             .substringAfter("is UpdateState.PermissionRequired ->")
             .substringBefore("is UpdateState.Error ->")
         val bannerErrorBranch = banner.substringAfter("is UpdateState.Error ->")
         assertTrue(
-            "MainUpdateBanner 权限引导态必须声明 LiveRegionMode.Assertive",
-            bannerPermBranch.contains("LiveRegionMode.Assertive"),
+            "MainUpdateBanner 权限引导态必须复用 UpdateAlertBannerCard（Assertive）",
+            bannerPermBranch.contains("UpdateAlertBannerCard("),
         )
         assertTrue(
-            "MainUpdateBanner 错误态必须声明 LiveRegionMode.Assertive",
-            bannerErrorBranch.contains("LiveRegionMode.Assertive"),
+            "MainUpdateBanner 错误态必须复用 UpdateAlertBannerCard（Assertive）",
+            bannerErrorBranch.contains("UpdateAlertBannerCard("),
         )
         assertTrue("AboutUpdateSection 必须声明 LiveRegionMode.Polite", about.contains("LiveRegionMode.Polite"))
-        assertTrue(
-            "AboutUpdateSection 下载进度必须使用 25% 里程碑节流与 clearAndSetSemantics",
-            about.contains("downloadProgressMilestone") && about.contains("clearAndSetSemantics"),
-        )
+        assertTrue("AboutUpdateSection 必须复用 UpdateDownloadProgress", about.contains("UpdateDownloadProgress("))
+        assertTrue("AboutUpdateSection 必须复用 UpdateProgressStatusRow", about.contains("UpdateProgressStatusRow("))
         val errorBranch = about.substringAfter("is UpdateState.Error ->")
         assertTrue("AboutUpdateSection 错误态必须声明 LiveRegionMode.Assertive", errorBranch.contains("LiveRegionMode.Assertive"))
     }

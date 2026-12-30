@@ -239,4 +239,6 @@
     <string name="phone_screen_auto_hide_paused">Автоприховування призупинено для цього показу</string>
     <string name="phone_screen_auto_hide_disabled">Автоприховування вимкнено в Налаштуваннях</string>
     <string name="phone_screen_auto_hide_reset_hint">Дотик скидає таймер</string>
+    <string name="share_preparing">Підготовка…</string>
+    <string name="share_no_app_available">Немає програми для надсилання</string>
 </resources>

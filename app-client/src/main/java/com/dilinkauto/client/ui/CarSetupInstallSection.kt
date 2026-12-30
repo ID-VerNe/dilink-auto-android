@@ -50,6 +50,7 @@ import com.dilinkauto.client.service.InstallStatus
  *
  * 状态色复用 [InstallStatusVisuals]（audit R3-DRY-10）。
  */
+@Suppress("FunctionNaming", "LongMethod", "LongParameterList")
 @Composable
 internal fun CarSetupInstallSection(
     installStatus: String,
@@ -61,6 +62,7 @@ internal fun CarSetupInstallSection(
     ipValidationError: String? = null,
     onDismissError: () -> Unit = {},
     onShareCarApk: () -> Unit = {},
+    isSharingCarApk: Boolean = false,
 ) {
     // C-6：优先结构化枚举；无枚举信号时回落旧串 parse 兜底（兼容旧 producer / 历史串）。
     val status = installStatusKind ?: InstallStatus.parse(installStatus)
@@ -167,10 +169,47 @@ internal fun CarSetupInstallSection(
             label = stringResource(R.string.manual_ip),
         )
         // issue #525：ADB 安装不可用时，经系统分享菜单（LocalSend 等）把车机包发到车机。
-        TextButton(
+        ShareCarApkButton(
+            isSharing = isSharingCarApk,
             onClick = onShareCarApk,
-            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp),
-        ) {
+        )
+    }
+}
+
+/**
+ * 分享车机 APK 按钮（主页与引导页共用）：准备期间禁用并展示内联进度圈，不改变卡片高度。
+ */
+@Suppress("FunctionNaming")
+@Composable
+internal fun ShareCarApkButton(
+    isSharing: Boolean,
+    onClick: () -> Unit,
+) {
+    TextButton(
+        onClick = onClick,
+        enabled = !isSharing,
+        modifier = if (isSharing) {
+            Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+        } else {
+            Modifier
+        },
+        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp),
+    ) {
+        if (isSharing) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(16.dp),
+                    strokeWidth = 2.dp,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    stringResource(R.string.share_preparing),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        } else {
             Icon(
                 Icons.Default.Share,
                 contentDescription = null,

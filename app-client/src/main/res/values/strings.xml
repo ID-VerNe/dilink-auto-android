@@ -241,4 +241,6 @@
     <string name="samsung_guide_step_battery_title">2. Grant Unrestricted battery</string>
     <string name="samsung_guide_step_battery_desc">Set DiLink Auto battery usage to Unrestricted so One UI does not stop streaming when the screen turns off.</string>
     <string name="samsung_guide_open_battery">Open Battery Settings</string>
+    <string name="share_preparing">Preparing…</string>
+    <string name="share_no_app_available">No app available to share</string>
 </resources>

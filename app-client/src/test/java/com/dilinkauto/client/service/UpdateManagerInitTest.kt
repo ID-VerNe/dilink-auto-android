@@ -169,4 +169,38 @@ class UpdateManagerInitTest {
 
         assertEquals(UpdateState.ReadyToInstall("20991231-2359"), UpdateManager.updateState.value)
     }
+
+    @Test
+    fun `dismissAvailableVersion persists across init and clears on manual check`() = runBlocking {
+        val filesDir = tempFolder.newFolder("dismiss-persist")
+        val prefs = InMemorySharedPreferences()
+        val context = FakeContext(filesDir, prefs)
+
+        UpdateManager.init(context)
+        UpdateManager.awaitStartupRestore()
+        UpdateManager.dismissAvailableVersion("1.4.2")
+        assertEquals("1.4.2", UpdateManager.dismissedVersion.value)
+
+        // Simulate cold restart with same SharedPreferences.
+        UpdateManager.init(context)
+        UpdateManager.awaitStartupRestore()
+        assertEquals("1.4.2", UpdateManager.dismissedVersion.value)
+
+        // Manual check from Settings clears dismissed version without hitting the network.
+        val stubManifest = UpdateManifest(
+            version = BuildConfig.VERSION_NAME,
+            tag = "v${BuildConfig.VERSION_NAME}",
+            htmlUrl = "",
+            notes = "",
+            phoneApk = UpdateAsset(name = "phone.apk", size = 0L, sha256 = "", url = ""),
+        )
+        UpdateManager.manifestFetcherForTest = { stubManifest }
+        try {
+            UpdateManager.checkForUpdate(force = true)
+            UpdateManager.awaitCheck()
+            assertEquals(null, UpdateManager.dismissedVersion.value)
+        } finally {
+            UpdateManager.manifestFetcherForTest = null
+        }
+    }
 }

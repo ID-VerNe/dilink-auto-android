@@ -5,6 +5,9 @@ import com.dilinkauto.protocol.VdDeploy
 import java.io.BufferedOutputStream
 import java.io.File
 import java.io.FileOutputStream
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -34,6 +37,7 @@ internal class LogArchiver(
      */
     private val keepArchives: Int = 30,
 ) {
+    private val zipLock = Any()
 
     /**
      * Moves the current log aside and prunes old archives.
@@ -80,34 +84,57 @@ internal class LogArchiver(
      *
      * @return the archive, or null on failure.
      */
-    fun zip(extraFiles: List<File> = emptyList()): File? = try {
-        val logFiles = logDir.listFiles { f -> f.isFile && f.name.endsWith(".log") } ?: emptyArray()
-        val readableExtras = extraFiles.filter { it.exists() && it.isFile && it.canRead() }
-        if (logFiles.isEmpty() && readableExtras.isEmpty()) {
+    fun zip(extraFiles: List<File> = emptyList()): File? = synchronized(zipLock) {
+        var tmpFile: File? = null
+        try {
+            val logFiles = logDir.listFiles { f -> f.isFile && f.name.endsWith(".log") } ?: emptyArray()
+            val readableExtras = extraFiles.filter { it.exists() && it.isFile && it.canRead() }
+            if (logFiles.isEmpty() && readableExtras.isEmpty()) {
+                null
+            } else {
+                if (!logDir.exists()) logDir.mkdirs()
+                val zipFile = File(logDir, ZIP_NAME)
+                tmpFile = File.createTempFile("logs-", ".zip.tmp", logDir)
+                writeZipEntries(tmpFile, logFiles, readableExtras)
+                moveAtomically(tmpFile, zipFile)
+                zipFile
+            }
+        } catch (e: Exception) {
+            tmpFile?.delete()
+            Log.e(TAG, "Failed to zip logs: ${e.message}")
             null
-        } else {
-            if (!logDir.exists()) logDir.mkdirs()
-            val zipFile = File(logDir, ZIP_NAME)
-            ZipOutputStream(BufferedOutputStream(FileOutputStream(zipFile))).use { zos ->
-                val staged = mutableSetOf<String>()
-                for (file in logFiles) {
-                    if (staged.add(file.absolutePath)) {
-                        appendFileToZip(zos, file)
-                    }
-                }
-                // 无 MANAGE_EXTERNAL_STORAGE 时，外部共享目录的 vd-server.log 可能不可读；
-                // 逐个校验并捕获异常跳过，确保应用私有日志仍可正常打包分享。
-                for (file in readableExtras) {
-                    if (staged.add(file.absolutePath)) {
-                        appendFileToZip(zos, file)
-                    }
+        }
+    }
+
+    private fun writeZipEntries(dest: File, logFiles: Array<File>, readableExtras: List<File>) {
+        ZipOutputStream(BufferedOutputStream(FileOutputStream(dest))).use { zos ->
+            val staged = mutableSetOf<String>()
+            for (file in logFiles) {
+                if (staged.add(file.absolutePath)) {
+                    appendFileToZip(zos, file)
                 }
             }
-            zipFile
+            // 无 MANAGE_EXTERNAL_STORAGE 时，外部共享目录的 vd-server.log 可能不可读；
+            // 逐个校验并捕获异常跳过，确保应用私有日志仍可正常打包分享。
+            for (file in readableExtras) {
+                if (staged.add(file.absolutePath)) {
+                    appendFileToZip(zos, file)
+                }
+            }
         }
-    } catch (e: Exception) {
-        Log.e(TAG, "Failed to zip logs: ${e.message}")
-        null
+    }
+
+    private fun moveAtomically(source: File, target: File) {
+        try {
+            Files.move(
+                source.toPath(),
+                target.toPath(),
+                StandardCopyOption.REPLACE_EXISTING,
+                StandardCopyOption.ATOMIC_MOVE,
+            )
+        } catch (_: AtomicMoveNotSupportedException) {
+            Files.move(source.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+        }
     }
 
     private fun appendFileToZip(zos: ZipOutputStream, file: File) {
