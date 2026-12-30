@@ -65,6 +65,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.dilinkauto.client.R
 import com.dilinkauto.client.ShizukuManager
+import com.dilinkauto.client.service.ClientTlsStore
 import com.dilinkauto.client.service.ConnectionService
 import com.dilinkauto.client.service.IdleExitPolicy
 import kotlinx.coroutines.Dispatchers
@@ -121,9 +122,11 @@ fun SettingsScreen(
     LaunchedEffect(context, pkg, refreshTrigger) {
         permissions = withContext(Dispatchers.IO) {
             ShizukuManager.refreshInstallStatus(context)
+            ClientTlsStore.refresh(context)
             querySettingsPermissions(context, pkg)
         }
     }
+    val pairedDevices by ClientTlsStore.pairedDevices.collectAsState()
 
     val hasBattery = permissions.hasBattery
     val hasNotifications = permissions.hasNotifications
@@ -366,6 +369,18 @@ fun SettingsScreen(
                     descriptionColor = Color.Gray,
                 )
             }
+
+            Spacer(Modifier.height(32.dp))
+
+            // Paired receivers (TOFU mTLS)
+            PairedDevicesSection(
+                devices = pairedDevices,
+                onRevoke = { device ->
+                    coroutineScope.launch(Dispatchers.IO) {
+                        ConnectionService.revokePairedDevice(context, device.fingerprintSha256)
+                    }
+                },
+            )
 
             Spacer(Modifier.height(32.dp))
 

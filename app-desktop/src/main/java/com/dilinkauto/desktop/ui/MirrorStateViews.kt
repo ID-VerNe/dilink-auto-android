@@ -53,6 +53,7 @@ private const val WARNING_BORDER_ALPHA = 0.35f
 private const val FAILED_STEP_BG_ALPHA = 0.2f
 private const val FAILED_CONNECTOR_ALPHA = 0.6f
 private const val ACTIVE_STEP_BG_ALPHA = 0.2f
+private const val SAS_GROUP_SIZE = 3
 
 /** 镜像页当前应当呈现的表面模式（确保 SwingPanel 与 Compose 恢复/加载卡片严格互斥）。 */
 internal enum class MirrorSurfaceMode {
@@ -141,6 +142,7 @@ internal fun StagedLoadingView(
     modifier: Modifier = Modifier,
     onCancel: () -> Unit = {},
     onChangeHost: () -> Unit = {},
+    pairingSasCode: String? = null,
 ) {
     var elapsedSeconds by remember(sessionGeneration) { mutableLongStateOf(0L) }
     LaunchedEffect(sessionGeneration) {
@@ -170,11 +172,59 @@ internal fun StagedLoadingView(
                 activeStep = currentStep,
                 isActiveLoading = true,
             )
+            if (!pairingSasCode.isNullOrBlank() && sessionState == SessionState.HANDSHAKING) {
+                PairingSasPanel(sasCode = pairingSasCode)
+            }
             WrappingActionRow {
                 ActionButton("取消连接", onClick = onCancel)
                 ActionButton("连接设置", onClick = onChangeHost)
             }
         }
+    }
+}
+
+@Suppress("FunctionNaming")
+@Composable
+private fun PairingSasPanel(sasCode: String) {
+    val formatted = sasCode.chunked(SAS_GROUP_SIZE).joinToString(" ")
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(Palette.Accent.copy(alpha = ACTIVE_STEP_BG_ALPHA))
+            .border(1.dp, Palette.Accent, RoundedCornerShape(10.dp))
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        BasicText(
+            text = "请在手机上确认配对",
+            style = TextStyle(
+                color = Palette.Text,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                textAlign = TextAlign.Center,
+            ),
+        )
+        BasicText(
+            text = formatted,
+            style = TextStyle(
+                color = Palette.Accent,
+                fontSize = 24.sp,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 4.sp,
+                textAlign = TextAlign.Center,
+            ),
+        )
+        BasicText(
+            text = "核对此 6 位验证码与手机端弹窗一致后点击信任",
+            style = TextStyle(
+                color = Palette.TextDim,
+                fontSize = 11.sp,
+                textAlign = TextAlign.Center,
+            ),
+        )
     }
 }
 

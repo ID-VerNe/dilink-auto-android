@@ -304,6 +304,11 @@ internal class CarSessionCoordinator(
     private val _phoneName = MutableStateFlow("")
     val phoneName: StateFlow<String> = _phoneName.asStateFlow()
 
+    /** 首次 TOFU mTLS 配对等待手机确认期间显示的 6 位短验证码（已配对重连或握手完成后为 null）。 */
+    private val _pairingSasCode: MutableStateFlow<String?>? = MutableStateFlow(null)
+    val pairingSasCode: StateFlow<String?>
+        get() = (_pairingSasCode ?: MutableStateFlow(null)).asStateFlow()
+
     private val _phoneAudioSupported = MutableStateFlow(false)
     val phoneAudioSupported: StateFlow<Boolean> = _phoneAudioSupported.asStateFlow()
 
@@ -792,7 +797,8 @@ internal class CarSessionCoordinator(
         discoveryFlowProvider?.invoke() ?: Discovery.discoverServices(context)
 
     private suspend fun openConnection(host: String, port: Int, connectionScope: CoroutineScope): Connection =
-        connectionOpener?.invoke(host, port, connectionScope) ?: Connection.connect(host, port, connectionScope)
+        connectionOpener?.invoke(host, port, connectionScope)
+            ?: Connection.connectTls(host, port, CarTlsStore.buildClientTlsConfig(context), connectionScope)
 
     private fun getWifiGatewayIp(): String? {
         if (carPrefs.devMode) {
@@ -888,6 +894,7 @@ internal class CarSessionCoordinator(
             controlConnection = ctrl
             pendingCtrl = null
             handshakeDone = true
+            updatePairingSasIfUnpinned(ctrl)
 
             ctrl.onLog { msg -> carLogSend("ControlConn: $msg") }
             ctrl.start()
@@ -932,6 +939,26 @@ internal class CarSessionCoordinator(
                 _state.value = CarConnectionService.State.IDLE
                 scope.launch { updateNotification(R.string.notification_searching) }
             }
+        }
+    }
+
+    private fun updatePairingSasIfUnpinned(ctrl: Connection) {
+        if (!ctrl.isTls) {
+            _pairingSasCode?.value = null
+            return
+        }
+        val peerFp = ctrl.peerCertificateFingerprint
+        if (peerFp != null && !CarTlsStore.isTrustedPhone(context, peerFp)) {
+            _pairingSasCode?.value = ctrl.pairingSasCode
+        } else {
+            _pairingSasCode?.value = null
+        }
+    }
+
+    private fun pinPhoneCertificateIfTls(deviceName: String) {
+        val peerFp = controlConnection?.takeIf { it.isTls }?.peerCertificateFingerprint
+        if (peerFp != null) {
+            CarTlsStore.pinPhone(context, peerFp, deviceName)
         }
     }
 
@@ -1141,6 +1168,8 @@ internal class CarSessionCoordinator(
         when (frame.messageType) {
             ControlMsg.HANDSHAKE_RESPONSE -> {
                 val response = HandshakeResponse.decode(frame.payload)
+                _pairingSasCode?.value = null
+                pinPhoneCertificateIfTls(response.deviceName)
                 carLogSend("Handshake OK: ${response.deviceName} jarPath=${response.vdServerJarPath} connMethod=${response.connectionMethod} vdDpi=${response.vdDpi}")
                 _phoneName.value = response.deviceName
                 _phoneAudioSupported.value = phoneSupportsAudio(response.supportedFeatures)
@@ -1434,6 +1463,7 @@ internal class CarSessionCoordinator(
         inputConnection = null
         controlConnection?.disconnect()
         controlConnection = null
+        _pairingSasCode?.value = null
 
         val audio = audioConnection
         audioConnection = null

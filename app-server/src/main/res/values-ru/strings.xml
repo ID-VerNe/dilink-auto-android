@@ -223,4 +223,8 @@
     <string name="phone_screen_status_hidden">Экран телефона · Скрыт</string>
     <string name="phone_screen_status_shown">Экран телефона · Вкл.</string>
     <string name="pinned_badge_desc">Закреплено</string>
+    <!-- TOFU mTLS Pairing SAS -->
+    <string name="pairing_sas_title">Подтвердите сопряжение на телефоне</string>
+    <string name="pairing_sas_hint">Убедитесь, что этот 6-значный код совпадает с кодом на телефоне</string>
 </resources>
+

@@ -241,4 +241,14 @@
     <string name="phone_screen_auto_hide_reset_hint">Касание сбрасывает таймер</string>
     <string name="share_preparing">Подготовка…</string>
     <string name="share_no_app_available">Нет приложения для отправки</string>
+    <!-- TOFU mTLS pairing -->
+    <string name="pairing_dialog_title">Выполнить сопряжение?</string>
+    <string name="pairing_dialog_desc">%1$s запрашивает защищённое подключение. Перед подтверждением убедитесь, что 6-значный код совпадает на экране приёмника.</string>
+    <string name="pairing_sas_label">Код подтверждения</string>
+    <string name="pairing_fingerprint_label">Сертификат: %1$s</string>
+    <string name="pairing_approve_btn">Доверять</string>
+    <string name="pairing_decline_btn">Отклонить</string>
+    <string name="settings_paired_devices">Сопряжённые устройства</string>
+    <string name="paired_devices_empty">Нет сопряжённых устройств. Новые приёмники запросят подтверждение при подключении.</string>
+    <string name="paired_device_revoke">Отозвать</string>
 </resources>

@@ -5,6 +5,7 @@ import com.dilinkauto.desktop.apps.AppEntry
 import com.dilinkauto.desktop.config.DesktopPaths
 import com.dilinkauto.desktop.config.DesktopSettings
 import com.dilinkauto.desktop.config.DesktopSettingsStore
+import com.dilinkauto.desktop.config.DesktopTlsStore
 import com.dilinkauto.desktop.deploy.AdbDeploy
 import com.dilinkauto.desktop.deploy.AdbDeployer
 import com.dilinkauto.desktop.display.KeepAwake
@@ -137,6 +138,11 @@ class DesktopApp(
 
     /** 自动黑屏/解码卡顿重连耗尽（2 次）后发布的恢复提示；重连或点击"继续观看"后清空。 */
     val selfHealAlert: StateFlow<SelfHealAlert?> = _selfHealAlert.asStateFlow()
+
+    private val _pairingSasCode = MutableStateFlow<String?>(null)
+
+    /** 首次 TOFU mTLS 配对等待手机确认期间显示的 6 位短验证码；已配对或握手完成后为 null。 */
+    val pairingSasCode: StateFlow<String?> = _pairingSasCode.asStateFlow()
 
     private val keepAwake = KeepAwake()
 
@@ -366,7 +372,13 @@ class DesktopApp(
 
         val currentGeneration = ++generation
         val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
-        val service = DesktopConnectionService(scope, config)
+        val tlsHome = configFile.parentFile ?: DesktopPaths.home()
+        val service = DesktopConnectionService(
+            scope = scope,
+            config = config,
+            tlsConfigProvider = { DesktopTlsStore.buildClientTlsConfig(tlsHome) },
+            peerTrustStoreProvider = { DesktopTlsStore.peerStore(tlsHome) },
+        )
         // SwingVideoView 必须在 EDT 上创建（audit D-L5）：它内部设 opaque、加
         // 鼠标监听、建 Graphics——Swing 组件的构造与状态修改受 EDT 约束，在
         // EDT 外构造可能出现渲染/焦点/监听器的可见性错乱。本方法跑在 lifecycle
@@ -395,7 +407,9 @@ class DesktopApp(
         val hardwareFlow = MutableStateFlow(hwaccel)
         // 恢复卡片显示用：runSession 的 catch 与推流中断原因统一汇聚到 lastError。
         val errorFlow = MutableStateFlow<SessionError?>(null)
+        _pairingSasCode.value = null
         service.onSessionError = { errorFlow.value = it }
+        service.onPairingSasCode = { _pairingSasCode.value = it }
         val reachedStreaming = java.util.concurrent.atomic.AtomicBoolean(false)
         val streamingStartedAtNanos = java.util.concurrent.atomic.AtomicLong(0L)
         service.onStateChanged = { state ->
@@ -492,6 +506,7 @@ class DesktopApp(
         // 先摘掉"当前代"（audit WIN-04）：UI 立刻停止收集旧代的 sessionEnded，
         // 与协程侧的代际守卫一起把误关窗的窗口压到最小。
         _session.value = null
+        _pairingSasCode.value = null
         // 顺序：先停会话（手机侧据此回收 VD），再停解码，然后**让设备侧引擎优雅
         // 退出**，最后收掉 adb 与协程域。
         runCatching { service?.stop() }

@@ -29,6 +29,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.dilinkauto.client.service.ConnectionService
+import com.dilinkauto.client.service.PairingApprovalCoordinator
 import com.dilinkauto.client.service.UpdateManager
 import com.dilinkauto.client.service.shouldShowPhoneScreenMask
 import com.dilinkauto.client.ui.BackStack
@@ -36,6 +37,7 @@ import com.dilinkauto.client.ui.DiLinkAutoTheme
 import com.dilinkauto.client.ui.MainScreen
 import com.dilinkauto.client.ui.MaskedUnderlyingLayer
 import com.dilinkauto.client.ui.OnboardingScreen
+import com.dilinkauto.client.ui.PairingConfirmationDialog
 import com.dilinkauto.client.ui.PermissionChecker
 import com.dilinkauto.client.ui.PermissionIntents
 import com.dilinkauto.client.ui.PhoneScreenMask
@@ -117,6 +119,7 @@ class MainActivity : ComponentActivity() {
                 val installStatusKind by ConnectionService.installStatusKindFlow.collectAsState()
                 val serviceState by ConnectionService.serviceState.collectAsState()
                 val phoneScreenHidden by ConnectionService.phoneScreenHidden.collectAsState()
+                val pendingPairing by ConnectionService.pendingPairingRequest.collectAsState()
                 val isSharingCarApk by shareActionController.isSharingCarApk.collectAsState()
                 val isSharingLogs by shareActionController.isSharingLogs.collectAsState()
                 // issue #338：遮罩只在 STREAMING 且状态为隐藏时渲染；断连/待机自动消失。
@@ -168,6 +171,17 @@ class MainActivity : ComponentActivity() {
                         PhoneScreenMask(
                             onReveal = {
                                 ConnectionService.setPhoneScreenHidden(this@MainActivity, hidden = false)
+                            },
+                        )
+                    }
+                    pendingPairing?.let { challenge ->
+                        PairingConfirmationDialog(
+                            challenge = challenge,
+                            onApprove = {
+                                PairingApprovalCoordinator.resolve(challenge.peerFingerprintSha256, approved = true)
+                            },
+                            onDecline = {
+                                PairingApprovalCoordinator.resolve(challenge.peerFingerprintSha256, approved = false)
                             },
                         )
                     }

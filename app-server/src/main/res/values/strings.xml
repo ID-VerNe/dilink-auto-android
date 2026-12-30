@@ -252,4 +252,8 @@
     <string name="mirror_touch_surface_desc">Mirrored phone screen</string>
     <string name="mirror_touch_surface_role">Touch screen</string>
     <string name="mirror_display_a11y">Mirrored phone display — tap or drag to interact</string>
+    <!-- TOFU mTLS Pairing SAS -->
+    <string name="pairing_sas_title">Confirm pairing on your phone</string>
+    <string name="pairing_sas_hint">Verify this 6-digit code matches the dialog on your phone</string>
 </resources>
+

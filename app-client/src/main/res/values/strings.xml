@@ -243,4 +243,14 @@
     <string name="samsung_guide_open_battery">Open Battery Settings</string>
     <string name="share_preparing">Preparing…</string>
     <string name="share_no_app_available">No app available to share</string>
+    <!-- TOFU mTLS pairing -->
+    <string name="pairing_dialog_title">Pair new receiver?</string>
+    <string name="pairing_dialog_desc">%1$s wants to connect over encrypted control channel. Verify the 6-digit code matches the receiver screen before trusting.</string>
+    <string name="pairing_sas_label">Verification code</string>
+    <string name="pairing_fingerprint_label">Certificate: %1$s</string>
+    <string name="pairing_approve_btn">Trust &amp; Connect</string>
+    <string name="pairing_decline_btn">Decline</string>
+    <string name="settings_paired_devices">Paired Devices</string>
+    <string name="paired_devices_empty">No paired receivers yet. New devices will ask for confirmation when connecting.</string>
+    <string name="paired_device_revoke">Revoke</string>
 </resources>

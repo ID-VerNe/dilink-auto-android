@@ -241,4 +241,14 @@
     <string name="phone_screen_auto_hide_reset_hint">Дакрананне скідае таймер</string>
     <string name="share_preparing">Падрыхтоўка…</string>
     <string name="share_no_app_available">Няма праграмы для абагульвання</string>
+    <!-- TOFU mTLS pairing -->
+    <string name="pairing_dialog_title">Спалучыць новую прыладу?</string>
+    <string name="pairing_dialog_desc">%1$s запытвае шыфраванае падключэнне. Перад пацвярджэннем праверце супадзенне 6-значнага кода.</string>
+    <string name="pairing_sas_label">Код пацвярджэння</string>
+    <string name="pairing_fingerprint_label">Сертыфікат: %1$s</string>
+    <string name="pairing_approve_btn">Давяраць</string>
+    <string name="pairing_decline_btn">Адхіліць</string>
+    <string name="settings_paired_devices">Спалучаныя прылады</string>
+    <string name="paired_devices_empty">Няма спалучаных прылад. Новыя прылады запатрабуюць пацвярджэння.</string>
+    <string name="paired_device_revoke">Адклікаць</string>
 </resources>

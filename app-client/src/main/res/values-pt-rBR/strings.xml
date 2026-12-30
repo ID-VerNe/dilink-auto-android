@@ -239,4 +239,14 @@
     <string name="phone_screen_auto_hide_reset_hint">Tocar reinicia o tempo</string>
     <string name="share_preparing">Preparando…</string>
     <string name="share_no_app_available">Nenhum app disponível para compartilhar</string>
+    <!-- TOFU mTLS pairing -->
+    <string name="pairing_dialog_title">Parear novo receptor?</string>
+    <string name="pairing_dialog_desc">%1$s deseja conectar pelo canal de controle criptografado. Verifique se o código de 6 dígitos corresponde à tela do receptor.</string>
+    <string name="pairing_sas_label">Código de verificação</string>
+    <string name="pairing_fingerprint_label">Certificado: %1$s</string>
+    <string name="pairing_approve_btn">Confiar e conectar</string>
+    <string name="pairing_decline_btn">Recusar</string>
+    <string name="settings_paired_devices">Dispositivos pareados</string>
+    <string name="paired_devices_empty">Nenhum dispositivo pareado. Novos receptores pedirão confirmação ao conectar.</string>
+    <string name="paired_device_revoke">Revogar</string>
 </resources>

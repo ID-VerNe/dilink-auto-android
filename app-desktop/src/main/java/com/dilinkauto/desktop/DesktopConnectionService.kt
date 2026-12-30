@@ -1,5 +1,6 @@
 package com.dilinkauto.desktop
 
+import com.dilinkauto.desktop.config.DesktopTlsStore
 import com.dilinkauto.desktop.input.InputSender
 import com.dilinkauto.protocol.AppListMessage
 import com.dilinkauto.protocol.AppUninstalledMessage
@@ -7,9 +8,12 @@ import com.dilinkauto.protocol.CONNECTION_METHOD_SHIZUKU
 import com.dilinkauto.protocol.Channel
 import com.dilinkauto.protocol.Connection
 import com.dilinkauto.protocol.ControlMsg
+import com.dilinkauto.protocol.ControlTlsConfig
 import com.dilinkauto.protocol.DataMsg
 import com.dilinkauto.protocol.FrameCodec
 import com.dilinkauto.protocol.HandshakeResponse
+import com.dilinkauto.protocol.PairedDevice
+import com.dilinkauto.protocol.PeerTrustStore
 import com.dilinkauto.protocol.ProtocolDecodeException
 import com.dilinkauto.protocol.VdSessionAuth
 import kotlinx.coroutines.CancellationException
@@ -40,6 +44,8 @@ enum class SessionState { IDLE, CONNECTING, HANDSHAKING, WAITING_VD, STREAMING, 
 class DesktopConnectionService(
     private val scope: CoroutineScope,
     private val config: DesktopConfig,
+    private val tlsConfigProvider: () -> ControlTlsConfig = { DesktopTlsStore.buildClientTlsConfig() },
+    private val peerTrustStoreProvider: () -> PeerTrustStore = { DesktopTlsStore.peerStore() },
 ) {
     @Volatile
     var state: SessionState = SessionState.IDLE
@@ -64,6 +70,10 @@ class DesktopConnectionService(
 
     @Volatile
     var onLog: ((String) -> Unit)? = null
+
+    /** 首次 TOFU mTLS 配对等待手机确认时发布的 6 位短验证码（已配对重连或握手完成后清为 null）。 */
+    @Volatile
+    var onPairingSasCode: ((String?) -> Unit)? = null
 
     /**
      * 会话异常终止的原因（2026-10-10）：连接被拒、握手被拒、部署失败、等待 VD
@@ -194,9 +204,24 @@ class DesktopConnectionService(
                 ),
             )
         }
+        onPairingSasCode?.invoke(null)
+        pinPhoneCertificateIfTls(ctrl, response.deviceName)
         log("handshake accepted: ${response.deviceName} vd=${response.displayWidth}x${response.displayHeight} method=${response.connectionMethod} vdDpi=${response.vdDpi}")
         onHandshakeResponse?.invoke(response)
         return response
+    }
+
+    private fun pinPhoneCertificateIfTls(ctrl: Connection, deviceName: String) {
+        val peerFp = ctrl.takeIf { it.isTls }?.peerCertificateFingerprint
+        if (peerFp != null) {
+            peerTrustStoreProvider().trust(
+                PairedDevice(
+                    fingerprintSha256 = peerFp,
+                    deviceName = deviceName.ifBlank { config.phoneHost },
+                    pairedAtMs = System.currentTimeMillis(),
+                ),
+            )
+        }
     }
 
     private fun reportSessionError(error: SessionError, rawDetail: String?) {
@@ -276,8 +301,18 @@ class DesktopConnectionService(
             )
         }
         ctrl.start(enableHeartbeat = true)
+        emitPairingSasIfUnpinned(ctrl)
         log("control connected to ${config.phoneHost}:${config.controlPort}")
         return ctrl
+    }
+
+    private fun emitPairingSasIfUnpinned(ctrl: Connection) {
+        val peerFp = ctrl.takeIf { it.isTls }?.peerCertificateFingerprint
+        if (peerFp != null && !peerTrustStoreProvider().isTrusted(peerFp)) {
+            onPairingSasCode?.invoke(ctrl.pairingSasCode)
+        } else {
+            onPairingSasCode?.invoke(null)
+        }
     }
 
     private suspend fun connectVideoAndInput() {
@@ -331,7 +366,7 @@ class DesktopConnectionService(
      */
     private suspend fun connectWithTimeout(port: Int, channel: SessionChannel): Connection = try {
         withTimeout(config.connectTimeoutMs) {
-            Connection.connect(config.phoneHost, port, scope)
+            Connection.connectTls(config.phoneHost, port, tlsConfigProvider(), scope)
         }
     } catch (e: TimeoutCancellationException) {
         throw SessionErrorException(
@@ -435,6 +470,7 @@ class DesktopConnectionService(
         input = null
         control = null
         sessionAuthToken = ""
+        onPairingSasCode?.invoke(null)
         setState(SessionState.DISCONNECTED)
     }
 

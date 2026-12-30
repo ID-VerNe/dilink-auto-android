@@ -10,8 +10,12 @@ import com.dilinkauto.protocol.CONNECTION_METHOD_USB_ADB
 import com.dilinkauto.protocol.Channel
 import com.dilinkauto.protocol.Connection
 import com.dilinkauto.protocol.ControlMsg
+import com.dilinkauto.protocol.ControlTlsConfig
 import com.dilinkauto.protocol.HandshakeResponse
+import com.dilinkauto.protocol.InMemoryTrustedPeerStore
 import com.dilinkauto.protocol.Ports
+import com.dilinkauto.protocol.SelfSignedCertGenerator
+import com.dilinkauto.protocol.TlsIdentity
 import com.dilinkauto.protocol.VdDeploy
 import com.dilinkauto.protocol.VdDeployArgs
 import com.dilinkauto.protocol.VdLifecycle
@@ -42,7 +46,6 @@ import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.nio.channels.ClosedChannelException
 import java.nio.channels.ServerSocketChannel
-import java.nio.channels.SocketChannel
 import java.util.Collections
 import java.util.concurrent.CopyOnWriteArrayList
 
@@ -710,26 +713,31 @@ class DesktopAppTest {
  * 会话存活 —— 因此这条路径能让会话真正到过 STREAMING 且稳定挂住，用于驱动
  * "到过 STREAMING 的会话"的语义（2026-10-09 的关窗豁免 + WIN-04 代际守卫）。
  */
+private val TEST_PHONE_TLS_IDENTITY: TlsIdentity = SelfSignedCertGenerator.generate("DesktopAppTestPhone")
+    .let { (kp, cert) -> TlsIdentity(kp.private, cert) }
+
+private fun testPhoneServerTlsConfig(): ControlTlsConfig = ControlTlsConfig(
+    identity = TEST_PHONE_TLS_IDENTITY,
+    peerTrustStore = InMemoryTrustedPeerStore(),
+    allowTofu = true,
+)
+
 private class StreamingPhone(
     scope: CoroutineScope,
     videoPort: Int,
     inputPort: Int,
 ) : Closeable {
 
-    private val control = ServerSocketChannel.open().apply {
-        configureBlocking(false)
-        socket().reuseAddress = true
-        socket().bind(InetSocketAddress(0))
-    }
+    val port: Int = ServerSocket(0).use { it.localPort }
 
     private val conns = CopyOnWriteArrayList<Connection>()
 
     /** 视频/输入口的哑监听：accept 后不通信，只让桌面端连接成功、会话保持存活。 */
-    private val auxServers = listOf(videoPort, inputPort).map { port ->
+    private val auxServers = listOf(videoPort, inputPort).map { p ->
         ServerSocketChannel.open().apply {
             configureBlocking(false)
             socket().reuseAddress = true
-            socket().bind(InetSocketAddress(port))
+            socket().bind(InetSocketAddress(p))
         }
     }
 
@@ -748,8 +756,6 @@ private class StreamingPhone(
         sessionAuthToken = sessionAuthToken,
         lifecycleToken = VdLifecycle.encodeAuthTokenHex(VdLifecycle.generateAuthToken()),
     )
-
-    val port: Int get() = (control.localAddress as InetSocketAddress).port
 
     private val job = scope.launch {
         for (aux in auxServers) {
@@ -771,16 +777,9 @@ private class StreamingPhone(
             }
         }
         while (currentCoroutineContext().isActive) {
-            val channel = try {
-                control.accept()
-            } catch (_: ClosedChannelException) {
-                null
-            }
-            if (channel == null) {
-                delay(10)
-                continue
-            }
-            val conn = Connection(channel, scope)
+            val conn = runCatching {
+                Connection.acceptTls(port, testPhoneServerTlsConfig(), scope)
+            }.getOrNull() ?: break
             conns += conn
             conn.onFrames(Channel.CONTROL) { frame ->
                 if (frame.messageType != ControlMsg.HANDSHAKE_REQUEST) return@onFrames
@@ -800,8 +799,11 @@ private class StreamingPhone(
         }
     }
 
+    init {
+        Thread.sleep(60)
+    }
+
     override fun close() {
-        runCatching { control.close() }
         auxServers.forEach { runCatching { it.close() } }
         job.cancel()
         conns.forEach { runCatching { it.disconnect() } }
@@ -845,19 +847,16 @@ private class NoShizukuPhone(
     private val lifecycleToken: String = VdLifecycle.encodeAuthTokenHex(VdLifecycle.generateAuthToken()),
 ) : Closeable {
 
-    private val server = ServerSocketChannel.open().apply {
-        configureBlocking(false)
-        socket().reuseAddress = true
-        socket().bind(InetSocketAddress(0))
-    }
-
-    val port: Int get() = (server.localAddress as InetSocketAddress).port
+    val port: Int = ServerSocket(0).use { it.localPort }
 
     val handshakeReceived = CompletableDeferred<Unit>()
+    private var acceptedConn: Connection? = null
 
     private val job = scope.launch {
-        val sock = awaitAccept() ?: return@launch
-        val conn = Connection(sock, scope)
+        val conn = runCatching {
+            Connection.acceptTls(port, testPhoneServerTlsConfig(), scope)
+        }.getOrNull() ?: return@launch
+        acceptedConn = conn
         conn.onFrames(Channel.CONTROL) { frame ->
             if (frame.messageType != ControlMsg.HANDSHAKE_REQUEST) return@onFrames
             handshakeReceived.complete(Unit)
@@ -884,21 +883,13 @@ private class NoShizukuPhone(
         conn.start(enableHeartbeat = false)
     }
 
-    private suspend fun awaitAccept(): SocketChannel? {
-        while (currentCoroutineContext().isActive) {
-            try {
-                server.accept()?.let { return it }
-            } catch (_: ClosedChannelException) {
-                return null
-            }
-            delay(10)
-        }
-        return null
+    init {
+        Thread.sleep(60)
     }
 
     override fun close() {
-        runCatching { server.close() }
         job.cancel()
+        runCatching { acceptedConn?.disconnect() }
     }
 }
 
@@ -922,26 +913,14 @@ private class CountingAdbRunner : AdbRunner {
  * 用于验证 disconnect() 在等待虚拟显示阶段能立即中止。
  */
 private class WaitingVdPhone(scope: CoroutineScope) : Closeable {
-    private val server = ServerSocketChannel.open().apply {
-        configureBlocking(false)
-        socket().reuseAddress = true
-        socket().bind(InetSocketAddress(0))
-    }
-
-    val port: Int get() = (server.localAddress as InetSocketAddress).port
+    val port: Int = ServerSocket(0).use { it.localPort }
+    private var acceptedConn: Connection? = null
 
     private val job = scope.launch {
-        var accepted: SocketChannel? = null
-        while (currentCoroutineContext().isActive && accepted == null) {
-            accepted = try {
-                server.accept()
-            } catch (_: ClosedChannelException) {
-                null
-            }
-            if (accepted == null) delay(10)
-        }
-        val sock = accepted ?: return@launch
-        val conn = Connection(sock, scope)
+        val conn = runCatching {
+            Connection.acceptTls(port, testPhoneServerTlsConfig(), scope)
+        }.getOrNull() ?: return@launch
+        acceptedConn = conn
         conn.onFrames(Channel.CONTROL) { frame ->
             if (frame.messageType != ControlMsg.HANDSHAKE_REQUEST) return@onFrames
             conn.sendControl(
@@ -964,8 +943,12 @@ private class WaitingVdPhone(scope: CoroutineScope) : Closeable {
         conn.start(enableHeartbeat = false)
     }
 
+    init {
+        Thread.sleep(60)
+    }
+
     override fun close() {
-        runCatching { server.close() }
         job.cancel()
+        runCatching { acceptedConn?.disconnect() }
     }
 }

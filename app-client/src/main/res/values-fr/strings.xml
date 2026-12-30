@@ -241,4 +241,14 @@
     <string name="phone_screen_auto_hide_reset_hint">Toucher réinitialise le délai</string>
     <string name="share_preparing">Préparation…</string>
     <string name="share_no_app_available">Aucune application disponible pour partager</string>
+    <!-- TOFU mTLS pairing -->
+    <string name="pairing_dialog_title">Associer un nouvel appareil ?</string>
+    <string name="pairing_dialog_desc">%1$s souhaite se connecter via le canal de contrôle chiffré. Vérifiez que le code à 6 chiffres correspond sur le récepteur.</string>
+    <string name="pairing_sas_label">Code de vérification</string>
+    <string name="pairing_fingerprint_label">Certificat : %1$s</string>
+    <string name="pairing_approve_btn">Approuver</string>
+    <string name="pairing_decline_btn">Refuser</string>
+    <string name="settings_paired_devices">Appareils associés</string>
+    <string name="paired_devices_empty">Aucun appareil associé. Les nouveaux récepteurs demanderont confirmation.</string>
+    <string name="paired_device_revoke">Révoquer</string>
 </resources>

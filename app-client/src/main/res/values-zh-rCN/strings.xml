@@ -242,4 +242,14 @@
     <string name="phone_screen_auto_hide_reset_hint">触摸可重置计时</string>
     <string name="share_preparing">准备中…</string>
     <string name="share_no_app_available">未找到可用于分享的应用</string>
+    <!-- TOFU mTLS pairing -->
+    <string name="pairing_dialog_title">配对新接收端？</string>
+    <string name="pairing_dialog_desc">%1$s 请求通过加密控制通道连接。信任前请确认 6 位验证码与车机/桌面端一致。</string>
+    <string name="pairing_sas_label">配对验证码</string>
+    <string name="pairing_fingerprint_label">证书指纹：%1$s</string>
+    <string name="pairing_approve_btn">信任并连接</string>
+    <string name="pairing_decline_btn">拒绝</string>
+    <string name="settings_paired_devices">已配对设备</string>
+    <string name="paired_devices_empty">暂无已配对接收端。新设备首次连接时会弹出确认。</string>
+    <string name="paired_device_revoke">撤销</string>
 </resources>

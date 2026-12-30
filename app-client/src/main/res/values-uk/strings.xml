@@ -241,4 +241,14 @@
     <string name="phone_screen_auto_hide_reset_hint">Дотик скидає таймер</string>
     <string name="share_preparing">Підготовка…</string>
     <string name="share_no_app_available">Немає програми для надсилання</string>
+    <!-- TOFU mTLS pairing -->
+    <string name="pairing_dialog_title">Створити пару з пристроєм?</string>
+    <string name="pairing_dialog_desc">%1$s запитує захищене підключення. Перевірте, що 6-значний код збігається на екрані приймача.</string>
+    <string name="pairing_sas_label">Код підтвердження</string>
+    <string name="pairing_fingerprint_label">Сертифікат: %1$s</string>
+    <string name="pairing_approve_btn">Довіряти</string>
+    <string name="pairing_decline_btn">Відхилити</string>
+    <string name="settings_paired_devices">Спарені пристрої</string>
+    <string name="paired_devices_empty">Немає спарених пристроїв. Нові приймачі вимагатимуть підтвердження.</string>
+    <string name="paired_device_revoke">Відкликати</string>
 </resources>

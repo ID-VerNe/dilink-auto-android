@@ -251,4 +251,8 @@
     <string name="status_bad_port">端口号必须为 1–65535</string>
     <string name="now_playing_restore">显示媒体控制条</string>
     <string name="now_playing_seek">播放进度</string>
+    <!-- TOFU mTLS Pairing SAS -->
+    <string name="pairing_sas_title">请在手机上确认配对</string>
+    <string name="pairing_sas_hint">请核对此 6 位验证码与手机屏幕显示的一致</string>
 </resources>
+

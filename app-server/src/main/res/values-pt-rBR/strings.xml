@@ -223,4 +223,8 @@
     <string name="phone_screen_status_hidden">Tela do celular · Oculta</string>
     <string name="phone_screen_status_shown">Tela do celular · Ligada</string>
     <string name="pinned_badge_desc">Fixado</string>
+    <!-- TOFU mTLS Pairing SAS -->
+    <string name="pairing_sas_title">Confirme o pareamento no seu celular</string>
+    <string name="pairing_sas_hint">Verifique se este código de 6 dígitos corresponde ao exibido no celular</string>
 </resources>
+

@@ -223,4 +223,8 @@
     <string name="phone_screen_status_hidden">Телефон экраны · Жасырын</string>
     <string name="phone_screen_status_shown">Телефон экраны · Қосулы</string>
     <string name="pinned_badge_desc">Бекітілген</string>
+    <!-- TOFU mTLS Pairing SAS -->
+    <string name="pairing_sas_title">Телефонда жұптастыруды растаңыз</string>
+    <string name="pairing_sas_hint">Осы 6 таңбалы код телефоныңыздағы кодпен сәйкес келетініне көз жеткізіңіз</string>
 </resources>
+

@@ -97,6 +97,7 @@ fun CarLaunchScreen(
 ) {
     val state by service.state.collectAsState()
     val phoneName by service.phoneName.collectAsState()
+    val pairingSasCode by service.pairingSasCode.collectAsState()
     val statusMessage by service.statusMessage.collectAsState()
     val connectionFeedback by service.connectionFeedback.collectAsState()
     // Observed, not shadowed — CarPrefs owns the persisted values (SRP-06).
@@ -206,6 +207,11 @@ fun CarLaunchScreen(
                             .verticalScroll(rememberScrollState()),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
+                        val activeSas = pairingSasCode
+                        if (activeSas != null && state == CarConnectionService.State.CONNECTING) {
+                            PairingSasBanner(sasCode = activeSas)
+                            Spacer(Modifier.height(if (isCompactHeight) 8.dp else 12.dp))
+                        }
                         ConnectionStatusCard(
                             state = state,
                             phoneName = phoneName,
@@ -243,6 +249,11 @@ fun CarLaunchScreen(
                 ) {
                     BrandingSection()
                     Spacer(Modifier.height(20.dp))
+                    val activeSas = pairingSasCode
+                    if (activeSas != null && state == CarConnectionService.State.CONNECTING) {
+                        PairingSasBanner(sasCode = activeSas)
+                        Spacer(Modifier.height(12.dp))
+                    }
                     ConnectionStatusCard(
                         state = state,
                         phoneName = phoneName,

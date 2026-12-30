@@ -14,8 +14,10 @@ import java.io.IOException
 import java.net.InetSocketAddress
 import java.nio.ByteBuffer
 import java.nio.channels.SocketChannel
+import java.security.cert.X509Certificate
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
+import javax.net.ssl.SSLSocket
 
 /**
  * Manages a multiplexed connection between client and server.
@@ -25,33 +27,73 @@ import java.util.concurrent.atomic.AtomicBoolean
  * Writes use a dedicated writer coroutine with a non-blocking coroutine Channel —
  * no synchronized blocks on the write path, no spin-waiting.
  */
-class Connection(
-    private val channel: SocketChannel,
+class Connection private constructor(
+    private val channel: SocketChannel?,
+    private val sslSocket: SSLSocket?,
     private val scope: CoroutineScope,
     private val writeTimeoutMs: Long = DEFAULT_WRITE_TIMEOUT_MS,
+    val localCertificate: X509Certificate? = null,
+    val peerCertificate: X509Certificate? = null,
 ) {
+    constructor(
+        channel: SocketChannel,
+        scope: CoroutineScope,
+        writeTimeoutMs: Long = DEFAULT_WRITE_TIMEOUT_MS,
+    ) : this(channel, null, scope, writeTimeoutMs, null, null)
+
+    internal constructor(
+        sslSocket: SSLSocket,
+        scope: CoroutineScope,
+        localCertificate: X509Certificate,
+        peerCertificate: X509Certificate,
+        writeTimeoutMs: Long = DEFAULT_WRITE_TIMEOUT_MS,
+    ) : this(null, sslSocket, scope, writeTimeoutMs, localCertificate, peerCertificate)
+
+    /** 对端已通过双向 TLS 验证的证书 SHA-256 指纹（仅控制通道 mTLS 连接非空）。 */
+    val peerCertificateFingerprint: String? = peerCertificate?.let { TlsIdentity.fingerprintOf(it) }
+
+    /** 双方 TLS 证书对称派生的 6 位短认证码（SAS），用于首次 TOFU 配对核验。 */
+    val pairingSasCode: String? = if (localCertificate != null && peerCertificate != null) {
+        TlsIdentity.deriveSasCode(localCertificate, peerCertificate)
+    } else {
+        null
+    }
+
+    /** 当前连接是否运行在双向 TLS 传输之上。 */
+    val isTls: Boolean get() = sslSocket != null
+
     private val actualSendBuf: Int
     private val actualRecvBuf: Int
 
     init {
-        channel.configureBlocking(false)
-        val sock = channel.socket()
-        sock.sendBufferSize = SOCKET_BUF_BYTES // request 512KB（issue #70：显式设置即内核不再自动调大，故这值就是硬上限）
-        sock.receiveBufferSize = SOCKET_BUF_BYTES
-        sock.tcpNoDelay = true
-        sock.keepAlive = true
-        actualSendBuf = sock.sendBufferSize // what the kernel actually gave us
-        actualRecvBuf = sock.receiveBufferSize
+        if (channel != null) {
+            channel.configureBlocking(false)
+            val sock = channel.socket()
+            sock.sendBufferSize = SOCKET_BUF_BYTES // request 512KB（issue #70：显式设置即内核不再自动调大，故这值就是硬上限）
+            sock.receiveBufferSize = SOCKET_BUF_BYTES
+            sock.tcpNoDelay = true
+            sock.keepAlive = true
+            actualSendBuf = sock.sendBufferSize // what the kernel actually gave us
+            actualRecvBuf = sock.receiveBufferSize
+        } else {
+            val sock = requireNotNull(sslSocket)
+            sock.tcpNoDelay = true
+            sock.keepAlive = true
+            actualSendBuf = sock.sendBufferSize
+            actualRecvBuf = sock.receiveBufferSize
+        }
     }
 
     // The stall deadline covers connections without a heartbeat/watchdog (the
     // direct video and input sockets): a peer that connects, sends a partial
     // frame and goes silent no longer pins the reader forever. Idle-at-boundary
     // (touch link with no user input) is deliberately not timed out.
-    private val reader = NioReader(
-        channel = channel,
-        readStallTimeoutMs = HEARTBEAT_TIMEOUT_MS,
-    )
+    private val reader: NioReader? = channel?.let {
+        NioReader(
+            channel = it,
+            readStallTimeoutMs = HEARTBEAT_TIMEOUT_MS,
+        )
+    }
     private val connected = AtomicBoolean(true)
 
     // Write queue: bounded coroutine channel, drained by dedicated writer coroutine.
@@ -149,7 +191,8 @@ class Connection(
         log = { msg -> log(msg) },
     )
 
-    val isConnected: Boolean get() = connected.get() && channel.isOpen
+    val isConnected: Boolean
+        get() = connected.get() && (channel?.isOpen == true || (sslSocket != null && !sslSocket.isClosed))
 
     /**
      * 距离上一次读到任意帧（含心跳）已过去的毫秒数（issue #200）。
@@ -169,14 +212,16 @@ class Connection(
 
     /** Remote peer's IP address (e.g. for ADB connection to the car) */
     val remoteAddress: String? get() = try {
-        (channel.remoteAddress as? InetSocketAddress)?.address?.hostAddress
+        channel?.let { (it.remoteAddress as? InetSocketAddress)?.address?.hostAddress }
+            ?: sslSocket?.inetAddress?.hostAddress
     } catch (_: Exception) {
         null
     }
 
     /** Local IP address of this socket (used by car/desktop receivers to pin CAR_HOST). */
     val localAddress: String? get() = try {
-        (channel.localAddress as? InetSocketAddress)?.address?.hostAddress
+        channel?.let { (it.localAddress as? InetSocketAddress)?.address?.hostAddress }
+            ?: sslSocket?.localAddress?.hostAddress
     } catch (_: Exception) {
         null
     }
@@ -191,7 +236,11 @@ class Connection(
         writeTimeoutMs: Long = this.writeTimeoutMs,
     ) {
         this.activeWriteTimeoutMs = writeTimeoutMs
-        log("Connection started: sendBuf=$actualSendBuf recvBuf=$actualRecvBuf tcpNoDelay=${channel.socket().tcpNoDelay} heartbeat=$enableHeartbeat writeTimeout=${activeWriteTimeoutMs}ms")
+        val tcpNoDelay = channel?.socket()?.tcpNoDelay ?: sslSocket?.tcpNoDelay ?: true
+        log(
+            "Connection started: sendBuf=$actualSendBuf recvBuf=$actualRecvBuf " +
+                "tcpNoDelay=$tcpNoDelay tls=$isTls heartbeat=$enableHeartbeat writeTimeout=${activeWriteTimeoutMs}ms",
+        )
         lastFrameReceivedAt = System.currentTimeMillis()
         // start() 只是重置看门狗基线；此刻仍然「一帧都没收到」，静默时长继续按 -1 上报。
         hasReceivedFrame = false
@@ -205,7 +254,11 @@ class Connection(
             ThreadPriority.elevateCurrent()
             try {
                 while (isActive && connected.get()) {
-                    val frame = FrameCodec.readFrame(reader)
+                    val frame = if (sslSocket != null) {
+                        FrameCodec.readFrame(sslSocket.inputStream)
+                    } else {
+                        FrameCodec.readFrame(requireNotNull(reader))
+                    }
                     if (frame == null) {
                         disconnectReason = "reader: EOF"
                         log(disconnectReason)
@@ -290,17 +343,23 @@ class Connection(
                     pendingSendCount.decrementAndGet()
                     if (!connected.get() || !isActive) break
 
-                    // Encode header — the byte layout lives in FrameCodec only
-                    // (single definition shared with writeFrame/writeFrameToChannel).
-                    FrameCodec.encodeHeaderInto(headerBuf, frame)
-
-                    // Gathering write: header + payload in single syscall
-                    val bufs = if (frame.payload.isNotEmpty()) {
-                        arrayOf(ByteBuffer.wrap(headerBuf), ByteBuffer.wrap(frame.payload))
+                    if (sslSocket != null) {
+                        val out = sslSocket.outputStream
+                        FrameCodec.writeFrame(out, frame)
+                        out.flush()
                     } else {
-                        arrayOf(ByteBuffer.wrap(headerBuf))
+                        // Encode header — the byte layout lives in FrameCodec only
+                        // (single definition shared with writeFrame/writeFrameToChannel).
+                        FrameCodec.encodeHeaderInto(headerBuf, frame)
+
+                        // Gathering write: header + payload in single syscall
+                        val bufs = if (frame.payload.isNotEmpty()) {
+                            arrayOf(ByteBuffer.wrap(headerBuf), ByteBuffer.wrap(frame.payload))
+                        } else {
+                            arrayOf(ByteBuffer.wrap(headerBuf))
+                        }
+                        writeBuffersToChannel(bufs)
                     }
-                    writeBuffersToChannel(bufs)
                     writeCount++
                     if (frame.channel == Channel.VIDEO && writeCount % 60 == 0L) {
                         log("writer: frame #$writeCount ch=${frame.channel} size=${frame.payload.size} stalls=$writeStallCount")
@@ -386,9 +445,10 @@ class Connection(
     @Volatile private var writeStallCount = 0L
 
     private suspend fun writeBuffersToChannel(bufs: Array<ByteBuffer>) {
+        val ch = requireNotNull(channel)
         var lastProgressAt = System.currentTimeMillis()
         while (bufs.any { it.hasRemaining() }) {
-            val n = channel.write(bufs)
+            val n = ch.write(bufs)
             if (n > 0) {
                 lastProgressAt = System.currentTimeMillis()
                 continue
@@ -619,9 +679,12 @@ class Connection(
         while (writeQueue.tryReceive().isSuccess) {
             pendingSendCount.decrementAndGet()
         }
-        reader.close()
+        reader?.close()
         try {
-            channel.close()
+            channel?.close()
+        } catch (_: Exception) {}
+        try {
+            sslSocket?.close()
         } catch (_: Exception) {}
         try {
             disconnectListener?.invoke()
@@ -687,5 +750,24 @@ class Connection(
             scope: CoroutineScope,
         ): Connection =
             ConnectionFactory.accept(port, scope)
+
+        /** 接受控制通道双向 TLS（mTLS）连接，失败一律 fail-closed，绝不降级明文 TCP。 */
+        suspend fun acceptTls(
+            port: Int,
+            tlsConfig: ControlTlsConfig,
+            scope: CoroutineScope,
+            handshakeTimeoutMs: Long = ConnectionFactory.TLS_HANDSHAKE_TIMEOUT_MS,
+        ): Connection =
+            ConnectionFactory.acceptTls(port, tlsConfig, scope, handshakeTimeoutMs)
+
+        /** 建立控制通道双向 TLS（mTLS）连接，失败一律 fail-closed，绝不降级明文 TCP。 */
+        suspend fun connectTls(
+            host: String,
+            port: Int,
+            tlsConfig: ControlTlsConfig,
+            scope: CoroutineScope,
+            timeoutMs: Long = CONNECT_TIMEOUT_MS,
+        ): Connection =
+            ConnectionFactory.connectTls(host, port, tlsConfig, scope, timeoutMs)
     }
 }

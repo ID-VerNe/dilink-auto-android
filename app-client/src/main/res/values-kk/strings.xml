@@ -241,4 +241,14 @@
     <string name="phone_screen_auto_hide_reset_hint">Түрту таймерді жаңартады</string>
     <string name="share_preparing">Дайындалуда…</string>
     <string name="share_no_app_available">Бөлісуге арналған қолданба табылмады</string>
+    <!-- TOFU mTLS pairing -->
+    <string name="pairing_dialog_title">Жаңа құрылғыны жұптау керек пе?</string>
+    <string name="pairing_dialog_desc">%1$s шифрланған басқару арнасы арқылы қосылғысы келеді. Растамас бұрын 6 таңбалы кодтың сәйкестігін тексеріңіз.</string>
+    <string name="pairing_sas_label">Растау коды</string>
+    <string name="pairing_fingerprint_label">Сертификат: %1$s</string>
+    <string name="pairing_approve_btn">Сену және қосылу</string>
+    <string name="pairing_decline_btn">Бас тарту</string>
+    <string name="settings_paired_devices">Жұпталған құрылғылар</string>
+    <string name="paired_devices_empty">Жұпталған құрылғылар жоқ. Жаңа құрылғылар қосылғанда растау сұрайды.</string>
+    <string name="paired_device_revoke">Жою</string>
 </resources>
