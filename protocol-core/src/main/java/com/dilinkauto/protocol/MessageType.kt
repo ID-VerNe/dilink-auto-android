@@ -73,6 +73,15 @@ object ControlMsg {
      * 通知栏操作保持同步；老车机忽略未知类型。
      */
     const val PHONE_SCREEN_STATE: Byte = 0x36
+
+    /**
+     * Car → Phone (vd-server): 方向盘语音键触发手机默认语音助手，payload 为空。
+     *
+     * 走输入口 9639 的 CONTROL 通道，由 vd-server 在 commandExecutor 上执行
+     * `am start -a android.intent.action.VOICE_COMMAND`（无匹配时回退 `ASSIST`）。
+     * 老版本 vd-server 忽略未知 opcode，不影响会话。
+     */
+    const val TRIGGER_VOICE_ASSIST: Byte = 0x37
 }
 
 /** Video channel message types */

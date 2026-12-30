@@ -358,3 +358,49 @@ internal fun WifiAdbSetupCard() {
         }
     }
 }
+
+/**
+ * 横屏侧栏停靠位置切换行（左侧 / 右侧，即时生效，不触发重连）。
+ */
+@Suppress("FunctionNaming")
+@Composable
+internal fun DockPositionSection(
+    selectedPosition: CarDockPosition,
+    onPositionChange: (CarDockPosition) -> Unit,
+) {
+    val options = listOf(
+        stringResource(R.string.dock_position_left) to CarDockPosition.LEFT,
+        stringResource(R.string.dock_position_right) to CarDockPosition.RIGHT,
+    )
+    val currentLabel = options.first { it.second == selectedPosition }.first
+
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            SectionHeading(
+                stringResource(R.string.dock_position_title),
+                color = MaterialTheme.colorScheme.onSurface,
+                style = MaterialTheme.typography.titleSmall,
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                currentLabel,
+                color = MaterialTheme.carColors.warning,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            )
+        }
+        Spacer(Modifier.height(2.dp))
+        Text(
+            stringResource(R.string.dock_position_desc),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodySmall,
+        )
+        Spacer(Modifier.height(8.dp))
+        SelectableRadioChipRow(
+            options = options,
+            selectedValue = selectedPosition,
+            onSelect = onPositionChange,
+        )
+    }
+}
