@@ -333,35 +333,50 @@ class CarIpLocatorTest {
 
     @Test
     fun findCarAdb_cancelsSiblingProbesEarlyOnFirstMatch() = runTest {
-        // 首个目标命中后应立即取消尚未获取并发许可的兄弟探测，而不是扫完整个 /24
+        // 首个目标命中后应立即停止继续探测，而不是扫完整个 /24。
+        // 并发窗口固定为 1 + CountDownLatch 门闩：第一个探测被卡住处只允许它启动，
+        // 放行后第二个目标命中即返回，不依赖线程调度或真实 sleep（防 #564 回归）。
         val savedConnectivity = CarIpLocator.connectivityManager
         val savedProbe = CarIpLocator.portProbeOverride
         val savedArp = CarIpLocator.arpLinesOverride
         val savedNeigh = CarIpLocator.neighOutputOverride
         val savedGateway = CarIpLocator.gatewayIpOverride
+        val savedMaxConcurrent = CarIpLocator.maxConcurrentProbesOverride
         try {
             CarIpLocator.connectivityManager = null
             CarIpLocator.setLocalSubnetSnapshot(listOf("10.99.99.5"))
             CarIpLocator.arpLinesOverride = { emptyList() }
             CarIpLocator.neighOutputOverride = { "" }
             CarIpLocator.gatewayIpOverride = { null }
+            CarIpLocator.maxConcurrentProbesOverride = 1
 
-            val probedCount = AtomicInteger(0)
+            val firstProbeEntered = CountDownLatch(1)
+            val releaseFirstProbe = CountDownLatch(1)
+            val probedIps = CopyOnWriteArrayList<String>()
             CarIpLocator.portProbeOverride = { ip, _ ->
-                probedCount.incrementAndGet()
-                if (ip == "10.99.99.1") {
-                    true
-                } else {
-                    TimeUnit.MILLISECONDS.sleep(60)
-                    false
+                probedIps.add(ip)
+                when (ip) {
+                    "10.99.99.1" -> {
+                        firstProbeEntered.countDown()
+                        // 有界等待，断言失败时也不会永远卡住扫描协程。
+                        releaseFirstProbe.await(10, TimeUnit.SECONDS)
+                        false
+                    }
+                    "10.99.99.2" -> true
+                    else -> false
                 }
             }
 
-            val result = CarIpLocator.findCarAdb(controlConnectionRemoteIp = null)
-            assertEquals("10.99.99.1", result)
-            assertTrue(
-                "命中后应取消后续排队探测（实际探测数=${probedCount.get()}）",
-                probedCount.get() < 100,
+            val scan = async(Dispatchers.Default) { CarIpLocator.findCarAdb(controlConnectionRemoteIp = null) }
+            assertTrue("首个探测应进入 10.99.99.1", firstProbeEntered.await(5, TimeUnit.SECONDS))
+            assertEquals("第一个探测未放行前不得启动后续探测", listOf("10.99.99.1"), probedIps.toList())
+
+            releaseFirstProbe.countDown()
+            assertEquals("10.99.99.2", scan.await())
+            assertEquals(
+                "命中 10.99.99.2 后应立即停止，不得探测 .3 及之后的候选",
+                listOf("10.99.99.1", "10.99.99.2"),
+                probedIps.toList(),
             )
         } finally {
             CarIpLocator.connectivityManager = savedConnectivity
@@ -369,6 +384,7 @@ class CarIpLocatorTest {
             CarIpLocator.arpLinesOverride = savedArp
             CarIpLocator.neighOutputOverride = savedNeigh
             CarIpLocator.gatewayIpOverride = savedGateway
+            CarIpLocator.maxConcurrentProbesOverride = savedMaxConcurrent
             CarIpLocator.clearLocalSubnetSnapshot()
         }
     }

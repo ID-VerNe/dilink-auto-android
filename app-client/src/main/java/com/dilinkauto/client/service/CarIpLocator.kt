@@ -11,14 +11,13 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.net.Inet4Address
 import java.net.InetSocketAddress
 import java.net.Socket
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.resume
 
 /**
@@ -72,6 +71,10 @@ object CarIpLocator {
     /** 单测注入点：覆盖 WiFi 网关 IP；生产环境保持 null。 */
     @Volatile
     internal var gatewayIpOverride: (() -> String?)? = null
+
+    /** 单测注入点：覆盖 /24 扫描并发窗口；生产环境保持 null（使用 [MAX_CONCURRENT_PROBES]）。 */
+    @Volatile
+    internal var maxConcurrentProbesOverride: Int? = null
 
     private suspend fun probe(
         ip: String,
@@ -262,8 +265,9 @@ object CarIpLocator {
     private fun getLocalSubnetIps(): List<String> = NetUtil.localIpv4Addresses()
 
     /**
-     * 有界滑动窗口并发探测：最多同时运行 [maxConcurrent] 个探测协程，
-     * 任一目标命中后立即返回并取消其余兄弟协程。
+     * 有界滑动窗口并发探测：最多同时运行 [maxConcurrent] 个 worker，
+     * 按候选顺序逐个领取下一个目标，任一目标命中后立即返回，其余 worker
+     * 不再领取新候选（在途探测随协程取消而中止）。
      */
     private suspend fun probeCandidatesConcurrent(
         candidates: List<String>,
@@ -271,29 +275,32 @@ object CarIpLocator {
         maxConcurrent: Int = MAX_CONCURRENT_PROBES,
     ): String? {
         if (candidates.isEmpty()) return null
+        val nextIndex = AtomicInteger(0)
         return coroutineScope {
-            val semaphore = Semaphore(maxConcurrent)
             val winner = CompletableDeferred<String?>()
-            val jobs = candidates.map { ip ->
+            val workerCount = minOf(maxConcurrent.coerceAtLeast(1), candidates.size)
+            val workers = List(workerCount) {
                 launch(Dispatchers.IO) {
-                    if (winner.isCompleted) return@launch
-                    semaphore.withPermit {
-                        if (winner.isCompleted) return@withPermit
+                    while (!winner.isCompleted) {
+                        val index = nextIndex.getAndIncrement()
+                        if (index >= candidates.size) break
+                        val ip = candidates[index]
                         if (probe(ip, CAR_ADB_PORT, timeoutMs)) {
                             winner.complete(ip)
+                            return@launch
                         }
                     }
                 }
             }
             val allDoneJob = launch {
-                jobs.forEach { it.join() }
+                workers.forEach { it.join() }
                 winner.complete(null)
             }
             try {
                 winner.await()
             } finally {
                 allDoneJob.cancel()
-                jobs.forEach { it.cancel() }
+                workers.forEach { it.cancel() }
             }
         }
     }
@@ -313,7 +320,7 @@ object CarIpLocator {
         return probeCandidatesConcurrent(
             candidates = ips,
             timeoutMs = SUBNET_PROBE_TIMEOUT_MS,
-            maxConcurrent = maxConcurrent,
+            maxConcurrent = maxConcurrentProbesOverride ?: maxConcurrent,
         )
     }
 
