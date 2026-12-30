@@ -42,6 +42,7 @@ class CarCommandRouterDispatchTest {
         var launchResolve: String? = null
         var launchResolveByPkg: ((String) -> String?)? = null
         var appInfoResolve: String? = null
+        var voiceCommandOutput: String? = "Starting: Intent { act=android.intent.action.VOICE_COMMAND }"
         var execOutHook: ((String) -> Unit)? = null
         var recentsDump: String? = null
         var activitiesDump: String? = null
@@ -69,6 +70,7 @@ class CarCommandRouterDispatchTest {
                     cmd.contains("resolve-activity") && cmd.contains("android.intent.action.MAIN") ->
                         launchResolveByPkg?.invoke(cmd) ?: launchResolve
                     cmd.contains("resolve-activity") && cmd.contains("APPLICATION_DETAILS_SETTINGS") -> appInfoResolve
+                    cmd == "am start -a android.intent.action.VOICE_COMMAND" -> voiceCommandOutput
                     cmd.startsWith("am start") -> "Starting: Intent { ... }"
                     else -> null // 其余 dumpsys 等
                 }
@@ -1063,5 +1065,53 @@ Display #7 (activities from top to bottom):
 
         assertTrue(log.contains("[teardown-display] display#0 init=1368x3192 560dpi cur=1368x3192"))
         assertTrue(log.contains("vd=7 residualTasks=[34033]"))
+    }
+
+    @Test
+    fun `trigger voice assist launches VOICE_COMMAND via commandExecutor`() {
+        val r = Rig(commandExecutor = Executor { it.run() })
+        r.router.dispatch(control(ControlMsg.TRIGGER_VOICE_ASSIST, ByteArray(0)))
+
+        assertEquals(
+            listOf("am start -a android.intent.action.VOICE_COMMAND"),
+            r.execOuts.toList(),
+        )
+    }
+
+    @Test
+    fun `trigger voice assist falls back to ASSIST when VOICE_COMMAND is unresolved`() {
+        val r = Rig(commandExecutor = Executor { it.run() })
+        r.voiceCommandOutput =
+            "Error: Activity not started, unable to resolve Intent { act=android.intent.action.VOICE_COMMAND }"
+
+        r.router.dispatch(control(ControlMsg.TRIGGER_VOICE_ASSIST, ByteArray(0)))
+
+        assertEquals(
+            listOf(
+                "am start -a android.intent.action.VOICE_COMMAND",
+                "am start -a android.intent.action.ASSIST",
+            ),
+            r.execOuts.toList(),
+        )
+    }
+
+    @Test
+    fun `trigger voice assist debounces duplicate frames within 500ms window`() {
+        var nowNs = 1_000_000_000L
+        val r = Rig(commandExecutor = Executor { it.run() })
+        r.router.nanoTime = { nowNs }
+
+        r.router.dispatch(control(ControlMsg.TRIGGER_VOICE_ASSIST, ByteArray(0)))
+        nowNs += 200_000_000L // +200ms -> debounced
+        r.router.dispatch(control(ControlMsg.TRIGGER_VOICE_ASSIST, ByteArray(0)))
+        nowNs += 299_000_000L // +499ms -> still debounced
+        r.router.dispatch(control(ControlMsg.TRIGGER_VOICE_ASSIST, ByteArray(0)))
+        nowNs += 1_000_000L // +500ms -> allowed again
+        r.router.dispatch(control(ControlMsg.TRIGGER_VOICE_ASSIST, ByteArray(0)))
+
+        assertEquals(
+            2,
+            r.execOuts.count { it == "am start -a android.intent.action.VOICE_COMMAND" },
+        )
     }
 }

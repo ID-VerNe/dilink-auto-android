@@ -223,4 +223,21 @@
     <string name="phone_screen_status_hidden">Телефон экраны · Жасырын</string>
     <string name="phone_screen_status_shown">Телефон экраны · Қосулы</string>
     <string name="pinned_badge_desc">Бекітілген</string>
+
+    <string name="home_settings_button">Экран және қосылым баптаулары</string>
+    <string name="settings_scope_immediate">Бірден қолданылады</string>
+    <string name="settings_scope_reconnect">Қайта қосылғанда қолданылады</string>
+    <string name="settings_reconnect_pending_notice">Қайта қосылуды күтетін өзгерістер: %d</string>
+    <string name="settings_apply_and_reconnect">Қолдану және қайта қосу</string>
+    <string name="dock_position_title">Навигация панелінің орны</string>
+    <string name="dock_position_desc">Көлденең режимде сол немесе оң жақты таңдаңыз</string>
+    <string name="dock_position_left">Сол жақ</string>
+    <string name="dock_position_right">Оң жақ</string>
+    <string name="nav_card_icon_desc">Навигация бағыты</string>
+    <string name="nav_card_active_fallback">Навигация белсенді</string>
+    <string name="dashboard_title">Панель</string>
+    <string name="dashboard_split_button">Бөлу</string>
+    <string name="dashboard_fullscreen_button">Толық экран</string>
+    <string name="dashboard_media_idle">Медиа ойнатылмайды</string>
+    <string name="dashboard_shortcuts_title">Жылдам іске қосу</string>
 </resources>

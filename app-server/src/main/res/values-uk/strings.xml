@@ -223,4 +223,21 @@
     <string name="phone_screen_status_hidden">Екран телефона · Приховано</string>
     <string name="phone_screen_status_shown">Екран телефона · Увімк.</string>
     <string name="pinned_badge_desc">Закріплено</string>
+
+    <string name="home_settings_button">Налаштування екрана та підключення</string>
+    <string name="settings_scope_immediate">Застосовується одразу</string>
+    <string name="settings_scope_reconnect">Застосовується після перепідключення</string>
+    <string name="settings_reconnect_pending_notice">Змін до перепідключення: %d</string>
+    <string name="settings_apply_and_reconnect">Застосувати й перепідключити</string>
+    <string name="dock_position_title">Розташування панелі навігації</string>
+    <string name="dock_position_desc">Оберіть лівий або правий бік в альбомному режимі</string>
+    <string name="dock_position_left">Ліворуч</string>
+    <string name="dock_position_right">Праворуч</string>
+    <string name="nav_card_icon_desc">Маневр навігації</string>
+    <string name="nav_card_active_fallback">Навігація активна</string>
+    <string name="dashboard_title">Панель</string>
+    <string name="dashboard_split_button">Розділити</string>
+    <string name="dashboard_fullscreen_button">На весь екран</string>
+    <string name="dashboard_media_idle">Медіа не відтворюється</string>
+    <string name="dashboard_shortcuts_title">Швидкий запуск</string>
 </resources>

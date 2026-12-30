@@ -251,4 +251,24 @@
     <string name="status_bad_port">端口号必须为 1–65535</string>
     <string name="now_playing_restore">显示媒体控制条</string>
     <string name="now_playing_seek">播放进度</string>
+
+    <!-- 会话内设置抽屉与横屏导航栏位置 -->
+    <string name="home_settings_button">显示与连接设置</string>
+    <string name="settings_scope_immediate">立即生效</string>
+    <string name="settings_scope_reconnect">重新连接后生效</string>
+    <string name="settings_reconnect_pending_notice">%d 项修改将在重新连接后生效</string>
+    <string name="settings_apply_and_reconnect">应用并重新连接</string>
+    <string name="dock_position_title">横屏导航栏位置</string>
+    <string name="dock_position_desc">在横屏模式下切换左侧或右侧导航栏</string>
+    <string name="dock_position_left">左侧</string>
+    <string name="dock_position_right">右侧</string>
+
+    <!-- 实时导航卡片与分屏仪表盘 -->
+    <string name="nav_card_icon_desc">导航转向指示</string>
+    <string name="nav_card_active_fallback">导航进行中</string>
+    <string name="dashboard_title">仪表盘</string>
+    <string name="dashboard_split_button">分屏</string>
+    <string name="dashboard_fullscreen_button">全屏</string>
+    <string name="dashboard_media_idle">暂无媒体播放</string>
+    <string name="dashboard_shortcuts_title">快捷启动</string>
 </resources>

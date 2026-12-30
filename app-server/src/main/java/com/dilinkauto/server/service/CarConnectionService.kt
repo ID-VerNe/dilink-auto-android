@@ -18,6 +18,7 @@ import com.dilinkauto.protocol.ControlMsg
 import com.dilinkauto.protocol.ForegroundNotifier
 import com.dilinkauto.protocol.MediaAction
 import com.dilinkauto.protocol.MediaMetadata
+import com.dilinkauto.protocol.NavigationState
 import com.dilinkauto.protocol.PlaybackState
 import com.dilinkauto.protocol.Ports
 import com.dilinkauto.protocol.TouchEvent
@@ -169,7 +170,10 @@ class CarConnectionService : Service() {
     val appList: StateFlow<List<AppInfo>> get() = appListReceiver.appList
     val mediaMetadata: StateFlow<MediaMetadata?> get() = sessionCoordinator.mediaMetadata
     val playbackState: StateFlow<PlaybackState?> get() = sessionCoordinator.playbackState
+    val navigationState: StateFlow<NavigationState?> get() = sessionCoordinator.navigationState
     val vdStackEmpty: SharedFlow<Unit> get() = sessionCoordinator.vdStackEmpty
+    val autoResumedApp: SharedFlow<String> get() = sessionCoordinator.autoResumedApp
+    val explicitDisconnectEvent: SharedFlow<Unit> get() = sessionCoordinator.explicitDisconnectEvent
     val videoReady: StateFlow<Boolean> get() = sessionCoordinator.videoReady
 
     /** issue #203：解码器实测入帧帧率（0 = 无样本），设置页展示用。 */
@@ -340,7 +344,10 @@ class CarConnectionService : Service() {
     /** 用户点「重新连接」（issue #183）：从断开态重新发起发现/连接。 */
     fun reconnect() = sessionCoordinator.reconnect()
 
-    /** 驾驶员在投屏等待失败遮罩点「重试投屏」：重置部署重试计数并重新部署虚拟显示器。 */
+    /** 已连接态应用需重连生效的设置项并重新连接。 */
+    fun applySettingsAndReconnect() = sessionCoordinator.applySettingsAndReconnect()
+
+    /** 驾驶员在投屏等待失败页点「重试投屏」：重置部署重试计数并重新部署虚拟显示器。 */
     fun retryProjection() {
         vdDeployer.reset()
         sessionCoordinator.retryProjection()
@@ -353,6 +360,12 @@ class CarConnectionService : Service() {
     fun handleMediaKeyEvent(keyCode: Int): Boolean {
         if (state.value != State.STREAMING) return false
         return mediaSessionManager?.handleMediaKeyCode(keyCode, source = "MainActivity.onKeyDown") ?: false
+    }
+
+    /** 方向盘语音键转发至手机触发语音助手（仅在 `STREAMING` 会话期生效，无 HFP / 无麦克风上行）。 */
+    fun handleVoiceAssistKeyEvent(): Boolean {
+        if (state.value != State.STREAMING) return false
+        return sessionCoordinator.triggerVoiceAssist()
     }
 
     fun seekMedia(positionMs: Long) = sessionCoordinator.seekMedia(positionMs)
@@ -425,7 +438,16 @@ class CarConnectionService : Service() {
             sendMediaAction = { action -> sendMediaAction(action) },
             currentPlaybackState = { playbackState.value },
             log = { msg -> carLogSend("[MediaSession] $msg") },
+            onVoiceAssist = { handleVoiceAssistKeyEvent() },
         )
+
+        scope.launch {
+            appListReceiver.appList.collect { apps ->
+                if (apps.isNotEmpty()) {
+                    sessionCoordinator.onAppListUpdated(apps.mapTo(HashSet()) { it.packageName })
+                }
+            }
+        }
 
         // issue #9 / #75 / #163 / #198：两端共用 protocol-core 的 SyncRequestGate（滑动窗口：
         // 1s 内最多 2 次）。IDR 请求统一走 sessionCoordinator.requestSyncFrame —— 参考链断裂

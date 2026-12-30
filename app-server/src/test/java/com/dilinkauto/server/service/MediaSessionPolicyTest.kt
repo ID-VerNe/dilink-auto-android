@@ -30,6 +30,18 @@ class MediaSessionPolicyTest {
     }
 
     @Test
+    fun isVoiceAssistKeyCode_acceptsVoiceKeysAndRejectsMediaAndNavKeys() {
+        assertTrue(isVoiceAssistKeyCode(KeyEvent.KEYCODE_VOICE_ASSIST))
+        assertTrue(isVoiceAssistKeyCode(KeyEvent.KEYCODE_ASSIST))
+        assertTrue(isVoiceAssistKeyCode(KeyEvent.KEYCODE_SEARCH))
+
+        assertFalse(isVoiceAssistKeyCode(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE))
+        assertFalse(isVoiceAssistKeyCode(KeyEvent.KEYCODE_BACK))
+        assertFalse(isVoiceAssistKeyCode(KeyEvent.KEYCODE_HOME))
+        assertFalse(isVoiceAssistKeyCode(KeyEvent.KEYCODE_VOLUME_UP))
+    }
+
+    @Test
     fun mediaKeyCodeToAction_mapsAllFiveKeys() {
         assertEquals(MediaAction.PLAY, mediaKeyCodeToAction(KeyEvent.KEYCODE_MEDIA_PLAY, isPlaying = false))
         assertEquals(MediaAction.PLAY, mediaKeyCodeToAction(KeyEvent.KEYCODE_MEDIA_PLAY, isPlaying = true))
