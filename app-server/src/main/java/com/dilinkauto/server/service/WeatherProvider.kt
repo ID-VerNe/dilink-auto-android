@@ -5,6 +5,7 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.util.Log
 import com.dilinkauto.protocol.CityFormat
+import com.dilinkauto.protocol.WeatherCondition
 import com.dilinkauto.protocol.WeatherData
 import com.dilinkauto.protocol.WeatherFormat
 import com.dilinkauto.protocol.WeatherParser
@@ -33,6 +34,7 @@ data class WeatherUiState(
     val temperature: Int,
     val updatedAtMs: Long,
     val isStale: Boolean,
+    val conditionType: WeatherCondition = WeatherCondition.from(null, condition),
 )
 
 /**
@@ -82,6 +84,7 @@ internal class WeatherProvider(
                 temperature = carPrefs.weatherTemperature,
                 updatedAtMs = cachedAt,
                 isStale = WeatherFormat.isStale(cachedAt, System.currentTimeMillis()),
+                conditionType = WeatherCondition.from(carPrefs.weatherConditionCode, carPrefs.weatherCondition),
             )
         }
         refreshJob = scope.launch {
@@ -122,6 +125,7 @@ internal class WeatherProvider(
     private fun apply(data: WeatherData) {
         carPrefs.weatherCity = data.city
         carPrefs.weatherCondition = data.condition
+        carPrefs.weatherConditionCode = data.conditionCode.orEmpty()
         carPrefs.weatherTemperature = data.temperature
         carPrefs.weatherUpdatedAtMs = data.updatedAtMs
         sink.value = WeatherUiState(
@@ -130,6 +134,7 @@ internal class WeatherProvider(
             temperature = data.temperature,
             updatedAtMs = data.updatedAtMs,
             isStale = false,
+            conditionType = data.conditionType,
         )
         Log.i(TAG, "weather ok: city=${data.city} cond=${data.condition} temp=${data.temperature} updatedAt=${data.updatedAtMs}")
     }
@@ -200,6 +205,7 @@ internal class WeatherProvider(
                 temperature = carPrefs.weatherTemperature,
                 updatedAtMs = cachedAt,
                 isStale = true,
+                conditionType = WeatherCondition.from(carPrefs.weatherConditionCode, carPrefs.weatherCondition),
             )
         }
     }

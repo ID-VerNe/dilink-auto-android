@@ -150,8 +150,28 @@ class NavBarLayoutTest {
             screenHeightDp = 333,
         )
         assertTrue(
-            "4 键 + 3 展示 chip + 1 个 44dp 空调 chip 总高（${totalWith4Buttons}dp）不得超过 333dp",
+            "4 键 + 3 展示 chip + 1 个 48dp 空调 chip 总高（${totalWith4Buttons}dp）不得超过 333dp",
             totalWith4Buttons <= 333,
+        )
+    }
+
+    @Test
+    fun `useCompactRailButtons 按 clickableChipCount 精确判断是否启用紧凑态`() {
+        assertTrue(
+            "clickableChipCount > 0 的重载在 333dp 5 键场景也必须启用紧凑态",
+            NavBarLayout.useCompactRailButtons(
+                screenHeightDp = 333,
+                inputAvailable = true,
+                clickableChipCount = 1,
+            ),
+        )
+        assertFalse(
+            "无 clickableChip 时即使 333dp 5 键也无需压缩按钮",
+            NavBarLayout.useCompactRailButtons(
+                screenHeightDp = 333,
+                inputAvailable = true,
+                clickableChipCount = 0,
+            ),
         )
     }
 }

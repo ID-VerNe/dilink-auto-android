@@ -11,10 +11,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -22,6 +23,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -63,7 +65,33 @@ data class InfoChip(
     val text: String,
     val onClick: (() -> Unit)? = null,
     val contentDescription: String? = null,
+    val icon: ImageVector? = null,
 )
+
+/**
+ * 信息 chip 布局统计元数据：区分纯文本展示 chip 与可点 chip（44/48dp）数量，
+ * 供左栏导航容器在无需订阅底层遥测流的前提下准确计算紧凑态与快捷入口槽位。
+ */
+@Immutable
+data class InfoChipMetrics(
+    val plainChipCount: Int = 0,
+    val clickableChipCount: Int = 0,
+) {
+    val totalChipCount: Int get() = plainChipCount + clickableChipCount
+    val hasClickableChip: Boolean get() = clickableChipCount > 0
+
+    companion object {
+        val Empty = InfoChipMetrics()
+
+        fun from(chips: InfoChipList): InfoChipMetrics {
+            val clickable = chips.items.count { it.onClick != null }
+            return InfoChipMetrics(
+                plainChipCount = chips.items.size - clickable,
+                clickableChipCount = clickable,
+            )
+        }
+    }
+}
 
 /**
  * [InfoChip] 列表的不可变包装容器，用于在 Compose Compiler 1.5.8（未开启 Strong Skipping）
@@ -88,48 +116,106 @@ data class InfoChipList(val items: List<InfoChip> = emptyList()) {
  * issue #278-PA：`onClick != null` 的 chip（空调）加胶囊描边 + 可点；
  * `onClick == null` 的 chip 走原有纯 `Text` 渲染分支，形态不变。
  */
+@Suppress("FunctionNaming")
 @Composable
-fun InfoChipColumn(chips: InfoChipList, modifier: Modifier = Modifier) {
+fun InfoChipColumn(chips: InfoChipList, modifier: Modifier = Modifier, compact: Boolean = false) {
     if (chips.isEmpty) return
     val railTextStyle = MaterialTheme.typography.labelMedium.copy(
         fontSize = 12.sp,
+        lineHeight = if (compact) 14.sp else 16.sp,
         fontFeatureSettings = "tnum",
     )
     Column(
         modifier = modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(2.dp),
+        verticalArrangement = Arrangement.spacedBy(if (compact) 1.dp else 2.dp),
     ) {
         chips.items.forEach { chip ->
             if (chip.onClick == null) {
-                Text(
-                    text = chip.text,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    style = railTextStyle,
+                PlainInfoChip(
+                    chip = chip,
+                    textStyle = railTextStyle,
                     textAlign = TextAlign.Center,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                    iconSize = 14.dp,
+                    iconSpacing = 2.dp,
+                )
+            } else if (compact) {
+                ClickableInfoChip(
+                    chip = chip,
+                    textStyle = railTextStyle,
+                    minHeight = 44.dp,
                 )
             } else {
                 ClickableInfoChip(
                     chip = chip,
                     textStyle = railTextStyle,
-                    minHeight = 44.dp,
+                    minHeight = 48.dp,
                 )
             }
         }
     }
 }
 
+@Suppress("FunctionNaming")
+@Composable
+private fun PlainInfoChip(
+    chip: InfoChip,
+    textStyle: TextStyle,
+    textAlign: TextAlign,
+    iconSize: Dp,
+    iconSpacing: Dp,
+) {
+    val semanticModifier = if (chip.contentDescription != null) {
+        Modifier.semantics(mergeDescendants = true) {
+            contentDescription = chip.contentDescription
+        }
+    } else {
+        Modifier
+    }
+    if (chip.icon != null) {
+        Row(
+            modifier = semanticModifier,
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(iconSpacing),
+        ) {
+            Icon(
+                imageVector = chip.icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.size(iconSize),
+            )
+            Text(
+                text = chip.text,
+                color = MaterialTheme.colorScheme.onSurface,
+                style = textStyle,
+                textAlign = textAlign,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    } else {
+        Text(
+            text = chip.text,
+            color = MaterialTheme.colorScheme.onSurface,
+            style = textStyle,
+            textAlign = textAlign,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = semanticModifier,
+        )
+    }
+}
+
 /**
- * 可点 chip 的统一形态（issue #278-PA + #447）：外层 48dp 触控容器（Role.Button），
- * 内层胶囊描边保留紧凑视觉以适配左栏宽度。
+ * 可点 chip 的统一形态（issue #278-PA + #447）：默认 48dp 触控容器（Role.Button），
+ * 333dp 五键紧凑左栏下允许收缩至 44dp；内层胶囊描边保留紧凑视觉以适配左栏宽度。
  */
+@Suppress("FunctionNaming")
 @Composable
 private fun ClickableInfoChip(
     chip: InfoChip,
     textStyle: TextStyle,
-    minHeight: Dp,
+    minHeight: Dp = 48.dp,
 ) {
     val shape = RoundedCornerShape(50)
     val a11yDescription = chip.contentDescription ?: chip.text
@@ -139,7 +225,6 @@ private fun ClickableInfoChip(
             .semantics(mergeDescendants = true) {
                 contentDescription = a11yDescription
             }
-            .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
             .widthIn(min = 48.dp)
             .heightIn(min = minHeight)
             .clickable(role = Role.Button, onClickLabel = chip.text) { chip.onClick?.invoke() },
@@ -177,14 +262,12 @@ fun InfoBar(chips: InfoChipList, modifier: Modifier = Modifier) {
         chips.items.forEachIndexed { index, chip ->
             if (index > 0) Spacer(Modifier.width(16.dp))
             if (chip.onClick == null) {
-                Text(
-                    text = chip.text,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    style = MaterialTheme.typography.titleMedium,
+                PlainInfoChip(
+                    chip = chip,
+                    textStyle = MaterialTheme.typography.titleMedium,
                     textAlign = TextAlign.End,
-                    // issue #245-F：竖屏行内与 [InfoChipColumn] 对齐，超长时省略而不是硬撑破栏。
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                    iconSize = 18.dp,
+                    iconSpacing = 4.dp,
                 )
             } else {
                 ClickableInfoChip(

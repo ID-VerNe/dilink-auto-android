@@ -201,6 +201,11 @@ internal class CarPrefs internal constructor(
         get() = prefs.getString(WEATHER_CONDITION, "") ?: ""
         set(value) = prefs.edit().putString(WEATHER_CONDITION, value).apply()
 
+    /** 缓存的天气现象代码（上次成功的 `data.weather.condition_code`）。 */
+    var weatherConditionCode: String
+        get() = prefs.getString(WEATHER_CONDITION_CODE, "") ?: ""
+        set(value) = prefs.edit().putString(WEATHER_CONDITION_CODE, value).apply()
+
     /** 缓存的温度（上次成功的 `data.weather.temperature`）。 */
     var weatherTemperature: Int
         get() = prefs.getInt(WEATHER_TEMPERATURE, Int.MIN_VALUE)
@@ -250,6 +255,7 @@ internal class CarPrefs internal constructor(
         internal const val DEFAULT_WEATHER_API_BASE_URL = "https://60s.yuuverne.site/v2/weather"
         internal const val WEATHER_CITY = "weather_city"
         internal const val WEATHER_CONDITION = "weather_condition"
+        internal const val WEATHER_CONDITION_CODE = "weather_condition_code"
         internal const val WEATHER_TEMPERATURE = "weather_temperature"
         internal const val WEATHER_UPDATED_AT = "weather_updated_at"
         internal const val AMAP_KEY = "amap_key"

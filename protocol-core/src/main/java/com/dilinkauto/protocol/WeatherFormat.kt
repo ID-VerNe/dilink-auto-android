@@ -19,17 +19,15 @@ object WeatherFormat {
     private const val MAX_BACKOFF_MS = 15L * 60_000L
 
     /**
-     * 把天气数据渲染成 chip 文本。
+     * 把天气数据渲染成语言无关的温度文本（搭配图标展示，避免跨语言泄露中文现象词）。
      *
      * - `data == null` → `—`（从未成功 / 解析失败，issue #41 验收标准 3）。
-     * - 否则 `现象 温度°C`（如 `晴 6°C`）。
+     * - 否则 `温度°C`（如 `6°C`）。
      * - `isStale` 时末尾加 ` *`，让用户知道数据可能过时（断网保留旧值的可见标记）。
-     *
-     * 城市名 v1 不进 chip（InfoBar 空间有限；定位城市不对另开 issue）。
      */
     fun formatWeather(data: WeatherData?, isStale: Boolean): String {
         if (data == null) return "—"
-        val base = "${data.condition} ${data.temperature}°C"
+        val base = "${data.temperature}°C"
         return if (isStale) "$base *" else base
     }
 

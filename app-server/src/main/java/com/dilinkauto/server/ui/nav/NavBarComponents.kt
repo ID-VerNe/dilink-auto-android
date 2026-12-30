@@ -78,7 +78,7 @@ fun NavActionButton(
             // is tapped blind while driving (audit UX-11). The rail has 68dp of
             // usable width, so a 48dp floor fits without clipping.
             .widthIn(min = 48.dp)
-            .heightIn(min = 48.dp)
+            .heightIn(min = if (compact) 44.dp else 48.dp)
             .clip(shape)
             .background(containerColor)
             .then(interactionModifier)

@@ -75,6 +75,7 @@ class CarShellRecompositionScopeTest {
             "service.videoReady.collectAsState",
             "service.statusMessage.collectAsState",
             "service.connectionFeedback.collectAsState",
+            "service.videoRecoveryAlert.collectAsState",
             "service.appInfoData.collectAsState",
             "service.phoneTextInputSupported.collectAsState",
             "service.textInputState.collectAsState",
@@ -85,6 +86,7 @@ class CarShellRecompositionScopeTest {
 
         // 叶子宿主必须存在并各自承接对应流收集
         assertTrue(shellSrc.contains("private fun InfoChipHost("))
+        assertTrue(shellSrc.contains("internal class RailChipMetricsHolder"))
         assertTrue(shellSrc.contains("private fun AppInfoDialogHost("))
         assertTrue(shellSrc.contains("private fun AcControlSheetHost("))
         assertTrue(shellSrc.contains("private fun VideoWaitOverlay("))

@@ -27,6 +27,7 @@ internal enum class NavAction { Home, Back, Recent, Eject, Input }
  * `Eject / [Input] / Recent / Back / Home`，保证旋转后每个键仍落在同一物理侧，
  * 同时让破坏性的断开键 [NavAction.Eject] 始终孤立在导航栏末端，避免日常操作误触。
  */
+@Suppress("TooManyFunctions")
 internal object NavBarLayout {
 
     /** 导航栏最多展示的应用快捷入口槽位数。 */
@@ -106,16 +107,29 @@ internal object NavBarLayout {
     /** 左侧常驻栏启用紧凑按钮高度的屏幕高度阈值（dp）：1280×800@2.4 为 333dp < 360dp。 */
     const val COMPACT_RAIL_HEIGHT_THRESHOLD_DP = 360
 
+    /** 紧凑左栏下的按键与可点 chip 最小高度（dp）。 */
+    const val COMPACT_TOUCH_TARGET_DP = 44
+
     /**
-     * 当 5 个导航键与 44dp 可点空调 chip 同时出现在 333dp 车机横屏左栏时，
-     * 收缩导航键至 44dp（36dp 图标 + 4dp 上下内边距）并收紧间距至 2dp，
-     * 防止底部输入键被顶出屏幕外。
+     * 当 5 个导航键与可点空调 chip 同时出现在 333dp 车机横屏左栏时，
+     * 收缩导航键与可点 chip 至 44dp 并收紧间距至 2dp，防止底部按键被顶出屏幕外。
      */
     fun useCompactRailButtons(
         screenHeightDp: Int,
         inputAvailable: Boolean,
         hasClickableChip: Boolean,
     ): Boolean = screenHeightDp < COMPACT_RAIL_HEIGHT_THRESHOLD_DP && inputAvailable && hasClickableChip
+
+    /** 基于上报的可点 chip 数量判断是否启用紧凑左栏布局。 */
+    fun useCompactRailButtons(
+        screenHeightDp: Int,
+        inputAvailable: Boolean,
+        clickableChipCount: Int,
+    ): Boolean = useCompactRailButtons(
+        screenHeightDp = screenHeightDp,
+        inputAvailable = inputAvailable,
+        hasClickableChip = clickableChipCount > 0,
+    )
 
     /** 估算左栏总高度（dp），用于单测钉死 333dp 视口不溢出的几何约束。 */
     fun estimatedRailHeightDp(
@@ -127,20 +141,22 @@ internal object NavBarLayout {
         val compact = useCompactRailButtons(
             screenHeightDp = screenHeightDp,
             inputAvailable = inputAvailable,
-            hasClickableChip = clickableChipCount > 0,
+            clickableChipCount = clickableChipCount,
         )
         val buttonCount = actions(reverse = false, inputAvailable = inputAvailable).size
-        val buttonHeight = if (compact) 44 else 48
-        val railGap = if (compact) 2 else 3
+        val buttonHeight = if (compact) COMPACT_TOUCH_TARGET_DP else MIN_TOUCH_TARGET_DP
+        val clickableChipHeight = if (compact) COMPACT_TOUCH_TARGET_DP else MIN_TOUCH_TARGET_DP
+        val railGap = if (compact) 2 else RAIL_ITEM_SPACING_DP
         val totalChips = plainChipCount + clickableChipCount
         val chipsHeight = if (totalChips == 0) {
             0
         } else {
-            plainChipCount * 16 + clickableChipCount * 44 + (totalChips - 1) * 2 + if (compact) 0 else 2
+            plainChipCount * 16 + clickableChipCount * clickableChipHeight +
+                (totalChips - 1) * RAIL_CHIP_SPACING_DP + if (compact) 0 else RAIL_CHIP_BOTTOM_PADDING_DP
         }
         val childCount = (if (totalChips > 0) 1 else 0) + buttonCount
-        val outerVerticalPadding = 4
-        return outerVerticalPadding + chipsHeight + buttonCount * buttonHeight + (childCount - 1).coerceAtLeast(0) * railGap
+        return RAIL_VERTICAL_PADDING_DP + chipsHeight +
+            buttonCount * buttonHeight + (childCount - 1).coerceAtLeast(0) * railGap
     }
 
     /**
@@ -236,17 +252,24 @@ internal object NavBarLayout {
     /**
      * 计算横屏左侧导航栏在不裁切、且所有按键守住 `48dp` 触控下限的前提下，
      * 最多可渲染的应用快捷入口槽位数（0..[MAX_SHORTCUT_SLOTS]）。
+     *
+     * 分别按纯文本展示 chip（[RAIL_CHIP_HEIGHT_DP]）与可点 chip（[MIN_TOUCH_TARGET_DP]）预算高度，
+     * 避免把 48dp 可点空调 chip 低估为 20dp 导致 333dp 屏溢出。
      */
     fun maxRailShortcutSlots(
         availableHeightDp: Int,
-        chipCount: Int,
+        plainChipCount: Int,
+        clickableChipCount: Int,
         inputAvailable: Boolean,
     ): Int {
         val systemCount = actions(reverse = false, inputAvailable = inputAvailable).size
-        val safeChipCount = chipCount.coerceAtLeast(0)
-        val chipsBlockDp = if (safeChipCount > 0) {
-            safeChipCount * RAIL_CHIP_HEIGHT_DP +
-                (safeChipCount - 1) * RAIL_CHIP_SPACING_DP +
+        val safePlain = plainChipCount.coerceAtLeast(0)
+        val safeClickable = clickableChipCount.coerceAtLeast(0)
+        val totalChips = safePlain + safeClickable
+        val chipsBlockDp = if (totalChips > 0) {
+            safePlain * RAIL_CHIP_HEIGHT_DP +
+                safeClickable * MIN_TOUCH_TARGET_DP +
+                (totalChips - 1) * RAIL_CHIP_SPACING_DP +
                 RAIL_CHIP_BOTTOM_PADDING_DP +
                 RAIL_ITEM_SPACING_DP
         } else {
@@ -260,6 +283,18 @@ internal object NavBarLayout {
         val slotCostDp = MIN_TOUCH_TARGET_DP + RAIL_ITEM_SPACING_DP
         return (remainingDp / slotCostDp).coerceIn(0, MAX_SHORTCUT_SLOTS)
     }
+
+    /** 兼容旧调用点：所有 chip 均按纯文本展示 chip 预算。 */
+    fun maxRailShortcutSlots(
+        availableHeightDp: Int,
+        chipCount: Int,
+        inputAvailable: Boolean,
+    ): Int = maxRailShortcutSlots(
+        availableHeightDp = availableHeightDp,
+        plainChipCount = chipCount,
+        clickableChipCount = 0,
+        inputAvailable = inputAvailable,
+    )
 
     /**
      * 计算竖屏底部导航栏在不压缩任何按键到 `48dp` 以下的前提下，

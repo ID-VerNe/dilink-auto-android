@@ -72,7 +72,16 @@ class CarLaunchDrawerContractTest {
             drawerContainer.contains("decorFitsSystemWindows = false"),
         )
         assertTrue("宽屏 Dialog 必须允许返回键关闭", drawerContainer.contains("dismissOnBackPress = true"))
-        assertTrue("宽屏遮罩必须暴露 Role.Button 语义", drawerContainer.contains("role = Role.Button"))
+        val primitivesSrc = sourceOf("app-server/src/main/java/com/dilinkauto/server/ui/AccessiblePrimitives.kt")
+        val scrimBody = primitivesSrc
+            .substringAfter("fun AccessibleModalScrim(")
+            .substringBefore("fun KeyValueInfoRow(")
+        assertTrue("宽屏遮罩必须复用共享的 AccessibleModalScrim", drawerContainer.contains("AccessibleModalScrim("))
+        assertTrue("AccessibleModalScrim 必须暴露 Role.Button 语义", scrimBody.contains("role = Role.Button"))
+        assertTrue(
+            "AccessibleModalScrim 必须设置非空 contentDescription 供 TalkBack 播报",
+            scrimBody.contains("this.contentDescription = contentDescription"),
+        )
         assertTrue(
             "宽屏遮罩必须使用 launch_settings_close 作为关闭动作标签",
             drawerContainer.contains("R.string.launch_settings_close"),

@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -22,6 +21,8 @@ import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
@@ -33,7 +34,11 @@ import com.dilinkauto.server.R
 import com.dilinkauto.server.service.CarViewport
 import com.dilinkauto.server.ui.InfoChipColumn
 import com.dilinkauto.server.ui.InfoChipList
+import com.dilinkauto.server.ui.InfoChipMetrics
 import com.dilinkauto.server.ui.theme.carColors
+
+/** 左侧导航栏紧凑态信号，由 [PersistentNavBar] 注入给 `infoContent` 叶子槽位。 */
+internal val LocalRailCompact = compositionLocalOf { false }
 
 /**
  * 常驻导航栏 —— 串流期间始终可见。
@@ -127,6 +132,7 @@ private fun NavActionButtons(
                 enabled = enabled,
                 checked = inputActive,
                 active = inputActive,
+                compact = compact,
                 modifier = modifier,
             )
         }
@@ -159,6 +165,7 @@ private fun DockShortcutButtons(
  * @param appShortcuts 置顶与最近启动的应用快捷入口候选列表（最多 3 个），栏内按可用高度自适应裁剪。
  * @param onAppShortcutClick 点击应用快捷入口时的启动回调。
  */
+@Suppress("FunctionNaming", "LongParameterList")
 @Composable
 fun PersistentNavBar(
     onBack: () -> Unit,
@@ -168,6 +175,7 @@ fun PersistentNavBar(
     connected: Boolean,
     modifier: Modifier = Modifier,
     chips: InfoChipList = InfoChipList.Empty,
+    chipMetrics: InfoChipMetrics? = null,
     inputAvailable: Boolean = false,
     inputActive: Boolean = false,
     onInput: () -> Unit = {},
@@ -176,11 +184,7 @@ fun PersistentNavBar(
     infoContent: (@Composable () -> Unit)? = null,
 ) {
     val navBarDp = rememberNavBarSize()
-    val compact = NavBarLayout.useCompactRailButtons(
-        screenHeightDp = LocalConfiguration.current.screenHeightDp,
-        inputAvailable = inputAvailable,
-        hasClickableChip = chips.items.any { it.onClick != null },
-    )
+    val effectiveChipMetrics = chipMetrics ?: InfoChipMetrics.from(chips)
 
     BoxWithConstraints(
         modifier = modifier
@@ -189,47 +193,53 @@ fun PersistentNavBar(
             .background(MaterialTheme.carColors.navBarBackground)
             .padding(vertical = 2.dp, horizontal = 4.dp),
     ) {
+        val availableHeightDp = maxHeight.value.toInt()
+        val compact = NavBarLayout.useCompactRailButtons(
+            screenHeightDp = availableHeightDp,
+            inputAvailable = inputAvailable,
+            clickableChipCount = effectiveChipMetrics.clickableChipCount,
+        )
         val maxSlots = NavBarLayout.maxRailShortcutSlots(
-            availableHeightDp = maxHeight.value.toInt(),
-            chipCount = chips.items.size,
+            availableHeightDp = availableHeightDp,
+            plainChipCount = effectiveChipMetrics.plainChipCount,
+            clickableChipCount = effectiveChipMetrics.clickableChipCount,
             inputAvailable = inputAvailable,
         )
         val visibleShortcuts = appShortcuts.take(maxSlots)
 
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            // 有 chip 时 chip 与按键作为一个居中的整组，避免按键位置被顶到栏底后跳变。
-            // issue #341：输入键追加后 5 键 + 3 chip 需塞进 1280x800@2.4（约 333dp 高）：
-            // 容错实测 4dp 间距/4dp 内边距时最后一键贴底并被裁掉约 4px，改为间距 3dp、
-            // 上下 padding 2dp，按键保持 48dp 触控高度，总高约 316dp 留出余量。
-            // 快捷入口仅在扣除 chip 与系统键后仍有完整 48dp 槽位余量时渲染，杜绝裁切。
-            verticalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 3.dp, Alignment.CenterVertically),
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(vertical = 2.dp, horizontal = 4.dp),
-        ) {
-            if (infoContent != null) {
-                infoContent()
-            } else {
-                InfoChipColumn(
-                    chips = chips,
-                    modifier = if (compact) Modifier else Modifier.padding(bottom = 2.dp),
+        CompositionLocalProvider(LocalRailCompact provides compact) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                // 有 chip 时 chip 与按键作为一个居中的整组，避免按键位置被顶到栏底后跳变。
+                // 外层 BoxWithConstraints 已提供上下 2dp（合计 4dp）内边距，内层不再重复叠加。
+                verticalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 3.dp, Alignment.CenterVertically),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                if (infoContent != null) {
+                    infoContent()
+                } else {
+                    InfoChipColumn(
+                        chips = chips,
+                        compact = compact,
+                        modifier = if (compact) Modifier else Modifier.padding(bottom = 2.dp),
+                    )
+                }
+                NavActionButtons(
+                    onBack = onBack, onHome = onHome, onRecent = onRecent,
+                    onDisconnect = onDisconnect, connected = connected,
+                    inputAvailable = inputAvailable,
+                    inputActive = inputActive,
+                    onInput = onInput,
+                    compact = compact,
+                )
+                DockShortcutButtons(
+                    shortcuts = visibleShortcuts,
+                    connected = connected,
+                    onAppShortcutClick = onAppShortcutClick,
                 )
             }
-            NavActionButtons(
-                onBack = onBack, onHome = onHome, onRecent = onRecent,
-                onDisconnect = onDisconnect, connected = connected,
-                inputAvailable = inputAvailable,
-                inputActive = inputActive,
-                onInput = onInput,
-                compact = compact,
-            )
-            DockShortcutButtons(
-                shortcuts = visibleShortcuts,
-                connected = connected,
-                onAppShortcutClick = onAppShortcutClick,
-            )
         }
     }
 }

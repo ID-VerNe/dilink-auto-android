@@ -2,13 +2,14 @@ package com.dilinkauto.server.ui.screen
 
 import android.view.inputmethod.EditorInfo
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -33,7 +34,6 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
@@ -69,7 +69,6 @@ internal fun CarTextInputOverlay(
     var draft by remember { mutableStateOf("") }
     val focusRequester = remember { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
-    val compactBar = LocalConfiguration.current.screenWidthDp < 500
 
     val onDelete: () -> Unit = remember(service) {
         {
@@ -114,7 +113,8 @@ internal fun CarTextInputOverlay(
         onDispose { keyboardController?.hide() }
     }
 
-    Box(Modifier.fillMaxSize()) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val compactBar = isCompactTextInputBar(maxWidth.value)
         if (barVisible) {
             val notReadyText = stringResource(R.string.ime_input_not_ready)
             val sendDraft = {
@@ -233,20 +233,34 @@ private fun TextInputActionButtons(
     Button(
         onClick = onSend,
         enabled = canSendText(draft),
-        modifier = Modifier.padding(start = 4.dp),
+        modifier = Modifier
+            .padding(start = 4.dp)
+            .heightIn(min = 48.dp),
     ) {
         Text(stringResource(R.string.ime_send))
     }
-    TextButton(onClick = onDelete) {
+    TextButton(
+        onClick = onDelete,
+        modifier = Modifier.heightIn(min = 48.dp),
+    ) {
         Text(stringResource(R.string.ime_delete_phone))
     }
-    TextButton(onClick = onSearch) {
+    TextButton(
+        onClick = onSearch,
+        modifier = Modifier.heightIn(min = 48.dp),
+    ) {
         Text(stringResource(R.string.ime_search))
     }
-    TextButton(onClick = onDone) {
+    TextButton(
+        onClick = onDone,
+        modifier = Modifier.heightIn(min = 48.dp),
+    ) {
         Text(stringResource(R.string.ime_done))
     }
-    TextButton(onClick = onCollapse) {
+    TextButton(
+        onClick = onCollapse,
+        modifier = Modifier.heightIn(min = 48.dp),
+    ) {
         Text(stringResource(R.string.ime_collapse))
     }
 }

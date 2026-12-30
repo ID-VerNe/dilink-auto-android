@@ -91,6 +91,12 @@ sealed interface ConnectionFeedbackState {
     ) : ConnectionFeedbackState
 }
 
+/** 黑屏自愈达到自动重建上限后抛给 UI 的可操作恢复告警。 */
+data class VideoRecoveryAlert(
+    val rebuildCount: Int,
+    val maxRebuilds: Int,
+)
+
 /**
  * 负责多通道（9636/9638/9639/9640）连接生命周期、握手与视口/黑屏自愈重握手编排、
  * 以及连接状态机转换（从 [CarConnectionService] 剥离以遵循 SRP）。
@@ -258,7 +264,7 @@ internal class CarSessionCoordinator(
     }
 
     private val teardownGuard = AtomicBoolean(false)
-    private var blackScreenRebuilds = 0
+    internal var blackScreenRebuilds = 0
 
     @Volatile private var blackScreenRecoveryInFlight = false
     private var videoFrameCount = 0L
@@ -331,6 +337,10 @@ internal class CarSessionCoordinator(
 
     private val _videoReady = MutableStateFlow(false)
     val videoReady: StateFlow<Boolean> = _videoReady.asStateFlow()
+
+    /** 黑屏自动重建达到上限后触发的可操作恢复提示（null = 无告警）。 */
+    private val _videoRecoveryAlert = MutableStateFlow<VideoRecoveryAlert?>(null)
+    val videoRecoveryAlert: StateFlow<VideoRecoveryAlert?> = _videoRecoveryAlert.asStateFlow()
 
     /**
      * 解码器实测入帧帧率（issue #203），0 = 还没有样本。
@@ -531,6 +541,7 @@ internal class CarSessionCoordinator(
 
         teardownGuard.set(false)
         blackScreenRebuilds = 0
+        clearVideoRecoveryAlert()
         viewportGate.reset()
 
         wifiReady = false
@@ -1119,6 +1130,7 @@ internal class CarSessionCoordinator(
             return false
         }
         _videoReady.value = true
+        clearVideoRecoveryAlert()
         updateFeedback(ConnectionFeedbackState.Idle)
         surfaceWait.reset()
         carLogSend("Video pipeline live — decoded output is visible on the bound surface")
@@ -1319,11 +1331,8 @@ internal class CarSessionCoordinator(
     fun handleSustainedBlackScreen() {
         val sessionAlive = (_state.value == CarConnectionService.State.STREAMING || _state.value == CarConnectionService.State.CONNECTED) &&
             handshakeDone
-        if (sessionAlive &&
-            !reHandshakeInFlight &&
-            blackScreenRebuilds < CarConnectionService.MAX_BLACK_SCREEN_REBUILDS &&
-            !blackScreenRecoveryInFlight
-        ) {
+        if (!sessionAlive || reHandshakeInFlight || blackScreenRecoveryInFlight) return
+        if (blackScreenRebuilds < CarConnectionService.MAX_BLACK_SCREEN_REBUILDS) {
             blackScreenRebuilds++
             blackScreenRecoveryInFlight = true
             carLogSend("[BLACK] requesting VD rebuild via re-handshake (rebuild $blackScreenRebuilds/${CarConnectionService.MAX_BLACK_SCREEN_REBUILDS} this session)", "W")
@@ -1336,6 +1345,57 @@ internal class CarSessionCoordinator(
                     blackScreenRecoveryInFlight = false
                 }
             }
+        } else {
+            carLogSend(
+                "[BLACK] rebuild limit reached ($blackScreenRebuilds/" +
+                    "${CarConnectionService.MAX_BLACK_SCREEN_REBUILDS}) — surfacing manual recovery",
+                "W",
+            )
+            _videoRecoveryAlert.value = VideoRecoveryAlert(
+                rebuildCount = blackScreenRebuilds,
+                maxRebuilds = CarConnectionService.MAX_BLACK_SCREEN_REBUILDS,
+            )
+        }
+    }
+
+    /** 驾驶员点击「继续观看」：仅关闭黑屏恢复卡片，不断开当前会话。 */
+    fun dismissVideoRecoveryAlert() {
+        clearVideoRecoveryAlert()
+    }
+
+    /** 兼容纯 JVM 反射构造的单测实例（未跑字段初始化器时 `_videoRecoveryAlert` 可能为 null）。 */
+    private fun clearVideoRecoveryAlert() {
+        val alertFlow: MutableStateFlow<VideoRecoveryAlert?>? = _videoRecoveryAlert
+        alertFlow?.value = null
+    }
+
+    /**
+     * 驾驶员在黑屏恢复卡片点击「重新连接」：清除告警并归零自动重建计数，
+     * 控制通道存活时发起重握手重建，否则走完整用户重连流程。
+     */
+    fun reconnectForBlackScreen() {
+        clearVideoRecoveryAlert()
+        blackScreenRebuilds = 0
+        val ctrlAlive = controlConnection?.isConnected == true
+        val sessionAlive = _state.value == CarConnectionService.State.STREAMING ||
+            _state.value == CarConnectionService.State.CONNECTED
+        val canRehandshake = ctrlAlive && sessionAlive
+        val recoveryIdle = !reHandshakeInFlight && !blackScreenRecoveryInFlight
+        if (canRehandshake && recoveryIdle) {
+            blackScreenRecoveryInFlight = true
+            carLogSend("[BLACK] user requested reconnect via re-handshake (rebuilds reset to 0)")
+            scope.launch(Dispatchers.IO) {
+                try {
+                    rehandshakeForBlackScreen()
+                } catch (e: Exception) {
+                    carLogSend("[BLACK] manual reconnect re-handshake failed: ${e.message}", "E")
+                } finally {
+                    blackScreenRecoveryInFlight = false
+                }
+            }
+        } else {
+            carLogSend("[BLACK] user requested reconnect via full connection (rebuilds reset to 0)")
+            startConnection(ConnectTrigger.USER_RECONNECT)
         }
     }
 
@@ -1466,6 +1526,7 @@ internal class CarSessionCoordinator(
         _textInputState.value = TextInput.STATE_UNSUPPORTED
         _foregroundApp.value = null
         _videoReady.value = false
+        clearVideoRecoveryAlert()
         surfaceWait.reset()
         videoFrameCount = 0
         touchSender.resetCounters()
@@ -1591,7 +1652,7 @@ internal class CarSessionCoordinator(
      *    黑几秒」。该请求由 `VideoDecoder.recreateDecoder()` 内的**唯一**调用点
      *    `requestSyncAfterRebuild()` 经 `onNeedsSyncFrame` 发出，调用方不要再额外请求一次。
      */
-    fun requestSyncFrame(reason: String) {
+    fun requestSyncFrame(reason: String): Boolean {
         val now = SystemClock.elapsedRealtime()
         var granted = false
         while (true) {
@@ -1602,9 +1663,10 @@ internal class CarSessionCoordinator(
                 break
             }
         }
-        if (granted) {
+        return if (granted) {
             carLogSend("Requesting IDR from phone ($reason)")
             sendCommandToVd(ControlMsg.REQUEST_SYNC_FRAME)
+            true
         } else {
             val lastGrant = syncRequestGate.get().grantsMs.lastOrNull()
             carLogSend(
@@ -1612,6 +1674,7 @@ internal class CarSessionCoordinator(
                     "max ${VideoConfig.SYNC_FRAME_REQUEST_MAX_PER_WINDOW} grants, " +
                     "last grant ${lastGrant?.let { now - it } ?: -1L}ms ago)",
             )
+            false
         }
     }
 

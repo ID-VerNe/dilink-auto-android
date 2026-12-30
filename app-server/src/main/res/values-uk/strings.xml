@@ -223,4 +223,25 @@
     <string name="phone_screen_status_hidden">Екран телефона · Приховано</string>
     <string name="phone_screen_status_shown">Екран телефона · Увімк.</string>
     <string name="pinned_badge_desc">Закріплено</string>
+
+    <string name="weather_condition_clear">Ясно</string>
+    <string name="weather_condition_partly_cloudy">Мінлива хмарність</string>
+    <string name="weather_condition_cloudy">Хмарно</string>
+    <string name="weather_condition_rain">Дощ</string>
+    <string name="weather_condition_thunderstorm">Гроза</string>
+    <string name="weather_condition_snow">Сніг</string>
+    <string name="weather_condition_fog">Туман</string>
+    <string name="weather_condition_haze">Імла</string>
+    <string name="weather_condition_unknown">Погода</string>
+    <string name="weather_chip_a11y">%1$s, %2$d°C</string>
+    <string name="weather_chip_stale_a11y">%1$s, %2$d°C, застаріло</string>
+    <string name="weather_chip_unavailable_a11y">Дані про погоду недоступні</string>
+
+    <string name="video_recovery_title">Зображення не оновлюється</string>
+    <string name="video_recovery_message_rebuilds">Автоматичне відновлення досягло межі. Оновіть кадр або перепідключіться.</string>
+    <string name="video_recovery_message_wait">Очікування зображення триває довше, ніж зазвичай. Оновіть кадр або перепідключіться.</string>
+    <string name="video_recovery_refresh_frame">Оновити кадр</string>
+    <string name="video_recovery_reconnect">Перепідключити</string>
+    <string name="video_recovery_continue_watching">Продовжити</string>
+    <string name="video_recovery_refresh_throttled">Зачекайте трохи перед повторним оновленням</string>
 </resources>

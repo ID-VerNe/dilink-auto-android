@@ -34,8 +34,41 @@ class WeatherFormatTest {
         val data = WeatherParser.parse(okJson)
         assertEquals("北京北京", data?.city)
         assertEquals("晴", data?.condition)
+        assertEquals("00", data?.conditionCode)
+        assertEquals(WeatherCondition.CLEAR, data?.conditionType)
         assertEquals(6, data?.temperature)
         assertEquals(1793657400000L, data?.updatedAtMs)
+    }
+
+    @Test
+    fun mapsConditionCodesToWeatherCondition() {
+        assertEquals(WeatherCondition.CLEAR, WeatherCondition.from("00", "其他"))
+        assertEquals(WeatherCondition.PARTLY_CLOUDY, WeatherCondition.from("01", "其他"))
+        assertEquals(WeatherCondition.CLOUDY, WeatherCondition.from("02", "其他"))
+        assertEquals(WeatherCondition.RAIN, WeatherCondition.from("07", "其他"))
+        assertEquals(WeatherCondition.THUNDERSTORM, WeatherCondition.from("04", "其他"))
+        assertEquals(WeatherCondition.SNOW, WeatherCondition.from("14", "其他"))
+        assertEquals(WeatherCondition.FOG, WeatherCondition.from("18", "其他"))
+        assertEquals(WeatherCondition.HAZE, WeatherCondition.from("53", "其他"))
+    }
+
+    @Test
+    fun fallsBackToChineseConditionWhenCodeMissingOrUnknown() {
+        val noCodeJson = """
+            {"code":200,"data":{"location":{"name":"上海"},
+              "weather":{"condition":"多云","temperature":22,"updated_at":1793657400000}}}
+        """.trimIndent()
+        val noCode = WeatherParser.parse(noCodeJson)
+        assertEquals(WeatherCondition.PARTLY_CLOUDY, noCode?.conditionType)
+
+        assertEquals(WeatherCondition.RAIN, WeatherCondition.from("999", "小雨"))
+        assertEquals(WeatherCondition.THUNDERSTORM, WeatherCondition.from(null, "雷阵雨"))
+        assertEquals(WeatherCondition.SNOW, WeatherCondition.from("", "中雪"))
+        assertEquals(WeatherCondition.FOG, WeatherCondition.from(null, "大雾"))
+        assertEquals(WeatherCondition.HAZE, WeatherCondition.from(null, "轻度霾"))
+        assertEquals(WeatherCondition.CLOUDY, WeatherCondition.from(null, "阴"))
+        assertEquals(WeatherCondition.CLEAR, WeatherCondition.from(null, "晴"))
+        assertEquals(WeatherCondition.UNKNOWN, WeatherCondition.from("999", "未知现象"))
     }
 
     @Test
@@ -92,19 +125,19 @@ class WeatherFormatTest {
     @Test
     fun formatsConditionAndTemperature() {
         val data = WeatherData(city = "北京", condition = "晴", temperature = 6, updatedAtMs = 0L)
-        assertEquals("晴 6°C", WeatherFormat.formatWeather(data, isStale = false))
+        assertEquals("6°C", WeatherFormat.formatWeather(data, isStale = false))
     }
 
     @Test
     fun staleAppendsAsterisk() {
         val data = WeatherData(city = "北京", condition = "晴", temperature = 6, updatedAtMs = 0L)
-        assertEquals("晴 6°C *", WeatherFormat.formatWeather(data, isStale = true))
+        assertEquals("6°C *", WeatherFormat.formatWeather(data, isStale = true))
     }
 
     @Test
     fun negativeTemperatureFormats() {
         val data = WeatherData(city = "哈尔滨", condition = "小雪", temperature = -3, updatedAtMs = 0L)
-        assertEquals("小雪 -3°C", WeatherFormat.formatWeather(data, isStale = false))
+        assertEquals("-3°C", WeatherFormat.formatWeather(data, isStale = false))
     }
 
     // ─── WeatherFormat.isStale ───

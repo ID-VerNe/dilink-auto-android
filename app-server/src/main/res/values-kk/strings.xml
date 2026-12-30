@@ -223,4 +223,25 @@
     <string name="phone_screen_status_hidden">Телефон экраны · Жасырын</string>
     <string name="phone_screen_status_shown">Телефон экраны · Қосулы</string>
     <string name="pinned_badge_desc">Бекітілген</string>
+
+    <string name="weather_condition_clear">Ашық</string>
+    <string name="weather_condition_partly_cloudy">Ала бұлтты</string>
+    <string name="weather_condition_cloudy">Бұлтты</string>
+    <string name="weather_condition_rain">Жаңбыр</string>
+    <string name="weather_condition_thunderstorm">Найзағай</string>
+    <string name="weather_condition_snow">Қар</string>
+    <string name="weather_condition_fog">Тұман</string>
+    <string name="weather_condition_haze">Мұнар</string>
+    <string name="weather_condition_unknown">Ауа райы</string>
+    <string name="weather_chip_a11y">%1$s, %2$d°C</string>
+    <string name="weather_chip_stale_a11y">%1$s, %2$d°C, ескірген</string>
+    <string name="weather_chip_unavailable_a11y">Ауа райы деректері жоқ</string>
+
+    <string name="video_recovery_title">Бейне жаңартылмай тұр</string>
+    <string name="video_recovery_message_rebuilds">Автоматты қалпына келтіру шегіне жетті. Кадрды жаңартыңыз немесе қайта қосылыңыз.</string>
+    <string name="video_recovery_message_wait">Бейнені күту әдеттегіден ұзаққа созылды. Кадрды жаңартыңыз немесе қайта қосылыңыз.</string>
+    <string name="video_recovery_refresh_frame">Кадрды жаңарту</string>
+    <string name="video_recovery_reconnect">Қайта қосылу</string>
+    <string name="video_recovery_continue_watching">Жалғастыру</string>
+    <string name="video_recovery_refresh_throttled">Қайта жаңарту алдында сәл күтіңіз</string>
 </resources>
