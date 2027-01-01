@@ -326,6 +326,86 @@ class UiPrimitivesTest {
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.Error, dpiErrorText))
     }
 
+    @Test
+    fun `handleSubmitKey 仅在提供回调且 Enter 或 NumPadEnter 按下时触发提交`() {
+        var submits = 0
+        assertTrue(handleSubmitKey(Key.Enter, KeyEventType.KeyDown) { submits++ })
+        assertTrue(handleSubmitKey(Key.NumPadEnter, KeyEventType.KeyDown) { submits++ })
+        assertEquals(2, submits)
+
+        assertFalse(handleSubmitKey(Key.Enter, KeyEventType.KeyUp) { submits++ })
+        assertFalse(handleSubmitKey(Key.NumPadEnter, KeyEventType.KeyUp) { submits++ })
+        assertFalse(handleSubmitKey(Key.Escape, KeyEventType.KeyDown) { submits++ })
+        assertFalse(handleSubmitKey(Key.Enter, KeyEventType.KeyDown, onSubmit = null))
+        assertEquals(2, submits)
+    }
+
+    @Test
+    fun `TextInputField 与 NumericTextField 在按 Enter 时触发提交并上报焦点状态`() {
+        val textFocusRequester = FocusRequester()
+        val tracker = TextInputFocusTracker()
+        var textSubmits = 0
+        var numericSubmits = 0
+
+        val scene = ImageComposeScene(width = 480, height = 240, density = Density(1f)) {
+            CompositionLocalProvider(
+                LocalIndication provides DesktopFocusIndication,
+                LocalTextInputFocusTracker provides tracker,
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxSize().background(Palette.Backdrop).padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    TextInputField(
+                        value = "192.168.43.1",
+                        onValueChange = {},
+                        contentDescription = "手机 IP 地址",
+                        onSubmit = { textSubmits++ },
+                        modifier = Modifier.width(240.dp).focusRequester(textFocusRequester),
+                    )
+                    NumericTextField(
+                        value = "240",
+                        onValueChange = {},
+                        contentDescription = "DPI 覆盖",
+                        onSubmit = { numericSubmits++ },
+                        modifier = Modifier.width(100.dp),
+                    )
+                    LaunchedEffect(Unit) { textFocusRequester.requestFocus() }
+                }
+            }
+        }
+        try {
+            scene.render()
+            assertTrue("TextInputField 聚焦时应更新 TextInputFocusTracker", tracker.isTextInputFocused)
+
+            sendSceneKey(scene, AwtKeyEvent.VK_ENTER)
+            assertEquals("TextInputField 按 Enter 应触发 onSubmit", 1, textSubmits)
+            assertEquals(0, numericSubmits)
+
+            sendSceneKey(scene, AwtKeyEvent.VK_TAB)
+            assertTrue("Tab 切到 NumericTextField 后仍应标记文本输入聚焦", tracker.isTextInputFocused)
+
+            sendSceneKey(scene, AwtKeyEvent.VK_ENTER)
+            assertEquals("NumericTextField 按 Enter 应触发 onSubmit", 1, numericSubmits)
+        } finally {
+            scene.close()
+        }
+    }
+
+    private fun sendSceneKey(scene: ImageComposeScene, keyCode: Int) {
+        val dummySource = object : java.awt.Component() {}
+        val event = AwtKeyEvent(
+            dummySource,
+            AwtKeyEvent.KEY_PRESSED,
+            System.currentTimeMillis(),
+            0,
+            keyCode,
+            AwtKeyEvent.CHAR_UNDEFINED,
+        )
+        scene.sendKeyEvent(KeyEvent(event))
+        scene.render()
+    }
+
     private fun contrastRatio(a: Color, b: Color): Double {
         val l1 = maxOf(a.luminance().toDouble(), b.luminance().toDouble())
         val l2 = minOf(a.luminance().toDouble(), b.luminance().toDouble())

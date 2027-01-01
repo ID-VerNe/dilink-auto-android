@@ -42,6 +42,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -71,6 +72,69 @@ import javax.swing.SwingUtilities
 
 /** 主视图：镜像（手机画面）/ 应用启动器 / 显示设置。 */
 enum class DesktopView { SETUP, MIRROR, APPS, DISPLAY }
+
+/** 窗口级 `onPreviewKeyEvent` 路由所需的状态快照。 */
+internal data class WindowShortcutState(
+    val view: DesktopView,
+    val shortcutsOpen: Boolean,
+    val isTextInputFocused: Boolean,
+)
+
+/** 窗口级 `onPreviewKeyEvent` 快捷键回调集合。 */
+internal data class WindowShortcutActions(
+    val onToggleFullscreen: () -> Unit,
+    val onToggleShortcuts: () -> Unit,
+    val onCloseShortcuts: () -> Unit,
+    val onGoBack: () -> Unit,
+    val onGoHome: () -> Unit,
+)
+
+/**
+ * 桌面窗口级快捷键路由（用于 `Window(onPreviewKeyEvent = ...)`）：
+ * - `F11` / `F1` 在所有视图均生效；
+ * - `Esc` 最高优先级关闭已打开的 `ShortcutDrawer`；抽屉关闭且处于镜像页、无文本输入框聚焦时发送返回；
+ * - `Alt+Home` 在抽屉关闭、处于镜像页且无文本输入框聚焦时发送主页；
+ * - 其余按键（含输入框内的 `Enter`）放行给下游控件处理。
+ */
+internal fun handleDesktopWindowPreviewKeyEvent(
+    key: Key,
+    eventType: KeyEventType,
+    isAltPressed: Boolean,
+    state: WindowShortcutState,
+    actions: WindowShortcutActions,
+): Boolean {
+    if (eventType != KeyEventType.KeyDown) return false
+    val mirrorNavigationAllowed =
+        state.view == DesktopView.MIRROR && !state.shortcutsOpen && !state.isTextInputFocused
+    return when {
+        key == Key.F11 -> {
+            actions.onToggleFullscreen()
+            true
+        }
+
+        key == Key.F1 -> {
+            actions.onToggleShortcuts()
+            true
+        }
+
+        key == Key.Escape && state.shortcutsOpen -> {
+            actions.onCloseShortcuts()
+            true
+        }
+
+        key == Key.Escape && mirrorNavigationAllowed -> {
+            actions.onGoBack()
+            true
+        }
+
+        key == Key.MoveHome && isAltPressed && mirrorNavigationAllowed -> {
+            actions.onGoHome()
+            true
+        }
+
+        else -> false
+    }
+}
 
 /**
  * 桌面窗口外壳：左侧导航栏 + 主视图。
@@ -154,6 +218,7 @@ fun DesktopWindow(app: DesktopApp, onClose: () -> Unit) {
     )
     var fullscreen by remember { mutableStateOf(false) }
     var shortcutsOpen by remember { mutableStateOf(false) }
+    val textInputFocusTracker = remember { TextInputFocusTracker() }
     // 每次进入"显示"页重新枚举显示器（audit WIN-11）：拔插外接屏后列表要能刷出来；
     // 只在首次组合时枚举一次的话，用户不重启应用就看不到新屏。
     val screens = remember(view) { if (view == DesktopView.DISPLAY) Screens.list() else emptyList() }
@@ -227,30 +292,33 @@ fun DesktopWindow(app: DesktopApp, onClose: () -> Unit) {
         onCloseRequest = onClose,
         title = "DiLink Desktop — ${phoneHost ?: "未配置"}",
         state = windowState,
-        // F11 切全屏、F1 切换快捷键面板：窗口级快捷键，不依赖特定页面。
-        onKeyEvent = { event ->
-            if (event.type == KeyEventType.KeyDown) {
-                when (event.key) {
-                    Key.F11 -> {
-                        setFullscreen(!fullscreen)
-                        true
-                    }
-
-                    Key.F1 -> {
-                        shortcutsOpen = !shortcutsOpen
-                        true
-                    }
-
-                    else -> false
-                }
-            } else {
-                false
-            }
+        // 窗口级预览快捷键：F11/F1 全视图生效；Esc 优先关闭快捷键面板，其次与 Alt+Home 在镜像页全局路由。
+        onPreviewKeyEvent = { event ->
+            handleDesktopWindowPreviewKeyEvent(
+                key = event.key,
+                eventType = event.type,
+                isAltPressed = event.isAltPressed,
+                state = WindowShortcutState(
+                    view = view,
+                    shortcutsOpen = shortcutsOpen,
+                    isTextInputFocused = textInputFocusTracker.isTextInputFocused,
+                ),
+                actions = WindowShortcutActions(
+                    onToggleFullscreen = { setFullscreen(!fullscreen) },
+                    onToggleShortcuts = { shortcutsOpen = !shortcutsOpen },
+                    onCloseShortcuts = { shortcutsOpen = false },
+                    onGoBack = { dispatchNavCommand("返回") { session?.goBack() } },
+                    onGoHome = { dispatchNavCommand("主页") { session?.goHome() } },
+                ),
+            )
         },
     ) {
         // 回填窗口引用（见 composeWindowRef / applyWindowed 的注释）。
         SideEffect { composeWindowRef.set(window) }
-        CompositionLocalProvider(LocalIndication provides DesktopFocusIndication) {
+        CompositionLocalProvider(
+            LocalIndication provides DesktopFocusIndication,
+            LocalTextInputFocusTracker provides textInputFocusTracker,
+        ) {
             Row(Modifier.fillMaxSize().background(Palette.Backdrop)) {
                 NavRail(
                     view = view,
@@ -307,11 +375,27 @@ fun DesktopWindow(app: DesktopApp, onClose: () -> Unit) {
                                             current.videoView.apply {
                                                 onToggleFullscreen = { setFullscreen(!fullscreen) }
                                                 onToggleShortcuts = { shortcutsOpen = !shortcutsOpen }
+                                                onDismissShortcuts = {
+                                                    if (shortcutsOpen) {
+                                                        shortcutsOpen = false
+                                                        true
+                                                    } else {
+                                                        false
+                                                    }
+                                                }
                                             }
                                         },
                                         update = { view ->
                                             view.onToggleFullscreen = { setFullscreen(!fullscreen) }
                                             view.onToggleShortcuts = { shortcutsOpen = !shortcutsOpen }
+                                            view.onDismissShortcuts = {
+                                                if (shortcutsOpen) {
+                                                    shortcutsOpen = false
+                                                    true
+                                                } else {
+                                                    false
+                                                }
+                                            }
                                         },
                                         modifier = Modifier
                                             .fillMaxSize()

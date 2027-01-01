@@ -532,6 +532,72 @@ class SwingVideoViewTest {
     }
 
     @Test
+    fun `指针模式下按 Enter 或 Space 不派发触摸也不消费，进入准星模式后才点击`() {
+        val events = mutableListOf<Triple<String, Float, Float>>()
+        val view = SwingVideoView(
+            onTouchDown = { x, y -> events += Triple("down", x, y) },
+            onTouchUp = { x, y -> events += Triple("up", x, y) },
+        )
+        view.setSize(100, 100)
+        view.setFrame(image(100, 100, red))
+
+        // 默认或鼠标点击（requestPointerFocus）后 keyboardFocusMode 为 false
+        view.handleMousePressed(
+            mouseEvent(view, MouseEvent.MOUSE_PRESSED, x = 20, y = 20, button = MouseEvent.BUTTON1),
+        )
+        view.handleMouseReleased(
+            mouseEvent(view, MouseEvent.MOUSE_RELEASED, x = 20, y = 20, button = MouseEvent.BUTTON1),
+        )
+        events.clear()
+        assertFalse("鼠标点击后应处于指针模式", view.keyboardFocusMode)
+
+        val enterInPointer = keyEvent(view, KeyEvent.VK_ENTER)
+        view.handleKeyPressed(enterInPointer)
+        assertFalse("指针模式下 Enter 不应消费事件", enterInPointer.isConsumed)
+        assertTrue("指针模式下 Enter 不得派发隐藏准星点击", events.isEmpty())
+
+        val spaceInPointer = keyEvent(view, KeyEvent.VK_SPACE)
+        view.handleKeyPressed(spaceInPointer)
+        assertFalse("指针模式下 Space 不应消费事件", spaceInPointer.isConsumed)
+        assertTrue("指针模式下 Space 不得派发隐藏准星点击", events.isEmpty())
+
+        // 按方向键显示准星后，Enter 与 Space 恢复点击
+        view.handleKeyPressed(keyEvent(view, KeyEvent.VK_RIGHT))
+        assertTrue("按方向键后应进入键盘准星模式", view.keyboardFocusMode)
+        val enterInReticle = keyEvent(view, KeyEvent.VK_ENTER)
+        view.handleKeyPressed(enterInReticle)
+        assertTrue(enterInReticle.isConsumed)
+        assertEquals(listOf("down", "up"), events.map { it.first })
+    }
+
+    @Test
+    fun `Escape 在快捷键面板打开时优先关闭面板而不触发返回`() {
+        var backCount = 0
+        var shortcutsOpen = true
+        val view = SwingVideoView(onGoBack = { backCount++ }).apply {
+            onDismissShortcuts = {
+                if (shortcutsOpen) {
+                    shortcutsOpen = false
+                    true
+                } else {
+                    false
+                }
+            }
+        }
+
+        val firstEsc = keyEvent(view, KeyEvent.VK_ESCAPE)
+        view.handleKeyPressed(firstEsc)
+        assertTrue(firstEsc.isConsumed)
+        assertFalse("首次 Esc 应优先关闭快捷键面板", shortcutsOpen)
+        assertEquals("关闭快捷键面板时不得同时触发返回", 0, backCount)
+
+        val secondEsc = keyEvent(view, KeyEvent.VK_ESCAPE)
+        view.handleKeyPressed(secondEsc)
+        assertTrue(secondEsc.isConsumed)
+        assertEquals("面板关闭后再按 Esc 应触发返回", 1, backCount)
+    }
+
+    @Test
     fun `无障碍描述完整覆盖鼠标滚轮右键与键盘快捷键`() {
         val view = SwingVideoView()
         val description = view.accessibleContext.accessibleDescription
