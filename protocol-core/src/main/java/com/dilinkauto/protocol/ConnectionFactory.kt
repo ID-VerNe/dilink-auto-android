@@ -10,10 +10,14 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.net.InetSocketAddress
+import java.net.SocketTimeoutException
 import java.nio.channels.SelectionKey
 import java.nio.channels.Selector
 import java.nio.channels.ServerSocketChannel
 import java.nio.channels.SocketChannel
+import java.security.cert.X509Certificate
+import javax.net.ssl.SSLServerSocket
+import javax.net.ssl.SSLSocket
 import kotlin.coroutines.coroutineContext
 
 /**
@@ -21,7 +25,9 @@ import kotlin.coroutines.coroutineContext
  */
 object ConnectionFactory {
     const val CONNECT_TIMEOUT_MS = 10000L
+    const val TLS_HANDSHAKE_TIMEOUT_MS = 10000L
     private const val MIN_HANDSHAKE_REMAINING_MS = 500L
+    private const val TLS_ACCEPT_POLL_MS = 500
 
     suspend fun connect(host: String, port: Int, scope: CoroutineScope): Connection =
         connect(host, port, scope, CONNECT_TIMEOUT_MS)
@@ -105,6 +111,126 @@ object ConnectionFactory {
         } finally {
             channel.close()
         }
+    }
+
+    /**
+     * 建立控制通道（端口 9637）双向 TLS 连接，出示客户端证书并校验证书链/固定指纹。
+     * 任何证书缺失、过期、校验失败或明文服务均 fail-closed 抛 [IOException]，绝不降级明文 TCP。
+     */
+    @OptIn(InternalCoroutinesApi::class)
+    suspend fun connectTls(
+        host: String,
+        port: Int,
+        tlsConfig: ControlTlsConfig,
+        scope: CoroutineScope,
+        timeoutMs: Long = CONNECT_TIMEOUT_MS,
+    ): Connection = withContext(Dispatchers.IO) {
+        val sslContext = ControlTls.buildSslContext(tlsConfig)
+        val socket = sslContext.socketFactory.createSocket() as SSLSocket
+        val cancelHandle = coroutineContext[Job]?.invokeOnCompletion(
+            onCancelling = true,
+            invokeImmediately = true,
+        ) {
+            runCatching { socket.close() }
+        }
+        try {
+            val deadline = System.currentTimeMillis() + timeoutMs
+            ControlTls.configureEnabledProtocols(socket)
+            socket.tcpNoDelay = true
+            socket.keepAlive = true
+            socket.connect(InetSocketAddress(host, port), timeoutMs.toInt().coerceAtLeast(1))
+            val remaining = (deadline - System.currentTimeMillis())
+                .coerceIn(MIN_HANDSHAKE_REMAINING_MS, timeoutMs)
+            socket.soTimeout = remaining.toInt()
+            socket.startHandshake()
+            val peerCert = extractPeerCertificate(socket)
+            socket.soTimeout = 0
+            Connection(
+                sslSocket = socket,
+                scope = scope,
+                localCertificate = tlsConfig.identity.certificate,
+                peerCertificate = peerCert,
+            )
+        } catch (e: CancellationException) {
+            runCatching { socket.close() }
+            throw e
+        } catch (e: Exception) {
+            runCatching { socket.close() }
+            throw e
+        } finally {
+            cancelHandle?.dispose()
+        }
+    }
+
+    /**
+     * 监听并接受控制通道（端口 9637）双向 TLS 连接（强制要求客户端证书）。
+     * 任何缺失/非法客户端证书或明文 TCP 探针均立即关闭 socket 并抛异常（fail-closed）。
+     */
+    @OptIn(InternalCoroutinesApi::class)
+    suspend fun acceptTls(
+        port: Int,
+        tlsConfig: ControlTlsConfig,
+        scope: CoroutineScope,
+        handshakeTimeoutMs: Long = TLS_HANDSHAKE_TIMEOUT_MS,
+    ): Connection = withContext(Dispatchers.IO) {
+        val sslContext = ControlTls.buildSslContext(tlsConfig)
+        val serverSocket = sslContext.serverSocketFactory.createServerSocket() as SSLServerSocket
+        serverSocket.reuseAddress = true
+        serverSocket.bind(InetSocketAddress(port))
+        serverSocket.soTimeout = TLS_ACCEPT_POLL_MS
+        ControlTls.configureEnabledProtocols(serverSocket)
+        val cancelHandle = coroutineContext[Job]?.invokeOnCompletion(
+            onCancelling = true,
+            invokeImmediately = true,
+        ) {
+            runCatching { serverSocket.close() }
+        }
+        try {
+            while (isActive) {
+                val client = try {
+                    serverSocket.accept() as SSLSocket
+                } catch (_: SocketTimeoutException) {
+                    coroutineContext.ensureActive()
+                    continue
+                }
+                return@withContext completeAcceptedTls(client, tlsConfig, scope, handshakeTimeoutMs)
+            }
+            throw CancellationException("Cancelled while accepting TLS connection")
+        } finally {
+            cancelHandle?.dispose()
+            runCatching { serverSocket.close() }
+        }
+    }
+
+    private fun completeAcceptedTls(
+        client: SSLSocket,
+        tlsConfig: ControlTlsConfig,
+        scope: CoroutineScope,
+        handshakeTimeoutMs: Long,
+    ): Connection = try {
+        ControlTls.configureEnabledProtocols(client)
+        client.tcpNoDelay = true
+        client.keepAlive = true
+        client.soTimeout = handshakeTimeoutMs.toInt().coerceAtLeast(1)
+        client.startHandshake()
+        val peerCert = extractPeerCertificate(client)
+        client.soTimeout = 0
+        Connection(
+            sslSocket = client,
+            scope = scope,
+            localCertificate = tlsConfig.identity.certificate,
+            peerCertificate = peerCert,
+        )
+    } catch (e: Exception) {
+        runCatching { client.close() }
+        throw e
+    }
+
+    private fun extractPeerCertificate(socket: SSLSocket): X509Certificate {
+        val cert = socket.session.peerCertificates?.firstOrNull() as? X509Certificate
+            ?: throw IOException("TLS peer did not present a valid X.509 certificate (fail-closed)")
+        cert.checkValidity()
+        return cert
     }
 
     private suspend fun connectNonBlocking(

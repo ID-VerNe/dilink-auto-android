@@ -261,4 +261,9 @@
     <string name="dashboard_fullscreen_button">To\'liq ekran</string>
     <string name="dashboard_media_idle">Media ijro etilmayapti</string>
     <string name="dashboard_shortcuts_title">Tezkor ishga tushirish</string>
+
+    <!-- TOFU mTLS Pairing SAS -->
+    <string name="pairing_sas_title">Telefoningizda ulanishni tasdiqlang</string>
+    <string name="pairing_sas_hint">Ushbu 6 xonali kod telefoningizdagi kod bilan bir xilligini tekshiring</string>
 </resources>
+

@@ -157,6 +157,7 @@ class CarConnectionService : Service() {
     // ─── Observable StateFlows (Delegated to sub-components) ───
     val state: StateFlow<State> get() = sessionCoordinator.state
     val phoneName: StateFlow<String> get() = sessionCoordinator.phoneName
+    val pairingSasCode: StateFlow<String?> get() = sessionCoordinator.pairingSasCode
     val phoneAudioSupported: StateFlow<Boolean> get() = sessionCoordinator.phoneAudioSupported
 
     /** issue #337：手机端是否支持文本输入桥（握手响应 FEATURE_TEXT_INPUT）。 */

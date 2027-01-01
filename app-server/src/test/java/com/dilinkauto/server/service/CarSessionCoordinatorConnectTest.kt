@@ -503,6 +503,7 @@ class CarSessionCoordinatorConnectTest {
                 start()
             }
 
+            coordinator.connectionOpener = { h, p, s -> Connection.connect(h, p, s) }
             coordinator.connectToPhone("127.0.0.1", port)
 
             assertTrue("对端必须在超时内收到 HANDSHAKE_REQUEST", handshakeLatch.await(5, TimeUnit.SECONDS))

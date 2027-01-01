@@ -10,14 +10,18 @@ import com.dilinkauto.protocol.CONNECTION_METHOD_USB_ADB
 import com.dilinkauto.protocol.Channel
 import com.dilinkauto.protocol.Connection
 import com.dilinkauto.protocol.ControlMsg
+import com.dilinkauto.protocol.ControlTlsConfig
 import com.dilinkauto.protocol.DataMsg
 import com.dilinkauto.protocol.FrameCodec
 import com.dilinkauto.protocol.HandshakeRequest
 import com.dilinkauto.protocol.HandshakeResponse
+import com.dilinkauto.protocol.InMemoryTrustedPeerStore
 import com.dilinkauto.protocol.InputMsg
 import com.dilinkauto.protocol.LaunchAppMessage
 import com.dilinkauto.protocol.PROTOCOL_VERSION
 import com.dilinkauto.protocol.Ports
+import com.dilinkauto.protocol.SelfSignedCertGenerator
+import com.dilinkauto.protocol.TlsIdentity
 import com.dilinkauto.protocol.TouchEvent
 import com.dilinkauto.protocol.TouchMoveBatch
 import com.dilinkauto.protocol.VdDeploy
@@ -28,6 +32,7 @@ import com.dilinkauto.protocol.VideoMsg
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.currentCoroutineContext
@@ -66,6 +71,22 @@ class DesktopConnectionServiceTest {
     private val videoPort = 29638
     private val inputPort = 29639
 
+    private fun newService(
+        scope: CoroutineScope,
+        peerStore: InMemoryTrustedPeerStore = InMemoryTrustedPeerStore(),
+    ): DesktopConnectionService = DesktopConnectionService(
+        scope = scope,
+        config = config(),
+        tlsConfigProvider = {
+            ControlTlsConfig(
+                identity = DESKTOP_TEST_IDENTITY,
+                peerTrustStore = peerStore,
+                allowTofu = true,
+            )
+        },
+        peerTrustStoreProvider = { peerStore },
+    )
+
     private fun config() = DesktopConfig(
         phoneHost = "127.0.0.1",
         controlPort = controlPort,
@@ -90,7 +111,7 @@ class DesktopConnectionServiceTest {
         val phone = FakePhone(scope, controlPort, videoPort, inputPort)
         phone.start()
 
-        val service = DesktopConnectionService(scope, config())
+        val service = newService(scope)
         val states = mutableListOf<SessionState>()
         val response = CompletableDeferred<HandshakeResponse>()
         val frames = AtomicInteger()
@@ -157,7 +178,7 @@ class DesktopConnectionServiceTest {
         val phone = FakePhone(scope, controlPort, videoPort, inputPort)
         phone.start()
 
-        val service = DesktopConnectionService(scope, config())
+        val service = newService(scope)
         val sessionJob = scope.launch { service.runSession() }
         try {
             withTimeout(5_000) { phone.inputAccepted.await() }
@@ -212,7 +233,7 @@ class DesktopConnectionServiceTest {
         val phone = FakePhone(scope, controlPort, videoPort, inputPort)
         phone.start()
 
-        val service = DesktopConnectionService(scope, config())
+        val service = newService(scope)
         val catalog = AppCatalog()
         service.onAppList = { catalog.onAppList(it) }
         service.onAppUninstalled = { catalog.onUninstalled(it) }
@@ -260,7 +281,7 @@ class DesktopConnectionServiceTest {
         val phone = FakePhone(scope, controlPort, videoPort, inputPort, acceptHandshake = false)
         phone.start()
 
-        val service = DesktopConnectionService(scope, config())
+        val service = newService(scope)
         var responseDelivered = false
         var reportedError: SessionError? = null
         service.onHandshakeResponse = { responseDelivered = true }
@@ -300,7 +321,7 @@ class DesktopConnectionServiceTest {
         )
         phone.start()
 
-        val service = DesktopConnectionService(scope, config())
+        val service = newService(scope)
         val deployRequested = CompletableDeferred<HandshakeResponse>()
         val releaseDeploy = CompletableDeferred<Unit>()
         // 挂起回调：模拟"adb 部署耗时"，期间会话必须停在这里
@@ -348,7 +369,7 @@ class DesktopConnectionServiceTest {
         val phone = FakePhone(scope, controlPort, videoPort, inputPort)
         phone.start()
 
-        val service = DesktopConnectionService(scope, config())
+        val service = newService(scope)
         val sessionJob = scope.launch { service.runSession() }
         try {
             withTimeout(5_000) { phone.handshakeRequest.await() }
@@ -372,7 +393,7 @@ class DesktopConnectionServiceTest {
         val phone = FakePhone(scope, controlPort, videoPort, inputPort, sessionAuthToken = "")
         phone.start()
 
-        val service = DesktopConnectionService(scope, config())
+        val service = newService(scope)
         var reportedError: SessionError? = null
         service.onSessionError = { reportedError = it }
         val sessionJob = scope.launch { service.runSession() }
@@ -387,6 +408,44 @@ class DesktopConnectionServiceTest {
             sessionJob.cancel()
             scope.cancel()
         }
+    }
+
+    @Test
+    fun firstTofuPairing_emitsMatchingSasAndPinsPhoneFingerprint() = runBlocking {
+        val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+        val peerStore = InMemoryTrustedPeerStore()
+        val phone = FakePhone(scope, controlPort, videoPort, inputPort)
+        phone.start()
+
+        val service = newService(scope, peerStore)
+        val observedSas = CopyOnWriteArrayList<String?>()
+        service.onPairingSasCode = { observedSas.add(it) }
+        val sessionJob = scope.launch { service.runSession() }
+        try {
+            withTimeout(5_000) { phone.inputAccepted.await() }
+            val expectedSas = TlsIdentity.deriveSasCode(
+                DESKTOP_TEST_IDENTITY.certificate,
+                PHONE_TEST_IDENTITY.certificate,
+            )
+            assertTrue("首次配对期间应发布与对端一致的 6 位 SAS（actual=$observedSas）", observedSas.contains(expectedSas))
+            assertNull("握手通过后应清空 SAS 显示", observedSas.lastOrNull())
+            assertTrue(
+                "握手通过后应持久化固定手机证书指纹",
+                peerStore.isTrusted(PHONE_TEST_IDENTITY.fingerprintSha256),
+            )
+        } finally {
+            service.stop()
+            phone.stop()
+            sessionJob.cancel()
+            scope.cancel()
+        }
+    }
+
+    companion object {
+        internal val DESKTOP_TEST_IDENTITY: TlsIdentity = SelfSignedCertGenerator.generate("DesktopTest")
+            .let { (kp, cert) -> TlsIdentity(kp.private, cert) }
+        internal val PHONE_TEST_IDENTITY: TlsIdentity = SelfSignedCertGenerator.generate("FakePhoneTest")
+            .let { (kp, cert) -> TlsIdentity(kp.private, cert) }
     }
 }
 
@@ -424,7 +483,7 @@ private class FakePhone(
      */
     val inputFrames = CopyOnWriteArrayList<FrameCodec.Frame>()
 
-    private var controlServer: ServerSocketChannel? = null
+    private var controlAcceptJob: Job? = null
     private var videoServer: ServerSocketChannel? = null
     private var inputServer: ServerSocketChannel? = null
 
@@ -443,34 +502,30 @@ private class FakePhone(
     }
 
     /**
-     * 先同步绑定三个端口，再启动 accept 循环。
-     *
-     * 关键：bind 必须发生在 [start] 返回之前。若只在协程里 `Connection.accept`，
-     * 测试可能在端口尚未 bind 时就发起连接，导致 connect 直接失败（用例随机超时）。
+     * 先同步绑定视频/输入端口并拉起 mTLS 控制口监听，再启动 accept 循环。
      */
     fun start() {
-        val control = bind(controlPort)
         val video = bind(videoPort)
         val input = bind(inputPort)
-        controlServer = control
         videoServer = video
         inputServer = input
-        scope.launch { serveControl(control) }
+        controlAcceptJob = scope.launch { serveControl() }
         scope.launch { serveVideo(video) }
         scope.launch { serveInput(input) }
+        Thread.sleep(100)
     }
 
     /**
      * 同步关闭三个监听口。
-     *
-     * 必须同步：协程取消是异步的，若只依赖 `scope.cancel()` 触发 finally，
-     * 下个用例可能在端口尚未释放时就 bind，抛出 BindException。
      */
     fun stop() {
-        runCatching { controlServer?.close() }
+        controlAcceptJob?.cancel()
+        runBlocking { runCatching { controlAcceptJob?.join() } }
+        controlAcceptJob = null
+        runCatching { controlConn?.disconnect() }
+        controlConn = null
         runCatching { videoServer?.close() }
         runCatching { inputServer?.close() }
-        controlServer = null
         videoServer = null
         inputServer = null
     }
@@ -499,9 +554,13 @@ private class FakePhone(
         }
     }
 
-    private suspend fun serveControl(server: ServerSocketChannel) {
-        val sock = awaitConnection(server) ?: return
-        val conn = Connection(sock, scope)
+    private suspend fun serveControl() {
+        val tlsConfig = ControlTlsConfig(
+            identity = DesktopConnectionServiceTest.PHONE_TEST_IDENTITY,
+            peerTrustStore = InMemoryTrustedPeerStore(),
+            allowTofu = true,
+        )
+        val conn = runCatching { Connection.acceptTls(controlPort, tlsConfig, scope) }.getOrNull() ?: return
         controlConn = conn
         conn.onFrames(Channel.CONTROL) { frame ->
             if (frame.messageType != ControlMsg.HANDSHAKE_REQUEST) return@onFrames

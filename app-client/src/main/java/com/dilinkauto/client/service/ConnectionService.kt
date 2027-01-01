@@ -39,12 +39,16 @@ import com.dilinkauto.protocol.FEATURE_NAVIGATION
 import com.dilinkauto.protocol.FEATURE_TEXT_INPUT
 import com.dilinkauto.protocol.ForegroundNotifier
 import com.dilinkauto.protocol.FrameCodec
+import com.dilinkauto.protocol.HandshakePolicy
 import com.dilinkauto.protocol.HandshakeRequest
 import com.dilinkauto.protocol.HandshakeResponse
 import com.dilinkauto.protocol.ImeRestore
+import com.dilinkauto.protocol.PairingChallenge
+import com.dilinkauto.protocol.PeerAuthorizationGate
 import com.dilinkauto.protocol.PhoneScreenState
 import com.dilinkauto.protocol.Ports
 import com.dilinkauto.protocol.TextInput
+import com.dilinkauto.protocol.TlsIdentity
 import com.dilinkauto.protocol.VdAreaTier
 import com.dilinkauto.protocol.VdDeploy
 import com.dilinkauto.protocol.VdDeployArgs
@@ -679,8 +683,11 @@ class ConnectionService : Service() {
             // 内部是「非阻塞 accept + delay(100)」的挂起函数，超时取消会经其
             // finally 关掉 ServerSocketChannel；这里拿到的 null 就是「本轮空闲超时」。
             val idleTimeoutMs = resolveIdleTimeoutMs()
+            val tlsConfig = withContext(Dispatchers.IO) {
+                ClientTlsStore.buildServerTlsConfig(this@ConnectionService)
+            }
             val ctrl = withTimeoutOrNull(idleTimeoutMs) {
-                Connection.accept(Ports.DEFAULT_PORT, serviceScope)
+                Connection.acceptTls(Ports.DEFAULT_PORT, tlsConfig, serviceScope)
             }
             if (ctrl == null) {
                 FileLog.i(
@@ -795,6 +802,11 @@ class ConnectionService : Service() {
                 handshakeJob = serviceScope.launch(Dispatchers.IO) {
                     try {
                         previousHandshake?.join()
+                        if (!authorizePeerBeforeHandshake(conn, req.deviceName)) {
+                            FileLog.w(TAG, "Peer not authorized for handshake (session #$sessionId) — closing")
+                            teardownFailedHandshake(conn, sessionId)
+                            return@launch
+                        }
                         handleHandshake(req)
                     } catch (e: CancellationException) {
                         throw e
@@ -840,6 +852,33 @@ class ConnectionService : Service() {
     }
 
     /**
+     * TOFU 配对准入校验：已固定指纹直接放行；未知对端弹出含 6 位 SAS 的确认弹窗并限时等待用户决策。
+     * 拒绝、超时或连接断开一律返回 false，绝不签发会话令牌或启动 vd-server。
+     */
+    private suspend fun authorizePeerBeforeHandshake(conn: Connection, deviceName: String): Boolean {
+        val gate = PeerAuthorizationGate(ClientTlsStore.peerStore(this))
+        val approved = gate.authorize(
+            peerFingerprint = conn.peerCertificateFingerprint,
+            sasCode = conn.pairingSasCode,
+            deviceName = deviceName,
+            requestPairingApproval = { challenge -> awaitUserPairingDecision(challenge) },
+        )
+        if (approved) {
+            ClientTlsStore.refresh(this)
+        }
+        return approved
+    }
+
+    private suspend fun awaitUserPairingDecision(challenge: PairingChallenge): Boolean {
+        FileLog.i(
+            TAG,
+            "Awaiting user TOFU pairing confirmation for ${challenge.deviceName} " +
+                "(fp=${TlsIdentity.formatShortFingerprint(challenge.peerFingerprintSha256)})",
+        )
+        return PairingApprovalCoordinator.requestApproval(challenge)
+    }
+
+    /**
      * Real physical pixel size of the default display, bypassing compatibility
      * scaling.
      *
@@ -878,6 +917,12 @@ class ConnectionService : Service() {
         // trailing fields read at the wrong offsets. Reject at the boundary.
         requireSupportedProtocolVersion(request.protocolVersion)
         val conn = controlConnection ?: return
+        val verifiedPeerFp = conn.peerCertificateFingerprint
+        if (verifiedPeerFp == null || !ClientTlsStore.peerStore(this).isTrusted(verifiedPeerFp)) {
+            FileLog.w(TAG, "Blocked handleHandshake from unpinned peer (fail-closed)")
+            conn.disconnect()
+            return
+        }
         // issue #392：初始握手阶段若发现车机 App 版本落后，触发自动推送并断开当前会话让车机重连。
         // 返回 true 表示本次握手已被接管（不发握手响应、不建 VD、不部署），必须直接结束。
         if (handleCarAutoUpdate(request, conn)) return
@@ -1050,7 +1095,7 @@ class ConnectionService : Service() {
             allowedPackages = allowedPackages,
             vdServerJarSha256 = vdJarSha256,
             sessionAuthToken = sessionAuthToken,
-            lifecycleToken = lifecycleTokenHex,
+            lifecycleToken = HandshakePolicy.responseLifecycleToken(connMethod, lifecycleTokenHex),
         )
         handshakeJob?.cancel()
         handshakeJob = serviceScope.launch(Dispatchers.IO) {
@@ -1858,5 +1903,20 @@ class ConnectionService : Service() {
 
         var activeConnection: Connection? = null
             private set
+
+        val pendingPairingRequest: StateFlow<PairingChallenge?>
+            get() = PairingApprovalCoordinator.pendingRequest
+
+        /** 撤销已配对设备：立即从持久化白名单移除，并断开当前正使用该指纹的活跃连接。 */
+        fun revokePairedDevice(context: Context, fingerprintSha256: String): Boolean {
+            val removed = ClientTlsStore.revoke(context, fingerprintSha256)
+            val normalized = TlsIdentity.normalizeFingerprint(fingerprintSha256)
+            val conn = activeConnection
+            if (normalized != null && conn != null && conn.peerCertificateFingerprint == normalized) {
+                FileLog.i(TAG, "Revoked active paired peer — disconnecting control channel immediately")
+                conn.disconnect()
+            }
+            return removed
+        }
     }
 }

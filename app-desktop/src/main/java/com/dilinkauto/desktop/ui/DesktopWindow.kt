@@ -104,6 +104,7 @@ fun DesktopWindow(app: DesktopApp, onClose: () -> Unit) {
     val hardwareInUse by (session?.hardwareDecode ?: NoHardwareDecode).collectAsState()
     val appList by (session?.apps ?: NoApps).collectAsState()
     val lastError by (session?.lastError ?: NoLastError).collectAsState()
+    val pairingSasCode by app.pairingSasCode.collectAsState()
     val sessionState by (session?.state ?: NoState).collectAsState()
     val firstFrameReceived by (session?.firstFrameReceived ?: NoFirstFrameReceived).collectAsState()
     val inputConnected by (session?.inputConnected ?: NoInputConnected).collectAsState()
@@ -325,6 +326,7 @@ fun DesktopWindow(app: DesktopApp, onClose: () -> Unit) {
                                     sessionState = if (current == null) SessionState.IDLE else sessionState,
                                     firstFrameReceived = firstFrameReceived,
                                     sessionGeneration = current?.generation,
+                                    pairingSasCode = pairingSasCode,
                                     onCancel = { app.disconnect() },
                                     onChangeHost = {
                                         app.disconnect()

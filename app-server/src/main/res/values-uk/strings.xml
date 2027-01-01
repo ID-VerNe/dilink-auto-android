@@ -261,4 +261,9 @@
     <string name="dashboard_fullscreen_button">На весь екран</string>
     <string name="dashboard_media_idle">Медіа не відтворюється</string>
     <string name="dashboard_shortcuts_title">Швидкий запуск</string>
+
+    <!-- TOFU mTLS Pairing SAS -->
+    <string name="pairing_sas_title">Підтвердьте сполучення на телефоні</string>
+    <string name="pairing_sas_hint">Переконайтеся, що цей 6-значний код збігається з кодом на телефоні</string>
 </resources>
+

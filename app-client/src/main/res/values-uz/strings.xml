@@ -241,4 +241,14 @@
     <string name="phone_screen_auto_hide_reset_hint">Bosish taymerni yangilaydi</string>
     <string name="share_preparing">Tayyorlanmoqda…</string>
     <string name="share_no_app_available">Ulashish uchun ilova topilmadi</string>
+    <!-- TOFU mTLS pairing -->
+    <string name="pairing_dialog_title">Yangi qurilmani ulaysizmi?</string>
+    <string name="pairing_dialog_desc">%1$s shifrlangan boshqaruv kanali orqali ulanmoqchi. Tasdiqlashdan oldin 6 xonali kod mosligini tekshiring.</string>
+    <string name="pairing_sas_label">Tasdiqlash kodi</string>
+    <string name="pairing_fingerprint_label">Sertifikat: %1$s</string>
+    <string name="pairing_approve_btn">Ishonish va ulanish</string>
+    <string name="pairing_decline_btn">Rad etish</string>
+    <string name="settings_paired_devices">Ulangan qurilmalar</string>
+    <string name="paired_devices_empty">Ulangan qurilmalar yo\'q. Yangi qurilmalar ulanganda tasdiqlash so\'raladi.</string>
+    <string name="paired_device_revoke">Bekor qilish</string>
 </resources>

@@ -261,4 +261,9 @@
     <string name="dashboard_fullscreen_button">Plein écran</string>
     <string name="dashboard_media_idle">Aucun média en lecture</string>
     <string name="dashboard_shortcuts_title">Accès rapide</string>
+
+    <!-- TOFU mTLS Pairing SAS -->
+    <string name="pairing_sas_title">Confirmez l\'appairage sur votre téléphone</string>
+    <string name="pairing_sas_hint">Vérifiez que ce code à 6 chiffres correspond à celui affiché sur votre téléphone</string>
 </resources>
+

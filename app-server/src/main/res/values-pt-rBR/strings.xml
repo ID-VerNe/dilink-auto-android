@@ -261,4 +261,9 @@
     <string name="dashboard_fullscreen_button">Tela cheia</string>
     <string name="dashboard_media_idle">Nenhuma mídia reproduzindo</string>
     <string name="dashboard_shortcuts_title">Acesso rápido</string>
+
+    <!-- TOFU mTLS Pairing SAS -->
+    <string name="pairing_sas_title">Confirme o pareamento no seu celular</string>
+    <string name="pairing_sas_hint">Verifique se este código de 6 dígitos corresponde ao exibido no celular</string>
 </resources>
+

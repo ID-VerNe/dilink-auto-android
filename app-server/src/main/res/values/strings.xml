@@ -295,4 +295,9 @@
     <string name="dashboard_fullscreen_button">Full screen</string>
     <string name="dashboard_media_idle">No media playing</string>
     <string name="dashboard_shortcuts_title">Quick launch</string>
+
+    <!-- TOFU mTLS Pairing SAS -->
+    <string name="pairing_sas_title">Confirm pairing on your phone</string>
+    <string name="pairing_sas_hint">Verify this 6-digit code matches the dialog on your phone</string>
 </resources>
+
