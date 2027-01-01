@@ -196,6 +196,7 @@
     <string name="ac_temp_up">Aumentar temperatura</string>
     <string name="ac_action_turn_on">Ligar</string>
     <string name="ac_action_turn_off">Desligar</string>
+    <string name="ac_action_close">Fechar</string>
     <string name="ac_wind_level">Vent.</string>
     <string name="ac_wind_up">Aumentar ventilação</string>
     <string name="ac_wind_down">Diminuir ventilação</string>

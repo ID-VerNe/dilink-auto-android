@@ -128,9 +128,10 @@ class HomeScreenLayoutTest {
             "AcActionButton 必须使用 adaptiveMinHeight 替代固定高度",
             actionButton.contains(".adaptiveMinHeight(AcControlLayout.ACTION_BUTTON_HEIGHT_DP.dp)"),
         )
-        assertFalse(
-            "AcActionButton 文本不得锁死 maxLines = 1",
-            actionButton.contains("maxLines = 1"),
+        assertTrue(
+            "AcActionButton 文本必须锁定单行并带省略号，防止 533dp 横屏双列下多语言胶囊折行撑高",
+            actionButton.contains("maxLines = 1") &&
+                actionButton.contains("overflow = TextOverflow.Ellipsis"),
         )
     }
 

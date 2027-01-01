@@ -1,6 +1,7 @@
 package com.dilinkauto.server.ui.screen
 
 import android.view.inputmethod.EditorInfo
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -89,6 +90,7 @@ internal fun CarTextInputOverlay(
         }
     }
     val onCollapse = remember(textInputHolder) { { textInputHolder.requested = false } }
+    BackHandler(enabled = barVisible, onBack = onCollapse)
 
     // issue #341：展开时显式 show()（不等隐式焦点副作用），收起/完成时显式 hide()。
     // wasBarVisible 避免初始组合（barVisible=false）误收起首页搜索框等其它输入法的键盘。
