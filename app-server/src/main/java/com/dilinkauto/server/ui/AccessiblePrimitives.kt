@@ -2,10 +2,16 @@ package com.dilinkauto.server.ui
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.sizeIn
@@ -22,6 +28,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -102,6 +109,70 @@ fun AccessibleSurfaceButton(
         content = content,
     )
 }
+
+/**
+ * 带显式非空无障碍名称与 `Role.Button` 语义的模态遮罩层（WCAG 2.2 SC 4.1.2）。
+ *
+ * 强制要求非空 [contentDescription]，避免 TalkBack 遇到无名称的关闭按钮遮罩。
+ */
+@Suppress("FunctionNaming")
+@Composable
+fun AccessibleModalScrim(
+    contentDescription: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    scrimColor: Color = Color.Black.copy(alpha = 0.6f),
+    onClickLabel: String = contentDescription,
+) {
+    require(contentDescription.isNotBlank()) { "AccessibleModalScrim contentDescription must not be blank" }
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(scrimColor)
+            .semantics {
+                this.contentDescription = contentDescription
+            }
+            .clickable(
+                role = Role.Button,
+                onClickLabel = onClickLabel,
+                onClick = onClick,
+            ),
+    )
+}
+
+/**
+ * 键值信息展示行：采用弹性权重分配标签与值，确保 200% 字号下长包名或版本号自动折行且不被裁切（WCAG 2.2 SC 1.4.4 / 1.4.10）。
+ */
+@Suppress("FunctionNaming")
+@Composable
+fun KeyValueInfoRow(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        Text(
+            text = "$label:",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.weight(KEY_VALUE_LABEL_WEIGHT),
+        )
+        Text(
+            text = value,
+            color = MaterialTheme.colorScheme.onSurface,
+            style = MaterialTheme.typography.bodyMedium,
+            textAlign = TextAlign.End,
+            modifier = Modifier.weight(KEY_VALUE_VALUE_WEIGHT),
+        )
+    }
+}
+
+private const val KEY_VALUE_LABEL_WEIGHT = 0.4f
+private const val KEY_VALUE_VALUE_WEIGHT = 0.6f
 
 /**
  * 自适应纵向滚动列：内容超过视口高度时可平滑滚动。

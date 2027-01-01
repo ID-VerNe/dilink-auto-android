@@ -224,6 +224,27 @@
     <string name="phone_screen_status_shown">Экран телефона · Вкл.</string>
     <string name="pinned_badge_desc">Закреплено</string>
 
+    <string name="weather_condition_clear">Ясно</string>
+    <string name="weather_condition_partly_cloudy">Переменная облачность</string>
+    <string name="weather_condition_cloudy">Облачно</string>
+    <string name="weather_condition_rain">Дождь</string>
+    <string name="weather_condition_thunderstorm">Гроза</string>
+    <string name="weather_condition_snow">Снег</string>
+    <string name="weather_condition_fog">Туман</string>
+    <string name="weather_condition_haze">Дымка</string>
+    <string name="weather_condition_unknown">Погода</string>
+    <string name="weather_chip_a11y">%1$s, %2$d°C</string>
+    <string name="weather_chip_stale_a11y">%1$s, %2$d°C, устарело</string>
+    <string name="weather_chip_unavailable_a11y">Нет данных о погоде</string>
+
+    <string name="video_recovery_title">Изображение не обновляется</string>
+    <string name="video_recovery_message_rebuilds">Автоматическое восстановление достигло предела. Обновите кадр или переподключитесь.</string>
+    <string name="video_recovery_message_wait">Ожидание изображения занимает больше времени. Обновите кадр или переподключитесь.</string>
+    <string name="video_recovery_refresh_frame">Обновить кадр</string>
+    <string name="video_recovery_reconnect">Переподключить</string>
+    <string name="video_recovery_continue_watching">Продолжить</string>
+    <string name="video_recovery_refresh_throttled">Подождите немного перед повторным обновлением</string>
+
     <string name="home_settings_button">Настройки экрана и подключения</string>
     <string name="settings_scope_immediate">Применяется сразу</string>
     <string name="settings_scope_reconnect">Применяется после переподключения</string>

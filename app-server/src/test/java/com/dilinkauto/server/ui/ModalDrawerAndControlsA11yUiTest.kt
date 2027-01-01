@@ -132,20 +132,19 @@ class ModalDrawerAndControlsA11yUiTest {
             .assertIsDisplayed()
             .assert(isHeading)
 
-        // 遮罩具备 Role.Button 与关闭标签，通过无障碍点击动作可关闭抽屉
-        composeRule.onNode(isButtonRole and hasClickLabel(res(R.string.launch_settings_close)))
+        // 遮罩具备 Role.Button、contentDescription 与关闭标签，通过无障碍点击动作可关闭抽屉
+        val closeLabel = res(R.string.launch_settings_close)
+        val hasCloseDesc = SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf(closeLabel))
+        composeRule.onNode(isButtonRole and hasClickLabel(closeLabel) and hasCloseDesc)
             .assertExists()
             .performSemanticsAction(SemanticsActions.OnClick)
-
         assertEquals(1, dismissCount)
         composeRule.onNode(isDialog()).assertDoesNotExist()
 
-        // 再次打开并通过抽屉右上角关闭按钮关闭
+        // 再次打开并通过抽屉右上角关闭按钮关闭（排除同样带 launch_settings_close 描述的遮罩）
         composeRule.onNodeWithText("Open settings").performClick()
         composeRule.onNode(isDialog()).assertExists()
-        composeRule.onNodeWithContentDescription(res(R.string.launch_settings_close))
-            .performClick()
-
+        composeRule.onNode(hasCloseDesc and !hasClickLabel(closeLabel)).performClick()
         assertEquals(2, dismissCount)
         composeRule.onNode(isDialog()).assertDoesNotExist()
     }

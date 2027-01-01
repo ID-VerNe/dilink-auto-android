@@ -2,6 +2,13 @@ package com.dilinkauto.server.ui.screen
 
 import com.dilinkauto.protocol.TextInput
 
+/** 文本输入条切换为双行堆叠布局的容器宽度阈值（dp）：扣除 76dp 左栏后约 457.5dp < 500dp。 */
+internal const val COMPACT_INPUT_BAR_WIDTH_DP = 500f
+
+/** 按输入条实际可用容器宽度判定是否启用双行堆叠布局。 */
+internal fun isCompactTextInputBar(availableWidthDp: Float): Boolean =
+    availableWidthDp < COMPACT_INPUT_BAR_WIDTH_DP
+
 /**
  * 车机文本输入条（issue #337）的纯 UI 状态判定。
  *

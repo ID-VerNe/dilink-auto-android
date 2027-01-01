@@ -4,6 +4,11 @@ import android.content.Context
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -21,6 +26,7 @@ import com.dilinkauto.server.ui.screen.VideoWaitOverlayContent
 import com.dilinkauto.server.ui.theme.CarTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -87,6 +93,58 @@ class ConnectionRecoveryUiTest {
         homeNode.performClick()
         assertEquals(1, retryClicks)
         assertEquals(1, homeClicks)
+    }
+
+    @Test
+    fun videoBlackScreenRecoveryCardExposesAssertiveAlertAnd48DpActions() {
+        var refreshClicks = 0
+        var reconnectClicks = 0
+        var continueClicks = 0
+        val alertMessage = res(R.string.video_recovery_message_rebuilds)
+
+        composeRule.setContent {
+            CarTheme {
+                Box(Modifier.size(width = 800.dp, height = 480.dp)) {
+                    VideoWaitOverlayContent(
+                        statusMessage = res(R.string.status_starting_vd),
+                        feedback = ConnectionFeedbackState.Idle,
+                        onRetry = {},
+                        onHome = {},
+                        showRecoveryCard = true,
+                        recoveryMessage = alertMessage,
+                        onRefreshFrame = { refreshClicks++ },
+                        onReconnect = { reconnectClicks++ },
+                        onContinueWatching = { continueClicks++ },
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithText(res(R.string.video_recovery_title)).assertIsDisplayed()
+        composeRule.onNodeWithText(alertMessage)
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Assertive))
+
+        val refreshNode = composeRule.onNodeWithText(res(R.string.video_recovery_refresh_frame))
+        val reconnectNode = composeRule.onNodeWithText(res(R.string.video_recovery_reconnect))
+        val continueNode = composeRule.onNodeWithText(res(R.string.video_recovery_continue_watching))
+
+        listOf(refreshNode, reconnectNode, continueNode).forEach { node ->
+            node.assertIsDisplayed()
+            val bounds = node.getBoundsInRoot()
+            assertTrue("恢复卡片按钮高度应 >= 48dp，实际=${bounds.bottom - bounds.top}", bounds.bottom - bounds.top >= 48.dp)
+            assertNull(
+                "操作按钮不得位于 assertive liveRegion 节点内",
+                node.fetchSemanticsNode().config.getOrNull(SemanticsProperties.LiveRegion),
+            )
+        }
+
+        refreshNode.performClick()
+        reconnectNode.performClick()
+        continueNode.performClick()
+        assertEquals(1, refreshClicks)
+        assertEquals(1, reconnectClicks)
+        assertEquals(1, continueClicks)
     }
 
     @Test

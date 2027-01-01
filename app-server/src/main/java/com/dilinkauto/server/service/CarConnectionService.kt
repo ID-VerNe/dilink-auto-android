@@ -176,6 +176,9 @@ class CarConnectionService : Service() {
     val explicitDisconnectEvent: SharedFlow<Unit> get() = sessionCoordinator.explicitDisconnectEvent
     val videoReady: StateFlow<Boolean> get() = sessionCoordinator.videoReady
 
+    /** 黑屏自愈达到重建上限时的可操作恢复告警（null = 无告警）。 */
+    val videoRecoveryAlert: StateFlow<VideoRecoveryAlert?> get() = sessionCoordinator.videoRecoveryAlert
+
     /** issue #203：解码器实测入帧帧率（0 = 无样本），设置页展示用。 */
     val measuredFps: StateFlow<Double> get() = sessionCoordinator.measuredFps
 
@@ -310,6 +313,15 @@ class CarConnectionService : Service() {
     }
 
     fun disconnectFromPhone() = sessionCoordinator.disconnectFromPhone()
+
+    /** 驾驶员在黑屏恢复卡片点击「刷新画面」：经共享滑窗闸门向手机索要 IDR 关键帧。 */
+    fun requestManualSyncFrame(): Boolean = sessionCoordinator.requestSyncFrame("user_manual")
+
+    /** 驾驶员在黑屏恢复卡片点击「重新连接」：归零重建计数并触发重握手或重连。 */
+    fun reconnectForBlackScreen() = sessionCoordinator.reconnectForBlackScreen()
+
+    /** 驾驶员在黑屏恢复卡片点击「继续观看」：关闭恢复提示且不断开会话。 */
+    fun dismissVideoRecoveryAlert() = sessionCoordinator.dismissVideoRecoveryAlert()
 
     // issue #278-PA：空调弹出块的数据出入口（IO 由 provider 内部调度）。
     /** 弹出块打开前全量读一次初始状态（车况助手 initAutoData 模式）。 */

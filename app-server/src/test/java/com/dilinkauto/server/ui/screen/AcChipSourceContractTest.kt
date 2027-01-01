@@ -100,8 +100,12 @@ class AcChipSourceContractTest {
         val chipBlock = infoBarSrc.substringAfter("private fun ClickableInfoChip")
             .substringBefore("@Composable")
         assertTrue(
-            "ClickableInfoChip 外层容器必须设置至少 48dp x 48dp 触控下限（WCAG 2.2 SC 2.5.8）",
-            chipBlock.contains("sizeIn(minWidth = 48.dp, minHeight = 48.dp)"),
+            "ClickableInfoChip 默认最小高度必须为 48.dp（标准态守住 WCAG 2.2 SC 2.5.8）",
+            chipBlock.contains("minHeight: Dp = 48.dp"),
+        )
+        assertTrue(
+            "ClickableInfoChip 外层容器必须设置至少 48dp 宽与 minHeight 触控下限",
+            chipBlock.contains(".widthIn(min = 48.dp)") && chipBlock.contains(".heightIn(min = minHeight)"),
         )
         assertTrue(
             "ClickableInfoChip 的 clickable 必须声明 Role.Button 语义",

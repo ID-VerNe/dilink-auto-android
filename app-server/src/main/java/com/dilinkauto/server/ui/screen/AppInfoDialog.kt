@@ -1,20 +1,18 @@
 package com.dilinkauto.server.ui.screen
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.dilinkauto.protocol.AppInfoDataMessage
 import com.dilinkauto.server.R
+import com.dilinkauto.server.ui.AdaptiveScrollColumn
+import com.dilinkauto.server.ui.KeyValueInfoRow
 import com.dilinkauto.server.ui.ScreenTitle
 
 /**
@@ -40,12 +38,12 @@ internal fun AppInfoDialog(info: AppInfoDataMessage, onDismiss: () -> Unit) {
             )
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                InfoRow(stringResource(R.string.app_info_package), info.packageName)
-                InfoRow(stringResource(R.string.app_info_version), info.versionName)
-                InfoRow(stringResource(R.string.app_info_version_code), info.versionCode.toString())
-                InfoRow(stringResource(R.string.app_info_target_sdk), info.targetSdk.toString())
-                InfoRow(stringResource(R.string.app_info_installed), dateStr)
+            AdaptiveScrollColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                KeyValueInfoRow(stringResource(R.string.app_info_package), info.packageName)
+                KeyValueInfoRow(stringResource(R.string.app_info_version), info.versionName)
+                KeyValueInfoRow(stringResource(R.string.app_info_version_code), info.versionCode.toString())
+                KeyValueInfoRow(stringResource(R.string.app_info_target_sdk), info.targetSdk.toString())
+                KeyValueInfoRow(stringResource(R.string.app_info_installed), dateStr)
             }
         },
         confirmButton = {
@@ -57,23 +55,4 @@ internal fun AppInfoDialog(info: AppInfoDataMessage, onDismiss: () -> Unit) {
         titleContentColor = MaterialTheme.colorScheme.onSurface,
         textContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
     )
-}
-
-@Composable
-private fun InfoRow(label: String, value: String) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        Text(
-            "$label:",
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.bodyMedium,
-        )
-        Text(
-            value,
-            color = MaterialTheme.colorScheme.onSurface,
-            style = MaterialTheme.typography.bodyMedium,
-        )
-    }
 }

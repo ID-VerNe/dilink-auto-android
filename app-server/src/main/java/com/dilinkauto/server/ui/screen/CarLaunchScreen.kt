@@ -53,10 +53,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -72,6 +70,7 @@ import com.dilinkauto.server.service.AudioSwitchBlockReason
 import com.dilinkauto.server.service.CarConnectionService
 import com.dilinkauto.server.service.ConnectionFeedbackState
 import com.dilinkauto.server.service.audioSwitchState
+import com.dilinkauto.server.ui.AccessibleModalScrim
 import com.dilinkauto.server.ui.AccessibleSurfaceButton
 import com.dilinkauto.server.ui.AdaptiveScrollColumn
 import com.dilinkauto.server.ui.InfoBar
@@ -79,6 +78,7 @@ import com.dilinkauto.server.ui.InfoChipList
 import com.dilinkauto.server.ui.LabeledSwitchRow
 import com.dilinkauto.server.ui.ScreenTitle
 import com.dilinkauto.server.ui.SectionHeading
+import com.dilinkauto.server.ui.adaptiveMinSize
 import com.dilinkauto.server.ui.theme.CarThemeMode
 import com.dilinkauto.server.ui.theme.carColors
 
@@ -659,15 +659,9 @@ internal fun LaunchSettingsDrawer(
                 contentAlignment = Alignment.CenterEnd,
             ) {
                 val closeSettingsLabel = stringResource(R.string.launch_settings_close)
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(Color.Black.copy(alpha = 0.6f))
-                        .clickable(
-                            role = Role.Button,
-                            onClickLabel = closeSettingsLabel,
-                            onClick = onDismiss,
-                        ),
+                AccessibleModalScrim(
+                    contentDescription = closeSettingsLabel,
+                    onClick = onDismiss,
                 )
                 Surface(
                     modifier = Modifier
@@ -1156,13 +1150,15 @@ internal fun HowToConnect(
 @Composable
 private fun ConnectStep(number: String, text: String, compact: Boolean) {
     Row(verticalAlignment = Alignment.CenterVertically) {
+        val badgeMinSize = if (compact) 24.dp else 28.dp
         Box(
             modifier = Modifier
-                .size(if (compact) 24.dp else 28.dp)
+                .adaptiveMinSize(minWidth = badgeMinSize, minHeight = badgeMinSize)
                 .background(
                     MaterialTheme.colorScheme.primary.copy(alpha = 0.2f),
                     RoundedCornerShape(14.dp),
-                ),
+                )
+                .padding(horizontal = 4.dp, vertical = 2.dp),
             contentAlignment = Alignment.Center,
         ) {
             Text(

@@ -247,6 +247,48 @@ class NavDockShortcutTest {
     }
 
     @Test
+    fun `maxRailShortcutSlots 四参重载按普通 chip 与 48dp 可点 chip 分别扣减高度`() {
+        // 333dp + 3 普通 + 1 可点空调 chip：无论是否含 Input 均不分配快捷槽，避免纵向溢出
+        assertEquals(
+            0,
+            NavBarLayout.maxRailShortcutSlots(
+                availableHeightDp = 333,
+                plainChipCount = 3,
+                clickableChipCount = 1,
+                inputAvailable = false,
+            ),
+        )
+        assertEquals(
+            0,
+            NavBarLayout.maxRailShortcutSlots(
+                availableHeightDp = 333,
+                plainChipCount = 3,
+                clickableChipCount = 1,
+                inputAvailable = true,
+            ),
+        )
+        // 450dp + 3 普通 + 1 可点空调 chip：不含 Input 可容纳 2 槽，含 Input 可容纳 1 槽
+        assertEquals(
+            2,
+            NavBarLayout.maxRailShortcutSlots(
+                availableHeightDp = 450,
+                plainChipCount = 3,
+                clickableChipCount = 1,
+                inputAvailable = false,
+            ),
+        )
+        assertEquals(
+            1,
+            NavBarLayout.maxRailShortcutSlots(
+                availableHeightDp = 450,
+                plainChipCount = 3,
+                clickableChipCount = 1,
+                inputAvailable = true,
+            ),
+        )
+    }
+
+    @Test
     fun `标准横屏 450dp 以上可容纳 2 到 3 个快捷槽位`() {
         assertEquals(
             3,

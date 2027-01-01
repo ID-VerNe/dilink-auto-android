@@ -224,6 +224,27 @@
     <string name="phone_screen_status_shown">Telefon ekrani · Yoniq</string>
     <string name="pinned_badge_desc">Qadalgan</string>
 
+    <string name="weather_condition_clear">Ochiq</string>
+    <string name="weather_condition_partly_cloudy">Qisman bulutli</string>
+    <string name="weather_condition_cloudy">Bulutli</string>
+    <string name="weather_condition_rain">Yomg\'ir</string>
+    <string name="weather_condition_thunderstorm">Momaqaldiroq</string>
+    <string name="weather_condition_snow">Qor</string>
+    <string name="weather_condition_fog">Tuman</string>
+    <string name="weather_condition_haze">Xiralik</string>
+    <string name="weather_condition_unknown">Ob-havo</string>
+    <string name="weather_chip_a11y">%1$s, %2$d°C</string>
+    <string name="weather_chip_stale_a11y">%1$s, %2$d°C, eskirgan</string>
+    <string name="weather_chip_unavailable_a11y">Ob-havo ma\'lumoti mavjud emas</string>
+
+    <string name="video_recovery_title">Tasvir yangilanmayapti</string>
+    <string name="video_recovery_message_rebuilds">Avtomatik tiklash chegarasiga yetdi. Kadrni yangilang yoki qayta ulaning.</string>
+    <string name="video_recovery_message_wait">Tasvir kutilganidan uzoqroq kutilmoqda. Kadrni yangilang yoki qayta ulaning.</string>
+    <string name="video_recovery_refresh_frame">Kadrni yangilash</string>
+    <string name="video_recovery_reconnect">Qayta ulanish</string>
+    <string name="video_recovery_continue_watching">Davom etish</string>
+    <string name="video_recovery_refresh_throttled">Qayta yangilashdan oldin biroz kuting</string>
+
     <string name="home_settings_button">Ekran va ulanish sozlamalari</string>
     <string name="settings_scope_immediate">Darhol qo\'llanadi</string>
     <string name="settings_scope_reconnect">Qayta ulanganda qo\'llanadi</string>

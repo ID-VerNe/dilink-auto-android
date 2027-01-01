@@ -14,6 +14,16 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AcUnit
+import androidx.compose.material.icons.filled.BlurOn
+import androidx.compose.material.icons.filled.Cloud
+import androidx.compose.material.icons.filled.CloudQueue
+import androidx.compose.material.icons.filled.Dehaze
+import androidx.compose.material.icons.filled.Thunderstorm
+import androidx.compose.material.icons.filled.WaterDrop
+import androidx.compose.material.icons.filled.WbCloudy
+import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -28,6 +38,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ProvidableCompositionLocal
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -38,6 +49,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -50,21 +62,26 @@ import com.dilinkauto.protocol.AppInfo
 import com.dilinkauto.protocol.MediaAction
 import com.dilinkauto.protocol.PlaybackState
 import com.dilinkauto.protocol.TextInput
+import com.dilinkauto.protocol.WeatherCondition
 import com.dilinkauto.server.R
 import com.dilinkauto.server.data.PinnedAppsRepository
 import com.dilinkauto.server.service.AcChipLabel
 import com.dilinkauto.server.service.AcControlState
 import com.dilinkauto.server.service.CarConnectionService
 import com.dilinkauto.server.service.CarPrefs
+import com.dilinkauto.server.service.ConnectionFeedbackState
 import com.dilinkauto.server.ui.InfoBar
 import com.dilinkauto.server.ui.InfoChip
 import com.dilinkauto.server.ui.InfoChipColumn
 import com.dilinkauto.server.ui.InfoChipList
+import com.dilinkauto.server.ui.InfoChipMetrics
 import com.dilinkauto.server.ui.ScreenTitle
 import com.dilinkauto.server.ui.nav.DockAppShortcut
+import com.dilinkauto.server.ui.nav.LocalRailCompact
 import com.dilinkauto.server.ui.nav.NavBarLayout
 import com.dilinkauto.server.ui.nav.PersistentBottomNavBar
 import com.dilinkauto.server.ui.nav.PersistentNavBar
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -171,6 +188,15 @@ internal class TextInputUiHolder(
 private class AcSheetState {
     var visible by mutableStateOf(false)
 }
+
+/** 左侧导航栏信息 chip 数量统计容器：由 [InfoChipHost] 写入，[StreamingLeftNavBar] 消费，不污染 [CarShell] 根部重组作用域。 */
+@Stable
+internal class RailChipMetricsHolder(initial: InfoChipMetrics = InfoChipMetrics.Empty) {
+    var metrics by mutableStateOf(initial)
+}
+
+/** 视频首帧等待超时阈值（ms）：超过 5 秒未出帧时在等待遮罩内暴露手动恢复按钮。 */
+private const val VIDEO_WAIT_RECOVERY_TIMEOUT_MS = 5_000L
 
 @Suppress("FunctionNaming", "LongMethod", "CyclomaticComplexMethod")
 @Composable
@@ -445,12 +471,19 @@ fun CarShell(service: CarConnectionService) {
                 val placement = ShellChrome.infoPlacement(isLandscape, dockPosition)
 
                 if (placement == InfoPlacement.LEFT_RAIL || placement == InfoPlacement.RIGHT_RAIL) {
-                    val railInfoContent: @Composable () -> Unit = remember(service, placement, onOpenAcSheet) {
+                    val railChipMetricsHolder = remember { RailChipMetricsHolder() }
+                    val railInfoContent: @Composable () -> Unit = remember(
+                        service,
+                        placement,
+                        onOpenAcSheet,
+                        railChipMetricsHolder,
+                    ) {
                         {
                             InfoChipHost(
                                 service = service,
                                 placement = placement,
                                 onOpenAcSheet = onOpenAcSheet,
+                                metricsHolder = railChipMetricsHolder,
                             )
                         }
                     }
@@ -464,6 +497,7 @@ fun CarShell(service: CarConnectionService) {
                                 isConnected = isConnected,
                                 onAppScreen = onMirrorScreen,
                                 textInputHolder = textInputHolder,
+                                chipMetricsHolder = railChipMetricsHolder,
                                 onBack = onBack,
                                 onHome = onHome,
                                 onRecent = onRecent,
@@ -498,6 +532,7 @@ fun CarShell(service: CarConnectionService) {
                                 isConnected = isConnected,
                                 onAppScreen = onMirrorScreen,
                                 textInputHolder = textInputHolder,
+                                chipMetricsHolder = railChipMetricsHolder,
                                 onBack = onBack,
                                 onHome = onHome,
                                 onRecent = onRecent,
@@ -613,12 +648,14 @@ private fun TextInputStateSync(
     }
 }
 
-/** 横屏左侧导航栏宿主：隔离文本输入状态读取，并把信息 chip 下沉到独立叶子槽位。 */
+/** 横屏左侧导航栏宿主：隔离文本输入状态与 chip 数量元数据读取，并把信息 chip 下沉到独立叶子槽位。 */
+@Suppress("FunctionNaming", "LongParameterList")
 @Composable
 private fun StreamingLeftNavBar(
     isConnected: Boolean,
     onAppScreen: Boolean,
     textInputHolder: TextInputUiHolder,
+    chipMetricsHolder: RailChipMetricsHolder,
     onBack: () -> Unit,
     onHome: () -> Unit,
     onRecent: () -> Unit,
@@ -638,6 +675,7 @@ private fun StreamingLeftNavBar(
         onDisconnect = onDisconnect,
         connected = isConnected,
         modifier = modifier,
+        chipMetrics = chipMetricsHolder.metrics,
         infoContent = infoContent,
         // issue #341：输入入口落左侧导航栏；点击切换输入条展开/收起。
         inputAvailable = inputAvailable,
@@ -684,11 +722,39 @@ private fun StreamingBottomNavBar(
  * [InfoChipColumn]（横屏左栏）或 [InfoBar]（竖屏顶部 / 连接页顶部），
  * 周期性刷新只重组本叶子组件，不波及镜像画面、导航按键或主页磁贴。
  */
+/** 将语言无关的 [WeatherCondition] 映射为内置 Material 矢量图标，支持离线缓存展示。 */
+internal fun weatherConditionIcon(condition: WeatherCondition): ImageVector = when (condition) {
+    WeatherCondition.CLEAR -> Icons.Default.WbSunny
+    WeatherCondition.PARTLY_CLOUDY -> Icons.Default.WbCloudy
+    WeatherCondition.CLOUDY -> Icons.Default.Cloud
+    WeatherCondition.RAIN -> Icons.Default.WaterDrop
+    WeatherCondition.THUNDERSTORM -> Icons.Default.Thunderstorm
+    WeatherCondition.SNOW -> Icons.Default.AcUnit
+    WeatherCondition.FOG -> Icons.Default.Dehaze
+    WeatherCondition.HAZE -> Icons.Default.BlurOn
+    WeatherCondition.UNKNOWN -> Icons.Default.CloudQueue
+}
+
+/** 将 [WeatherCondition] 映射为本地化无障碍播报文案资源 ID。 */
+internal fun weatherConditionLabelRes(condition: WeatherCondition): Int = when (condition) {
+    WeatherCondition.CLEAR -> R.string.weather_condition_clear
+    WeatherCondition.PARTLY_CLOUDY -> R.string.weather_condition_partly_cloudy
+    WeatherCondition.CLOUDY -> R.string.weather_condition_cloudy
+    WeatherCondition.RAIN -> R.string.weather_condition_rain
+    WeatherCondition.THUNDERSTORM -> R.string.weather_condition_thunderstorm
+    WeatherCondition.SNOW -> R.string.weather_condition_snow
+    WeatherCondition.FOG -> R.string.weather_condition_fog
+    WeatherCondition.HAZE -> R.string.weather_condition_haze
+    WeatherCondition.UNKNOWN -> R.string.weather_condition_unknown
+}
+
+@Suppress("FunctionNaming")
 @Composable
 private fun InfoChipHost(
     service: CarConnectionService,
     placement: InfoPlacement,
     onOpenAcSheet: () -> Unit,
+    metricsHolder: RailChipMetricsHolder? = null,
 ) {
     val timeState by service.timeState.collectAsState()
     val weatherState by service.weatherState.collectAsState()
@@ -706,23 +772,19 @@ private fun InfoChipHost(
     // issue #54：其余三项常驻 —— 横屏进左侧导航栏，竖屏进顶部信息条，不再随 Screen 切换隐藏。
     // issue #151：电量同样常驻，未收到/已断开渲染 `—`；文本由 protocol-core 的
     // BatteryFormat 生成（`86%` / `86%+`），受左栏 76dp 定宽约束，不加图标。
-    val infoChips = remember(timeState, weatherState, phoneStatusState, acState, acOffText, onOpenAcSheet, localContext) {
+    val infoChips = remember(
+        timeState,
+        weatherState,
+        phoneStatusState,
+        acState,
+        acOffText,
+        onOpenAcSheet,
+        localContext,
+    ) {
         InfoChipList(
             buildList {
                 timeState?.let { add(InfoChip(it.text)) }
-                // 天气：把 WeatherUiState 转成 chip 文本；null（从未成功）渲染 `—`。
-                val weatherText = weatherState?.let {
-                    com.dilinkauto.protocol.WeatherFormat.formatWeather(
-                        com.dilinkauto.protocol.WeatherData(
-                            city = it.city,
-                            condition = it.condition,
-                            temperature = it.temperature,
-                            updatedAtMs = it.updatedAtMs,
-                        ),
-                        isStale = it.isStale,
-                    )
-                } ?: com.dilinkauto.protocol.WeatherFormat.formatWeather(null, isStale = false)
-                add(InfoChip(weatherText))
+                add(buildWeatherInfoChip(weatherState, localContext))
                 add(
                     InfoChip(
                         com.dilinkauto.protocol.BatteryFormat.formatBattery(
@@ -731,38 +793,29 @@ private fun InfoChipHost(
                         ),
                     ),
                 )
-                // issue #278-PA：空调 chip（可点）：常显当前设定温度（`24°`），空调关显「关」；
-                // 无有效数据（读链路失败/未初始化）整个不渲染——不留死入口（UX 表 S2）。
-                // 点击：先全量读一次灌 state（车况助手 initAutoData 模式），再开弹出块。
-                when (val acLabel = AcControlState.chipLabel(acState)) {
-                    is AcChipLabel.Temp -> {
-                        val tempText = AcControlState.formatChipTemp(acLabel.value)
-                        add(
-                            InfoChip(
-                                text = tempText,
-                                onClick = onOpenAcSheet,
-                                contentDescription = localContext.getString(R.string.ac_chip_a11y, tempText),
-                            ),
-                        )
-                    }
-                    AcChipLabel.Off -> add(
-                        InfoChip(
-                            text = acOffText,
-                            onClick = onOpenAcSheet,
-                            contentDescription = localContext.getString(R.string.ac_chip_a11y, acOffText),
-                        ),
-                    )
-                    AcChipLabel.Hidden -> {}
-                }
+                buildAcInfoChip(acState, acOffText, onOpenAcSheet, localContext)?.let(::add)
             },
         )
     }
 
+    if (metricsHolder != null) {
+        val reportedMetrics = remember(infoChips) { InfoChipMetrics.from(infoChips) }
+        SideEffect {
+            if (metricsHolder.metrics != reportedMetrics) {
+                metricsHolder.metrics = reportedMetrics
+            }
+        }
+    }
+
     when (placement) {
-        InfoPlacement.LEFT_RAIL, InfoPlacement.RIGHT_RAIL -> InfoChipColumn(
-            chips = infoChips,
-            modifier = Modifier.padding(bottom = 2.dp),
-        )
+        InfoPlacement.LEFT_RAIL, InfoPlacement.RIGHT_RAIL -> {
+            val compact = LocalRailCompact.current
+            InfoChipColumn(
+                chips = infoChips,
+                compact = compact,
+                modifier = if (compact) Modifier else Modifier.padding(bottom = 2.dp),
+            )
+        }
         InfoPlacement.TOP_BAR -> {
             if (ShellChrome.showTopInfoBar(isLandscape = false, chipsEmpty = infoChips.isEmpty)) {
                 InfoBar(infoChips)
@@ -1161,7 +1214,24 @@ private fun OverlayNowPlayingHost(
     )
 }
 
-/** 视频首帧等待遮罩叶子组件：独立收集 `videoReady`、`connectionFeedback` 与 `statusMessage`，不重组镜像与主页。 */
+@Composable
+private fun rememberVideoWaitTimedOut(
+    videoReady: Boolean,
+    connectionFeedback: ConnectionFeedbackState,
+): Pair<Boolean, () -> Unit> {
+    var waitTimedOut by remember { mutableStateOf(false) }
+    LaunchedEffect(videoReady, connectionFeedback) {
+        if (videoReady || connectionFeedback is ConnectionFeedbackState.RecoverableFailure) {
+            waitTimedOut = false
+        } else {
+            delay(VIDEO_WAIT_RECOVERY_TIMEOUT_MS)
+            waitTimedOut = true
+        }
+    }
+    return waitTimedOut to { waitTimedOut = false }
+}
+
+/** 视频首帧等待与黑屏手动恢复遮罩叶子组件：独立收集 `videoReady`、`videoRecoveryAlert`、`connectionFeedback` 与 `statusMessage`。 */
 @Suppress("FunctionNaming")
 @Composable
 private fun VideoWaitOverlay(
@@ -1169,20 +1239,106 @@ private fun VideoWaitOverlay(
     onHome: () -> Unit,
 ) {
     val videoReady by service.videoReady.collectAsState()
-    if (videoReady) return
+    val videoRecoveryAlert by service.videoRecoveryAlert.collectAsState()
     val connectionFeedback by service.connectionFeedback.collectAsState()
+    val (waitTimedOut, resetWaitTimedOut) = rememberVideoWaitTimedOut(videoReady, connectionFeedback)
+
+    val showRecoveryCard = videoRecoveryAlert != null ||
+        (!videoReady && connectionFeedback !is ConnectionFeedbackState.RecoverableFailure && waitTimedOut)
+    if (videoReady && !showRecoveryCard) return
+
     val statusMessage by service.statusMessage.collectAsState()
+    val showAlert = LocalCarAlert.current
+    val throttledText = stringResource(R.string.video_recovery_refresh_throttled)
     val onRetry = remember(service) { { service.retryProjection() } }
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .semantics { liveRegion = LiveRegionMode.Polite },
-    ) {
+    val onRefreshFrame = remember(service, showAlert, throttledText) {
+        { if (!service.requestManualSyncFrame()) showAlert(throttledText) }
+    }
+    val onReconnect = remember(service) {
+        {
+            resetWaitTimedOut()
+            service.reconnectForBlackScreen()
+        }
+    }
+    val onContinueWatching = remember(service) {
+        {
+            resetWaitTimedOut()
+            service.dismissVideoRecoveryAlert()
+        }
+    }
+    val recoveryMessageRes = if (videoRecoveryAlert != null) {
+        R.string.video_recovery_message_rebuilds
+    } else {
+        R.string.video_recovery_message_wait
+    }
+    val overlayModifier = if (showRecoveryCard) {
+        Modifier.fillMaxSize()
+    } else {
+        Modifier.fillMaxSize().semantics { liveRegion = LiveRegionMode.Polite }
+    }
+
+    Box(modifier = overlayModifier) {
         VideoWaitOverlayContent(
             feedback = connectionFeedback,
             statusMessage = statusMessage,
             onRetry = onRetry,
             onHome = onHome,
+            showRecoveryCard = showRecoveryCard,
+            recoveryMessage = stringResource(recoveryMessageRes),
+            onRefreshFrame = onRefreshFrame,
+            onReconnect = onReconnect,
+            onContinueWatching = onContinueWatching,
         )
     }
+}
+
+private fun buildWeatherInfoChip(
+    currentWeather: com.dilinkauto.server.service.WeatherUiState?,
+    context: android.content.Context,
+): InfoChip {
+    if (currentWeather == null) {
+        return InfoChip(
+            text = com.dilinkauto.protocol.WeatherFormat.formatWeather(null, isStale = false),
+            contentDescription = context.getString(R.string.weather_chip_unavailable_a11y),
+        )
+    }
+    val weatherText = com.dilinkauto.protocol.WeatherFormat.formatWeather(
+        com.dilinkauto.protocol.WeatherData(
+            city = currentWeather.city,
+            condition = currentWeather.condition,
+            temperature = currentWeather.temperature,
+            updatedAtMs = currentWeather.updatedAtMs,
+            conditionType = currentWeather.conditionType,
+        ),
+        isStale = currentWeather.isStale,
+    )
+    val conditionLabel = context.getString(weatherConditionLabelRes(currentWeather.conditionType))
+    val a11yRes = if (currentWeather.isStale) R.string.weather_chip_stale_a11y else R.string.weather_chip_a11y
+    return InfoChip(
+        text = weatherText,
+        contentDescription = context.getString(a11yRes, conditionLabel, currentWeather.temperature),
+        icon = weatherConditionIcon(currentWeather.conditionType),
+    )
+}
+
+private fun buildAcInfoChip(
+    acState: com.dilinkauto.server.service.AcUiState?,
+    acOffText: String,
+    onOpenAcSheet: () -> Unit,
+    context: android.content.Context,
+): InfoChip? = when (val acLabel = AcControlState.chipLabel(acState)) {
+    is AcChipLabel.Temp -> {
+        val tempText = AcControlState.formatChipTemp(acLabel.value)
+        InfoChip(
+            text = tempText,
+            onClick = onOpenAcSheet,
+            contentDescription = context.getString(R.string.ac_chip_a11y, tempText),
+        )
+    }
+    AcChipLabel.Off -> InfoChip(
+        text = acOffText,
+        onClick = onOpenAcSheet,
+        contentDescription = context.getString(R.string.ac_chip_a11y, acOffText),
+    )
+    AcChipLabel.Hidden -> null
 }

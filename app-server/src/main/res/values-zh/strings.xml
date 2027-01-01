@@ -252,6 +252,29 @@
     <string name="ime_input_hint">输入要发送到手机的文字</string>
     <string name="ime_input_not_ready">手机端输入框未就绪，请先点手机画面里的输入框</string>
 
+    <!-- 天气无障碍播报 -->
+    <string name="weather_condition_clear">晴</string>
+    <string name="weather_condition_partly_cloudy">多云</string>
+    <string name="weather_condition_cloudy">阴</string>
+    <string name="weather_condition_rain">雨</string>
+    <string name="weather_condition_thunderstorm">雷阵雨</string>
+    <string name="weather_condition_snow">雪</string>
+    <string name="weather_condition_fog">雾</string>
+    <string name="weather_condition_haze">霾</string>
+    <string name="weather_condition_unknown">天气</string>
+    <string name="weather_chip_a11y">%1$s，%2$d摄氏度</string>
+    <string name="weather_chip_stale_a11y">%1$s，%2$d摄氏度，数据已过期</string>
+    <string name="weather_chip_unavailable_a11y">暂无天气数据</string>
+
+    <!-- 黑屏手动恢复卡片 -->
+    <string name="video_recovery_title">画面未更新</string>
+    <string name="video_recovery_message_rebuilds">自动恢复已达上限，请尝试刷新画面或重新连接。</string>
+    <string name="video_recovery_message_wait">等待画面时间较长，可尝试刷新画面或重新连接。</string>
+    <string name="video_recovery_refresh_frame">刷新画面</string>
+    <string name="video_recovery_reconnect">重新连接</string>
+    <string name="video_recovery_continue_watching">继续观看</string>
+    <string name="video_recovery_refresh_throttled">操作过于频繁，请稍后再刷新</string>
+
     <!-- 会话内设置抽屉与横屏导航栏位置 -->
     <string name="home_settings_button">显示与连接设置</string>
     <string name="settings_scope_immediate">立即生效</string>

@@ -253,6 +253,29 @@
     <string name="mirror_touch_surface_role">Touch screen</string>
     <string name="mirror_display_a11y">Mirrored phone display — tap or drag to interact</string>
 
+    <!-- Weather condition TalkBack descriptions -->
+    <string name="weather_condition_clear">Clear</string>
+    <string name="weather_condition_partly_cloudy">Partly cloudy</string>
+    <string name="weather_condition_cloudy">Cloudy</string>
+    <string name="weather_condition_rain">Rain</string>
+    <string name="weather_condition_thunderstorm">Thunderstorm</string>
+    <string name="weather_condition_snow">Snow</string>
+    <string name="weather_condition_fog">Fog</string>
+    <string name="weather_condition_haze">Haze</string>
+    <string name="weather_condition_unknown">Weather</string>
+    <string name="weather_chip_a11y">%1$s, %2$d°C</string>
+    <string name="weather_chip_stale_a11y">%1$s, %2$d°C, outdated</string>
+    <string name="weather_chip_unavailable_a11y">Weather unavailable</string>
+
+    <!-- Black-screen recovery card -->
+    <string name="video_recovery_title">Display not updating</string>
+    <string name="video_recovery_message_rebuilds">Automatic recovery reached its limit. Refresh the frame or reconnect to restore the picture.</string>
+    <string name="video_recovery_message_wait">The mirrored picture is taking longer than expected. Refresh the frame or reconnect.</string>
+    <string name="video_recovery_refresh_frame">Refresh Frame</string>
+    <string name="video_recovery_reconnect">Reconnect</string>
+    <string name="video_recovery_continue_watching">Continue Watching</string>
+    <string name="video_recovery_refresh_throttled">Please wait a moment before refreshing again</string>
+
     <!-- Connected settings drawer & dock position -->
     <string name="home_settings_button">Display &amp; connection settings</string>
     <string name="settings_scope_immediate">Applies immediately</string>

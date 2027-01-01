@@ -100,4 +100,12 @@ class TextInputUiStateTest {
         assertEquals(MiniPlayerMode.COLLAPSED, restored.activeMiniPlayerMode)
         assertEquals(null, restored.suspendedMiniPlayerMode)
     }
+
+    @Test
+    fun `isCompactTextInputBar switches at 500dp container width boundary`() {
+        assertTrue("457dp 内容区（533dp - 76dp 左侧栏）必须走双行堆叠布局", isCompactTextInputBar(457f))
+        assertTrue("499dp 仍低于 500dp 断点，必须走双行堆叠布局", isCompactTextInputBar(499f))
+        assertFalse("500dp 起切回单行横排布局", isCompactTextInputBar(500f))
+        assertFalse("宽屏 640dp 走单行横排布局", isCompactTextInputBar(640f))
+    }
 }
