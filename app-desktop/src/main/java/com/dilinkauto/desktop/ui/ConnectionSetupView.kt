@@ -98,6 +98,15 @@ internal fun ConnectionSetupView(
         }
     }
 
+    fun submitConnection() {
+        val valid = validation as? HostValidation.Valid
+        if (valid != null) {
+            onConnect(valid.host, devMode)
+        } else {
+            showValidationError = true
+        }
+    }
+
     ScrollableCardBackdrop(modifier = modifier) {
         val cardShape = RoundedCornerShape(12.dp)
         Column(
@@ -146,6 +155,7 @@ internal fun ConnectionSetupView(
                         placeholder = "例如 192.168.43.1",
                         isError = showValidationError && !isValid,
                         errorMessage = activeValidationError,
+                        onSubmit = { submitConnection() },
                         modifier = Modifier.weight(1f),
                     )
                     ActionButton(
@@ -258,14 +268,7 @@ internal fun ConnectionSetupView(
                     label = "连接",
                     primary = true,
                     enabled = isValid,
-                    onClick = {
-                        val valid = validation as? HostValidation.Valid
-                        if (valid != null) {
-                            onConnect(valid.host, devMode)
-                        } else {
-                            showValidationError = true
-                        }
-                    },
+                    onClick = { submitConnection() },
                     modifier = Modifier.fillMaxWidth(),
                 )
                 val linkShape = RoundedCornerShape(6.dp)
