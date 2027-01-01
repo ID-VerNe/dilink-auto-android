@@ -6,15 +6,17 @@ import com.dilinkauto.client.display.VirtualDisplayClient
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
-import org.junit.Assert.*
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class AdversarialM2Test {
 
-    private fun createDummyContext(): Context {
-        return ContextWrapper(null)
-    }
+    private fun createDummyContext(): Context = ContextWrapper(null)
 
     // ─── VirtualDisplayClient & ConnectionService Cleanup and Reconnect ───
 
@@ -57,6 +59,7 @@ class AdversarialM2Test {
 
         assertNotNull(vdClient)
         assertTrue(isConnected)
+        assertEquals("STREAMING", serviceState)
 
         // Simulating cleanupSession()
         vdClient?.disconnect()
@@ -68,15 +71,12 @@ class AdversarialM2Test {
         assertFalse("isConnected must be false after cleanupSession", isConnected)
         assertEquals("Service state must revert to WAITING", "WAITING", serviceState)
 
-        // Simulating subsequent handshake request:
-        // if (vdClient == null) -> fresh client initialized
-        if (vdClient == null) {
-            val freshClient = VirtualDisplayClient(TestScope(), dummyContext)
-            freshClient.startListening(19649)
-            vdClient = freshClient
-        }
+        // Simulating subsequent handshake request: fresh client initialized after cleanup
+        val freshClient = VirtualDisplayClient(TestScope(), dummyContext)
+        freshClient.startListening(19649)
+        vdClient = freshClient
 
         assertNotNull("Reconnection must allocate a fresh vdClient", vdClient)
-        vdClient?.disconnect()
+        vdClient.disconnect()
     }
 }

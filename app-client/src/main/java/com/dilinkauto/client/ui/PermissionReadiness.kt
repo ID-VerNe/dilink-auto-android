@@ -29,7 +29,6 @@ enum class RequiredPermission {
  * Optional focus target passed from [MainScreen] into [SettingsScreen].
  */
 enum class SettingsFocusTarget {
-    PERMISSIONS,
     SAMSUNG_GUIDE,
 }
 

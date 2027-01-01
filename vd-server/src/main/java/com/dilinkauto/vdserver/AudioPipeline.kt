@@ -90,7 +90,6 @@ internal class AudioPipeline(
 
     private val frames = AtomicLong(0)
     private val silenceFrames = AtomicLong(0)
-    private val droppedInputs = AtomicLong(0)
 
     /**
      * issue #194：发送侧诊断统计（编码前 PCM 是否全 0、编码后单帧字节数）。
@@ -104,12 +103,6 @@ internal class AudioPipeline(
 
     /** 已交给 [Sink.onFrame] 的帧数（不含 CONFIG）。S6 的「线性增长」判据用它。 */
     val frameCount: Long get() = frames.get()
-
-    /** 静音期补出的帧数。判据见 #13 R10 / F2。 */
-    val silenceFrameCount: Long get() = silenceFrames.get()
-
-    /** 因编码器输入缓冲不可用而丢弃的 PCM 帧数（正常应为 0）。 */
-    val droppedInputCount: Long get() = droppedInputs.get()
 
     /**
      * 启动失败的原因（成功为 null）。留给 S3/S4 决定手机侧能力位该怎么回传 ——
@@ -414,14 +407,10 @@ internal class AudioPipeline(
             return
         }
         if (inputId < 0) {
-            droppedInputs.incrementAndGet()
             return
         }
         val buf: ByteBuffer = try {
-            enc.getInputBuffer(inputId) ?: run {
-                droppedInputs.incrementAndGet()
-                return
-            }
+            enc.getInputBuffer(inputId) ?: return
         } catch (e: Exception) {
             logErr("Audio: getInputBuffer failed: ${e.describe()}")
             return
@@ -435,7 +424,6 @@ internal class AudioPipeline(
             logErr("Audio: filling input buffer failed: ${e.describe()}")
             // 交回一个空缓冲把槽位还给编码器，否则每失败一次就少一格。
             runCatching { enc.queueInputBuffer(inputId, 0, 0, ptsUsForFrame(frameIndex, spec), 0) }
-            droppedInputs.incrementAndGet()
             return
         }
         try {

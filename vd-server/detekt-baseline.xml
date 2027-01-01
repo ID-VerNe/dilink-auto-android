@@ -7,13 +7,9 @@
     <ID>CyclomaticComplexMethod:CarCommandRouter.kt$CarCommandRouter$fun dispatch(f: FrameCodec.Frame)</ID>
     <ID>CyclomaticComplexMethod:CarCommandRouter.kt$CarCommandRouter$fun ensureDisplayHasContent(id: Int)</ID>
     <ID>CyclomaticComplexMethod:CarCommandRouter.kt$CarCommandRouter$fun moveAllTasksToDisplay( fromDisplay: Int, toDisplay: Int, budgetMs: Long = TEARDOWN_PROBE_DELAY_MS * 4, skipTasks: Set&lt;Int&gt; = emptySet(), onPending: (List&lt;Int&gt;) -&gt; Unit = {}, ): Boolean</ID>
-    <ID>CyclomaticComplexMethod:CarCommandRouter.kt$CarCommandRouter$fun moveTopApp(fromDisplay: Int, toDisplay: Int, probe: Boolean = true): Int?</ID>
-    <ID>CyclomaticComplexMethod:CarCommandRouter.kt$CarCommandRouter$private fun logTaskConfig(dump: String?, taskId: Int, toDisplay: Int)</ID>
-    <ID>CyclomaticComplexMethod:DisplayPowerController.kt$DisplayPowerController$private fun applyDisplayControlPower(on: Boolean): Boolean</ID>
     <ID>CyclomaticComplexMethod:GlPipeline.kt$GlPipeline$fun cleanup( deleteProgram: (Int) -&gt; Unit = { if (it != 0) GLES20.glDeleteProgram(it) }, deleteTextures: (Int) -&gt; Unit = { if (it != 0) GLES20.glDeleteTextures(1, intArrayOf(it), 0) }, terminateDisplay: (EGLDisplay) -&gt; Unit = { EGL14.eglTerminate(it) }, )</ID>
     <ID>CyclomaticComplexMethod:GlPipeline.kt$GlPipeline$fun pipelineLoop( encoder: MediaCodec, carVideo: SocketChannel, running: () -&gt; Boolean, consumeSyncRequest: () -&gt; Boolean, /** * issue #254：第一帧编码输出被排空时回调一次。用来记录「VD 就绪 → 首帧」， * 证明建屏（预建）先于出帧完成；默认 no-op，测试与旧调用点不受影响。 */ onFirstFrame: () -&gt; Unit = {}, )</ID>
     <ID>CyclomaticComplexMethod:GlPipelineDiagFlagCachingTest.kt$GlPipelineDiagFlagCachingTest$private fun deComment(text: String): String</ID>
-    <ID>CyclomaticComplexMethod:GlPipelineSkipConsumptionTest.kt$GlPipelineSkipConsumptionTest$private fun deComment(text: String): String</ID>
     <ID>CyclomaticComplexMethod:PipelineServer.kt$PipelineServer$private fun bindAndAccept(): ConnectionSet?</ID>
     <ID>CyclomaticComplexMethod:ProcessWatchdog.kt$ProcessWatchdog$internal fun runLoop()</ID>
     <ID>CyclomaticComplexMethod:TeardownPlan.kt$TeardownRunner$fun run(): TeardownReport</ID>
@@ -39,7 +35,6 @@
     <ID>LongParameterList:AsyncSocketSender.kt$AsyncSocketSender$( val capacity: Int, private val threadName: String, private val writeItem: (T) -&gt; Unit, private val closeChannel: () -&gt; Unit = {}, private val onWriteFailed: (Exception) -&gt; Unit = {}, private val onItemSent: ((sender: AsyncSocketSender&lt;T&gt;, item: T, writeNanos: Long) -&gt; Unit)? = null, private val closeJoinTimeoutMs: Long = CLOSE_JOIN_TIMEOUT_MS, private val pollMillis: Long = POLL_MILLIS )</ID>
     <ID>LongParameterList:AudioPipeline.kt$( frames: Long, allZeroPcm: Long, encMin: Int, encAvg: Long, encMax: Int, readZeroPad: Long, realZero: Long, readBytes: Long, )</ID>
     <ID>LongParameterList:AudioPipeline.kt$( frames: Long, silence: Long, allZeroPcm: Long, readZeroPad: Long, realZero: Long, readBytes: Long, )</ID>
-    <ID>LongParameterList:CarCommandRouter.kt$CarCommandRouter$( private val exec: (String) -&gt; Unit, private val execOut: (String) -&gt; String?, private val displayId: () -&gt; Int, private val onStackEmpty: () -&gt; Unit, private val setDisplayPower: (Boolean) -&gt; Unit, private val requestSyncFrame: () -&gt; Unit, private val repairLayerTree: () -&gt; Unit, private val allowedPackages: Set&lt;String&gt; = emptySet(), /** * issue #48 取证的测试接缝：[moveTopApp] 的 API 门槛读取点。生产默认读 * [android.os.Build.VERSION.SDK_INT]；JVM 单测里该值是 0，必须能注入 29 * 才能覆盖移动命令序列与新增诊断日志。默认值保证行为不变。 */ private val sdkInt: () -&gt; Int = { android.os.Build.VERSION.SDK_INT }, /** * issue #202 C：建屏后判定"无可见窗口"之前的沉降窗口。生产用默认 500ms， * 单测注入假时钟 + no-op sleep，验证"窗口内探到内容就不报/不搬"。 */ private val settleWindow: ContentSettleWindow = ContentSettleWindow(), /** * 阻塞控制命令（`LAUNCH_APP`、`APP_INFO`）的专用串行执行器。 * 生产默认使用有界队列的单线程守护 `ExecutorService`，保证严格 FIFO 顺序 * 且绝不阻塞 `TouchReader`；JVM 单测可注入自定义 `Executor` 或同步执行器。 */ private val commandExecutor: Executor = createBlockingCommandExecutor(), /** * 安全加固：卸载请求不再以 shell UID 直接执行 `pm uninstall`，而是转发给手机端 App * 弹出系统卸载确认框（仅限白名单内的应用）。 */ private val onRequestUninstall: (String) -&gt; Unit = {}, )</ID>
     <ID>LongParameterList:GlPipeline.kt$GlPipeline$( private val displayWidth: Int, private val displayHeight: Int, private val encodeWidth: Int, private val encodeHeight: Int, private val fps: Int, private val frameIntervalNanos: Long, private val bitrate: Int, /** * issue #370：一次性 PTS 诊断采样器；`null`（默认）= 不记录。是否开启由 [flagCheck] * 在每个周期节拍动态判定（标记文件 / env），关闭态不写缓冲、不产生诊断日志。 */ private val diagSampler: PtsDiagSampler? = null, /** issue #370 follow-up：每周期判诊断开关；默认关闭。 */ private val flagCheck: () -&gt; Boolean = { false }, )</ID>
     <ID>LongParameterList:PipelineServer.kt$PipelineServer$( private val displayWidth: Int, private val displayHeight: Int, private val dpi: Int, private val phoneHost: String, private val encodeWidth: Int, private val encodeHeight: Int, fps: Int, private val bitrate: Int = BITRATE, /** * S-01: receiver IP to pin 9638/9639 accepts to. null = accept any peer * (legacy behaviour for deployers that cannot determine their own outbound * address). The engine runs as shell UID with otherwise unauthenticated * ports, so anything that CAN determine it must pass it. */ private val carHost: String? = null, /** * issue #21：车机可见应用的包名集合（手机端 allowlist）。只在 [CarCommandRouter] * 的建屏恢复里生效，约束 `ensureContent` 不得把白名单外的应用拉进 VD。 * 空集合 = 部署端没下传（车机/桌面 ADB 路径），行为与引入前一致。 */ private val allowedPackages: Set&lt;String&gt; = emptySet(), /** * issue #180 第三版：本次会话的 token（部署方生成、经 argv 第 11 槽下传）。 * * 非空时只监听 `stop-request-&lt;token&gt;`；空 = 旧客户端/老脚本，回退固定名 * `stop-request` + mtime。见 [VdDeploy] 类头"会话归属"。 */ private val sessionToken: String = "", /** * issue #370：一次性 PTS 诊断采样器；`null`（默认）= 不记录。是否开启由 * [diagFlagEnabled] 每个周期节拍动态判定（env 优先，回退标记文件）。 */ private val diagSampler: PtsDiagSampler? = null, /** * 每会话高熵认证密钥（经环境变量 [VdSessionAuth.ENV_AUTH_TOKEN] 注入，绝不落盘、不打日志）。 * 未配置合法密钥时 [bindAndAccept] 与 [acceptCarChannel] 均 fail-closed 拒绝建连。 */ private val authToken: String = "", )</ID>
     <ID>LongParameterList:PipelineTickPlan.kt$( hasNewFrame: Boolean, nowNanos: Long, lastComposeNanos: Long, keepAliveIntervalNanos: Long, tickCount: Long, lastLogTick: Long, logEveryTicks: Long = PIPELINE_LOG_TICK_INTERVAL, )</ID>
@@ -50,7 +45,6 @@
     <ID>LongParameterList:TouchInjector.kt$TouchInjector$( action: Int, ptr: Int, x: Int, y: Int, pressure: Float, nowMs: Long, synthesized: Boolean = false, )</ID>
     <ID>LongParameterList:VideoEncoderSelector.kt$VideoEncoderSelector$( codec: MediaCodec, format: MediaFormat, configure: (MediaCodec, MediaFormat) -&gt; Unit = { c, f -&gt; c.configure(f, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE) }, createInputSurface: (MediaCodec) -&gt; Surface = { it.createInputSurface() }, start: (MediaCodec) -&gt; Unit = { it.start() }, releaseCodec: (MediaCodec) -&gt; Unit = { it.release() }, releaseSurface: (Surface) -&gt; Unit = { it.release() } )</ID>
     <ID>LongParameterList:VideoEncoderSelector.kt$VideoEncoderSelector$( width: Int, height: Int, bitrate: Int, fps: Int, iFrameInterval: Int = 1, candidates: List&lt;Pair&lt;String, Boolean&gt;&gt; = avcEncoderCandidates() )</ID>
-    <ID>LongParameterList:VirtualDisplayCreator.kt$VirtualDisplayCreator$( private val displayWidth: Int, private val displayHeight: Int, private val dpi: Int, /** * 目标刷新率（Hz），issue #153-PA。0（默认）= 不设置，保持旧行为。 * * issue #203：这里以前只在 `VirtualDisplayConfig.Builder` 上反射 * `setRefreshRate(Float)` —— AOSP 上根本没有这个方法（真名是 * `setRequestedRefreshRate(float)`，见 [applyRefreshRate]），而且本机 ROM * 连 `DisplayManagerGlobal.createVirtualDisplay(VirtualDisplayConfig, …)` 都 * 不存在（实车日志 `NoSuchMethodException`），于是永远落到 * `DisplayManager.createVirtualDisplay` 兜底分支，日志固定打 * `not applied`。现在兜底分支会补一次 `Surface.setFrameRate` 请求，并且 * **真正的生效值只能看 `GlPipeline` 周期行的 effFps/newFps**。 */ private val refreshRate: Float = 0f, private val execShell: (String) -&gt; Unit, private val execShellOutput: (String) -&gt; String?, private val log: (String) -&gt; Unit, private val err: (String) -&gt; Unit, /** * 层树检测探针（issue #19 的回归钉子接缝）。 * * null = 用真实 `dumpsys SurfaceFlinger` 解析；单测注入固定序列，不依赖设备。 * 返回值语义与 [isDtaAttachedUnderDisplay] 一致：true 健康 / false DTA 孤立 / * null 无法判定（按需要修复处理）。 */ private val layersAttached: (() -&gt; Boolean?)? = null, /** * 旋转往返之间的等待。生产用 [Thread.sleep]；单测注入 no-op，避免每例真睡 6s。 */ private val sleepMs: (Long) -&gt; Unit = { Thread.sleep(it) }, )</ID>
     <ID>LoopWithTooManyJumpStatements:ActivityDumpParser.kt$ActivityDumpParser$for</ID>
     <ID>LoopWithTooManyJumpStatements:PipelineServer.kt$PipelineServer$for</ID>
     <ID>LoopWithTooManyJumpStatements:PortAcceptor.kt$PortAcceptor$while</ID>
@@ -69,7 +63,6 @@
     <ID>MagicNumber:CarCommandRouter.kt$CarCommandRouter$300</ID>
     <ID>MagicNumber:CarCommandRouter.kt$CarCommandRouter$4</ID>
     <ID>MagicNumber:ContentSettleWindow.kt$ContentSettleWindow$1_000_000L</ID>
-    <ID>MagicNumber:DisplayPowerController.kt$DisplayPowerController$29</ID>
     <ID>MagicNumber:FakeContext.kt$FakeContext$31</ID>
     <ID>MagicNumber:FakeContext.kt$FakeContext.Companion$31</ID>
     <ID>MagicNumber:GlPipeline.kt$GlPipeline$16</ID>
@@ -122,7 +115,6 @@
     <ID>MagicNumber:VdDisplayHealer.kt$VdDisplayHealer$200</ID>
     <ID>MagicNumber:VdLeasePolicy.kt$VdLeaseTimeline$1_000_000</ID>
     <ID>MagicNumber:VirtualDisplayCreator.kt$VirtualDisplayCreator$1500</ID>
-    <ID>MagicNumber:VirtualDisplayCreator.kt$VirtualDisplayCreator$4</ID>
     <ID>MagicNumber:VirtualDisplayLease.kt$VirtualDisplayLease$1_000_000</ID>
     <ID>MagicNumber:WindowStateMonitor.kt$WindowStateMonitor$500</ID>
     <ID>MaxLineLength:ActivityDumpParserHomeTaskTest.kt$ActivityDumpParserHomeTaskTest$assertEquals("Display #0 段必须为空", "", section.substringAfter("Display #0 (activities from top to bottom):").trim())</ID>
@@ -142,7 +134,6 @@
     <ID>MaxLineLength:CarCommandRouter.kt$CarCommandRouter$val o = execOut("am start --display ${displayId()} -a android.intent.action.MAIN -c android.intent.category.LAUNCHER $quotedPkg")</ID>
     <ID>MaxLineLength:CarCommandRouter.kt$CarCommandRouter$val out = execOut("am start --display $id --task ${target.taskId} -n ${VdDeploy.shellQuote(target.component)}")</ID>
     <ID>MaxLineLength:CarCommandRouter.kt$CarCommandRouter$val raw = execOut("cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER $quotedPkg 2&gt;/dev/null | tail -1")?.trim()</ID>
-    <ID>MaxLineLength:CarCommandRouter.kt$CarCommandRouter$val residual = if (vdDisplayId &gt;= 0) ActivityDumpParser.tasksInDisplay(activitiesDump, vdDisplayId) else emptyList()</ID>
     <ID>MaxLineLength:CarCommandRouter.kt$CarCommandRouter$val s = execOut("cmd package resolve-activity --brief -a android.settings.APPLICATION_DETAILS_SETTINGS com.android.settings")?.trim()</ID>
     <ID>MaxLineLength:CarCommandRouter.kt$CarCommandRouter$val sec = ActivityDumpParser.displaySection(execOut("dumpsys activity activities 2&gt;/dev/null") ?: "", id)</ID>
     <ID>MaxLineLength:CarCommandRouterDispatchTest.kt$CarCommandRouterDispatchTest$assertTrue(r.execs.contains("am start --display 7 -a android.settings.APPLICATION_DETAILS_SETTINGS -d 'package:com.foo.bar'"))</ID>
@@ -150,12 +141,6 @@
     <ID>MaxLineLength:CarCommandRouterDispatchTest.kt$CarCommandRouterDispatchTest$r.execOuts.contains("am start --display 7 -n 'com.autonavi.minimap/com.autonavi.map.activity.SplashActivity'")</ID>
     <ID>MaxLineLength:DisplayPowerController.kt$DisplayPowerController$PipeLog.log("panel restore: no deep power-off this session — attempting anyway (a killed session may have left the panel off)")</ID>
     <ID>MaxLineLength:DisplayPowerController.kt$DisplayPowerController$PipeLog.log("screen_off_timeout snapshot was our own sentinel (previous session was killed) — falling back to ${SessionScreenTimeout.DEFAULT_TIMEOUT_MS}ms")</ID>
-    <ID>MaxLineLength:DisplayPowerController.kt$DisplayPowerController$cls.getDeclaredMethod("getPhysicalDisplayToken", Long::class.javaPrimitiveType).apply { isAccessible = true }.invoke(null, id)</ID>
-    <ID>MaxLineLength:DisplayPowerController.kt$DisplayPowerController$displayControlClass = (clf.newInstance("/system/framework/services.jar", null, ClassLoader.getSystemClassLoader()) as ClassLoader).loadClass("com.android.server.display.DisplayControl")</ID>
-    <ID>MaxLineLength:DisplayPowerController.kt$DisplayPowerController$logErr("DisplayControl reflection failed on API &lt; 29; shell fallback (cmd display power) is API 29+ and will NOT power the panel off")</ID>
-    <ID>MaxLineLength:DisplayPowerController.kt$DisplayPowerController$logErr("DisplayControl reflection failed on API &lt; 29; shell fallback (cmd display power) is API 29+ and will NOT restore the panel")</ID>
-    <ID>MaxLineLength:DisplayPowerController.kt$DisplayPowerController$val clf = Class.forName("dalvik.system.DelegateLastClassLoader").getDeclaredConstructor(String::class.java, String::class.java, ClassLoader::class.java)</ID>
-    <ID>MaxLineLength:DisplayPowerController.kt$DisplayPowerController$val sp = cls.getDeclaredMethod("setDisplayPowerMode", android.os.IBinder::class.java, Int::class.javaPrimitiveType).apply { isAccessible = true }</ID>
     <ID>MaxLineLength:DisplayPowerController.kt$DisplayPowerController$val wm = Class.forName("android.view.IWindowManager\$Stub").getDeclaredMethod("asInterface", android.os.IBinder::class.java).invoke(null, Class.forName("android.os.ServiceManager").getDeclaredMethod("getService", String::class.java).invoke(null, "window"))</ID>
     <ID>MaxLineLength:DisplayPowerController.kt$DisplayPowerController$wm.javaClass.getDeclaredMethod("setDisplayImePolicy", Int::class.javaPrimitiveType, Int::class.javaPrimitiveType).invoke(wm, id, 0)</ID>
     <ID>MaxLineLength:DisplayPowerControllerHeadlessImeTest.kt$DisplayPowerControllerHeadlessImeTest$TimeoutSnapshotFile(File(Files.createTempDirectory("dpc-headless-timeout").toFile(), "screen-timeout.snapshot").absolutePath)</ID>
@@ -190,8 +175,6 @@
     <ID>MaxLineLength:TouchInjector.kt$TouchInjector$PointerUpdate(it.pointerId, (it.x * displayWidth).toInt(), (it.y * displayHeight).toInt(), it.pressure)</ID>
     <ID>MaxLineLength:TouchInjector.kt$TouchInjector$injectInputEventMethod = inputManager!!.javaClass.getMethod("injectInputEvent", android.view.InputEvent::class.java, Int::class.javaPrimitiveType)</ID>
     <ID>MaxLineLength:TouchInjector.kt$TouchInjector$injectTouch(action, e.pointerId, (e.x * displayWidth).toInt(), (e.y * displayHeight).toInt(), e.pressure, now)</ID>
-    <ID>MaxLineLength:TouchInjector.kt$TouchInjector$try { if (action == ACTION_DOWN || action == ACTION_UP) execShell("input -d $displayId tap $x $y") } catch (_: Exception) {}</ID>
-    <ID>MaxLineLength:TouchInjector.kt$TouchInjector$try { setDisplayIdMethod = MotionEvent::class.java.getDeclaredMethod("setDisplayId", Int::class.javaPrimitiveType) } catch (_: Exception) {}</ID>
     <ID>MaxLineLength:TouchInjector.kt$TouchInjector$val ev = MotionEvent.obtain(touchDownTime, now, ma, count, propsPool, coordsPool, 0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_TOUCHSCREEN, 0)</ID>
     <ID>MaxLineLength:VdDisplayHealer.kt$VdDisplayHealer$PipeLog.log("healDisplay: display=$id top task visible in WM but content is black — verify layer tree")</ID>
     <ID>MaxLineLength:VdDisplayHealer.kt$VdDisplayHealer$PipeLog.log("healDisplay: no top ActivityRecord in display=$id, falling through to layer-tree repair")</ID>
@@ -202,34 +185,21 @@
     <ID>MaxLineLength:VdDisplayHealer.kt$VdDisplayHealer$val sec = ActivityDumpParser.displaySection(execOut("dumpsys activity activities 2&gt;/dev/null") ?: "", id)</ID>
     <ID>MaxLineLength:VideoEncoderSelector.kt$VideoEncoderSelector$configure: (MediaCodec, MediaFormat) -&gt; Unit = { c, f -&gt; c.configure(f, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE) }</ID>
     <ID>MaxLineLength:VideoFrameSenderTest.kt$VideoFrameSenderTest$val sender = VideoFrameSender(writeFrame = { f -&gt; synchronized(order) { order.add(f.payload[0].toInt()) }; done.countDown() })</ID>
-    <ID>MaxLineLength:VirtualDisplayCreator.kt$VirtualDisplayCreator$bldClass.getDeclaredMethod("setFlags", Int::class.javaPrimitiveType).apply { isAccessible = true; invoke(bld, VD_FLAGS) }</ID>
-    <ID>MaxLineLength:VirtualDisplayCreator.kt$VirtualDisplayCreator$bldClass.getDeclaredMethod("setSurface", Surface::class.java).apply { isAccessible = true; invoke(bld, surface) }</ID>
-    <ID>MaxLineLength:VirtualDisplayCreator.kt$VirtualDisplayCreator$dmgClass.getDeclaredMethod("createVirtualDisplay", cfgClass, cbClass, android.os.Handler::class.java, String::class.java)</ID>
     <ID>MaxLineLength:VirtualDisplayCreator.kt$VirtualDisplayCreator$execShell("cmd window set-letterbox-style --aspectRatio 1.6 --cornerRadius 24 --horizontalPositionMultiplier 0.5")</ID>
-    <ID>MaxLineLength:VirtualDisplayCreator.kt$VirtualDisplayCreator$execShell("settings put system screen_off_timeout ${SessionScreenTimeout.SESSION_TIMEOUT_SENTINEL}")</ID>
-    <ID>MaxLineLength:VirtualDisplayCreator.kt$VirtualDisplayCreator$if (isDtaAttachedUnderDisplay(targetDisplayId) == true) { log("DTA repair OK (round ${round + 1})"); return }</ID>
-    <ID>MaxLineLength:VirtualDisplayCreator.kt$VirtualDisplayCreator$log("VD refreshRate=$refreshRate NOT applied: no refresh-rate parameter on the DisplayManager fallback and Surface.setFrameRate is unavailable")</ID>
-    <ID>MaxLineLength:VirtualDisplayCreator.kt$VirtualDisplayCreator$log("VD refreshRate=$refreshRate requested via Surface.setFrameRate (builder path unavailable, 生效值以 Pipeline effFps/newFps 为准)")</ID>
-    <ID>MaxLineLength:VirtualDisplayCreator.kt$VirtualDisplayCreator$val bldCtor = bldClass.getDeclaredConstructor(String::class.java, Int::class.javaPrimitiveType, Int::class.javaPrimitiveType, Int::class.javaPrimitiveType)</ID>
     <ID>MaxLineLength:VirtualDisplayCreator.kt$VirtualDisplayCreator$val out = execShellOutput("dumpsys display 2&gt;/dev/null | grep -A 5 '$name' | grep 'mDisplayId=' | head -1")?.trim() ?: return -1</ID>
     <ID>MaxLineLength:VirtualDisplayCreator.kt$VirtualDisplayCreator.Companion$const</ID>
     <ID>MaxLineLength:WindowStateMonitor.kt$WindowStateMonitor$"bounds=${t.bounds ?: "&lt;unknown&gt;"} mLastNonFullscreenBounds=${t.lastNonfullscreenBounds ?: "&lt;none&gt;"}"</ID>
     <ID>MaxLineLength:WindowStateMonitor.kt$WindowStateParser$"${it.taskId},${it.component},${it.windowingMode},${it.visibleRequested},${it.bounds},${it.lastNonfullscreenBounds}"</ID>
     <ID>NestedBlockDepth:AudioPipeline.kt$AudioPipeline$private fun captureLoop(rec: AudioRecord, enc: MediaCodec)</ID>
     <ID>NestedBlockDepth:AudioPipeline.kt$AudioPipeline$private fun emitFrame(enc: MediaCodec, outputId: Int, info: MediaCodec.BufferInfo)</ID>
-    <ID>NestedBlockDepth:DisplayPowerController.kt$DisplayPowerController$private fun applyDisplayControlPower(on: Boolean): Boolean</ID>
     <ID>NestedBlockDepth:GlPipeline.kt$GlPipeline$fun pipelineLoop( encoder: MediaCodec, carVideo: SocketChannel, running: () -&gt; Boolean, consumeSyncRequest: () -&gt; Boolean, /** * issue #254：第一帧编码输出被排空时回调一次。用来记录「VD 就绪 → 首帧」， * 证明建屏（预建）先于出帧完成；默认 no-op，测试与旧调用点不受影响。 */ onFirstFrame: () -&gt; Unit = {}, )</ID>
     <ID>NestedBlockDepth:GlPipelineDiagFlagCachingTest.kt$GlPipelineDiagFlagCachingTest$private fun deComment(text: String): String</ID>
-    <ID>NestedBlockDepth:GlPipelineSkipConsumptionTest.kt$GlPipelineSkipConsumptionTest$private fun deComment(text: String): String</ID>
     <ID>NestedBlockDepth:PipelineServer.kt$PipelineServer$fun run()</ID>
     <ID>NestedBlockDepth:PipelineServer.kt$PipelineServer$private fun connectToPhoneHost(): SocketChannel?</ID>
     <ID>NestedBlockDepth:PipelineServerLifecycleBindingTest.kt$PipelineServerLifecycleBindingTest$private fun lifecycleWriterSites(text: String): List&lt;String&gt;</ID>
     <ID>NestedBlockDepth:PortAcceptor.kt$PortAcceptor$fun acceptCarChannel( server: ServerSocketChannel, timeoutMs: Int, socketBufBytes: Int, isAllowedPeer: (SocketChannel) -&gt; Boolean, isRunning: () -&gt; Boolean = { true }, onRefusedPeer: (SocketChannel) -&gt; Unit = {}, expectedAuthToken: String? = null, handshakeTimeoutMs: Long = VdSessionAuth.DEFAULT_HANDSHAKE_TIMEOUT_MS, onAuthFailed: (SocketChannel) -&gt; Unit = {}, ): SocketChannel?</ID>
     <ID>NewLineAtEndOfFile:AdaptiveBitrate.kt$com.dilinkauto.vdserver.AdaptiveBitrate.kt</ID>
     <ID>NewLineAtEndOfFile:AdaptiveBitrateTest.kt$com.dilinkauto.vdserver.AdaptiveBitrateTest.kt</ID>
-    <ID>NewLineAtEndOfFile:DisplayPowerControllerHeadlessImeTest.kt$com.dilinkauto.vdserver.DisplayPowerControllerHeadlessImeTest.kt</ID>
-    <ID>NewLineAtEndOfFile:GlPipelineFrameFormatTest.kt$com.dilinkauto.vdserver.GlPipelineFrameFormatTest.kt</ID>
-    <ID>NewLineAtEndOfFile:ImeSnapshotFile.kt$com.dilinkauto.vdserver.ImeSnapshotFile.kt</ID>
     <ID>NewLineAtEndOfFile:TextInputRoute.kt$com.dilinkauto.vdserver.TextInputRoute.kt</ID>
     <ID>NewLineAtEndOfFile:TextInputRouteTest.kt$com.dilinkauto.vdserver.TextInputRouteTest.kt</ID>
     <ID>NewLineAtEndOfFile:TouchDiagnostics.kt$com.dilinkauto.vdserver.TouchDiagnostics.kt</ID>
@@ -246,12 +216,10 @@
     <ID>ReturnCount:AudioSendPacer.kt$AudioSendPacer$fun tryAcquire(nowNanos: Long): Boolean</ID>
     <ID>ReturnCount:CarCommandRouter.kt$CarCommandRouter$fun dispatch(f: FrameCodec.Frame)</ID>
     <ID>ReturnCount:CarCommandRouter.kt$CarCommandRouter$fun ensureDisplayHasContent(id: Int)</ID>
-    <ID>ReturnCount:CarCommandRouter.kt$CarCommandRouter$fun ensureHomeTaskInDisplay(id: Int)</ID>
     <ID>ReturnCount:CarCommandRouter.kt$CarCommandRouter$fun moveAllTasksToDisplay( fromDisplay: Int, toDisplay: Int, budgetMs: Long = TEARDOWN_PROBE_DELAY_MS * 4, skipTasks: Set&lt;Int&gt; = emptySet(), onPending: (List&lt;Int&gt;) -&gt; Unit = {}, ): Boolean</ID>
     <ID>ReturnCount:CarCommandRouter.kt$CarCommandRouter$fun moveTopApp(fromDisplay: Int, toDisplay: Int, probe: Boolean = true): Int?</ID>
     <ID>ReturnCount:ContentSettleWindow.kt$ContentSettleWindow$fun awaitContent(probe: () -&gt; Boolean): Boolean</ID>
     <ID>ReturnCount:DisplayPowerController.kt$DisplayPowerController$fun enableHeadlessIme(): Int</ID>
-    <ID>ReturnCount:DisplayPowerController.kt$DisplayPowerController$private fun applyDisplayControlPower(on: Boolean): Boolean</ID>
     <ID>ReturnCount:DisplayPowerController.kt$DisplayPowerController$private fun powerResetCapability(): PowerResetCapability</ID>
     <ID>ReturnCount:DisplayPowerController.kt$DisplayPowerController$private fun restoreSetting(key: String, value: String?, allowZero: Boolean = false)</ID>
     <ID>ReturnCount:PipelineServer.kt$PipelineServer$fun run()</ID>
@@ -275,7 +243,6 @@
     <ID>ReturnCount:VideoSendFailure.kt$VideoSendFailure$private fun isExpectedClose(error: Throwable): Boolean</ID>
     <ID>ReturnCount:VirtualDisplayCreator.kt$VirtualDisplayCreator$fun create(surface: Surface): VirtualDisplay?</ID>
     <ID>ReturnCount:VirtualDisplayCreator.kt$VirtualDisplayCreator$fun ensureDtaAttached(targetDisplayId: Int = displayId)</ID>
-    <ID>ReturnCount:VirtualDisplayCreator.kt$VirtualDisplayCreator$private fun isDtaAttachedUnderDisplay(targetDisplayId: Int): Boolean?</ID>
     <ID>ReturnCount:VirtualDisplayCreator.kt$internal fun applySurfaceFrameRate( rate: Float, sdkInt: Int, setter: FrameRateSetter, log: (String) -&gt; Unit = {}, ): Boolean</ID>
     <ID>ReturnCount:VirtualDisplayLease.kt$VirtualDisplayLease$fun acquire( create: () -&gt; T?, displayIdOf: () -&gt; Int, request: VdLeaseParams = params, ): T?</ID>
     <ID>ReturnCount:WindowStateMonitor.kt$WindowStateParser$fun parseDisplay(dump: String, displayId: Int): List&lt;TaskWindow&gt;</ID>
@@ -302,7 +269,6 @@
     <ID>TooGenericExceptionCaught:TouchInjector.kt$TouchInjector$e: Exception</ID>
     <ID>TooGenericExceptionCaught:VdDisplayHealer.kt$VdDisplayHealer$e: Exception</ID>
     <ID>TooGenericExceptionCaught:VideoEncoderSelector.kt$VideoEncoderSelector$e: Exception</ID>
-    <ID>TooGenericExceptionCaught:VirtualDisplayCreator.kt$VirtualDisplayCreator$e: Exception</ID>
     <ID>TooGenericExceptionCaught:VirtualDisplayCreator.kt$e: Exception</ID>
     <ID>TooGenericExceptionCaught:WindowStateMonitor.kt$WindowStateMonitor$e: Exception</ID>
     <ID>TooGenericExceptionThrown:CarCommandRouterDispatchTest.kt$CarCommandRouterDispatchTest$throw RuntimeException("simulated execOut boom")</ID>
@@ -315,6 +281,5 @@
     <ID>TooManyFunctions:DisplayPowerController.kt$DisplayPowerController</ID>
     <ID>TooManyFunctions:PipelineServer.kt$PipelineServer</ID>
     <ID>UseCheckOrError:VirtualDisplayRefreshRateTest.kt$VirtualDisplayRefreshRateTest.ThrowingBuilder$throw IllegalStateException("setRefreshRate($r) rejected by ROM")</ID>
-    <ID>WildcardImport:TouchInjector.kt$import com.dilinkauto.protocol.*</ID>
   </CurrentIssues>
 </SmellBaseline>

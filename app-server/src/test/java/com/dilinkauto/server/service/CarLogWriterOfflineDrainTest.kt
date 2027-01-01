@@ -126,7 +126,7 @@ class CarLogWriterOfflineDrainTest {
             writer.send("online-trigger")
 
             val lines = awaitUntil("收到 backlog 行 + 3 行离线 + 触发行") {
-                collector!!.carLogLines().takeIf { it.size >= 5 }
+                collector.carLogLines().takeIf { it.size >= 5 }
             }
 
             val backlogLine = lines.firstOrNull { it.contains("CarLog backlog=") }
@@ -193,7 +193,7 @@ class CarLogWriterOfflineDrainTest {
             writer.sendUnconditional("${CarCrashHandler.LOG_MARKER} crash-online-trigger", "E")
 
             val lines = awaitUntil("收到 2 行离线崩溃日志 + 1 行在线触发日志") {
-                collector!!.carLogLines().takeIf { it.size >= 3 }
+                collector.carLogLines().takeIf { it.size >= 3 }
             }
 
             assertTrue("crash-header 必须送达：$lines", lines.any { it.contains("crash-header") })

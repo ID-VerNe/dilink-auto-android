@@ -197,15 +197,6 @@ fun AdaptiveScrollColumn(
     )
 }
 
-/** 最小尺寸修饰符集合：用下界替代固定宽高，允许控件在大字号下自然扩展。 */
-object AdaptiveMinSize {
-    fun Modifier.minHeight(minHeight: Dp): Modifier = this.heightIn(min = minHeight)
-    fun Modifier.minWidth(minWidth: Dp, maxWidth: Dp = Dp.Unspecified): Modifier =
-        this.widthIn(min = minWidth, max = maxWidth)
-    fun Modifier.minSize(minWidth: Dp = Dp.Unspecified, minHeight: Dp = Dp.Unspecified): Modifier =
-        this.sizeIn(minWidth = minWidth, minHeight = minHeight)
-}
-
 /** 仅约束最小高度，允许内容在 200% 缩放下向下扩展。 */
 fun Modifier.adaptiveMinHeight(minHeight: Dp): Modifier = heightIn(min = minHeight)
 

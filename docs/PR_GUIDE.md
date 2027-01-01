@@ -85,7 +85,7 @@ git worktree add .worktrees/wt-<issue> -b <type>/<issue>-<slug> main
 
 1. 本机跑与 CI 对齐的完整六模块构建、单测与脚本门禁，确认不是靠开发机私有状态绿出来的：
    ```powershell
-   .\gradlew.bat :app-client:lintDebug :app-server:lintDebug :vd-server:lintDebug :protocol:lintDebug detekt spotlessCheck
+   .\gradlew.bat :app-client:lintDebug :app-server:lintDebug :vd-server:lintDebug :protocol:lintDebug detekt spotlessCheck checkDetektBaselineDrift checkAndroidLintBaselineDrift
    .\gradlew.bat :app-client:assembleDebug :app-client:testDebugUnitTest :vd-server:testDebugUnitTest :app-server:testDebugUnitTest :protocol-core:test :protocol:testDebugUnitTest :app-desktop:test
    # 涉及 scripts/ 或发版脚本时同步自查（与 CI build-and-test / script-tests 对齐，需已激活含 Pillow 的 .vnev）：
    python -m unittest discover -s scripts/tests -v
@@ -93,6 +93,13 @@ git worktree add .worktrees/wt-<issue> -b <type>/<issue>-<slug> main
    python scripts/test_release_scripts.py -v
    ```
    开发期可按需单跑目标模块，但开 PR 前须以完整六模块门禁对齐 CI。注意 `app-client` 与 `app-server` 已将 `UnusedResources` 设为 Android Lint error（PR #465），删除代码引用时需同步清理全部 `values*/strings.xml` 或无用资源，避免在 `lint` job 失败。
+   若本次 PR 修复了先前记入基线的 Detekt 或 Android Lint 告警，`checkDetektBaselineDrift` / `checkAndroidLintBaselineDrift` 会提示基线存在过期条目，此时需清理对应基线后再提交：
+   ```powershell
+   # 刷新 Detekt 基线（清理已解决的过期条目；请核对 git diff 确认未混入新增抑制）
+   .\gradlew.bat detektBaseline
+   # 清理 app-server / vd-server 的 lint-baseline.xml 中已解决的未匹配条目后复跑校验
+   .\gradlew.bat checkDetektBaselineDrift checkAndroidLintBaselineDrift
+   ```
 2. **本机红线先跑基线**：同一检查在未打补丁 base 上复跑一遍，确认是代码问题还是环境问题 —— 环境问题不进修复，但要在 PR 里写明。
 3. 确认分支基于最新 `main`，`git fetch origin main` 后无落后。
 4. 实车/桌面端行为变更必须附现场证据：日志关键行、复现命令输出或截图路径；仅靠单测不算行为已验证。

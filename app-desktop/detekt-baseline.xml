@@ -10,44 +10,22 @@
     <ID>CyclomaticComplexMethod:ConnectionSetupView.kt$@Composable internal fun ConnectionSetupView( initialHost: String, initialDevMode: Boolean, recentHosts: List&lt;String&gt;, onConnect: (host: String, devMode: Boolean) -&gt; Unit, onOpenDisplaySettings: () -&gt; Unit, modifier: Modifier = Modifier, probeHost: suspend (String) -&gt; ProbeResult = { PortReachabilityProbe.probe(it) }, initialProbeState: ConnectionProbeUiState = ConnectionProbeUiState.Idle, )</ID>
     <ID>CyclomaticComplexMethod:DesktopApp.kt$DesktopApp$private fun openSession()</ID>
     <ID>CyclomaticComplexMethod:DesktopWindow.kt$@Composable fun DesktopWindow(app: DesktopApp, onClose: () -&gt; Unit)</ID>
-    <ID>CyclomaticComplexMethod:MirrorStateViews.kt$@Composable private fun ConnectionStepsStrip( activeStep: Int, isActiveLoading: Boolean, )</ID>
     <ID>CyclomaticComplexMethod:SwingVideoView.kt$SwingVideoView$private fun tryDirectRasterCopy(source: BufferedImage, target: BufferedImage): Boolean</ID>
     <ID>CyclomaticComplexMethod:VideoDecodePipeline.kt$VideoDecodePipeline$private fun decodeLoop()</ID>
-    <ID>FunctionNaming:AppGridView.kt$@Composable fun AppGridView( apps: List&lt;AppEntry&gt;, onLaunch: (packageName: String) -&gt; Unit, modifier: Modifier = Modifier, )</ID>
     <ID>FunctionNaming:AppGridView.kt$@Composable private fun AppIcon(app: AppEntry)</ID>
     <ID>FunctionNaming:AppGridView.kt$@Composable private fun AppTile(app: AppEntry, onClick: () -&gt; Unit)</ID>
     <ID>FunctionNaming:ConnectionSetupView.kt$@Composable internal fun ConnectionSetupView( initialHost: String, initialDevMode: Boolean, recentHosts: List&lt;String&gt;, onConnect: (host: String, devMode: Boolean) -&gt; Unit, onOpenDisplaySettings: () -&gt; Unit, modifier: Modifier = Modifier, probeHost: suspend (String) -&gt; ProbeResult = { PortReachabilityProbe.probe(it) }, initialProbeState: ConnectionProbeUiState = ConnectionProbeUiState.Idle, )</ID>
     <ID>FunctionNaming:DesktopWindow.kt$@Composable fun DesktopWindow(app: DesktopApp, onClose: () -&gt; Unit)</ID>
-    <ID>FunctionNaming:DesktopWindow.kt$@Composable internal fun NavRail( view: DesktopView, onSelectView: (DesktopView) -&gt; Unit, onGoHome: () -&gt; Unit, onGoBack: () -&gt; Unit, onGoRecent: () -&gt; Unit, )</ID>
-    <ID>FunctionNaming:DesktopWindow.kt$@Composable private fun RailButton( label: String, onClick: () -&gt; Unit, selected: Boolean? = null, )</ID>
     <ID>FunctionNaming:KeepAwake.kt$KeepAwake.WindowsDriver.Kernel32$fun SetThreadExecutionState(esFlags: Int): Int</ID>
-    <ID>FunctionNaming:MirrorStateViews.kt$@Composable internal fun DisconnectRecoveryCard( phoneHost: String, reachedStreaming: Boolean, streamingDurationSeconds: Long?, error: String?, logNotice: String?, onReconnect: () -&gt; Unit, onOpenLog: () -&gt; Unit, onOpenDisplaySettings: () -&gt; Unit, modifier: Modifier = Modifier, )</ID>
-    <ID>FunctionNaming:MirrorStateViews.kt$@Composable internal fun SelfHealRecoveryCard( alert: DesktopApp.SelfHealAlert, logNotice: String?, onReconnect: () -&gt; Unit, onOpenLog: () -&gt; Unit, onContinueWatching: () -&gt; Unit, modifier: Modifier = Modifier, )</ID>
-    <ID>FunctionNaming:MirrorStateViews.kt$@Composable internal fun StagedLoadingView( phoneHost: String, sessionState: SessionState, firstFrameReceived: Boolean, sessionGeneration: Int?, modifier: Modifier = Modifier, )</ID>
-    <ID>FunctionNaming:MirrorStateViews.kt$@Composable private fun CardHeader( badgeGlyph: String, badgeAccent: Color, dotColor: Color, title: String, subtitle: String, liveRegionMode: LiveRegionMode? = null, liveRegionDescription: String? = null, )</ID>
-    <ID>FunctionNaming:MirrorStateViews.kt$@Composable private fun CardPrimaryButton(label: String, onClick: () -&gt; Unit)</ID>
-    <ID>FunctionNaming:MirrorStateViews.kt$@Composable private fun CardSecondaryButton(label: String, onClick: () -&gt; Unit)</ID>
-    <ID>FunctionNaming:MirrorStateViews.kt$@Composable private fun ConnectionStepsStrip( activeStep: Int, isActiveLoading: Boolean, )</ID>
-    <ID>FunctionNaming:MirrorStateViews.kt$@Composable private fun LogNoticeBanner(notice: String)</ID>
-    <ID>FunctionNaming:MirrorStateViews.kt$@Composable private fun MirrorCardBackdrop( modifier: Modifier = Modifier, content: @Composable () -&gt; Unit, )</ID>
-    <ID>FunctionNaming:MirrorStateViews.kt$@Composable private fun MirrorCardContainer(content: @Composable () -&gt; Unit)</ID>
-    <ID>FunctionNaming:UiPrimitives.kt$@Composable internal fun ActionButton( label: String, onClick: () -&gt; Unit, primary: Boolean = false, enabled: Boolean = true, modifier: Modifier = Modifier, )</ID>
     <ID>FunctionNaming:UiPrimitives.kt$@Composable internal fun Body(text: String, modifier: Modifier = Modifier)</ID>
     <ID>FunctionNaming:UiPrimitives.kt$@Composable internal fun CheckRow( label: String, checked: Boolean, onCheckedChange: (Boolean) -&gt; Unit, enabled: Boolean = true, )</ID>
-    <ID>FunctionNaming:UiPrimitives.kt$@Composable internal fun NumericTextField( value: String, onValueChange: (String) -&gt; Unit, maxDigits: Int = 3, modifier: Modifier = Modifier, )</ID>
-    <ID>FunctionNaming:UiPrimitives.kt$@Composable internal fun ScreenTitle(text: String, modifier: Modifier = Modifier)</ID>
     <ID>FunctionNaming:UiPrimitives.kt$@Composable internal fun ScrollableNavColumn( modifier: Modifier = Modifier, scrollState: ScrollState = rememberScrollState(), contentPadding: PaddingValues = PaddingValues(0.dp), verticalArrangement: Arrangement.Vertical = Arrangement.Top, horizontalAlignment: Alignment.Horizontal = Alignment.Start, content: @Composable ColumnScope.() -&gt; Unit, )</ID>
-    <ID>FunctionNaming:UiPrimitives.kt$@Composable internal fun SectionTitle(text: String, modifier: Modifier = Modifier)</ID>
-    <ID>FunctionNaming:UiPrimitives.kt$@Composable internal fun TextInputField( value: String, onValueChange: (String) -&gt; Unit, placeholder: String = "", isError: Boolean = false, modifier: Modifier = Modifier, )</ID>
-    <ID>FunctionNaming:UiPrimitives.kt$@Composable internal fun ToggleSwitch( checked: Boolean, onCheckedChange: (Boolean) -&gt; Unit, enabled: Boolean = true, modifier: Modifier = Modifier, )</ID>
     <ID>ImplicitDefaultLocale:SwingVideoViewTest.kt$SwingVideoViewTest$String.format( "1080p TYPE_3BYTE_BGR (%d frames): baseline=%.3f ms/frame, tripleBuffer=%.3f ms/frame, speedup=%.2fx", measuredFrames, baselineMsPerFrame, tripleMsPerFrame, baselineMsPerFrame / tripleMsPerFrame.coerceAtLeast(1e-6), )</ID>
     <ID>LongMethod:AdbDeployer.kt$AdbDeployer$suspend fun deploy( config: DesktopConfig, adbPort: Int, jarPath: String, expectedSha256: String, localJarFile: java.io.File? = null, phoneVdWidth: Int = 0, phoneVdHeight: Int = 0, carHost: String = VdDeployArgs.CAR_HOST_ANY, allowedPackages: Collection&lt;String&gt; = emptyList(), authToken: String = "", lifecycleTokenHex: String? = null, log: (String) -&gt; Unit, ): Boolean</ID>
     <ID>LongMethod:ConnectionSetupRenderTest.kt$ConnectionSetupRenderTest$@Test fun renderConnectionSetupAndDisplaySettings_succeeds()</ID>
     <ID>LongMethod:ConnectionSetupView.kt$@Composable internal fun ConnectionSetupView( initialHost: String, initialDevMode: Boolean, recentHosts: List&lt;String&gt;, onConnect: (host: String, devMode: Boolean) -&gt; Unit, onOpenDisplaySettings: () -&gt; Unit, modifier: Modifier = Modifier, probeHost: suspend (String) -&gt; ProbeResult = { PortReachabilityProbe.probe(it) }, initialProbeState: ConnectionProbeUiState = ConnectionProbeUiState.Idle, )</ID>
     <ID>LongMethod:DesktopApp.kt$DesktopApp$private fun openSession()</ID>
     <ID>LongMethod:DesktopWindow.kt$@Composable fun DesktopWindow(app: DesktopApp, onClose: () -&gt; Unit)</ID>
-    <ID>LongMethod:MirrorStateViews.kt$@Composable private fun CardHeader( badgeGlyph: String, badgeAccent: Color, dotColor: Color, title: String, subtitle: String, liveRegionMode: LiveRegionMode? = null, liveRegionDescription: String? = null, )</ID>
-    <ID>LongMethod:MirrorStateViews.kt$@Composable private fun ConnectionStepsStrip( activeStep: Int, isActiveLoading: Boolean, )</ID>
     <ID>LongMethod:UiPrimitivesTest.kt$UiPrimitivesTest$@Test fun `NumericTextField 在 Compose 场景中按 Tab 将焦点移至下一个勾选行并渲染纯白焦点环`()</ID>
     <ID>LongMethod:VideoDecodePipeline.kt$VideoDecodePipeline$private fun decodeLoop()</ID>
     <ID>LongParameterList:AdbDeploy.kt$AdbDeploy$( config: DesktopConfig, jarPath: String = VdDeploy.JAR_PATH, phoneVdWidth: Int = 0, phoneVdHeight: Int = 0, expectedSha256: String? = null, carHost: String = VdDeployArgs.CAR_HOST_ANY, allowedPackages: Collection&lt;String&gt; = emptyList(), authToken: String? = null, lifecycleTokenHex: String? = null, )</ID>
@@ -57,15 +35,11 @@
     <ID>LongParameterList:DesktopAppTest.kt$DesktopAppTest$( controlPort: Int, logLines: MutableList&lt;String&gt;? = null, videoPort: Int = freePort(), inputPort: Int = freePort(), settings: DesktopSettings = DesktopSettings(), logFile: File? = null, openFileWithOs: (File) -&gt; Boolean = { false }, phoneHost: String = "127.0.0.1", adbDeployer: AdbDeployer = AdbDeployer(), )</ID>
     <ID>LongParameterList:DesktopAppTest.kt$NoShizukuPhone$( scope: CoroutineScope, private val adbPort: Int = Ports.ADB_PORT, private val vdServerJarPath: String = VdDeploy.JAR_PATH, private val vdServerJarSha256: String = "0123456789abcdef".repeat(4), private val vdWidth: Int = 0, private val vdHeight: Int = 0, private val lifecycleToken: String = VdLifecycle.encodeAuthTokenHex(VdLifecycle.generateAuthToken()), )</ID>
     <ID>LongParameterList:DesktopConnectionServiceTest.kt$FakePhone$( private val scope: CoroutineScope, private val controlPort: Int, private val videoPort: Int, private val inputPort: Int, private val acceptHandshake: Boolean = true, /** 握手响应里回告的连接方式；SHIZUKU 由手机自部署，其余由桌面端部署（Phase 5c）。 */ private val connectionMethod: Byte = CONNECTION_METHOD_SHIZUKU, private val adbPort: Int = Ports.ADB_PORT, private val vdServerJarPath: String = VdDeploy.JAR_PATH, private val vdServerJarSha256: String = "0123456789abcdef".repeat(4), private val sessionAuthToken: String = VdSessionAuth.newAuthToken(), private val lifecycleToken: String = VdLifecycle.encodeAuthTokenHex(VdLifecycle.generateAuthToken()), )</ID>
-    <ID>LongParameterList:MirrorStateViews.kt$( alert: DesktopApp.SelfHealAlert, logNotice: String?, onReconnect: () -&gt; Unit, onOpenLog: () -&gt; Unit, onContinueWatching: () -&gt; Unit, modifier: Modifier = Modifier, )</ID>
-    <ID>LongParameterList:MirrorStateViews.kt$( badgeGlyph: String, badgeAccent: Color, dotColor: Color, title: String, subtitle: String, liveRegionMode: LiveRegionMode? = null, liveRegionDescription: String? = null, )</ID>
-    <ID>LongParameterList:MirrorStateViews.kt$( phoneHost: String, reachedStreaming: Boolean, streamingDurationSeconds: Long?, error: String?, logNotice: String?, onReconnect: () -&gt; Unit, onOpenLog: () -&gt; Unit, onOpenDisplaySettings: () -&gt; Unit, modifier: Modifier = Modifier, )</ID>
     <ID>LongParameterList:UiPrimitives.kt$( modifier: Modifier = Modifier, scrollState: ScrollState = rememberScrollState(), contentPadding: PaddingValues = PaddingValues(0.dp), verticalArrangement: Arrangement.Vertical = Arrangement.Top, horizontalAlignment: Alignment.Horizontal = Alignment.Start, content: @Composable ColumnScope.() -&gt; Unit, )</ID>
     <ID>LoopWithTooManyJumpStatements:JsonConfig.kt$JsonConfig.Parser$while</ID>
     <ID>LoopWithTooManyJumpStatements:VideoDecodePipeline.kt$VideoDecodePipeline$while</ID>
     <ID>LoopWithTooManyJumpStatements:VideoDecodePipelineSmokeTest.kt$VideoDecodePipelineSmokeTest$while</ID>
     <ID>MagicNumber:DesktopApp.kt$DesktopApp$1_000_000_000L</ID>
-    <ID>MagicNumber:DesktopConnectionService.kt$DesktopConnectionService$1000</ID>
     <ID>MagicNumber:FrameDumper.kt$FrameDumper$96L</ID>
     <ID>MagicNumber:HostValidator.kt$HostValidator$255</ID>
     <ID>MagicNumber:HostValidator.kt$HostValidator$3</ID>
@@ -106,8 +80,6 @@
     <ID>MagicNumber:VideoStreamPipe.kt$VideoStreamPipe.&lt;no name provided&gt;$0xFF</ID>
     <ID>MatchingDeclarationName:ConnectionSetupView.kt$ConnectionProbeUiState</ID>
     <ID>MatchingDeclarationName:DesktopMain.kt$StartupPlan</ID>
-    <ID>MatchingDeclarationName:DesktopWindow.kt$DesktopView</ID>
-    <ID>MatchingDeclarationName:DisplaySettings.kt$DisplayPanelState</ID>
     <ID>MaxLineLength:AdbDeployTest.kt$AdbDeployTest$val plan = AdbDeploy.plan(config(width = 1280, height = 720), phoneVdWidth = -1, phoneVdHeight = -1, authToken = testAuthToken)</ID>
     <ID>MaxLineLength:AdbDeployTest.kt$AdbDeployTest$val plan = AdbDeploy.plan(config(width = 1280, height = 720), phoneVdWidth = 0, phoneVdHeight = 0, authToken = testAuthToken)</ID>
     <ID>MaxLineLength:AdbDeployTest.kt$AdbDeployTest$val plan = AdbDeploy.plan(config(width = 1280, height = 720), phoneVdWidth = 3192, phoneVdHeight = 1794, authToken = testAuthToken)</ID>
@@ -123,7 +95,6 @@
     <ID>MaxLineLength:LiveRegionSemanticsTest.kt$LiveRegionSemanticsTest$assertTrue("SelfHealRecoveryCard 必须声明 LiveRegionMode.Assertive", selfHealCard.contains("LiveRegionMode.Assertive"))</ID>
     <ID>MaxLineLength:LiveRegionSemanticsTest.kt$LiveRegionSemanticsTest$val disconnectCard = viewsSrc.substringAfter("internal fun DisconnectRecoveryCard").substringBefore("internal fun SelfHealRecoveryCard")</ID>
     <ID>MaxLineLength:LiveRegionSemanticsTest.kt$LiveRegionSemanticsTest$val loadingView = viewsSrc.substringAfter("internal fun StagedLoadingView").substringBefore("internal fun DisconnectRecoveryCard")</ID>
-    <ID>MaxLineLength:LiveRegionSemanticsTest.kt$LiveRegionSemanticsTest$val selfHealCard = viewsSrc.substringAfter("internal fun SelfHealRecoveryCard").substringBefore("private fun MirrorCardBackdrop")</ID>
     <ID>MaxLineLength:SwingVideoViewTest.kt$SwingVideoViewTest$"三缓冲直接拷贝 (${"%.3f".format(tripleMsPerFrame)} ms/frame) 应快于基线双 Graphics2D blit (${"%.3f".format(baselineMsPerFrame)} ms/frame)"</ID>
     <ID>MaxLineLength:UiPrimitives.kt$BasicText(text, style = TextStyle(color = Palette.TextDim, fontSize = 12.sp, lineHeight = 18.sp), modifier = modifier)</ID>
     <ID>NestedBlockDepth:DesktopConnectionServiceTest.kt$FakePhone$private suspend fun awaitConnection(server: ServerSocketChannel): SocketChannel?</ID>
@@ -137,11 +108,8 @@
     <ID>NewLineAtEndOfFile:VideoStreamPipeTest.kt$com.dilinkauto.desktop.video.VideoStreamPipeTest.kt</ID>
     <ID>ReturnCount:AdbDeployer.kt$AdbDeployer$suspend fun deploy( config: DesktopConfig, adbPort: Int, jarPath: String, expectedSha256: String, localJarFile: java.io.File? = null, phoneVdWidth: Int = 0, phoneVdHeight: Int = 0, carHost: String = VdDeployArgs.CAR_HOST_ANY, allowedPackages: Collection&lt;String&gt; = emptyList(), authToken: String = "", lifecycleTokenHex: String? = null, log: (String) -&gt; Unit, ): Boolean</ID>
     <ID>ReturnCount:AppIconStore.kt$AppIconStore$fun put(packageName: String, png: ByteArray): BufferedImage?</ID>
-    <ID>ReturnCount:AppIconStore.kt$AppIconStore.Companion$fun decodePng(png: ByteArray): BufferedImage?</ID>
-    <ID>ReturnCount:AppIconStore.kt$AppIconStore.Companion$private fun readHeader(png: ByteArray): Pair&lt;Int, Int&gt;?</ID>
     <ID>ReturnCount:DesktopApp.kt$DesktopApp$private fun &lt;T&gt; runOnEdt(block: () -&gt; T): T</ID>
     <ID>ReturnCount:DesktopApp.kt$DesktopApp.Companion$private fun openFileWithDesktop(file: File): Boolean</ID>
-    <ID>ReturnCount:DesktopAppTest.kt$NoShizukuPhone$private suspend fun awaitAccept(): SocketChannel?</ID>
     <ID>ReturnCount:DesktopConnectionServiceTest.kt$FakePhone$private suspend fun awaitConnection(server: ServerSocketChannel): SocketChannel?</ID>
     <ID>ReturnCount:DesktopSettings.kt$DesktopSettings.Companion$internal fun parseRecentHosts(raw: Any?): List&lt;String&gt;</ID>
     <ID>ReturnCount:DesktopSettingsStore.kt$DesktopSettingsStore$fun load(onError: (String) -&gt; Unit = {}): DesktopSettings</ID>
@@ -158,8 +126,6 @@
     <ID>ReturnCount:VideoStreamPipe.kt$VideoStreamPipe$fun write(data: ByteArray): Boolean</ID>
     <ID>ReturnCount:VideoStreamPipe.kt$VideoStreamPipe.&lt;no name provided&gt;$override fun read(b: ByteArray, off: Int, len: Int): Int</ID>
     <ID>ReturnCount:VideoStreamPipe.kt$VideoStreamPipe.&lt;no name provided&gt;$private fun ensureCurrent(): Boolean</ID>
-    <ID>SwallowedException:DesktopConnectionService.kt$DesktopConnectionService$e: TimeoutCancellationException</ID>
-    <ID>ThrowsCount:DesktopConnectionService.kt$DesktopConnectionService$suspend fun runSession()</ID>
     <ID>ThrowsCount:JsonConfig.kt$JsonConfig.Parser$private fun parseEscape(): Char</ID>
     <ID>ThrowsCount:JsonConfig.kt$JsonConfig.Parser$private fun parseNumber(): Any</ID>
     <ID>TooGenericExceptionCaught:AdbDeployer.kt$AdbDeployer$e: Exception</ID>

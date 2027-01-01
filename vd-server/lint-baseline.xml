@@ -233,17 +233,6 @@
     </issue>
 
     <issue
-        id="PrivateApi"
-        message="Accessing internal APIs via reflection is not supported and may not work on all devices or in the future"
-        errorLine1="            val cbClass = Class.forName(&quot;android.hardware.display.IVirtualDisplayCallback&quot;)"
-        errorLine2="                          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/java/com/dilinkauto/vdserver/VirtualDisplayCreator.kt"
-            line="144"
-            column="27"/>
-    </issue>
-
-    <issue
         id="SdCardPath"
         message="Do not hardcode &quot;/sdcard/&quot;; use `Environment.getExternalStorageDirectory().getPath()` instead"
         errorLine1="    const val MARKER_PATH = &quot;/sdcard/DiLinkAuto/diag_pts&quot;"
@@ -261,7 +250,7 @@
         errorLine2="                            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/java/com/dilinkauto/vdserver/AudioPipeline.kt"
-            line="251"
+            line="243"
             column="29"/>
     </issue>
 

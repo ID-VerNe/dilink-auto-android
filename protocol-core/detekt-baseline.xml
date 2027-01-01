@@ -4,7 +4,6 @@
   <CurrentIssues>
     <ID>ComplexCondition:VdDeploy.kt$VdDeploy$trimmed.contains("..") || trimmed.contains('\u0000') || trimmed.contains('\n') || trimmed.contains('\r')</ID>
     <ID>CyclomaticComplexMethod:Connection.kt$Connection$fun start( enableHeartbeat: Boolean = true, heartbeatIntervalMs: Long = HEARTBEAT_INTERVAL_MS, heartbeatTimeoutMs: Long = HEARTBEAT_TIMEOUT_MS, writeTimeoutMs: Long = this.writeTimeoutMs, )</ID>
-    <ID>CyclomaticComplexMethod:TouchSequenceTest.kt$TouchSequenceTest.PipelineServerTouchStateMachine$fun injectTouch(action: Int, ptr: Int, x: Int, y: Int, pressure: Float, now: Long): Boolean</ID>
     <ID>LongMethod:Connection.kt$Connection$fun start( enableHeartbeat: Boolean = true, heartbeatIntervalMs: Long = HEARTBEAT_INTERVAL_MS, heartbeatTimeoutMs: Long = HEARTBEAT_TIMEOUT_MS, writeTimeoutMs: Long = this.writeTimeoutMs, )</ID>
     <ID>LongParameterList:TouchSequenceTest.kt$TouchSequenceTest.PipelineServerTouchStateMachine$(action: Int, ptr: Int, x: Int, y: Int, pressure: Float, now: Long)</ID>
     <ID>LongParameterList:VdDeploy.kt$VdDeploy$( jarPath: String, logPath: String, args: String, background: Boolean, expectedSha256: String? = null, authToken: String? = null, lifecycleTokenHex: String? = null, )</ID>
@@ -30,13 +29,9 @@
     <ID>MagicNumber:CityFormat.kt$CityFormat$3</ID>
     <ID>MagicNumber:CityFormat.kt$CityFormat$6_371_000.0</ID>
     <ID>MagicNumber:ClockFormat.kt$ClockFormat$60_000L</ID>
-    <ID>MagicNumber:Connection.kt$Connection$0xFF</ID>
     <ID>MagicNumber:Connection.kt$Connection$100</ID>
     <ID>MagicNumber:Connection.kt$Connection$5</ID>
     <ID>MagicNumber:Connection.kt$Connection$60</ID>
-    <ID>MagicNumber:ConnectionFactory.kt$ConnectionFactory$100</ID>
-    <ID>MagicNumber:ConnectionFactory.kt$ConnectionFactory$50</ID>
-    <ID>MagicNumber:ConnectionFactory.kt$ConnectionFactory$500L</ID>
     <ID>MagicNumber:FrameCodec.kt$FrameCodec$16</ID>
     <ID>MagicNumber:FrameCodec.kt$FrameCodec$24</ID>
     <ID>MagicNumber:FrameCodec.kt$FrameCodec$3</ID>
@@ -85,9 +80,7 @@
     <ID>MagicNumber:Messages.kt$TouchMoveBatch.Companion$0xFF</ID>
     <ID>MagicNumber:Messages.kt$TouchMoveBatch.Companion$4</ID>
     <ID>MagicNumber:Messages.kt$TouchMoveBatch.Companion$8</ID>
-    <ID>MagicNumber:NioReader.kt$NioReader$100</ID>
     <ID>MagicNumber:NioReader.kt$NioReader$4</ID>
-    <ID>MagicNumber:NioWriter.kt$NioWriter$1_000_000</ID>
     <ID>MagicNumber:PhoneScreenState.kt$PhoneScreenState$0xFF</ID>
     <ID>MagicNumber:RecentsParser.kt$RecentsParser$4</ID>
     <ID>MagicNumber:SettingsFormat.kt$SettingsFormat$10</ID>
@@ -122,7 +115,6 @@
     <ID>MagicNumber:VdSessionAuth.kt$VdSessionAuth$0xFF</ID>
     <ID>MagicNumber:VdSessionAuth.kt$VdSessionAuth$0xFFFF</ID>
     <ID>MagicNumber:VdSessionAuth.kt$VdSessionAuth$4</ID>
-    <ID>MagicNumber:VdSessionAuth.kt$VdSessionAuth$5</ID>
     <ID>MagicNumber:VideoConfig.kt$VideoConfig$0.52f</ID>
     <ID>MagicNumber:VideoConfig.kt$VideoConfig$120</ID>
     <ID>MagicNumber:VideoConfig.kt$VideoConfig$160f</ID>
@@ -139,8 +131,6 @@
     <ID>MagicNumber:WeatherParser.kt$WeatherParser$200</ID>
     <ID>MaxLineLength:AudioPayloadTest.kt$AudioPayloadTest$assertEquals(aac.size, AudioPayload.decodeFrame(AudioPayload.encodeFrame(AudioPayload.Frame(0L, aac))).data.size)</ID>
     <ID>MaxLineLength:Connection.kt$Connection$"Write timed out: $remaining bytes remaining, send buffer full for ${now - lastProgressAt}ms (timeout=${activeWriteTimeoutMs}ms)"</ID>
-    <ID>MaxLineLength:Connection.kt$Connection$disconnectReason = "frame handler (ch=${frame.channel}, type=0x${Integer.toHexString(frame.messageType.toInt() and 0xFF)}): ${e.javaClass.simpleName}: ${e.message}"</ID>
-    <ID>MaxLineLength:Connection.kt$Connection$log("Connection started: sendBuf=$actualSendBuf recvBuf=$actualRecvBuf tcpNoDelay=${channel.socket().tcpNoDelay} heartbeat=$enableHeartbeat writeTimeout=${activeWriteTimeoutMs}ms")</ID>
     <ID>MaxLineLength:Connection.kt$Connection$log("writer: frame #$writeCount ch=${frame.channel} size=${frame.payload.size} stalls=$writeStallCount")</ID>
     <ID>MaxLineLength:Connection.kt$Connection$val relevant = trace.drop(2).take(5).joinToString(" &lt;- ") { "${it.className.substringAfterLast('.')}:${it.methodName}:${it.lineNumber}" }</ID>
     <ID>MaxLineLength:ConnectionBackpressureTest.kt$ConnectionBackpressureTest$assertTrue("pendingSends must be bounded by QUEUE_CAPACITY", clientConn.pendingSends &lt;= Connection.QUEUE_CAPACITY)</ID>
@@ -153,7 +143,6 @@
     <ID>MaxLineLength:MessageType.kt$InputMsg$/** Batched MOVE: N pointers in one message. Payload: count(1) + N * (pointerId(4) + x(4) + y(4) + pressure(4) + timestamp(8)) */</ID>
     <ID>MaxLineLength:Messages.kt$HandshakeRequest$val</ID>
     <ID>MaxLineLength:MessagesTest.kt$MessagesTest$AppInfo("com.example.app1", "App One", AppCategory.MUSIC, iconPng = byteArrayOf(10, 20), iconHash = "hash1")</ID>
-    <ID>MaxLineLength:NioReader.kt$NioReader$PlatformLog.d("NioReader", "no data #$noDataCount: needed=$needed remaining=${buf.remaining()} capacity=${buf.capacity()}")</ID>
     <ID>MaxLineLength:NioReaderTest.kt$NioReaderTest$// If shrink didn't flip, remaining() is 128KB of zeros, so readIntBlocking returns 0 instead of reading channel</ID>
     <ID>MaxLineLength:RecentsParserTest.kt$RecentsParserTest$RecentTask(3000, "com.google.android.apps.nexuslauncher/.NexusLauncherActivity", "com.google.android.apps.nexuslauncher")</ID>
     <ID>MaxLineLength:RecentsParserTest.kt$RecentsParserTest$RecentTask(3000, "com.meizu.flyme.launcher/com.android.launcher3.uioverrides.QuickstepLauncher", "com.meizu.flyme.launcher", hasTask = false)</ID>
@@ -166,10 +155,8 @@
     <ID>MaxLineLength:VdDeployConstantsTest.kt$VdDeployConstantsTest$assertFalse("不得再出现 `cat pid &gt; 哨兵`（非原子）", cmd.contains("cat ${VdDeploy.PID_PATH} &gt; ${VdDeploy.STOP_REQUEST_PATH}"))</ID>
     <ID>MaxLineLength:VdSessionAuth.kt$VdSessionAuth$throw IOException("vd-server rejected auth handshake (unexpected ack=0x${Integer.toHexString(ack.toInt() and 0xFF)})")</ID>
     <ID>NestedBlockDepth:H264NalParser.kt$H264NalParser$fun isKeyFrame(data: ByteArray): Boolean</ID>
-    <ID>NestedBlockDepth:NioWriter.kt$NioWriter$@JvmStatic fun writeAll(channel: SocketChannel, bufs: Array&lt;ByteBuffer&gt;, timeoutNs: Long)</ID>
     <ID>NewLineAtEndOfFile:DimAlign.kt$com.dilinkauto.protocol.DimAlign.kt</ID>
     <ID>NewLineAtEndOfFile:DimAlignTest.kt$com.dilinkauto.protocol.DimAlignTest.kt</ID>
-    <ID>NewLineAtEndOfFile:DisplayPowerCodecTest.kt$com.dilinkauto.protocol.DisplayPowerCodecTest.kt</ID>
     <ID>NewLineAtEndOfFile:H264NalParser.kt$com.dilinkauto.protocol.H264NalParser.kt</ID>
     <ID>NewLineAtEndOfFile:H264NalParserTest.kt$com.dilinkauto.protocol.H264NalParserTest.kt</ID>
     <ID>NewLineAtEndOfFile:LogLine.kt$com.dilinkauto.protocol.LogLine.kt</ID>
@@ -178,7 +165,6 @@
     <ID>NewLineAtEndOfFile:Ports.kt$com.dilinkauto.protocol.Ports.kt</ID>
     <ID>NewLineAtEndOfFile:TestSockets.kt$com.dilinkauto.protocol.TestSockets.kt</ID>
     <ID>NewLineAtEndOfFile:TextInput.kt$com.dilinkauto.protocol.TextInput.kt</ID>
-    <ID>NewLineAtEndOfFile:TextInputCodecTest.kt$com.dilinkauto.protocol.TextInputCodecTest.kt</ID>
     <ID>NewLineAtEndOfFile:ThreadPriority.kt$com.dilinkauto.protocol.ThreadPriority.kt</ID>
     <ID>ReturnCount:AltitudeFormat.kt$AltitudeFormat$fun acceptVerticalAccuracy(hasVerticalAccuracy: Boolean, vAccMeters: Float): Boolean</ID>
     <ID>ReturnCount:AltitudeFormat.kt$AltitudeFormat$fun bootstrapReady(samples: List&lt;Double&gt;): Boolean</ID>
@@ -192,24 +178,19 @@
     <ID>ReturnCount:CityFormat.kt$CityFormat$fun redactUrlForLog(rawUrl: String): String</ID>
     <ID>ReturnCount:CityFormat.kt$CityFormat$private fun com.google.gson.JsonElement?.asOptionalString(): String?</ID>
     <ID>ReturnCount:ComposeDecision.kt$ComposeDecision$fun decide( hasNewFrame: Boolean, nowNanos: Long, lastComposeNanos: Long, keepAliveIntervalNanos: Long, ): Action</ID>
-    <ID>ReturnCount:Connection.kt$Connection$fun sendFrame(frame: FrameCodec.Frame): Boolean</ID>
+    <ID>ReturnCount:Connection.kt$Connection$@kotlin.OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class) fun sendFrame(frame: FrameCodec.Frame): Boolean</ID>
     <ID>ReturnCount:ContentBlackHealTracker.kt$ContentBlackHealTracker$fun onAliveBlackFrame(nowMs: Long): Boolean</ID>
     <ID>ReturnCount:DecodeLivenessTracker.kt$DecodeLivenessTracker$@Synchronized fun isAlive(count: Long, nowMs: Long): Boolean</ID>
     <ID>ReturnCount:FrameCodecWriteTimeoutTest.kt$FrameCodecWriteTimeoutTest.ScriptedChannel$override fun write(src: ByteBuffer): Int</ID>
     <ID>ReturnCount:FrameCodecWriteTimeoutTest.kt$FrameCodecWriteTimeoutTest.ScriptedChannel$override fun write(srcs: Array&lt;out ByteBuffer&gt;, offset: Int, length: Int): Long</ID>
     <ID>ReturnCount:FrameRateBudget.kt$FrameRateBudget$fun capFor(decodeMs: Double?): Cap?</ID>
     <ID>ReturnCount:Messages.kt$private fun ByteBuffer.readShortLengthPrefixedOrEmpty(): String</ID>
-    <ID>ReturnCount:NioReader.kt$NioReader$private fun checkStallDeadline(needed: Int)</ID>
-    <ID>ReturnCount:NioReader.kt$NioReader$private fun fillOrEofBlocking(needed: Int): Boolean</ID>
-    <ID>ReturnCount:NioReader.kt$NioReader$private suspend fun fillOrEof(needed: Int): Boolean</ID>
     <ID>ReturnCount:ShellVerdict.kt$ShellVerdict$fun succeeded(stdout: String?, stderr: String?): Boolean</ID>
     <ID>ReturnCount:TouchSequenceTest.kt$TouchSequenceTest.PipelineServerTouchStateMachine$fun injectTouch(action: Int, ptr: Int, x: Int, y: Int, pressure: Float, now: Long): Boolean</ID>
     <ID>ReturnCount:VdDeploy.kt$VdDeploy$fun isValidJarPath(path: String): Boolean</ID>
     <ID>ReturnCount:VdDeploySequence.kt$suspend fun vdAwaitExit( executor: VdDeployExecutor, timeoutMs: Long = VdDeploySequence.EXIT_WAIT_TIMEOUT_MS, pollMs: Long = VdDeploySequence.EXIT_WAIT_POLL_MS, confirmations: Int = VdDeploySequence.EXIT_CONFIRMATIONS, now: () -&gt; Long = System::currentTimeMillis, sleep: suspend (Long) -&gt; Unit = { delay(it) }, ): Boolean</ID>
     <ID>ReturnCount:VdLifecycle.kt$VdLifecycle$fun decodeAuthTokenHex(hex: String?): ByteArray?</ID>
     <ID>ReturnCount:VdSessionAuth.kt$VdSessionAuth$fun readAndVerifyServerHandshake( channel: SocketChannel, expectedToken: String?, timeoutMs: Long = DEFAULT_HANDSHAKE_TIMEOUT_MS, isRunning: () -&gt; Boolean = { true }, ): Boolean</ID>
-    <ID>ReturnCount:VdSessionAuth.kt$VdSessionAuth$private fun readFullyNonBlocking( channel: SocketChannel, buf: ByteBuffer, deadlineMs: Long, isRunning: () -&gt; Boolean, ): Boolean</ID>
-    <ID>ReturnCount:VdSessionAuth.kt$VdSessionAuth$private fun writeFullyNonBlocking( channel: SocketChannel, buf: ByteBuffer, deadlineMs: Long, isRunning: () -&gt; Boolean, ): Boolean</ID>
     <ID>ReturnCount:WeatherFormat.kt$WeatherFormat$fun parseRetryAfterMs(header: String?): Long?</ID>
     <ID>ReturnCount:WeatherParser.kt$WeatherParser$fun parse(json: String): WeatherData?</ID>
     <ID>SwallowedException:AdversarialDecodingTest.kt$AdversarialDecodingTest$e: IllegalArgumentException</ID>
@@ -227,10 +208,8 @@
     <ID>SwallowedException:MessagesTest.kt$MessagesTest$e: NegativeArraySizeException</ID>
     <ID>SwallowedException:MessagesTest.kt$MessagesTest$e: ProtocolDecodeException</ID>
     <ID>ThrowsCount:AudioPayload.kt$AudioPayload$fun decodeConfig(data: ByteArray): Config</ID>
-    <ID>ThrowsCount:Connection.kt$Connection$fun sendFrame(frame: FrameCodec.Frame): Boolean</ID>
-    <ID>ThrowsCount:Connection.kt$Connection$fun start( enableHeartbeat: Boolean = true, heartbeatIntervalMs: Long = HEARTBEAT_INTERVAL_MS, heartbeatTimeoutMs: Long = HEARTBEAT_TIMEOUT_MS, writeTimeoutMs: Long = this.writeTimeoutMs, )</ID>
+    <ID>ThrowsCount:Connection.kt$Connection$@kotlin.OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class) fun sendFrame(frame: FrameCodec.Frame): Boolean</ID>
     <ID>ThrowsCount:Messages.kt$MediaActionMessage.Companion$fun decode(data: ByteArray): MediaActionMessage</ID>
-    <ID>ThrowsCount:VdSessionAuth.kt$VdSessionAuth$suspend fun writeClientHandshakeAndAwaitAck( channel: SocketChannel, token: String, timeoutMs: Long = DEFAULT_HANDSHAKE_TIMEOUT_MS, )</ID>
     <ID>TooGenericExceptionCaught:Connection.kt$Connection$e: Throwable</ID>
     <ID>TooGenericExceptionCaught:Connection.kt$Connection$t: Throwable</ID>
     <ID>TooGenericExceptionCaught:ConnectionFactory.kt$ConnectionFactory$e: Exception</ID>
@@ -244,15 +223,6 @@
     <ID>UseRequire:Messages.kt$MediaActionMessage$throw IllegalArgumentException("positionMs is only valid for MediaAction.SEEK, got $action")</ID>
     <ID>VariableNaming:ClockFormatTest.kt$ClockFormatTest$val e18_05 = epochMillis(ZonedDateTime.of(2024, 3, 10, 18, 5, 0, 0, utc))</ID>
     <ID>WildcardImport:AdversarialDecodingTest.kt$import org.junit.Assert.*</ID>
-    <ID>WildcardImport:AdversarialM1ChallengeTest.kt$import kotlinx.coroutines.*</ID>
-    <ID>WildcardImport:AdversarialM1ChallengeTest.kt$import org.junit.Assert.*</ID>
     <ID>WildcardImport:ConnectionKeepAlive.kt$import kotlinx.coroutines.*</ID>
-    <ID>WildcardImport:ConnectionKeepAliveTest.kt$import kotlinx.coroutines.*</ID>
-    <ID>WildcardImport:ConnectionStressTest.kt$import kotlinx.coroutines.*</ID>
-    <ID>WildcardImport:ConnectionStressTest.kt$import org.junit.Assert.*</ID>
-    <ID>WildcardImport:ConnectionTest.kt$import kotlinx.coroutines.*</ID>
-    <ID>WildcardImport:ConnectionTest.kt$import org.junit.Assert.*</ID>
-    <ID>WildcardImport:MessagesTest.kt$import org.junit.Assert.*</ID>
-    <ID>WildcardImport:TouchSequenceTest.kt$import org.junit.Assert.*</ID>
   </CurrentIssues>
 </SmellBaseline>

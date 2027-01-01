@@ -47,7 +47,7 @@ class ShizukuManagerStdinContractTest {
         val stageJarBody = source.substringAfter("fun stageJarFile(")
         assertTrue(
             "stageJarFile 必须在 waitForWithDeadline 之前显式关闭 stdin PFD（issue #523）",
-            Regex("""stdinFd\?\.close\(\)\s*\n\s*stdinFd = null\s*\n\s*completed = waitForWithDeadline""")
+            Regex("""stdinFd\.close\(\)\s*\n\s*stdinFd = null\s*\n\s*completed = waitForWithDeadline""")
                 .containsMatchIn(stageJarBody),
         )
         val copyToFileBody = source

@@ -196,7 +196,7 @@ Car-side icon cache that decodes and resizes icons once, then serves them instan
 - `get(packageName, sizePx)`: Full decode+resize path (used by NavBar for few icons). Returns `Bitmap` at requested pixel size. Does not pollute the grid-size `prepared` cache.
 - `evict(packageName)`: Removes cached data for uninstalled apps.
 - `clear()`: Clears all in-memory and on-disk icon caches. Called on disconnect — the phone resends icons on the next `APP_LIST`, so retaining them across sessions just wastes ~5-9MB of heap on a 4GB device and grows the eMMC cache unbounded.
-- The APP_LIST path in `CarConnectionService` bounds what reaches this cache at all: a per-icon byte cap (`MAX_ICON_PNG_BYTES`, 1MB) plus an `inJustDecodeBounds` dimension cap (`MAX_ICON_DIMENSION`, 512px) so a decompression bomb never reaches `BitmapFactory`, and an aggregate `MAX_APP_LIST_ICON_BYTES` budget (64MB, checked by the pure `iconBudgetAccepts`) so one APP_LIST cannot pin hundreds of MB of source PNGs on a 4GB head unit (audit S-M5).
+- The APP_LIST path in `CarConnectionService` bounds what reaches this cache at all: a per-icon byte cap (`MAX_ICON_BYTES`, 1MB) plus an `inJustDecodeBounds` dimension cap (`MAX_ICON_DIM`, 512px) so a decompression bomb never reaches `BitmapFactory`, and an aggregate `MAX_APP_LIST_ICON_BYTES` budget (64MB, checked by the pure `iconBudgetAccepts`) so one APP_LIST cannot pin hundreds of MB of source PNGs on a 4GB head unit (audit S-M5).
 
 ### ServerApp
 
