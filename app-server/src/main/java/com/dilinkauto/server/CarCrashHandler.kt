@@ -3,8 +3,8 @@ package com.dilinkauto.server
 import android.content.Context
 import android.util.Log
 import java.io.File
-import java.text.SimpleDateFormat
-import java.util.Date
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /**
@@ -18,6 +18,8 @@ object CarCrashHandler : Thread.UncaughtExceptionHandler {
 
     private val originalHandler = Thread.getDefaultUncaughtExceptionHandler()
     private const val CRASH_FILE = "crash-pending.log"
+    private val ARCHIVE_TIMESTAMP_FORMATTER: DateTimeFormatter =
+        DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss", Locale.US)
 
     /** 跨会话保留在离线日志缓冲中的崩溃日志标记，匹配 CarLogWriter.beginSession 的 keepMarkers。 */
     const val LOG_MARKER = "[CarCrash]"
@@ -110,7 +112,7 @@ object CarCrashHandler : Thread.UncaughtExceptionHandler {
         return try {
             val content = f.readText()
             // Archive so we don't send it again
-            val ts = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
+            val ts = LocalDateTime.now().format(ARCHIVE_TIMESTAMP_FORMATTER)
             f.renameTo(File(f.parent, "crash-sent-$ts.log"))
             pruneArchivedCrashes()
             content

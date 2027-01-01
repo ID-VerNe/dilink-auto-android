@@ -54,6 +54,9 @@ open class TcpAdbConnection(
     @Volatile private var readerRunning = false
     private var readerThread: Thread? = null
 
+    /** 单测可覆盖的建流超时（毫秒），生产默认 [OPEN_TIMEOUT_MS]。 */
+    internal var openTimeoutMs: Long = OPEN_TIMEOUT_MS
+
     val isConnected: Boolean get() = socket?.isConnected == true && !socket!!.isClosed
 
     open fun connect(): Boolean {
@@ -145,55 +148,18 @@ open class TcpAdbConnection(
         command: String,
         outputSink: StringBuilder? = null,
     ): Int {
-        if (!isConnected) return -1
-        val localId = nextLocalId()
         val queue = java.util.concurrent.LinkedBlockingQueue<ByteArray>()
-        val openLatch = java.util.concurrent.CountDownLatch(1)
-        streamData[localId] = queue
-        streamOpened[localId] = false
-        streamClosed[localId] = false
-        streamOpenLatch[localId] = openLatch
+        val localId = openShellStream(command, queue)
+        if (localId < 0) return -1
 
         return try {
-            val openBytes = "shell:$command".toByteArray(Charsets.UTF_8)
-            writeRaw(AdbProtocol.encode(AdbProtocol.A_OPEN, localId, 0, openBytes))
-
-            // 短命令可能在调用线程从 openLatch 唤醒前就完成 A_OKAY -> A_WRTE -> A_CLSE，
-            // 因此只用 streamOpened 判断是否建流成功，再用循环把队列中已到达的数据排空。
-            if (!openLatch.await(10, java.util.concurrent.TimeUnit.SECONDS) || streamOpened[localId] != true) {
-                return -1
-            }
-
-            val deadline = System.currentTimeMillis() + 30000L
             val output = outputSink ?: StringBuilder()
-            while (System.currentTimeMillis() < deadline) {
-                val closedBeforePoll = streamClosed[localId] == true
-                val disconnected = !isConnected || !readerRunning
-                val chunk =
-                    if (closedBeforePoll || disconnected) {
-                        queue.poll()
-                    } else {
-                        queue.poll(500, java.util.concurrent.TimeUnit.MILLISECONDS)
-                    }
-                if (chunk == null) {
-                    if (closedBeforePoll || disconnected) break
-                    continue
-                }
-                if (chunk.isNotEmpty()) {
-                    output.append(String(chunk, Charsets.UTF_8))
-                } else if ((streamClosed[localId] == true || !isConnected || !readerRunning) && queue.isEmpty()) {
-                    break
-                }
-            }
+            pumpStreamOutput(localId, queue, output, System.currentTimeMillis() + SHELL_TIMEOUT_MS)
             if (streamClosed[localId] == true) 0 else -1
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             -1
         } finally {
-            streamData.remove(localId)
-            streamPeerIds.remove(localId)
-            streamOpened.remove(localId)
-            streamClosed.remove(localId)
-            streamOpenLatch.remove(localId)
+            cleanupStream(localId)
         }
     }
 
@@ -215,32 +181,59 @@ open class TcpAdbConnection(
         outputSink: StringBuilder? = null,
         timeoutMs: Long = DEFAULT_INPUT_TIMEOUT_MS,
     ): Int {
+        val queue = java.util.concurrent.LinkedBlockingQueue<ByteArray>()
+        val localId = openShellStream(command, queue, registerOkays = true)
+        if (localId < 0) return -1
+
+        return try {
+            if (!sendInputChunks(localId, input)) {
+                -1
+            } else {
+                val output = outputSink ?: StringBuilder()
+                pumpStreamOutput(localId, queue, output, System.currentTimeMillis() + timeoutMs)
+                if (streamClosed[localId] == true) 0 else -1
+            }
+        } catch (_: Exception) {
+            -1
+        } finally {
+            cleanupStream(localId)
+        }
+    }
+
+    /** 分配流 ID、登记状态表、发送 A_OPEN 并等待建流完成；失败或异常时清理全部状态表并返回 -1。 */
+    private fun openShellStream(
+        command: String,
+        queue: java.util.concurrent.BlockingQueue<ByteArray>,
+        registerOkays: Boolean = false,
+    ): Int {
         if (!isConnected) return -1
         val localId = nextLocalId()
         val openLatch = java.util.concurrent.CountDownLatch(1)
-        streamData[localId] = java.util.concurrent.LinkedBlockingQueue()
+        streamData[localId] = queue
         streamOpened[localId] = false
         streamClosed[localId] = false
         streamOpenLatch[localId] = openLatch
-        streamOkays[localId] = java.util.concurrent.Semaphore(0)
+        if (registerOkays) {
+            streamOkays[localId] = java.util.concurrent.Semaphore(0)
+        }
 
         return try {
             val openBytes = "shell:$command".toByteArray(Charsets.UTF_8)
             writeRaw(AdbProtocol.encode(AdbProtocol.A_OPEN, localId, 0, openBytes))
+            // 短命令可能在调用线程从 openLatch 唤醒前就完成 A_OKAY -> A_WRTE -> A_CLSE，
+            // 因此只用 streamOpened 判断是否建流成功，再用循环把队列中已到达的数据排空。
             val opened =
-                openLatch.await(OPEN_TIMEOUT_MS, java.util.concurrent.TimeUnit.MILLISECONDS) &&
+                openLatch.await(openTimeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS) &&
                     streamOpened[localId] == true
-            if (!opened || !sendInputChunks(localId, input)) {
+            if (!opened) {
+                cleanupStream(localId)
                 -1
             } else {
-                val output = outputSink ?: StringBuilder()
-                pumpStreamOutput(localId, streamData.getValue(localId), output, System.currentTimeMillis() + timeoutMs)
-                if (streamClosed[localId] == true) 0 else -1
+                localId
             }
-        } catch (e: Exception) {
+        } catch (_: Exception) {
+            cleanupStream(localId)
             -1
-        } finally {
-            cleanupInputShell(localId)
         }
     }
 
@@ -298,7 +291,7 @@ open class TcpAdbConnection(
             queue.poll(500, java.util.concurrent.TimeUnit.MILLISECONDS)
         }
 
-    private fun cleanupInputShell(localId: Int) {
+    private fun cleanupStream(localId: Int) {
         streamData.remove(localId)
         streamPeerIds.remove(localId)
         streamOpened.remove(localId)
@@ -310,37 +303,8 @@ open class TcpAdbConnection(
     /** Start a long-running shell command. Keeps the stream open so the process survives.
      *  Returns the local stream ID if successful, -1 on failure. */
     open fun shellBackground(command: String): Int {
-        if (!isConnected) return -1
-        val localId = nextLocalId()
         val queue = java.util.concurrent.ArrayBlockingQueue<ByteArray>(64)
-        val openLatch = java.util.concurrent.CountDownLatch(1)
-        streamData[localId] = queue
-        streamOpened[localId] = false
-        streamClosed[localId] = false
-        streamOpenLatch[localId] = openLatch
-
-        return try {
-            val openBytes = "shell:$command".toByteArray(Charsets.UTF_8)
-            writeRaw(AdbProtocol.encode(AdbProtocol.A_OPEN, localId, 0, openBytes))
-
-            if (!openLatch.await(10, java.util.concurrent.TimeUnit.SECONDS) || streamOpened[localId] != true) {
-                streamData.remove(localId)
-                streamPeerIds.remove(localId)
-                streamOpened.remove(localId)
-                streamClosed.remove(localId)
-                streamOpenLatch.remove(localId)
-                -1
-            } else {
-                localId
-            }
-        } catch (e: Exception) {
-            streamData.remove(localId)
-            streamPeerIds.remove(localId)
-            streamOpened.remove(localId)
-            streamClosed.remove(localId)
-            streamOpenLatch.remove(localId)
-            -1
-        }
+        return openShellStream(command, queue)
     }
 
     /** Fire-and-forget shell command. Returns true if OPEN+OKAY succeeded. */
@@ -433,6 +397,9 @@ open class TcpAdbConnection(
 
         /** 单个 A_WRTE 的 A_OKAY 流控等待上限（对端卡死时 fail-closed）。 */
         private const val OKAY_TIMEOUT_MS = 10_000L
+
+        /** 同步 [shell] 命令读取输出的整体等待上限。 */
+        private const val SHELL_TIMEOUT_MS = 30_000L
 
         /** stdin 写完后等命令结束（读满 → sha256sum → mv）的整体预算。 */
         private const val DEFAULT_INPUT_TIMEOUT_MS = 60_000L

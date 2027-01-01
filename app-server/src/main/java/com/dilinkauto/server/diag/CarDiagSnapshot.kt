@@ -2,6 +2,7 @@ package com.dilinkauto.server.diag
 
 import android.content.Context
 import android.os.SystemClock
+import com.dilinkauto.protocol.AndroidDiagSampler
 import com.dilinkauto.protocol.DiagSnapshot
 import com.dilinkauto.protocol.DiagTrigger
 import com.dilinkauto.protocol.DiagTriggerGate
@@ -14,7 +15,7 @@ import com.dilinkauto.server.decoder.VideoDecoder
  *  - `VideoDecoder` 的 `STALL ≥ 2000ms` 与 `STALLED`（[onStall]）；
  *  - `AudioPlayer` 抖动缓冲连续 ≥ 3 帧丢最旧帧（[onJitter]）。
  *
- * 命中后交给一次性后台线程采样（[CarDiagSampler] + 视频流水线只读快照
+ * 命中后交给一次性后台线程采样（[AndroidDiagSampler] + 视频流水线只读快照
  * `renders/recv/fed/drops/queue`），拼成单行 `[DiagSnapshot] src=car ...` 经注入的 [emit]
  * （`CarConnectionService` 接到 `CarLogWriter.sendUnconditional`，release 下也回传）写入手机
  * `client.log`。任何异常就地吞掉：诊断能力绝不能反过来影响解码 / 音频主链路。
@@ -30,7 +31,7 @@ object CarDiagSnapshot {
     private val gate = DiagTriggerGate()
 
     @Volatile
-    private var sampler: CarDiagSampler? = null
+    private var sampler: AndroidDiagSampler? = null
 
     @Volatile
     private var emit: ((String) -> Unit)? = null
@@ -40,7 +41,7 @@ object CarDiagSnapshot {
 
     /** 由 `CarConnectionService.onCreate` 接线（同 `videoDecoder.diagSink` 的位置）。 */
     fun init(context: Context, emit: (String) -> Unit, videoDecoder: VideoDecoder) {
-        sampler = CarDiagSampler(context.applicationContext)
+        sampler = AndroidDiagSampler(context.applicationContext, includeForegroundApp = false)
         this.emit = emit
         this.videoDecoder = videoDecoder
     }

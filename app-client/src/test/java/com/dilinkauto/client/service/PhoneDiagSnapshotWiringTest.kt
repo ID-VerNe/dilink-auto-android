@@ -10,12 +10,12 @@ import java.io.File
  * 手机端快照接线守卫（issue #533，源码文本断言）。
  *
  * `ConnectionService` 与 #538-b 并行修改，本 PR 只允许出现 **2 行纯委托**；初始化放
- * `ClientApp.onCreate`，采集与落盘全在 [PhoneDiagSnapshot] / [PhoneDiagSampler]。
+ * `ClientApp.onCreate`，采集与落盘全在 [PhoneDiagSnapshot] / [com.dilinkauto.protocol.AndroidDiagSampler]。
  * 源码断言钉住：
  *  1. `ConnectionService` 恰好 2 处 `PhoneDiagSnapshot` 调用（控制帧入口 + CarLog rx）；
  *  2. `FileLog.wUnconditional` 绕过 `enabled`（release 默认关日志也要落盘），
  *     且 `zipLogs` 带上环形快照文件；
- *  3. 采集覆盖 issue 要求的 Wi-Fi 链路 / socket 队列 / 内存 / CPU / `/proc` / 前台包名。
+ *  3. `PhoneDiagSnapshot` 接线到共享 `AndroidDiagSampler(app, includeForegroundApp = true)` 且不采隐私字段。
  */
 class PhoneDiagSnapshotWiringTest {
 
@@ -23,7 +23,7 @@ class PhoneDiagSnapshotWiringTest {
     private val clientApp = sourceOf(CLIENT_APP_PATH)
     private val fileLog = sourceOf(FILE_LOG_PATH)
     private val snapshot = sourceOf(SNAPSHOT_PATH)
-    private val sampler = sourceOf(SAMPLER_PATH)
+    private val sharedSampler = sourceOf(SHARED_SAMPLER_PATH)
 
     @Test
     fun `ConnectionService 只允许两行纯委托`() {
@@ -73,20 +73,13 @@ class PhoneDiagSnapshotWiringTest {
     }
 
     @Test
-    fun `手机采集覆盖 Wi-Fi 链路 socket 队列 内存 CPU proc 与前台包名`() {
-        assertTrue("Wi-Fi 链路指标", sampler.contains("wifi?.connectionInfo"))
-        assertTrue("活动网络", sampler.contains("cm?.activeNetwork"))
-        assertTrue("linkAddresses", sampler.contains("linkAddresses"))
-        assertTrue("TrafficStats 收发字节", sampler.contains("TrafficStats.getUidRxBytes(uid)"))
-        assertTrue("TrafficStats 增量", sampler.contains("\"rxDelta\" to"))
-        assertTrue("内存", sampler.contains("runtime.totalMemory()"))
-        assertTrue("CPU", sampler.contains("Process.getElapsedCpuTime()"))
-        assertTrue("/proc/self/stat", sampler.contains("parseProcStat(File(\"/proc/self/stat\")"))
-        assertTrue("/proc/self/schedstat", sampler.contains("parseSchedStat(File(\"/proc/self/schedstat\")"))
-        assertTrue("/proc/net/tcp 本 uid", sampler.contains("parseOwnTcp(File(\"/proc/net/tcp\")"))
-        assertTrue("前台包名", sampler.contains("\"fgPkg\" to fg.processName"))
+    fun `手机采集接线到共享 AndroidDiagSampler 并开启前台包名且不采隐私字段`() {
+        assertTrue(
+            "手机端必须使用共享 AndroidDiagSampler 且开启 includeForegroundApp",
+            snapshot.contains("AndroidDiagSampler(app, includeForegroundApp = true)"),
+        )
         val privacy = listOf("ssid", "bssid", "macAddress")
-        assertFalse("不采 SSID / BSSID / MAC 等隐私字段", privacy.any { sampler.contains(it) })
+        assertFalse("不采 SSID / BSSID / MAC 等隐私字段", privacy.any { sharedSampler.contains(it) })
     }
 
     /** Gradle 测试工作目录不保证是仓库根，向上找到含源文件的目录（同其他源码守卫测试）。 */
@@ -109,7 +102,7 @@ class PhoneDiagSnapshotWiringTest {
             "app-client/src/main/java/com/dilinkauto/client/FileLog.kt"
         const val SNAPSHOT_PATH =
             "app-client/src/main/java/com/dilinkauto/client/service/PhoneDiagSnapshot.kt"
-        const val SAMPLER_PATH =
-            "app-client/src/main/java/com/dilinkauto/client/service/PhoneDiagSampler.kt"
+        const val SHARED_SAMPLER_PATH =
+            "protocol/src/main/java/com/dilinkauto/protocol/AndroidDiagSampler.kt"
     }
 }

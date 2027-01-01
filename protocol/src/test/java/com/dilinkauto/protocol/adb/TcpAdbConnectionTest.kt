@@ -415,4 +415,120 @@ class TcpAdbConnectionTest {
             }
         }
     }
+
+    private fun assertAllStreamMapsEmpty(conn: TcpAdbConnection) {
+        val mapFields =
+            listOf(
+                "streamData",
+                "streamPeerIds",
+                "streamOpened",
+                "streamClosed",
+                "streamOpenLatch",
+                "streamOkays",
+            )
+        for (name in mapFields) {
+            val field = TcpAdbConnection::class.java.getDeclaredField(name)
+            field.isAccessible = true
+            val map = field.get(conn) as java.util.Map<*, *>
+            assertEquals("建流失败后 $name 必须清空，避免内存泄漏", 0, map.size())
+        }
+    }
+
+    @Test
+    fun `open rejection cleans up all stream maps across shell shellWithInput and shellBackground`() {
+        java.net.ServerSocket(0).use { server ->
+            val tempDir =
+                java.io.File(
+                    System.getProperty("java.io.tmpdir"),
+                    "adb_test_reject_maps_${System.nanoTime()}",
+                )
+            tempDir.mkdirs()
+            val conn = TcpAdbConnection("127.0.0.1", server.localPort, tempDir)
+
+            val serverThread =
+                Thread {
+                    val client = server.accept()
+                    val inp = client.getInputStream()
+                    val out = client.getOutputStream()
+
+                    TcpAdbConnection.readMessageFrom(inp)
+                    out.write(AdbProtocol.encode(AdbProtocol.A_CNXN, 0x01000000, 4096, "device::\u0000".toByteArray()))
+                    out.flush()
+
+                    repeat(3) { idx ->
+                        val open = TcpAdbConnection.readMessageFrom(inp)
+                        assertEquals(AdbProtocol.A_OPEN, open.command)
+                        out.write(AdbProtocol.encodeClose(400 + idx, open.arg0))
+                        out.flush()
+                    }
+                }
+            serverThread.start()
+
+            try {
+                assertTrue("connect must succeed", conn.connect())
+
+                assertEquals(-1, conn.shell("reject-shell"))
+                assertAllStreamMapsEmpty(conn)
+
+                assertEquals(-1, conn.shellWithInput("reject-input", "abc".toByteArray()))
+                assertAllStreamMapsEmpty(conn)
+
+                assertEquals(-1, conn.shellBackground("reject-bg"))
+                assertAllStreamMapsEmpty(conn)
+            } finally {
+                conn.close()
+                serverThread.join(5000)
+                tempDir.deleteRecursively()
+            }
+        }
+    }
+
+    @Test
+    fun `open timeout cleans up all stream maps across shell shellWithInput and shellBackground`() {
+        java.net.ServerSocket(0).use { server ->
+            val tempDir =
+                java.io.File(
+                    System.getProperty("java.io.tmpdir"),
+                    "adb_test_timeout_maps_${System.nanoTime()}",
+                )
+            tempDir.mkdirs()
+            val conn = TcpAdbConnection("127.0.0.1", server.localPort, tempDir)
+            conn.openTimeoutMs = 60L
+
+            val serverThread =
+                Thread {
+                    val client = server.accept()
+                    val inp = client.getInputStream()
+                    val out = client.getOutputStream()
+
+                    TcpAdbConnection.readMessageFrom(inp)
+                    out.write(AdbProtocol.encode(AdbProtocol.A_CNXN, 0x01000000, 4096, "device::\u0000".toByteArray()))
+                    out.flush()
+
+                    // 读走 3 次 A_OPEN 但不回任何响应，触发建流超时
+                    repeat(3) {
+                        val open = TcpAdbConnection.readMessageFrom(inp)
+                        assertEquals(AdbProtocol.A_OPEN, open.command)
+                    }
+                }
+            serverThread.start()
+
+            try {
+                assertTrue("connect must succeed", conn.connect())
+
+                assertEquals(-1, conn.shell("timeout-shell"))
+                assertAllStreamMapsEmpty(conn)
+
+                assertEquals(-1, conn.shellWithInput("timeout-input", "abc".toByteArray()))
+                assertAllStreamMapsEmpty(conn)
+
+                assertEquals(-1, conn.shellBackground("timeout-bg"))
+                assertAllStreamMapsEmpty(conn)
+            } finally {
+                conn.close()
+                serverThread.join(5000)
+                tempDir.deleteRecursively()
+            }
+        }
+    }
 }

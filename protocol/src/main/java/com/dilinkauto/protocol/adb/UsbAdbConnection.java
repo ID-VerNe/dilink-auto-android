@@ -28,9 +28,14 @@ public class UsbAdbConnection {
 
     /** stdin 写完后等命令结束（读满 → sha256sum → mv）的整体预算（issue #470）。 */
     private static final long INPUT_TIMEOUT_MS = 60_000L;
+    private static final long OPEN_TIMEOUT_MS = 10_000L;
+    private static final long OKAY_TIMEOUT_MS = 10_000L;
     private static final long SHELL_TIMEOUT_MS = 30_000L;
     private static final long CONNECT_TIMEOUT_MS = 30_000L;
     private static final long POLL_SLICE_MS = 5_000L;
+
+    /** 包内可见单测钩子：覆盖建流超时（毫秒），生产默认 OPEN_TIMEOUT_MS。 */
+    long openTimeoutMs = OPEN_TIMEOUT_MS;
 
     private final Context context;
     private UsbDeviceConnection connection;
@@ -200,22 +205,9 @@ public class UsbAdbConnection {
      * Execute a shell command and return the output.
      */
     public String shell(String command) {
-        int localId = nextLocalId.getAndIncrement();
         BlockingQueue<byte[]> queue = new LinkedBlockingQueue<>();
-        streamData.put(localId, queue);
-        streamClosed.put(localId, false);
-
-        CompletableFuture<Void> openFuture = new CompletableFuture<>();
-        pendingOpens.put(localId, openFuture);
-
-        // Open shell stream
-        sendRaw(AdbProtocol.encodeOpen(localId, "shell:" + command));
-
-        try {
-            openFuture.get(10, TimeUnit.SECONDS);
-        } catch (Exception e) {
-            logE("shell open failed: " + e.getMessage());
-            cleanup(localId);
+        int localId = openShellStream(command, queue, null, "shell");
+        if (localId < 0) {
             return null;
         }
 
@@ -251,22 +243,10 @@ public class UsbAdbConnection {
 
     public String shellWithInput(String command, byte[] input, long timeoutMs) {
         if (input == null) return null;
-        int localId = nextLocalId.getAndIncrement();
         BlockingQueue<byte[]> queue = new LinkedBlockingQueue<>();
         Semaphore okSignals = new Semaphore(0);
-        streamData.put(localId, queue);
-        streamClosed.put(localId, false);
-        streamOkays.put(localId, okSignals);
-
-        CompletableFuture<Void> openFuture = new CompletableFuture<>();
-        pendingOpens.put(localId, openFuture);
-        sendRaw(AdbProtocol.encodeOpen(localId, "shell:" + command));
-
-        try {
-            openFuture.get(10, TimeUnit.SECONDS);
-        } catch (Exception e) {
-            logE("shellWithInput open failed: " + e.getMessage());
-            cleanup(localId);
+        int localId = openShellStream(command, queue, okSignals, "shellWithInput");
+        if (localId < 0) {
             return null;
         }
 
@@ -290,7 +270,7 @@ public class UsbAdbConnection {
                 byte[] chunk = java.util.Arrays.copyOfRange(input, offset, offset + chunkSize);
                 sendRaw(AdbProtocol.encodeWrite(localId, peerId, chunk));
                 offset += chunkSize;
-                if (!okSignals.tryAcquire(10, TimeUnit.SECONDS)) {
+                if (!okSignals.tryAcquire(OKAY_TIMEOUT_MS, TimeUnit.MILLISECONDS)) {
                     logW("shellWithInput: A_OKAY timeout at offset " + offset + "/" + input.length);
                     return null;
                 }
@@ -310,7 +290,6 @@ public class UsbAdbConnection {
             Thread.currentThread().interrupt();
             return null;
         } finally {
-            streamOkays.remove(localId);
             cleanup(localId);
         }
     }
@@ -328,25 +307,36 @@ public class UsbAdbConnection {
      * Returns the local stream ID for monitoring.
      */
     public int shellNoWait(String command) {
-        int localId = nextLocalId.getAndIncrement();
         BlockingQueue<byte[]> queue = new LinkedBlockingQueue<>();
+        return openShellStream(command, queue, null, "shellNoWait");
+    }
+
+    /** 分配本地流 ID、登记状态表、发送 A_OPEN 并等待建流完成；失败时清理全部状态表并返回 -1。 */
+    private int openShellStream(
+            String command,
+            BlockingQueue<byte[]> queue,
+            Semaphore okSignals,
+            String callerName
+    ) {
+        int localId = nextLocalId.getAndIncrement();
         streamData.put(localId, queue);
         streamClosed.put(localId, false);
+        if (okSignals != null) {
+            streamOkays.put(localId, okSignals);
+        }
 
         CompletableFuture<Void> openFuture = new CompletableFuture<>();
         pendingOpens.put(localId, openFuture);
-
         sendRaw(AdbProtocol.encodeOpen(localId, "shell:" + command));
 
         try {
-            openFuture.get(10, TimeUnit.SECONDS);
+            openFuture.get(openTimeoutMs, TimeUnit.MILLISECONDS);
+            return localId;
         } catch (Exception e) {
-            logE("shellNoWait open failed: " + e.getMessage());
+            logE(callerName + " open failed: " + e.getMessage());
             cleanup(localId);
             return -1;
         }
-
-        return localId;
     }
 
     public boolean isConnected() {
@@ -543,6 +533,10 @@ public class UsbAdbConnection {
             case AdbProtocol.A_CLSE:
                 // Stream closed by device
                 streamClosed.put(arg1, true);
+                CompletableFuture<Void> rejectedOpen = pendingOpens.remove(arg1);
+                if (rejectedOpen != null) {
+                    rejectedOpen.completeExceptionally(new IOException("Stream closed before open"));
+                }
                 // 投递零长度唤醒哨兵，解除 shell()/shellWithInput() 在 queue.poll() 上的阻塞
                 BlockingQueue<byte[]> closedQueue = streamData.get(arg1);
                 if (closedQueue != null) {
@@ -656,6 +650,7 @@ public class UsbAdbConnection {
         streamPeerIds.remove(localId);
         streamClosed.remove(localId);
         pendingOpens.remove(localId);
+        streamOkays.remove(localId);
     }
 
 

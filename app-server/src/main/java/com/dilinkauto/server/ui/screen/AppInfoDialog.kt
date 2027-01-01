@@ -14,6 +14,13 @@ import com.dilinkauto.server.R
 import com.dilinkauto.server.ui.AdaptiveScrollColumn
 import com.dilinkauto.server.ui.KeyValueInfoRow
 import com.dilinkauto.server.ui.ScreenTitle
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+private val INSTALL_TIME_FORMATTER: DateTimeFormatter =
+    DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
 
 /**
  * App-info dialog (audit R3-SRP-19): package / version / install-time details
@@ -25,8 +32,9 @@ import com.dilinkauto.server.ui.ScreenTitle
 @Composable
 internal fun AppInfoDialog(info: AppInfoDataMessage, onDismiss: () -> Unit) {
     val dateStr = remember(info.installTime) {
-        java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.getDefault())
-            .format(java.util.Date(info.installTime))
+        INSTALL_TIME_FORMATTER
+            .withLocale(Locale.getDefault())
+            .format(Instant.ofEpochMilli(info.installTime).atZone(ZoneId.systemDefault()))
     }
     AlertDialog(
         onDismissRequest = onDismiss,

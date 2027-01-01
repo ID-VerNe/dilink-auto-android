@@ -12,8 +12,9 @@ import java.io.File
 import java.io.FileWriter
 import java.io.IOException
 import java.io.Writer
-import java.text.SimpleDateFormat
-import java.util.Date
+import java.time.LocalDateTime
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -206,9 +207,6 @@ private class BufferedLogSink(
     private var firstUnflushedAtMs = 0L
     private var openFailedForGeneration = NO_FAILED_GENERATION
 
-    private val lineDateFormat = SimpleDateFormat("HH:mm:ss.SSS", Locale.US)
-    private val headerDateFormat = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US)
-
     fun remainingIdleFlushMs(): Long? {
         if (!hasUnflushedData || config.idleFlushTimeoutMs <= 0L) return null
         val elapsed = System.currentTimeMillis() - firstUnflushedAtMs
@@ -217,7 +215,7 @@ private class BufferedLogSink(
 
     fun writeEntry(entry: LogEntry, currentGeneration: Long) {
         val writer = ensureWriterOpen(currentGeneration) ?: return
-        val ts = lineDateFormat.format(Date())
+        val ts = LocalTime.now().format(LINE_TIME_FORMATTER)
         val formatted = LogLine.bracketedTagFirst(ts, entry.level, entry.tag, entry.message) + "\n"
         try {
             writer.write(formatted)
@@ -283,7 +281,7 @@ private class BufferedLogSink(
     ): BufferedWriter? = try {
         logDir.mkdirs()
         val buffered = BufferedWriter(writerFactory(logFile, append), config.bufferSizeBytes)
-        val header = "=== DiLink Auto Client log started ${headerDateFormat.format(Date())} ===\n"
+        val header = "=== DiLink Auto Client log started ${LocalDateTime.now().format(HEADER_DATE_FORMATTER)} ===\n"
         buffered.write(header)
         if (flushHeader) {
             buffered.flush()
@@ -323,6 +321,10 @@ private class BufferedLogSink(
     companion object {
         private const val LEVEL_ERROR = "E"
         private const val NO_FAILED_GENERATION = -1L
+        private val LINE_TIME_FORMATTER: DateTimeFormatter =
+            DateTimeFormatter.ofPattern("HH:mm:ss.SSS", Locale.US)
+        private val HEADER_DATE_FORMATTER: DateTimeFormatter =
+            DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss", Locale.US)
     }
 }
 
