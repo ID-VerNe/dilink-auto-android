@@ -91,6 +91,21 @@ subprojects {
         jvmTarget = "17"
     }
 
+    // 生成临时 Detekt 基线到 build 目录，用于校验仓内 detekt-baseline.xml 是否残留过期项。
+    tasks.register<io.gitlab.arturbosch.detekt.DetektCreateBaselineTask>("detektBaselineDriftGenerate") {
+        description = "Generates a fresh Detekt baseline into build/tmp for drift checking."
+        jvmTarget = "17"
+        buildUponDefaultConfig.set(true)
+        allRules.set(false)
+        parallel.set(true)
+        config.setFrom(rootProject.files("config/detekt/detekt.yml"))
+        baseline.set(layout.buildDirectory.file("tmp/detekt-baseline-drift/detekt-baseline.xml"))
+        setSource(project.extensions.getByType<io.gitlab.arturbosch.detekt.extensions.DetektExtension>().source)
+        doFirst {
+            baseline.get().asFile.parentFile.mkdirs()
+        }
+    }
+
     extensions.configure<com.diffplug.gradle.spotless.SpotlessExtension> {
         // 仅校验相对 origin/main 发生变更或新增的 Kotlin 文件，避免存量文件在特性分支产生无关 diff。
         ratchetFrom("origin/main")
@@ -102,5 +117,121 @@ subprojects {
                     mapOf("ktlint_function_naming_ignore_when_annotated_with" to "Composable"),
                 )
         }
+    }
+}
+
+// 静态分析基线漂移门禁（Detekt）：对比仓内 detekt-baseline.xml 与当前源码现算基线，
+// 仅拦截已修复却仍滞留在基线里的过期条目，避免已清零告警复发时被旧基线静默吞掉。
+tasks.register("checkDetektBaselineDrift") {
+    group = "verification"
+    description = "Fails if any module detekt-baseline.xml contains stale entries."
+    dependsOn(subprojects.map { "${it.path}:detektBaselineDriftGenerate" })
+
+    doLast {
+        fun readBaselineIds(xmlFile: File): List<String> {
+            if (!xmlFile.isFile) return emptyList()
+            val factory = javax.xml.parsers.DocumentBuilderFactory.newInstance().apply {
+                setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
+            }
+            val doc = factory.newDocumentBuilder().parse(xmlFile)
+            val nodes = doc.getElementsByTagName("ID")
+            return (0 until nodes.length).map { nodes.item(it).textContent }
+        }
+
+        val failures = mutableListOf<String>()
+        subprojects.sortedBy { it.path }.forEach { sub ->
+            val checkedIn = sub.file("detekt-baseline.xml")
+            if (!checkedIn.isFile) return@forEach
+            val fresh = sub.layout.buildDirectory.file("tmp/detekt-baseline-drift/detekt-baseline.xml").get().asFile
+            val checkedInIds = readBaselineIds(checkedIn)
+            val freshCounts = readBaselineIds(fresh).groupingBy { it }.eachCount().toMutableMap()
+            val stale = mutableListOf<String>()
+            for (id in checkedInIds) {
+                val remaining = freshCounts[id] ?: 0
+                if (remaining > 0) {
+                    freshCounts[id] = remaining - 1
+                } else {
+                    stale.add(id)
+                }
+            }
+            if (stale.isNotEmpty()) {
+                val preview = stale.take(10).joinToString("\n") { "    - $it" }
+                val more = if (stale.size > 10) "\n    ... and ${stale.size - 10} more" else ""
+                val noun = if (stale.size == 1) "entry" else "entries"
+                failures.add("${sub.name}/detekt-baseline.xml has ${stale.size} stale $noun:\n$preview$more")
+            }
+        }
+        if (failures.isNotEmpty()) {
+            throw GradleException(
+                "Detekt baseline drift detected (stale suppressions remain in checked-in baselines):\n\n" +
+                    failures.joinToString("\n\n") +
+                    "\n\nRun `./gradlew detektBaseline` (or `.\\gradlew.bat detektBaseline`) to prune stale entries.",
+            )
+        }
+        logger.lifecycle("[baseline-drift] All module detekt-baseline.xml files are up to date (0 stale entries).")
+    }
+}
+
+// 静态分析基线漂移门禁（Android Lint）：检查配置了 lint-baseline.xml 的模块（app-server / vd-server）
+// 在 lintDebug 报告中是否存在未匹配的基线条目；排除上游依赖版本波动引起的 GradleDependency，
+// 保证 CI 结果确定性。
+tasks.register("checkAndroidLintBaselineDrift") {
+    group = "verification"
+    description = "Fails if Android Lint reports unmatched baseline entries (excluding GradleDependency)."
+    val baselinedModules = listOf(":app-server", ":vd-server")
+    val ignoredUnmatchedTypes = setOf("GradleDependency")
+    dependsOn(baselinedModules.map { "$it:lintDebug" })
+
+    doLast {
+        val factory = javax.xml.parsers.DocumentBuilderFactory.newInstance().apply {
+            setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
+        }
+        val unmatchedTypeRegex = Regex("""Unmatched issue types:\s*(.+)$""")
+        val failures = mutableListOf<String>()
+
+        baselinedModules.forEach { modulePath ->
+            val sub = project(modulePath)
+            val reportFile = sub.layout.buildDirectory.file("reports/lint-results-debug.xml").get().asFile
+            if (!reportFile.isFile) {
+                throw GradleException(
+                    "Missing Android Lint XML report at ${reportFile.path}. " +
+                        "Run `$modulePath:lintDebug` first.",
+                )
+            }
+            val doc = factory.newDocumentBuilder().parse(reportFile)
+            val issues = doc.getElementsByTagName("issue")
+            for (i in 0 until issues.length) {
+                val elem = issues.item(i) as? org.w3c.dom.Element ?: continue
+                val id = elem.getAttribute("id")
+                if (id != "LintBaseline" && id != "LintBaselineFixed") continue
+                val message = elem.getAttribute("message").trim()
+                if (id != "LintBaselineFixed" && !message.contains("not found in the project")) {
+                    continue
+                }
+                val match = unmatchedTypeRegex.find(message)
+                val unmatchedTypes = match?.groupValues?.get(1)
+                    ?.split(",")
+                    ?.map { it.trim() }
+                    ?.filter { it.isNotEmpty() }
+                    .orEmpty()
+                val actionableTypes = unmatchedTypes.filterNot { it in ignoredUnmatchedTypes }
+                if (unmatchedTypes.isEmpty() || actionableTypes.isNotEmpty()) {
+                    val summary = if (actionableTypes.isNotEmpty()) actionableTypes.joinToString(", ") else message
+                    failures.add(
+                        "${sub.name}/lint-baseline.xml has unmatched Android Lint baseline entries: $summary\n" +
+                            "  Report detail: $message",
+                    )
+                }
+            }
+        }
+
+        if (failures.isNotEmpty()) {
+            throw GradleException(
+                "Android Lint baseline drift detected:\n\n" +
+                    failures.joinToString("\n\n") +
+                    "\n\nPrune resolved entries from the module's lint-baseline.xml (do not absorb new unbaselined warnings).",
+            )
+        }
+        logger.lifecycle("[baseline-drift] All Android Lint baselines (app-server, vd-server) have 0 actionable unmatched entries.")
     }
 }

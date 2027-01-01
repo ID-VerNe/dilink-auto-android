@@ -27,8 +27,8 @@ object VideoConfig {
     const val DEFAULT_BITRATE = 4_000_000 // 4 Mbps
 
     /** UI-accepted range for the settings screens' bitrate field. */
-    const val MIN_BITRATE = 1_000_000     // 1 Mbps
-    const val MAX_BITRATE = 12_000_000    // 12 Mbps
+    const val MIN_BITRATE = 1_000_000 // 1 Mbps
+    const val MAX_BITRATE = 12_000_000 // 12 Mbps
 
     /**
      * Deployment argv validation range — deliberately wider than the UI range
@@ -46,9 +46,8 @@ object VideoConfig {
      */
     const val ADAPTIVE_MIN_BITRATE = 1_500_000
 
-    const val FRAME_INTERVAL_MS = 1000L / TARGET_FPS  // 50ms at 20fps
-    const val VIRTUAL_DISPLAY_DPI = 480  // legacy fallback constant
-    const val TARGET_SW_DP = 600  // smallest-width dp for VD size calculation
+    const val FRAME_INTERVAL_MS = 1000L / TARGET_FPS // 50ms at 20fps
+    const val VIRTUAL_DISPLAY_DPI = 480 // legacy fallback constant
     const val DEFAULT_FALLBACK_DPI = 160
 
     /**

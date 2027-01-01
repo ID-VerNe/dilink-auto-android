@@ -74,10 +74,11 @@ jobs:
       # 用模块内 baseline 锁定存量 error，新增 error 仍会红；烧基线另开 issue。
       # Detekt 存量由各模块 detekt-baseline.xml 锁定，Spotless ktlint 通过
       # ratchetFrom("origin/main") 仅强校验变更文件；新增违规一律红。
+      # checkDetektBaselineDrift / checkAndroidLintBaselineDrift 同步拦截基线残留过期项（只读校验）。
       - name: Lint
         run: |
           chmod +x gradlew
-          ./gradlew :app-client:lintDebug :app-server:lintDebug :vd-server:lintDebug :protocol:lintDebug detekt spotlessCheck
+          ./gradlew :app-client:lintDebug :app-server:lintDebug :vd-server:lintDebug :protocol:lintDebug detekt spotlessCheck checkDetektBaselineDrift checkAndroidLintBaselineDrift
 
   build-and-test:
     runs-on: ubuntu-latest

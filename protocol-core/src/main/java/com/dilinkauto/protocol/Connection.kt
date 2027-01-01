@@ -502,6 +502,7 @@ class Connection private constructor(
     private fun isDroppable(frame: FrameCodec.Frame): Boolean =
         frame.channel == Channel.VIDEO || frame.channel == Channel.AUDIO
 
+    @kotlin.OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     fun sendFrame(frame: FrameCodec.Frame): Boolean {
         if (!connected.get()) throw IOException("Not connected")
         if (isDroppable(frame) && pendingSendCount.get() >= QUEUE_CAPACITY) {

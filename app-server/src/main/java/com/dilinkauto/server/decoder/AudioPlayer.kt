@@ -226,10 +226,6 @@ class AudioPlayer(
     @Volatile
     private var droppedNewestValue = 0L
 
-    /** 因抖动缓冲/输入缓冲不可用而丢掉的帧（正常为 0）。 */
-    @Volatile
-    private var inputDropValue = 0L
-
     /** 累计解码帧数（不含 CONFIG）。 */
     val decoded: Long get() = decodedFrames.get()
 
@@ -256,9 +252,6 @@ class AudioPlayer(
 
     /** 丢新到帧累计数（`DROP_NEWEST` 口径，issue #536；只有该策略会增长）。 */
     val droppedNewest: Long get() = droppedNewestValue
-
-    /** 因输入缓冲不可用而丢弃的帧累计数（诊断）。 */
-    val inputDrop: Long get() = inputDropValue
 
     /**
      * 缓存一帧 CONFIG（网络线程调用）。可早于 [start]。
@@ -345,7 +338,6 @@ class AudioPlayer(
             queueDepthValue = 0
             droppedOldestValue = 0
             droppedNewestValue = 0
-            inputDropValue = 0
             framesBeforeConfig.set(0)
             playbackFailed = false
             arrivalStats.reset()
@@ -522,8 +514,6 @@ class AudioPlayer(
                         if (feedDecoder(dec, frame, ptsUs)) {
                             ptsUs += frameNanos / 1000L
                             decodedFrames.incrementAndGet()
-                        } else {
-                            inputDropValue++
                         }
                         val bytes = drainDecoder(dec, trk, info, pcmScratch)
                         wroteBytesThisTick += bytes

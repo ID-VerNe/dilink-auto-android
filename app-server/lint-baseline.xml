@@ -42,17 +42,6 @@
     </issue>
 
     <issue
-        id="UnspecifiedRegisterReceiverFlag"
-        message="`usbReceiver` \&#xA;is missing `RECEIVER_EXPORTED` or `RECEIVER_NOT_EXPORTED` flag for unprotected \&#xA;broadcasts registered for com.dilinkauto.server.USB_PERMISSION"
-        errorLine1="            context.registerReceiver(usbReceiver, filter)"
-        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/java/com/dilinkauto/server/service/CarAdbTracker.kt"
-            line="128"
-            column="13"/>
-    </issue>
-
-    <issue
         id="GradleDependency"
         message="A newer version of androidx.core:core-ktx than 1.12.0 is available: 1.20.0"
         errorLine1="    implementation(&quot;androidx.core:core-ktx:1.12.0&quot;)"
@@ -82,17 +71,6 @@
         <location
             file="build.gradle.kts"
             line="138"
-            column="21"/>
-    </issue>
-
-    <issue
-        id="GradleDependency"
-        message="A newer version of org.jetbrains.kotlinx:kotlinx-coroutines-android than 1.7.3 is available: 1.11.0"
-        errorLine1="    implementation(&quot;org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3&quot;)"
-        errorLine2="                    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="build.gradle.kts"
-            line="146"
             column="21"/>
     </issue>
 
@@ -221,17 +199,6 @@
             file="src/main/java/com/dilinkauto/server/ui/screen/MirrorScreen.kt"
             line="140"
             column="15"/>
-    </issue>
-
-    <issue
-        id="ClickableViewAccessibility"
-        message="`onTouch` lambda should call `View#performClick` when a click is detected"
-        errorLine1="        setOnTouchListener { view, event ->"
-        errorLine2="                           ^">
-        <location
-            file="src/main/java/com/dilinkauto/server/ui/screen/MirrorScreen.kt"
-            line="148"
-            column="28"/>
     </issue>
 
 </issues>

@@ -260,7 +260,7 @@ class AdbDeployerTest {
         val deployer = AdbDeployer(
             runner = runner,
             now = { 0L },
-            sleep = { ms ->
+            sleep = {
                 // 在"等待"里检测并发：只要有两轮部署同时在 sleep，就说明没串起来
                 overlap.incrementAndGet()
                 maxOverlap.updateAndGet { maxOf(it, overlap.get()) }

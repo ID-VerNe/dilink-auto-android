@@ -453,7 +453,7 @@ object ShizukuManager {
             // issue #523：Android 的 FileOutputStream(FileDescriptor) 不拥有 fd
             // （isFdOwner=false），上面的 use{} 不会关闭 Shizuku 的管道写端；必须在这里
             // 显式关闭 PFD 释放写端，而不是拖到 30s 超时后的 finally。
-            stdinFd?.close()
+            stdinFd.close()
             stdinFd = null
             completed = waitForWithDeadline(process, 30_000L)
             val stdout = stdoutDone.poll(2_000, TimeUnit.MILLISECONDS) ?: ""
