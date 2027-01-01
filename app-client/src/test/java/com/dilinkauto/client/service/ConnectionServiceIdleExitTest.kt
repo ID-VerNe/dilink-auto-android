@@ -1,8 +1,8 @@
 package com.dilinkauto.client.service
 
+import com.dilinkauto.protocol.testing.RepoSourceLoader
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 /**
  * issue #306 源码级接线断言。
@@ -16,10 +16,10 @@ import java.io.File
 class ConnectionServiceIdleExitTest {
 
     private val service: String by lazy {
-        readSource("app-client/src/main/java/com/dilinkauto/client/service/ConnectionService.kt")
+        RepoSourceLoader.readText("app-client/src/main/java/com/dilinkauto/client/service/ConnectionService.kt")
     }
     private val activity: String by lazy {
-        readSource("app-client/src/main/java/com/dilinkauto/client/MainActivity.kt")
+        RepoSourceLoader.readText("app-client/src/main/java/com/dilinkauto/client/MainActivity.kt")
     }
 
     @Test
@@ -63,15 +63,5 @@ class ConnectionServiceIdleExitTest {
             "null intent（系统重启）不得被当作手动启动，否则会绕过短空闲窗口",
             !nullBranch.contains("manualStart = true"),
         )
-    }
-
-    private fun readSource(relative: String): String {
-        var dir: File? = File(".").absoluteFile
-        while (dir != null) {
-            val candidate = File(dir, relative)
-            if (candidate.isFile) return candidate.readText()
-            dir = dir.parentFile
-        }
-        error("找不到 $relative —— 测试工作目录：${File(".").absolutePath}")
     }
 }

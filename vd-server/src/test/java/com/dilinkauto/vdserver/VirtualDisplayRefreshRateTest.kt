@@ -1,5 +1,6 @@
 package com.dilinkauto.vdserver
 
+import com.dilinkauto.protocol.testing.RepoSourceLoader
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -40,9 +41,7 @@ class VirtualDisplayRefreshRateTest {
     private class BuilderWithoutRefreshRate
 
     private class ThrowingBuilder {
-        fun setRefreshRate(r: Float) {
-            throw IllegalStateException("setRefreshRate($r) rejected by ROM")
-        }
+        fun setRefreshRate(r: Float): Unit = throw IllegalStateException("setRefreshRate($r) rejected by ROM")
     }
 
     @Test
@@ -57,7 +56,7 @@ class VirtualDisplayRefreshRateTest {
         val builder = FakeRequestedRefreshRateBuilder()
         assertTrue(
             "AOSP 的 Builder 只有 setRequestedRefreshRate，必须优先走这条路径",
-            applyRefreshRate(builder, builder.javaClass, 30f)
+            applyRefreshRate(builder, builder.javaClass, 30f),
         )
         assertEquals(30f, builder.rate, 0f)
     }
@@ -156,7 +155,7 @@ class VirtualDisplayRefreshRateTest {
      */
     @Test
     fun `both create paths share the refresh rate guard`() {
-        val src = sourceOf("vd-server/src/main/java/com/dilinkauto/vdserver/VirtualDisplayCreator.kt")
+        val src = RepoSourceLoader.readText("vd-server/src/main/java/com/dilinkauto/vdserver/VirtualDisplayCreator.kt")
         assertTrue(
             "builder 路径必须走 applyRefreshRateIfEnabled",
             src.contains("applyRefreshRateIfEnabled(refreshRate"),
@@ -226,7 +225,7 @@ class VirtualDisplayRefreshRateTest {
      */
     @Test
     fun `DisplayManager fallback calls Surface setFrameRate with fixed source compatibility`() {
-        val src = sourceOf("vd-server/src/main/java/com/dilinkauto/vdserver/VirtualDisplayCreator.kt")
+        val src = RepoSourceLoader.readText("vd-server/src/main/java/com/dilinkauto/vdserver/VirtualDisplayCreator.kt")
         assertTrue(
             "兜底分支必须调用 applySurfaceFrameRate",
             src.contains("applySurfaceFrameRate("),
@@ -244,16 +243,4 @@ class VirtualDisplayRefreshRateTest {
             src.contains("listOf(\"setRequestedRefreshRate\", \"setRefreshRate\")"),
         )
     }
-
-    /** Gradle 测试工作目录不保证是仓库根，向上找到含源文件的目录。 */
-    private fun sourceOf(relativePath: String): String {
-        var dir: java.io.File? = java.io.File(".").absoluteFile
-        while (dir != null) {
-            val candidate = java.io.File(dir, relativePath)
-            if (candidate.isFile) return candidate.readText()
-            dir = dir.parentFile
-        }
-        error("找不到 $relativePath —— 测试工作目录：${java.io.File(".").absolutePath}")
-    }
 }
-

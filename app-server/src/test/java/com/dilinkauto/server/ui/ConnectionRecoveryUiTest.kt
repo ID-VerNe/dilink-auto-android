@@ -16,6 +16,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import com.dilinkauto.protocol.testing.RepoSourceLoader
 import com.dilinkauto.server.R
 import com.dilinkauto.server.service.CarConnectionService
 import com.dilinkauto.server.service.ConnectionFailureKind
@@ -213,7 +214,7 @@ class ConnectionRecoveryUiTest {
 
     @Test
     fun localizedStringsContainNoTcpAdbOrVdServerJargonAndBindPhoneScreenToggleFailed() {
-        val repoRoot = findRepoRoot()
+        val repoRoot = RepoSourceLoader.repoRoot("app-server/src/main/res")
         val resDir = File(repoRoot, "app-server/src/main/res")
         val stringFiles = resDir.listFiles { f -> f.isDirectory && f.name.startsWith("values") }
             ?.mapNotNull { dir -> File(dir, "strings.xml").takeIf { it.isFile } }
@@ -238,14 +239,5 @@ class ConnectionRecoveryUiTest {
             "CarShell 必须使用 R.string.phone_screen_toggle_failed 提示手机屏幕切换失败",
             carShellSrc.contains("R.string.phone_screen_toggle_failed"),
         )
-    }
-
-    private fun findRepoRoot(): File {
-        var dir: File? = File(".").absoluteFile
-        while (dir != null) {
-            if (File(dir, "app-server/src/main/res").isDirectory) return dir
-            dir = dir.parentFile
-        }
-        error("找不到仓库根目录，当前目录：${File(".").absolutePath}")
     }
 }

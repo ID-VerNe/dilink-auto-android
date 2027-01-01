@@ -1,9 +1,9 @@
 package com.dilinkauto.client.ui
 
+import com.dilinkauto.protocol.testing.RepoSourceLoader
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 /**
  * 手机端无障碍控件与输入框标签的源码级回归测试。
@@ -18,13 +18,13 @@ import java.io.File
 class LabeledControlsContractTest {
 
     private val labeledControlsSrc =
-        sourceOf("app-client/src/main/java/com/dilinkauto/client/ui/LabeledControls.kt")
+        RepoSourceLoader.readText("app-client/src/main/java/com/dilinkauto/client/ui/LabeledControls.kt")
     private val allowlistSrc =
-        sourceOf("app-client/src/main/java/com/dilinkauto/client/AllowlistScreen.kt")
+        RepoSourceLoader.readText("app-client/src/main/java/com/dilinkauto/client/AllowlistScreen.kt")
     private val settingsSrc =
-        sourceOf("app-client/src/main/java/com/dilinkauto/client/ui/SettingsScreen.kt")
+        RepoSourceLoader.readText("app-client/src/main/java/com/dilinkauto/client/ui/SettingsScreen.kt")
     private val updateUiSrc =
-        sourceOf("app-client/src/main/java/com/dilinkauto/client/ui/UpdateUi.kt")
+        RepoSourceLoader.readText("app-client/src/main/java/com/dilinkauto/client/ui/UpdateUi.kt")
 
     @Test
     fun `LabeledSwitchRow merges row semantics with Role Switch and null Switch callback`() {
@@ -67,15 +67,5 @@ class LabeledControlsContractTest {
             Regex("""LabeledSwitchRow\(""").findAll(updateUiSrc).count() == 2,
         )
         assertFalse("UpdateUi 不得保留未合并的裸 Switch", updateUiSrc.contains("Switch("))
-    }
-
-    private fun sourceOf(relativePath: String): String {
-        var dir: File? = File(".").absoluteFile
-        while (dir != null) {
-            val candidate = File(dir, relativePath)
-            if (candidate.isFile) return candidate.readText()
-            dir = dir.parentFile
-        }
-        error("找不到 $relativePath —— 测试工作目录：${File(".").absolutePath}")
     }
 }

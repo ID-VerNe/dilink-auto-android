@@ -1,9 +1,9 @@
 package com.dilinkauto.server.decoder
 
+import com.dilinkauto.protocol.testing.RepoSourceLoader
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 /**
  * 源码级钉子（issue #200）：停顿分级必须接在喂帧线程已有的 tick 上，且**不得绕开**
@@ -22,9 +22,15 @@ import java.io.File
  */
 class StallEscalationWiringTest {
 
-    private val decoder = sourceOf("app-server/src/main/java/com/dilinkauto/server/decoder/VideoDecoder.kt")
-    private val carService = sourceOf("app-server/src/main/java/com/dilinkauto/server/service/CarConnectionService.kt")
-    private val connection = sourceOf("protocol-core/src/main/java/com/dilinkauto/protocol/Connection.kt")
+    private val decoder = RepoSourceLoader.readText(
+        "app-server/src/main/java/com/dilinkauto/server/decoder/VideoDecoder.kt",
+    )
+    private val carService = RepoSourceLoader.readText(
+        "app-server/src/main/java/com/dilinkauto/server/service/CarConnectionService.kt",
+    )
+    private val connection = RepoSourceLoader.readText(
+        "protocol-core/src/main/java/com/dilinkauto/protocol/Connection.kt",
+    )
 
     @Test
     fun `喂帧线程的 tick 必须驱动分级策略`() {
@@ -103,16 +109,5 @@ class StallEscalationWiringTest {
             carService.contains("videoDecoder.diagSink") &&
                 carService.contains("logWriter.sendUnconditional(msg)"),
         )
-    }
-
-    /** Gradle 测试工作目录不保证是仓库根，向上找到含源文件的目录。 */
-    private fun sourceOf(relativePath: String): String {
-        var dir: File? = File(".").absoluteFile
-        while (dir != null) {
-            val candidate = File(dir, relativePath)
-            if (candidate.isFile) return candidate.readText()
-            dir = dir.parentFile
-        }
-        error("找不到 $relativePath —— 测试工作目录：${File(".").absolutePath}")
     }
 }

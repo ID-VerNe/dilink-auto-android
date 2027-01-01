@@ -26,6 +26,8 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.dilinkauto.desktop.config.HostValidation
+import com.dilinkauto.desktop.config.HostValidator
 import com.dilinkauto.desktop.display.DesktopScreen
 import com.dilinkauto.protocol.VdDeployArgs
 
@@ -183,9 +185,16 @@ private fun DisplayQualityCard(
     onHwaccelChange: (Boolean) -> Unit,
     onApplyAndReconnect: (dpi: Int, hwaccel: Boolean) -> Unit,
 ) {
-    val hasHost = state.phoneHost.isNotBlank()
+    val hasValidHost = HostValidator.validate(state.phoneHost) is HostValidation.Valid
     val dpiLabel = dpiOverrideLabel()
     val dpiClampNotice = resolveDpiClampNotice(dpiText)
+
+    fun submitDisplayQuality() {
+        if (!hasValidHost) return
+        val coerced = VdDeployArgs.coerceDpiOverride(dpiText.toIntOrNull() ?: 0)
+        onDpiTextChange(coerced.toString())
+        onApplyAndReconnect(coerced, hwaccel)
+    }
 
     SettingsCard {
         SectionTitle("画质（改动需重连）")
@@ -195,6 +204,7 @@ private fun DisplayQualityCard(
             onValueChange = onDpiTextChange,
             contentDescription = dpiLabel,
             maxDigits = MAX_DPI_DIGITS,
+            onSubmit = { submitDisplayQuality() },
             modifier = Modifier.widthIn(min = 72.dp, max = 140.dp),
         )
         dpiClampNotice?.let { notice ->
@@ -213,14 +223,10 @@ private fun DisplayQualityCard(
         ActionButton(
             label = "应用并重连",
             primary = true,
-            enabled = hasHost,
-            onClick = {
-                val coerced = VdDeployArgs.coerceDpiOverride(dpiText.toIntOrNull() ?: 0)
-                onDpiTextChange(coerced.toString())
-                onApplyAndReconnect(coerced, hwaccel)
-            },
+            enabled = hasValidHost,
+            onClick = { submitDisplayQuality() },
         )
-        if (!hasHost) {
+        if (!hasValidHost) {
             Body("请先前往「连接设置」配置手机 IP 地址后再应用画质设置。")
         }
         Body(

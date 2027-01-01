@@ -88,14 +88,7 @@ class CarAdbTrackerTest {
         tracker.adbController = controller
     }
 
-    private fun createTracker(): CarAdbTracker {
-        val unsafeClass = Class.forName("sun.misc.Unsafe")
-        val field = unsafeClass.getDeclaredField("theUnsafe")
-        field.isAccessible = true
-        val unsafe = field.get(null)
-        val allocateInstance = unsafeClass.getMethod("allocateInstance", Class::class.java)
-        return allocateInstance.invoke(unsafe, CarAdbTracker::class.java) as CarAdbTracker
-    }
+    private fun createTracker(): CarAdbTracker = allocateInstance(CarAdbTracker::class.java)
 
     @Test
     fun executeAdb_probeExitCodeCommand_alive_returnsTrue() {

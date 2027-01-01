@@ -1,9 +1,9 @@
 package com.dilinkauto.client.service
 
+import com.dilinkauto.protocol.testing.RepoSourceLoader
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 /**
  * 源码级钉子（issue #392）：把握手自动推送车机包的接线固定住。
@@ -13,9 +13,11 @@ import java.io.File
  */
 class CarAutoUpdateWiringTest {
 
-    private val service = sourceOf("app-client/src/main/java/com/dilinkauto/client/service/ConnectionService.kt")
-    private val prefs = sourceOf("protocol-core/src/main/java/com/dilinkauto/protocol/AppPrefs.kt")
-    private val flags = sourceOf("docs/FLAGS.md")
+    private val service = RepoSourceLoader.readText(
+        "app-client/src/main/java/com/dilinkauto/client/service/ConnectionService.kt",
+    )
+    private val prefs = RepoSourceLoader.readText("protocol-core/src/main/java/com/dilinkauto/protocol/AppPrefs.kt")
+    private val flags = RepoSourceLoader.readText("docs/FLAGS.md")
 
     private val handshake = service.substringAfter("private fun handleHandshake(request: HandshakeRequest)")
         .substringBefore("private fun handleCarAutoUpdate(")
@@ -86,16 +88,5 @@ class CarAutoUpdateWiringTest {
     @Test
     fun `old UPDATING_CAR message is not resurrected`() {
         assertFalse("不恢复 UPDATING_CAR（协议不改）", service.contains("UPDATING_CAR"))
-    }
-
-    /** Gradle 测试工作目录不保证是仓库根，向上找到含源文件的目录。 */
-    private fun sourceOf(relativePath: String): String {
-        var dir: File? = File(".").absoluteFile
-        while (dir != null) {
-            val candidate = File(dir, relativePath)
-            if (candidate.isFile) return candidate.readText()
-            dir = dir.parentFile
-        }
-        error("找不到 $relativePath —— 测试工作目录：${File(".").absolutePath}")
     }
 }

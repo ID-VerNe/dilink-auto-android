@@ -1,10 +1,10 @@
 package com.dilinkauto.client.service
 
+import com.dilinkauto.protocol.testing.RepoSourceLoader
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 /**
  * 手机端快照接线守卫（issue #533，源码文本断言）。
@@ -19,11 +19,11 @@ import java.io.File
  */
 class PhoneDiagSnapshotWiringTest {
 
-    private val connectionService = sourceOf(CONNECTION_SERVICE_PATH)
-    private val clientApp = sourceOf(CLIENT_APP_PATH)
-    private val fileLog = sourceOf(FILE_LOG_PATH)
-    private val snapshot = sourceOf(SNAPSHOT_PATH)
-    private val sharedSampler = sourceOf(SHARED_SAMPLER_PATH)
+    private val connectionService = RepoSourceLoader.readText(CONNECTION_SERVICE_PATH)
+    private val clientApp = RepoSourceLoader.readText(CLIENT_APP_PATH)
+    private val fileLog = RepoSourceLoader.readText(FILE_LOG_PATH)
+    private val snapshot = RepoSourceLoader.readText(SNAPSHOT_PATH)
+    private val sharedSampler = RepoSourceLoader.readText(SHARED_SAMPLER_PATH)
 
     @Test
     fun `ConnectionService 只允许两行纯委托`() {
@@ -80,17 +80,6 @@ class PhoneDiagSnapshotWiringTest {
         )
         val privacy = listOf("ssid", "bssid", "macAddress")
         assertFalse("不采 SSID / BSSID / MAC 等隐私字段", privacy.any { sharedSampler.contains(it) })
-    }
-
-    /** Gradle 测试工作目录不保证是仓库根，向上找到含源文件的目录（同其他源码守卫测试）。 */
-    private fun sourceOf(relativePath: String): String {
-        var dir: File? = File(".").absoluteFile
-        while (dir != null) {
-            val candidate = File(dir, relativePath)
-            if (candidate.isFile) return candidate.readText()
-            dir = dir.parentFile
-        }
-        error("找不到 $relativePath —— 测试工作目录：${File(".").absolutePath}")
     }
 
     private companion object {

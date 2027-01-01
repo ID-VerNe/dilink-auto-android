@@ -45,9 +45,9 @@ import kotlin.math.roundToInt
  *  - 区分输入模态：鼠标点击获取焦点后快捷键立即可用但不绘制准星；`Tab` 切入或按下方向键时
  *    绘制 2px `#FFFFFF` 焦点边框与归一化准星；
  *  - 鼠标支持左键点击/拖拽、滚轮纵向滑动（EDT 合并串行化）、右键返回、中键主页；
- *  - 方向键（`Shift+方向键` 精细步进）移动准星，`Enter`/`Space` 发送点击，
- *    `PageUp`/`PageDown` 发送纵向滑动，`Escape` 触发返回，`Alt+Home` 触发主页，
- *    `F11` 切换全屏，`F1` 切换快捷键面板。
+ *  - 方向键（`Shift+方向键` 精细步进）移动准星，仅在键盘准星模式下 `Enter`/`Space` 发送点击，
+ *    `PageUp`/`PageDown` 发送纵向滑动，`Escape` 优先关闭快捷键面板否则触发返回，
+ *    `Alt+Home` 触发主页，`F11` 切换全屏，`F1` 切换快捷键面板。
  */
 class SwingVideoView(
     private val onTouchDown: (Float, Float) -> Unit = { _, _ -> },
@@ -61,6 +61,10 @@ class SwingVideoView(
     /** 切换快捷键参考抽屉回调（由宿主 `SwingPanel` 注入，处理 AWT 焦点下的 F1）。 */
     @Volatile
     var onToggleShortcuts: () -> Unit = {}
+
+    /** 关闭已打开快捷键面板回调（由宿主 `SwingPanel` 注入；返回 true 表示已优先消费 `Esc`）。 */
+    @Volatile
+    var onDismissShortcuts: () -> Boolean = { false }
 
     /**
      * 写缓冲串行锁：若多个非 EDT 线程并发调用 [setFrame]，用它保护 [writeBuffer]
@@ -303,34 +307,8 @@ class SwingVideoView(
      * 处理键盘按下事件；与 `KeyListener` 分离以便单测直接触发并校验消费状态。
      */
     internal fun handleKeyPressed(e: KeyEvent) {
-        val step = if (e.isShiftDown) RETICLE_STEP_FINE else RETICLE_STEP_COARSE
+        if (handleReticleKey(e)) return
         when (e.keyCode) {
-            KeyEvent.VK_LEFT -> {
-                moveReticle(-step, 0f)
-                e.consume()
-            }
-
-            KeyEvent.VK_RIGHT -> {
-                moveReticle(step, 0f)
-                e.consume()
-            }
-
-            KeyEvent.VK_UP -> {
-                moveReticle(0f, -step)
-                e.consume()
-            }
-
-            KeyEvent.VK_DOWN -> {
-                moveReticle(0f, step)
-                e.consume()
-            }
-
-            KeyEvent.VK_ENTER, KeyEvent.VK_SPACE -> {
-                onTouchDown(reticleX, reticleY)
-                onTouchUp(reticleX, reticleY)
-                e.consume()
-            }
-
             KeyEvent.VK_PAGE_UP -> {
                 // PageUp = 向上翻页（内容向下滚，手指从上往下滑）
                 performVerticalSwipe(scrollDown = false)
@@ -344,7 +322,9 @@ class SwingVideoView(
             }
 
             KeyEvent.VK_ESCAPE -> {
-                onGoBack()
+                if (!onDismissShortcuts()) {
+                    onGoBack()
+                }
                 e.consume()
             }
 
@@ -365,6 +345,47 @@ class SwingVideoView(
                 e.consume()
             }
         }
+    }
+
+    private fun handleReticleKey(e: KeyEvent): Boolean {
+        val step = if (e.isShiftDown) RETICLE_STEP_FINE else RETICLE_STEP_COARSE
+        val handled = when (e.keyCode) {
+            KeyEvent.VK_LEFT -> {
+                moveReticle(-step, 0f)
+                true
+            }
+
+            KeyEvent.VK_RIGHT -> {
+                moveReticle(step, 0f)
+                true
+            }
+
+            KeyEvent.VK_UP -> {
+                moveReticle(0f, -step)
+                true
+            }
+
+            KeyEvent.VK_DOWN -> {
+                moveReticle(0f, step)
+                true
+            }
+
+            KeyEvent.VK_ENTER, KeyEvent.VK_SPACE -> {
+                if (keyboardFocusMode) {
+                    onTouchDown(reticleX, reticleY)
+                    onTouchUp(reticleX, reticleY)
+                    true
+                } else {
+                    false
+                }
+            }
+
+            else -> false
+        }
+        if (handled) {
+            e.consume()
+        }
+        return handled
     }
 
     private fun moveReticle(dx: Float, dy: Float) {

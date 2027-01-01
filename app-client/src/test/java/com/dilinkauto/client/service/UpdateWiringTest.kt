@@ -1,9 +1,9 @@
 package com.dilinkauto.client.service
 
+import com.dilinkauto.protocol.testing.RepoSourceLoader
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 /**
  * 源码级钉子（issue #396）：把自更新评审 OBS-1~4 的接线固定住。
@@ -13,9 +13,13 @@ import java.io.File
  */
 class UpdateWiringTest {
 
-    private val manager = sourceOf("app-client/src/main/java/com/dilinkauto/client/service/UpdateManager.kt")
-    private val installer = sourceOf("app-client/src/main/java/com/dilinkauto/client/service/ApkInstaller.kt")
-    private val ui = sourceOf("app-client/src/main/java/com/dilinkauto/client/ui/UpdateUi.kt")
+    private val manager = RepoSourceLoader.readText(
+        "app-client/src/main/java/com/dilinkauto/client/service/UpdateManager.kt",
+    )
+    private val installer = RepoSourceLoader.readText(
+        "app-client/src/main/java/com/dilinkauto/client/service/ApkInstaller.kt",
+    )
+    private val ui = RepoSourceLoader.readText("app-client/src/main/java/com/dilinkauto/client/ui/UpdateUi.kt")
 
     @Test
     fun `OBS-1 init restores verified pending apk instead of deleting it unconditionally`() {
@@ -37,7 +41,7 @@ class UpdateWiringTest {
             Regex("""UpdatePendingPolicy\.restore\([\s\S]*actualSha,\s*BuildConfig\.VERSION_NAME""")
                 .containsMatchIn(manager),
         )
-        val state = sourceOf("app-client/src/main/java/com/dilinkauto/client/service/UpdateState.kt")
+        val state = RepoSourceLoader.readText("app-client/src/main/java/com/dilinkauto/client/service/UpdateState.kt")
         assertTrue(
             "恢复判定必须拒绝「已装版本 >= 待安装版本」",
             state.contains("compareVersions(installedVersion, meta.version) >= 0"),
@@ -114,7 +118,7 @@ class UpdateWiringTest {
 
     @Test
     fun `MainActivity onResume triggers UpdateManager onAppResumed for unknown-sources auto-resume`() {
-        val activity = sourceOf("app-client/src/main/java/com/dilinkauto/client/MainActivity.kt")
+        val activity = RepoSourceLoader.readText("app-client/src/main/java/com/dilinkauto/client/MainActivity.kt")
         val onResume = activity.substringAfter("override fun onResume()").substringBefore("override fun onNewIntent")
         val resumeIdx = onResume.indexOf("UpdateManager.onAppResumed()")
         val checkIdx = onResume.indexOf("UpdateManager.checkForUpdate(force = false)")
@@ -137,8 +141,8 @@ class UpdateWiringTest {
 
     @Test
     fun `values-zh unknown sources string uses Simplified Chinese matching values-zh-rCN`() {
-        val zh = sourceOf("app-client/src/main/res/values-zh/strings.xml")
-        val zhCn = sourceOf("app-client/src/main/res/values-zh-rCN/strings.xml")
+        val zh = RepoSourceLoader.readText("app-client/src/main/res/values-zh/strings.xml")
+        val zhCn = RepoSourceLoader.readText("app-client/src/main/res/values-zh-rCN/strings.xml")
         val lineRegex = Regex("""<string name="update_unknown_sources_required">([^<]+)</string>""")
         val zhVal = lineRegex.find(zh)?.groupValues?.get(1)
         val zhCnVal = lineRegex.find(zhCn)?.groupValues?.get(1)
@@ -181,16 +185,5 @@ class UpdateWiringTest {
         assertTrue("checkForUpdate 必须在 scope.launch 中等待 restoreJob?.join()", checkLaunchIndex in 0 until joinIndex)
         assertTrue("checkForUpdate 必须在 autoCheckAllowed 前等待 restoreJob?.join()", joinIndex in 0 until autoCheckIndex)
         assertTrue("checkForUpdate 必须在 startCheck 前等待 restoreJob?.join()", joinIndex in 0 until startCheckIndex)
-    }
-
-    /** Gradle 测试工作目录不保证是仓库根，向上找到含源文件的目录。 */
-    private fun sourceOf(relativePath: String): String {
-        var dir: File? = File(".").absoluteFile
-        while (dir != null) {
-            val candidate = File(dir, relativePath)
-            if (candidate.isFile) return candidate.readText()
-            dir = dir.parentFile
-        }
-        error("找不到 $relativePath —— 测试工作目录：${File(".").absolutePath}")
     }
 }

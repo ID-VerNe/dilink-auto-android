@@ -1,10 +1,10 @@
 package com.dilinkauto.vdserver
 
+import com.dilinkauto.protocol.testing.RepoSourceLoader
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 /**
  * 源码契约回归测试：确保 `PipelineServer.kt` 中的 `NioReader` 调用点使用默认的 500 ms 选择器超时，
@@ -13,7 +13,7 @@ import java.io.File
 class PipelineServerNioReaderTimeoutTest {
 
     private val src: String by lazy {
-        sourceOf("vd-server/src/main/java/com/dilinkauto/vdserver/PipelineServer.kt")
+        RepoSourceLoader.readText("vd-server/src/main/java/com/dilinkauto/vdserver/PipelineServer.kt")
     }
 
     private val codeOnly: String by lazy { deComment(src) }
@@ -73,15 +73,5 @@ class PipelineServerNioReaderTimeoutTest {
             val idx = line.indexOf("//")
             if (idx >= 0) line.substring(0, idx) else line
         }
-    }
-
-    private fun sourceOf(relativePath: String): String {
-        var dir: File? = File(".").absoluteFile
-        while (dir != null) {
-            val candidate = File(dir, relativePath)
-            if (candidate.isFile) return candidate.readText()
-            dir = dir.parentFile
-        }
-        error("找不到 $relativePath —— 测试工作目录：${File(".").absolutePath}")
     }
 }

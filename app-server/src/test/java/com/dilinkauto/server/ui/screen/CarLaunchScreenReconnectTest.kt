@@ -1,8 +1,8 @@
 package com.dilinkauto.server.ui.screen
 
+import com.dilinkauto.protocol.testing.RepoSourceLoader
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 /**
  * issue #183 的源码级回归钉子：断开态必须有显式「重新连接」入口。
@@ -13,9 +13,15 @@ import java.io.File
  */
 class CarLaunchScreenReconnectTest {
 
-    private val launchSrc = sourceOf("app-server/src/main/java/com/dilinkauto/server/ui/screen/CarLaunchScreen.kt")
-    private val serviceSrc = sourceOf("app-server/src/main/java/com/dilinkauto/server/service/CarConnectionService.kt")
-    private val coordinatorSrc = sourceOf("app-server/src/main/java/com/dilinkauto/server/service/CarSessionCoordinator.kt")
+    private val launchSrc = RepoSourceLoader.readText(
+        "app-server/src/main/java/com/dilinkauto/server/ui/screen/CarLaunchScreen.kt",
+    )
+    private val serviceSrc = RepoSourceLoader.readText(
+        "app-server/src/main/java/com/dilinkauto/server/service/CarConnectionService.kt",
+    )
+    private val coordinatorSrc = RepoSourceLoader.readText(
+        "app-server/src/main/java/com/dilinkauto/server/service/CarSessionCoordinator.kt",
+    )
 
     @Test
     fun `reconnect button is rendered only in the idle state`() {
@@ -80,16 +86,5 @@ class CarLaunchScreenReconnectTest {
             "CarConnectionService 必须暴露 cancelConnect() 入口",
             serviceSrc.contains("fun cancelConnect() = sessionCoordinator.cancelConnect()"),
         )
-    }
-
-    /** Gradle 测试工作目录不保证是仓库根，向上找到含源文件的目录。 */
-    private fun sourceOf(relativePath: String): String {
-        var dir: File? = File(".").absoluteFile
-        while (dir != null) {
-            val candidate = File(dir, relativePath)
-            if (candidate.isFile) return candidate.readText()
-            dir = dir.parentFile
-        }
-        error("找不到 $relativePath —— 测试工作目录：${File(".").absolutePath}")
     }
 }

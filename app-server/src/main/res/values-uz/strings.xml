@@ -196,6 +196,7 @@
     <string name="ac_temp_up">Haroratni oshirish</string>
     <string name="ac_action_turn_on">Yoqish</string>
     <string name="ac_action_turn_off">O\'chirish</string>
+    <string name="ac_action_close">Yopish</string>
     <string name="ac_wind_level">Shamollatish</string>
     <string name="ac_wind_up">Shamollatishni oshirish</string>
     <string name="ac_wind_down">Shamollatishni kamaytirish</string>

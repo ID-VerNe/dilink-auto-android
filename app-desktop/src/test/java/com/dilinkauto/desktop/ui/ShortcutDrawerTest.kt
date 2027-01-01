@@ -8,10 +8,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -31,6 +35,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import java.io.File
+import java.awt.event.KeyEvent as AwtKeyEvent
 
 /**
  * 快捷键抽屉与 `NavRail` 提示副标签的 UI 行为、200% 缩放无障碍与无头渲染测试。
@@ -89,9 +94,46 @@ class ShortcutDrawerTest {
             composeRule.onNodeWithText(item.action).assertIsDisplayed()
             composeRule.onNodeWithText(item.binding).assertIsDisplayed()
         }
+        composeRule.onNodeWithText("Esc ✕").assertIsDisplayed()
+        composeRule.onNodeWithText("确认点击 · 仅准星模式").assertIsDisplayed()
 
         composeRule.onNodeWithContentDescription("关闭快捷键面板").performClick()
         assertEquals(1, closeCount)
+    }
+
+    @Test
+    fun shortcutDrawerDismissesOnEscapeKey() {
+        var closeCount = 0
+        val focusRequester = FocusRequester()
+        val scene = ImageComposeScene(width = 320, height = 600, density = Density(1f)) {
+            Box(Modifier.size(width = SHORTCUT_DRAWER_WIDTH, height = 600.dp)) {
+                ShortcutDrawer(
+                    onClose = { closeCount++ },
+                    modifier = Modifier.focusRequester(focusRequester),
+                )
+            }
+            LaunchedEffect(Unit) {
+                focusRequester.requestFocus()
+            }
+        }
+        try {
+            scene.render()
+            val dummySource = object : java.awt.Component() {}
+            val escEvent = AwtKeyEvent(
+                dummySource,
+                AwtKeyEvent.KEY_PRESSED,
+                System.currentTimeMillis(),
+                0,
+                AwtKeyEvent.VK_ESCAPE,
+                AwtKeyEvent.CHAR_UNDEFINED,
+            )
+            val consumed = scene.sendKeyEvent(KeyEvent(escEvent))
+            scene.render()
+            assertTrue("ShortcutDrawer 应消费 Esc 按键事件", consumed)
+            assertEquals(1, closeCount)
+        } finally {
+            scene.close()
+        }
     }
 
     @Test

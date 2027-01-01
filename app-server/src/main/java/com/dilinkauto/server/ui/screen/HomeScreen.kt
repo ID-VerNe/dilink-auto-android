@@ -1,5 +1,6 @@
 package com.dilinkauto.server.ui.screen
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -152,6 +153,7 @@ fun HomeContent(
             searchExpanded = false
         }
     }
+    BackHandler(enabled = searchExpanded, onBack = onCloseSearch)
 
     // issue #198：应用磁贴不再以 `state == STREAMING` 为门禁。
     // STREAMING 的新前置条件是「解码器已绑定当前 Surface 且渲染过帧」，而第一帧必须
@@ -543,6 +545,7 @@ fun AppGrid(
     // Confirmation for the destructive menu action (audit UX-01). The request
     // only leaves for the phone after this dialog is accepted.
     pendingUninstall?.let { target ->
+        BackHandler(enabled = true) { pendingUninstall = null }
         AlertDialog(
             onDismissRequest = { pendingUninstall = null },
             title = {

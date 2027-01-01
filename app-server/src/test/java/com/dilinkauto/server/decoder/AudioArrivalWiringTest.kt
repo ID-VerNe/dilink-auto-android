@@ -1,8 +1,8 @@
 package com.dilinkauto.server.decoder
 
+import com.dilinkauto.protocol.testing.RepoSourceLoader
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 /**
  * issue #536 的车机侧接线守卫（源码文本断言，同 `CarDiagSnapshotWiringTest` 的做法）。
@@ -15,9 +15,9 @@ import java.io.File
  */
 class AudioArrivalWiringTest {
 
-    private val audioPlayer = sourceOf(AUDIO_PLAYER_PATH)
-    private val audioArrivalStats = sourceOf(AUDIO_ARRIVAL_STATS_PATH)
-    private val jitterBuffer = sourceOf(JITTER_BUFFER_PATH)
+    private val audioPlayer = RepoSourceLoader.readText(AUDIO_PLAYER_PATH)
+    private val audioArrivalStats = RepoSourceLoader.readText(AUDIO_ARRIVAL_STATS_PATH)
+    private val jitterBuffer = RepoSourceLoader.readText(JITTER_BUFFER_PATH)
 
     @Test
     fun `AudioPlayer 默认启用 DROP_NEWEST 并透传容量旋钮`() {
@@ -83,17 +83,6 @@ class AudioArrivalWiringTest {
         )
         assertTrue(jitterBuffer.contains("capacityFrames: Int? = null,"))
         assertTrue(jitterBuffer.contains("var droppedNewest: Long = 0L"))
-    }
-
-    /** Gradle 测试工作目录不保证是仓库根，向上找到含源文件的目录（同其他源码守卫测试）。 */
-    private fun sourceOf(relativePath: String): String {
-        var dir: File? = File(".").absoluteFile
-        while (dir != null) {
-            val candidate = File(dir, relativePath)
-            if (candidate.isFile) return candidate.readText()
-            dir = dir.parentFile
-        }
-        error("找不到 $relativePath —— 测试工作目录：${File(".").absolutePath}")
     }
 
     private companion object {

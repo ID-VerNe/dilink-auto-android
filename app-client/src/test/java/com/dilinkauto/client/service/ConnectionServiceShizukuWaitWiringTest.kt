@@ -1,9 +1,9 @@
 package com.dilinkauto.client.service
 
+import com.dilinkauto.protocol.testing.RepoSourceLoader
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 /**
  * issue #537：Shizuku 未就绪窗口的等待退避必须真正接进 [ConnectionService]，
@@ -19,24 +19,17 @@ import java.io.File
  */
 class ConnectionServiceShizukuWaitWiringTest {
 
-    private fun connectionServiceSource(): String {
-        val relative = "app-client/src/main/java/com/dilinkauto/client/service/ConnectionService.kt"
-        var dir: File? = File(".").absoluteFile
-        while (dir != null) {
-            val candidate = File(dir, relative)
-            if (candidate.isFile) return candidate.readText()
-            dir = dir.parentFile
-        }
-        error("找不到 $relative —— 测试工作目录：${File(".").absolutePath}")
-    }
-
     private fun startVdServerViaShizukuBody(src: String): String =
         src.substringAfter("private suspend fun startVdServerViaShizuku(")
             .substringBefore("// ─── Data (from car) ───")
 
     @Test
     fun `startVdServerViaShizuku waits with ShizukuWaitRetry instead of tearing down on every not-ready round`() {
-        val body = startVdServerViaShizukuBody(connectionServiceSource())
+        val body = startVdServerViaShizukuBody(
+            RepoSourceLoader.readText(
+                "app-client/src/main/java/com/dilinkauto/client/service/ConnectionService.kt",
+            ),
+        )
 
         assertTrue(
             "issue #537：部署循环必须经 ShizukuWaitRetry 等待退避（未就绪不拆会话）",
@@ -59,7 +52,11 @@ class ConnectionServiceShizukuWaitWiringTest {
 
     @Test
     fun `deploy failure re-probes binder liveness before falling back to fail-closed`() {
-        val body = startVdServerViaShizukuBody(connectionServiceSource())
+        val body = startVdServerViaShizukuBody(
+            RepoSourceLoader.readText(
+                "app-client/src/main/java/com/dilinkauto/client/service/ConnectionService.kt",
+            ),
+        )
         val failureBody = body
             .substringAfter("private fun handleShizukuDeployFailure(")
             .substringBefore("private fun onShizukuDeployLaunched(")
@@ -78,7 +75,11 @@ class ConnectionServiceShizukuWaitWiringTest {
 
     @Test
     fun `deterministic deploy failure still tears down fail-closed`() {
-        val body = startVdServerViaShizukuBody(connectionServiceSource())
+        val body = startVdServerViaShizukuBody(
+            RepoSourceLoader.readText(
+                "app-client/src/main/java/com/dilinkauto/client/service/ConnectionService.kt",
+            ),
+        )
 
         assertTrue(
             "确定性部署失败必须保留原 fail-closed 日志与 cleanupSession()",
