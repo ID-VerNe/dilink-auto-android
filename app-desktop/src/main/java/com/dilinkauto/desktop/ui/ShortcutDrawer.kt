@@ -21,6 +21,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -58,10 +63,10 @@ internal val DESKTOP_SHORTCUT_SECTIONS: List<ShortcutSection> = listOf(
         items = listOf(
             ShortcutItem(action = "移动准星", binding = "方向键"),
             ShortcutItem(action = "精细微调", binding = "Shift+方向"),
-            ShortcutItem(action = "确认点击", binding = "Enter / Space"),
+            ShortcutItem(action = "确认点击 · 仅准星模式", binding = "Enter / Space"),
             ShortcutItem(action = "上下翻页", binding = "PgUp / PgDn"),
-            ShortcutItem(action = "返回", binding = "Esc"),
-            ShortcutItem(action = "主页", binding = "Alt+Home"),
+            ShortcutItem(action = "返回 · 全局镜像", binding = "Esc"),
+            ShortcutItem(action = "主页 · 全局镜像", binding = "Alt+Home"),
         ),
     ),
     ShortcutSection(
@@ -87,7 +92,15 @@ internal fun ShortcutDrawer(
     Row(
         modifier = modifier
             .fillMaxHeight()
-            .background(Palette.SurfaceLow),
+            .background(Palette.SurfaceLow)
+            .onPreviewKeyEvent { event ->
+                if (event.type == KeyEventType.KeyDown && event.key == Key.Escape) {
+                    onClose()
+                    true
+                } else {
+                    false
+                }
+            },
     ) {
         // 左侧 1dp 分隔线，与深黑视频区清晰区隔
         Box(
@@ -151,7 +164,7 @@ private fun ShortcutDrawerHeader(onClose: () -> Unit) {
             modifier = Modifier.semantics { heading() },
         )
         IconActionButton(
-            glyph = "✕",
+            glyph = "Esc ✕",
             contentDescription = "关闭快捷键面板",
             onClick = onClose,
         )

@@ -201,6 +201,7 @@
     <string name="ac_temp_up">调高温度</string>
     <string name="ac_action_turn_on">开启</string>
     <string name="ac_action_turn_off">关闭</string>
+    <string name="ac_action_close">关闭</string>
     <string name="ac_wind_level">风量</string>
     <string name="ac_wind_up">调高风量</string>
     <string name="ac_wind_down">调低风量</string>

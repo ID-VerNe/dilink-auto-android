@@ -196,6 +196,7 @@
     <string name="ac_temp_up">Підвищити температуру</string>
     <string name="ac_action_turn_on">Увімкнути</string>
     <string name="ac_action_turn_off">Вимкнути</string>
+    <string name="ac_action_close">Закрити</string>
     <string name="ac_wind_level">Обдув</string>
     <string name="ac_wind_up">Збільшити обдув</string>
     <string name="ac_wind_down">Зменшити обдув</string>

@@ -1,11 +1,11 @@
 package com.dilinkauto.server.service
 
 import com.dilinkauto.protocol.SyncRequestGate
+import com.dilinkauto.protocol.testing.RepoSourceLoader
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 /**
  * 源码级钉子：车机端与手机端的 IDR 请求闸门必须共用 protocol-core 的同一个 [SyncRequestGate]
@@ -27,10 +27,10 @@ class SyncFrameRequestGateSourceTest {
     private val corePath = "protocol-core/src/main/java/com/dilinkauto/protocol/VideoConfig.kt"
     private val gatePath = "protocol-core/src/main/java/com/dilinkauto/protocol/SyncRequestGate.kt"
 
-    private val car = sourceOf(carPath)
-    private val phone = sourceOf(phonePath)
-    private val core = sourceOf(corePath)
-    private val gate = sourceOf(gatePath)
+    private val car = RepoSourceLoader.readText(carPath)
+    private val phone = RepoSourceLoader.readText(phonePath)
+    private val core = RepoSourceLoader.readText(corePath)
+    private val gate = RepoSourceLoader.readText(gatePath)
 
     /** 不允许再出现的模块内私有阈值常量（车机 ms / 手机 nanos / 窗口 / 次数等旧书写方式）。 */
     private val moduleLocalGateConst =
@@ -144,16 +144,5 @@ class SyncFrameRequestGateSourceTest {
     private fun literal(regex: Regex, name: String): String {
         val m = regex.find(core) ?: error(":protocol-core 的 VideoConfig.kt 里找不到 $name 的字面量")
         return m.groupValues[1].replace("_", "")
-    }
-
-    /** Gradle 测试工作目录不保证是仓库根，向上找到含源文件的目录。 */
-    private fun sourceOf(relativePath: String): String {
-        var dir: File? = File(".").absoluteFile
-        while (dir != null) {
-            val candidate = File(dir, relativePath)
-            if (candidate.isFile) return candidate.readText()
-            dir = dir.parentFile
-        }
-        error("找不到 $relativePath —— 测试工作目录：${File(".").absolutePath}")
     }
 }

@@ -12,8 +12,10 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertWidthIsEqualTo
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -107,6 +109,114 @@ class AccessibleLayoutUiTest {
         // 底部压缩机按钮在 333dp 高视口 + 200% 字体缩放下可滚动触达
         val compressorLabel = res(R.string.ac_compressor) + " · " + res(R.string.ac_state_on)
         composeRule.onNodeWithText(compressorLabel).performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    @Config(sdk = [33], qualifiers = "w533dp-h333dp-land-384dpi")
+    fun acControlSheetTwoColumnAt533DpFitsFanStepperHeaderCloseAndSingleLinePills() {
+        var dismissed = false
+        setAcControlSheetContent(onDismiss = { dismissed = true })
+
+        val fanLabelBounds = composeRule.onNodeWithText(res(R.string.ac_wind_level))
+            .assertIsDisplayed()
+            .getBoundsInRoot()
+        val windDownBounds = composeRule.onNodeWithContentDescription(res(R.string.ac_wind_down))
+            .assertIsDisplayed()
+            .assertWidthIsEqualTo(48.dp)
+            .assertHeightIsEqualTo(48.dp)
+            .getBoundsInRoot()
+        val windUpBounds = composeRule.onNodeWithContentDescription(res(R.string.ac_wind_up))
+            .assertIsDisplayed()
+            .assertWidthIsEqualTo(48.dp)
+            .assertHeightIsEqualTo(48.dp)
+            .getBoundsInRoot()
+        val closeNode = composeRule.onNodeWithContentDescription(res(R.string.ac_action_close))
+            .assertIsDisplayed()
+            .assertWidthIsEqualTo(48.dp)
+            .assertHeightIsEqualTo(48.dp)
+        val ventLabel = res(R.string.ac_ventilation) + " · " + res(R.string.ac_state_off)
+        val acLabel = res(R.string.ac_compressor) + " · " + res(R.string.ac_state_on)
+        val ventBounds = composeRule.onNodeWithText(ventLabel).assertIsDisplayed().getBoundsInRoot()
+        val acBounds = composeRule.onNodeWithText(acLabel).assertIsDisplayed().getBoundsInRoot()
+
+        assertTrue("风量标签应在步进按钮上方", fanLabelBounds.bottom <= windDownBounds.top + 1.dp)
+        assertTrue(
+            "双列模式下风量加按钮应位于右列通风按钮左侧，不得水平溢出",
+            windUpBounds.right <= ventBounds.left,
+        )
+        assertTrue(
+            "通风胶囊应单行展示，不撑高超过 52dp，实际=${ventBounds.bottom - ventBounds.top}",
+            ventBounds.bottom - ventBounds.top <= 52.dp,
+        )
+        assertTrue(
+            "A/C 胶囊应单行展示，不撑高超过 52dp，实际=${acBounds.bottom - acBounds.top}",
+            acBounds.bottom - acBounds.top <= 52.dp,
+        )
+
+        closeNode.performClick()
+        assertTrue("点击顶栏关闭按钮应触发 onDismiss", dismissed)
+    }
+
+    @Test
+    @Config(sdk = [33], qualifiers = "uz-w533dp-h333dp-land-384dpi")
+    fun acControlSheetUzbekFanStepperFitsWithoutClippingAt533Dp() {
+        assertFanStepperFitsInTwoColumnLocale(expectedFanLabel = "Shamollatish")
+    }
+
+    @Test
+    @Config(sdk = [33], qualifiers = "be-w533dp-h333dp-land-384dpi")
+    fun acControlSheetBelarusianFanStepperFitsWithoutClippingAt533Dp() {
+        assertFanStepperFitsInTwoColumnLocale(expectedFanLabel = "Абдзіманне")
+    }
+
+    private fun setAcControlSheetContent(onDismiss: () -> Unit = {}) {
+        composeRule.setContent {
+            CarTheme {
+                AcControlSheet(
+                    state = AcUiState(
+                        temperatureC = 24,
+                        started = true,
+                        windLevel = 3,
+                        windMode = 1,
+                        cycleMode = 1,
+                        ventilation = false,
+                        compressor = true,
+                    ),
+                    onStepTemp = {},
+                    onStepWind = {},
+                    onCycleWindMode = {},
+                    onToggleCycle = {},
+                    onToggleVentilation = {},
+                    onToggleCompressor = {},
+                    onTogglePower = {},
+                    onDismiss = onDismiss,
+                )
+            }
+        }
+    }
+
+    private fun assertFanStepperFitsInTwoColumnLocale(expectedFanLabel: String) {
+        setAcControlSheetContent()
+
+        assertEquals(expectedFanLabel, res(R.string.ac_wind_level))
+        val fanLabelBounds = composeRule.onNodeWithText(expectedFanLabel)
+            .assertIsDisplayed()
+            .getBoundsInRoot()
+        val windDownBounds = composeRule.onNodeWithContentDescription(res(R.string.ac_wind_down))
+            .assertIsDisplayed()
+            .assertWidthIsEqualTo(48.dp)
+            .assertHeightIsEqualTo(48.dp)
+            .getBoundsInRoot()
+        val windUpBounds = composeRule.onNodeWithContentDescription(res(R.string.ac_wind_up))
+            .assertIsDisplayed()
+            .assertWidthIsEqualTo(48.dp)
+            .assertHeightIsEqualTo(48.dp)
+            .getBoundsInRoot()
+        val ventLabel = res(R.string.ac_ventilation) + " · " + res(R.string.ac_state_off)
+        val ventBounds = composeRule.onNodeWithText(ventLabel).assertIsDisplayed().getBoundsInRoot()
+
+        assertTrue("多语言风量标签应在步进按钮上方", fanLabelBounds.bottom <= windDownBounds.top + 1.dp)
+        assertTrue("风量加按钮不得水平裁切侵入右列", windUpBounds.right <= ventBounds.left)
     }
 
     @Test

@@ -1,5 +1,6 @@
 package com.dilinkauto.vdserver
 
+import com.dilinkauto.protocol.testing.RepoSourceLoader
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -15,11 +16,11 @@ import org.junit.Test
 class GlPipelineDiagFlagCachingTest {
 
     private val glPipelineCode: String by lazy {
-        deComment(sourceOf("vd-server/src/main/java/com/dilinkauto/vdserver/GlPipeline.kt"))
+        deComment(RepoSourceLoader.readText("vd-server/src/main/java/com/dilinkauto/vdserver/GlPipeline.kt"))
     }
 
     private val pipelineServerCode: String by lazy {
-        deComment(sourceOf("vd-server/src/main/java/com/dilinkauto/vdserver/PipelineServer.kt"))
+        deComment(RepoSourceLoader.readText("vd-server/src/main/java/com/dilinkauto/vdserver/PipelineServer.kt"))
     }
 
     @Test
@@ -177,16 +178,6 @@ class GlPipelineDiagFlagCachingTest {
     }
 
     private enum class State { Code, Line, Block, Str, Char }
-
-    private fun sourceOf(relativePath: String): String {
-        var dir: java.io.File? = java.io.File(".").absoluteFile
-        while (dir != null) {
-            val candidate = java.io.File(dir, relativePath)
-            if (candidate.isFile) return candidate.readText()
-            dir = dir.parentFile
-        }
-        error("找不到 $relativePath —— 测试工作目录：${java.io.File(".").absolutePath}")
-    }
 
     private companion object {
         val flagCheckCallRegex = Regex("\\bflagCheck\\s*\\(")

@@ -1,9 +1,9 @@
 package com.dilinkauto.client.ui
 
+import com.dilinkauto.protocol.testing.RepoSourceLoader
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 /**
  * WCAG 2.2 SC 4.1.3 实时区域语义与节流逻辑回归测试（app-client 8 处动态状态区域）。
@@ -41,7 +41,7 @@ class LiveRegionSemanticsTest {
 
     @Test
     fun `MainScreen exposes Polite on PhoneScreenVisibleCard and StatusCard and Assertive on CarInstallCard errors`() {
-        val src = sourceOf("app-client/src/main/java/com/dilinkauto/client/ui/MainScreen.kt")
+        val src = RepoSourceLoader.readText("app-client/src/main/java/com/dilinkauto/client/ui/MainScreen.kt")
         val phoneCard = src.substringAfter("fun PhoneScreenVisibleCard").substringBefore("fun StatusCard")
         val statusCard = src.substringAfter("fun StatusCard").substringBefore("fun CarInstallCard")
         val installCard = src.substringAfter("fun CarInstallCard")
@@ -57,7 +57,9 @@ class LiveRegionSemanticsTest {
 
     @Test
     fun `CarSetupInstallSection exposes Polite for DONE and in-progress and Assertive for ERROR and AUTH_NEEDED`() {
-        val src = sourceOf("app-client/src/main/java/com/dilinkauto/client/ui/CarSetupInstallSection.kt")
+        val src = RepoSourceLoader.readText(
+            "app-client/src/main/java/com/dilinkauto/client/ui/CarSetupInstallSection.kt",
+        )
         val doneBranch = src.substringAfter("InstallStatus.DONE ->").substringBefore("InstallStatus.AUTH_NEEDED ->")
         val authBranch = src.substringAfter("InstallStatus.AUTH_NEEDED ->").substringBefore("InstallStatus.ERROR ->")
         val errorBranch = src.substringAfter("InstallStatus.ERROR ->").substringBefore("else ->")
@@ -71,7 +73,7 @@ class LiveRegionSemanticsTest {
 
     @Test
     fun `UpdateUi exposes Polite with 25 percent throttling and Assertive for Error`() {
-        val src = sourceOf("app-client/src/main/java/com/dilinkauto/client/ui/UpdateUi.kt")
+        val src = RepoSourceLoader.readText("app-client/src/main/java/com/dilinkauto/client/ui/UpdateUi.kt")
         val banner = src.substringAfter("fun MainUpdateBanner").substringBefore("fun AboutUpdateSection")
         val about = src.substringAfter("fun AboutUpdateSection").substringBefore("private fun UpdateAlertBannerCard")
         val alertCard = src
@@ -121,7 +123,7 @@ class LiveRegionSemanticsTest {
 
     @Test
     fun `AllowlistScreen exposes Polite and 400ms debounced zero-match search state`() {
-        val src = sourceOf("app-client/src/main/java/com/dilinkauto/client/AllowlistScreen.kt")
+        val src = RepoSourceLoader.readText("app-client/src/main/java/com/dilinkauto/client/AllowlistScreen.kt")
         assertTrue("AllowlistScreen 必须配置 400ms 搜索无匹配防抖", src.contains("400L"))
         assertTrue(
             "AllowlistScreen 的计数、空列表提示与无匹配状态均须声明 LiveRegionMode.Polite",
@@ -132,18 +134,8 @@ class LiveRegionSemanticsTest {
 
     @Test
     fun `OnboardingScreen exposes Polite on granted label and checks screen reader before auto-advance`() {
-        val src = sourceOf("app-client/src/main/java/com/dilinkauto/client/ui/OnboardingScreen.kt")
+        val src = RepoSourceLoader.readText("app-client/src/main/java/com/dilinkauto/client/ui/OnboardingScreen.kt")
         assertTrue("已授权文案必须声明 LiveRegionMode.Polite", src.contains("LiveRegionMode.Polite"))
         assertTrue("自动推进必须按屏幕阅读器状态动态计算延迟", src.contains("onboardingAutoAdvanceDelayMs"))
-    }
-
-    private fun sourceOf(relativePath: String): String {
-        var dir: File? = File(".").absoluteFile
-        while (dir != null) {
-            val candidate = File(dir, relativePath)
-            if (candidate.isFile) return candidate.readText()
-            dir = dir.parentFile
-        }
-        error("找不到 $relativePath —— 测试工作目录：${File(".").absolutePath}")
     }
 }

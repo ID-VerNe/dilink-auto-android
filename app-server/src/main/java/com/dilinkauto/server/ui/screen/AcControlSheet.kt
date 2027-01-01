@@ -17,7 +17,10 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Divider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -75,24 +78,64 @@ internal object AcControlLayout {
     /** 横屏双列布局宽度阈值（dp）：1280×800@2.4 为 533dp ≥ 480dp，走双列。 */
     const val TWO_COLUMN_MIN_WIDTH_DP = 480
 
+    /** 车机横屏目标视口宽度（dp）：1280×800@2.4 = 533dp。 */
+    const val TARGET_LANDSCAPE_VIEWPORT_WIDTH_DP = 533
+
     /** 车机横屏目标视口高度（dp）：1280×800@2.4 = 333dp。 */
     const val TARGET_LANDSCAPE_VIEWPORT_HEIGHT_DP = 333
 
+    const val DIALOG_WIDTH_FRACTION = 0.92f
+    const val DIALOG_MAX_WIDTH_DP = 640
+    const val DIALOG_HORIZONTAL_PADDING_DP = 16
     const val DIALOG_VERTICAL_PADDING_DP = 14
+    const val TWO_COLUMN_GAP_DP = 16
+    const val LEFT_COLUMN_WEIGHT = 0.46f
+    const val RIGHT_COLUMN_WEIGHT = 0.54f
     const val HEADER_HEIGHT_DP = 48
     const val HEADER_DIVIDER_GAP_DP = 8
     const val DIVIDER_HEIGHT_DP = 1
     const val ACTION_BUTTON_HEIGHT_DP = 48
     const val ACTION_ROW_GAP_DP = 10
+    const val CLOSE_BUTTON_SIZE_DP = 48
     const val STEP_BUTTON_SIZE_DP = 48
+    const val STEP_CARD_HORIZONTAL_PADDING_DP = 10
     const val STEP_CARD_VERTICAL_PADDING_DP = 6
     const val STEP_COLUMN_GAP_DP = 12
+    const val WIND_LABEL_HEIGHT_DP = 20
+    const val WIND_LABEL_STEPPER_GAP_DP = 4
+    const val WIND_READOUT_MIN_WIDTH_DP = 28
+    const val WIND_STEPPER_GAP_DP = 8
 
     fun isTwoColumn(screenWidthDp: Int): Boolean = screenWidthDp >= TWO_COLUMN_MIN_WIDTH_DP
 
+    /** 计算当前视口宽度下弹窗实际宽度（dp），与 `fillMaxWidth(0.92f).widthIn(max = 640.dp)` 对齐。 */
+    fun dialogWidthDp(screenWidthDp: Int): Float =
+        minOf(screenWidthDp * DIALOG_WIDTH_FRACTION, DIALOG_MAX_WIDTH_DP.toFloat())
+
+    /** 计算双列模式下左列步进卡片的内部可用宽度（dp）。 */
+    fun leftColumnInnerWidthDp(screenWidthDp: Int): Float {
+        val bodyWidth = dialogWidthDp(screenWidthDp) -
+            DIALOG_HORIZONTAL_PADDING_DP * 2 -
+            TWO_COLUMN_GAP_DP
+        return bodyWidth * LEFT_COLUMN_WEIGHT - STEP_CARD_HORIZONTAL_PADDING_DP * 2
+    }
+
+    /** 风量步进控件（− / 档位读数 / +）所需的最小水平宽度（dp）。 */
+    fun minWindStepperWidthDp(): Int =
+        STEP_BUTTON_SIZE_DP * 2 + WIND_READOUT_MIN_WIDTH_DP + WIND_STEPPER_GAP_DP * 2
+
+    /** 验证双列模式下风量步进器在卡片内不发生水平裁切。 */
+    fun windStepperFitsInTwoColumn(screenWidthDp: Int): Boolean =
+        isTwoColumn(screenWidthDp) && leftColumnInnerWidthDp(screenWidthDp) >= minWindStepperWidthDp()
+
     /** 估算横屏双列模式下的弹窗总高度（dp），确保完整落在 333dp 视口内不裁切。 */
     fun estimatedLandscapeHeightDp(): Int {
-        val leftColumnHeight = (STEP_BUTTON_SIZE_DP + STEP_CARD_VERTICAL_PADDING_DP * 2) * 2 + STEP_COLUMN_GAP_DP
+        val tempCardHeight = STEP_BUTTON_SIZE_DP + STEP_CARD_VERTICAL_PADDING_DP * 2
+        val windCardHeight = WIND_LABEL_HEIGHT_DP +
+            WIND_LABEL_STEPPER_GAP_DP +
+            STEP_BUTTON_SIZE_DP +
+            STEP_CARD_VERTICAL_PADDING_DP * 2
+        val leftColumnHeight = tempCardHeight + STEP_COLUMN_GAP_DP + windCardHeight
         val rightColumnHeight = ACTION_BUTTON_HEIGHT_DP * 3 + ACTION_ROW_GAP_DP * 2
         val bodyHeight = maxOf(leftColumnHeight, rightColumnHeight)
         return DIALOG_VERTICAL_PADDING_DP * 2 +
@@ -164,26 +207,27 @@ internal fun AcControlSheet(
             color = MaterialTheme.colorScheme.surface,
             border = BorderStroke(1.dp, MaterialTheme.carColors.outlineBorder),
             modifier = Modifier
-                .fillMaxWidth(0.92f)
-                .widthIn(max = 640.dp)
+                .fillMaxWidth(AcControlLayout.DIALOG_WIDTH_FRACTION)
+                .widthIn(max = AcControlLayout.DIALOG_MAX_WIDTH_DP.dp)
                 .padding(vertical = 8.dp),
         ) {
             Column(
                 modifier = Modifier
                     .verticalScroll(rememberScrollState())
                     .padding(
-                        horizontal = 16.dp,
+                        horizontal = AcControlLayout.DIALOG_HORIZONTAL_PADDING_DP.dp,
                         vertical = AcControlLayout.DIALOG_VERTICAL_PADDING_DP.dp,
                     ),
                 verticalArrangement = Arrangement.spacedBy(AcControlLayout.HEADER_DIVIDER_GAP_DP.dp),
             ) {
-                // 顶栏：标题 + 温度状态 + 电源开关。
+                // 顶栏：标题 + 温度状态 + 电源开关 + 关闭按钮。
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Row(
+                        modifier = Modifier.weight(1f, fill = false),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -215,16 +259,25 @@ internal fun AcControlSheet(
                             else -> {}
                         }
                     }
-                    AcActionButton(
-                        label = stringResource(
-                            if (started == true) R.string.ac_action_turn_off else R.string.ac_action_turn_on,
-                        ),
-                        enabled = started != null,
-                        active = started == true,
-                        onClick = onTogglePower,
-                        checked = started,
-                        modifier = Modifier.widthIn(min = 96.dp),
-                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        AcActionButton(
+                            label = stringResource(
+                                if (started == true) R.string.ac_action_turn_off else R.string.ac_action_turn_on,
+                            ),
+                            enabled = started != null,
+                            active = started == true,
+                            onClick = onTogglePower,
+                            checked = started,
+                            modifier = Modifier.widthIn(min = 96.dp),
+                        )
+                        AcCloseButton(
+                            description = stringResource(R.string.ac_action_close),
+                            onClick = onDismiss,
+                        )
+                    }
                 }
 
                 Divider(color = MaterialTheme.carColors.divider)
@@ -232,7 +285,7 @@ internal fun AcControlSheet(
                 if (isTwoColumn) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(AcControlLayout.TWO_COLUMN_GAP_DP.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         AcSteppersColumn(
@@ -242,7 +295,7 @@ internal fun AcControlSheet(
                             announcedWind = announcedWind,
                             onStepTemp = onStepTemp,
                             onStepWind = onStepWind,
-                            modifier = Modifier.weight(0.46f),
+                            modifier = Modifier.weight(AcControlLayout.LEFT_COLUMN_WEIGHT),
                         )
                         AcModesColumn(
                             state = state,
@@ -250,7 +303,7 @@ internal fun AcControlSheet(
                             onToggleCycle = onToggleCycle,
                             onToggleVentilation = onToggleVentilation,
                             onToggleCompressor = onToggleCompressor,
-                            modifier = Modifier.weight(0.54f),
+                            modifier = Modifier.weight(AcControlLayout.RIGHT_COLUMN_WEIGHT),
                         )
                     }
                 } else {
@@ -333,26 +386,29 @@ private fun AcSteppersColumn(
             )
         }
 
-        // 风量行：风量 / − / 档位 / +（0–7）。
-        Row(
+        // 风量卡片：标签置顶，下方铺满 − / 档位 / +（0–7），避免多语言长标签挤出 + 按钮。
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(cardShape)
                 .background(MaterialTheme.colorScheme.background.copy(alpha = 0.55f))
                 .border(1.dp, MaterialTheme.carColors.outlineBorder, cardShape)
-                .padding(horizontal = 10.dp, vertical = AcControlLayout.STEP_CARD_VERTICAL_PADDING_DP.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
+                .padding(
+                    horizontal = AcControlLayout.STEP_CARD_HORIZONTAL_PADDING_DP.dp,
+                    vertical = AcControlLayout.STEP_CARD_VERTICAL_PADDING_DP.dp,
+                ),
+            verticalArrangement = Arrangement.spacedBy(AcControlLayout.WIND_LABEL_STEPPER_GAP_DP.dp),
         ) {
             Text(
                 text = stringResource(R.string.ac_wind_level),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.bodyLarge,
+                style = MaterialTheme.typography.titleSmall,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 AcStepButton(
@@ -363,7 +419,7 @@ private fun AcSteppersColumn(
                 )
                 Box(
                     contentAlignment = Alignment.Center,
-                    modifier = Modifier.widthIn(min = 28.dp),
+                    modifier = Modifier.widthIn(min = AcControlLayout.WIND_READOUT_MIN_WIDTH_DP.dp),
                 ) {
                     val windLabel = stringResource(R.string.ac_wind_level)
                     val announcedWindText = "$windLabel ${announcedWind?.toString() ?: "--"}"
@@ -475,6 +531,34 @@ private fun onOffText(value: Boolean?): String = when (value) {
     true -> stringResource(R.string.ac_state_on)
     false -> stringResource(R.string.ac_state_off)
     null -> "--"
+}
+
+/**
+ * 顶栏关闭按钮：48dp 圆形触控目标，便于驾驶时一键关闭空调弹窗，无需摸索窄遮罩边距。
+ */
+@Suppress("FunctionNaming")
+@Composable
+private fun AcCloseButton(
+    description: String,
+    onClick: () -> Unit,
+) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .size(AcControlLayout.CLOSE_BUTTON_SIZE_DP.dp)
+            .clip(CircleShape)
+            .background(MaterialTheme.carColors.chipUnselected)
+            .border(1.dp, MaterialTheme.carColors.outlineBorder, CircleShape)
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = description },
+    ) {
+        Icon(
+            imageVector = Icons.Default.Close,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.size(22.dp),
+        )
+    }
 }
 
 /**
@@ -597,6 +681,8 @@ private fun AcActionButton(
                 fontWeight = if (visualState == AcActionVisualState.ACTIVE) FontWeight.SemiBold else FontWeight.Medium,
             ),
             textAlign = TextAlign.Center,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }

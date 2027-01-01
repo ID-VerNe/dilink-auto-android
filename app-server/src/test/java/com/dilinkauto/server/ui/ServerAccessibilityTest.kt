@@ -1,12 +1,12 @@
 package com.dilinkauto.server.ui
 
+import com.dilinkauto.protocol.testing.RepoSourceLoader
 import com.dilinkauto.server.ui.screen.settingInputContentDescription
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 /**
  * 车机端无障碍控件、持久输入框标签、空调 chip 语义与镜像画面名称的单元测试与源码契约测试。
@@ -14,21 +14,21 @@ import java.io.File
 class ServerAccessibilityTest {
 
     private val labeledControlsSrc =
-        sourceOf("app-server/src/main/java/com/dilinkauto/server/ui/LabeledControls.kt")
+        RepoSourceLoader.readText("app-server/src/main/java/com/dilinkauto/server/ui/LabeledControls.kt")
     private val carLaunchSrc =
-        sourceOf("app-server/src/main/java/com/dilinkauto/server/ui/screen/CarLaunchScreen.kt")
+        RepoSourceLoader.readText("app-server/src/main/java/com/dilinkauto/server/ui/screen/CarLaunchScreen.kt")
     private val carLaunchSettingsSrc =
-        sourceOf("app-server/src/main/java/com/dilinkauto/server/ui/screen/CarLaunchSettings.kt")
+        RepoSourceLoader.readText("app-server/src/main/java/com/dilinkauto/server/ui/screen/CarLaunchSettings.kt")
     private val homeSrc =
-        sourceOf("app-server/src/main/java/com/dilinkauto/server/ui/screen/HomeScreen.kt")
+        RepoSourceLoader.readText("app-server/src/main/java/com/dilinkauto/server/ui/screen/HomeScreen.kt")
     private val imeOverlaySrc =
-        sourceOf("app-server/src/main/java/com/dilinkauto/server/ui/screen/CarTextInputOverlay.kt")
+        RepoSourceLoader.readText("app-server/src/main/java/com/dilinkauto/server/ui/screen/CarTextInputOverlay.kt")
     private val infoBarSrc =
-        sourceOf("app-server/src/main/java/com/dilinkauto/server/ui/InfoBar.kt")
+        RepoSourceLoader.readText("app-server/src/main/java/com/dilinkauto/server/ui/InfoBar.kt")
     private val carShellSrc =
-        sourceOf("app-server/src/main/java/com/dilinkauto/server/ui/screen/CarShell.kt")
+        RepoSourceLoader.readText("app-server/src/main/java/com/dilinkauto/server/ui/screen/CarShell.kt")
     private val mirrorSrc =
-        sourceOf("app-server/src/main/java/com/dilinkauto/server/ui/screen/MirrorScreen.kt")
+        RepoSourceLoader.readText("app-server/src/main/java/com/dilinkauto/server/ui/screen/MirrorScreen.kt")
 
     @Test
     fun `settingInputContentDescription combines title and unit when suffix is present`() {
@@ -97,15 +97,5 @@ class ServerAccessibilityTest {
         assertEquals(3, Regex("""R\.string\.mirror_display_a11y""").findAll(mirrorSrc).count())
         assertTrue(mirrorSrc.contains("View.IMPORTANT_FOR_ACCESSIBILITY_YES"))
         assertTrue(mirrorSrc.contains("View.IMPORTANT_FOR_ACCESSIBILITY_NO"))
-    }
-
-    private fun sourceOf(relativePath: String): String {
-        var dir: File? = File(".").absoluteFile
-        while (dir != null) {
-            val candidate = File(dir, relativePath)
-            if (candidate.isFile) return candidate.readText()
-            dir = dir.parentFile
-        }
-        error("找不到 $relativePath —— 测试工作目录：${File(".").absolutePath}")
     }
 }

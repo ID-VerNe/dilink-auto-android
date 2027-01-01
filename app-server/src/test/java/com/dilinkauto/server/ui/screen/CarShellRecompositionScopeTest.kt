@@ -1,13 +1,13 @@
 package com.dilinkauto.server.ui.screen
 
 import com.dilinkauto.protocol.TextInput
+import com.dilinkauto.protocol.testing.RepoSourceLoader
 import com.dilinkauto.server.ui.InfoChip
 import com.dilinkauto.server.ui.InfoChipList
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 /**
  * 壳层状态流下沉、回调稳定化与可跳过容器的回归钉子。
@@ -22,11 +22,19 @@ import java.io.File
  */
 class CarShellRecompositionScopeTest {
 
-    private val shellSrc = sourceOf("app-server/src/main/java/com/dilinkauto/server/ui/screen/CarShell.kt")
-    private val textInputOverlaySrc = sourceOf("app-server/src/main/java/com/dilinkauto/server/ui/screen/CarTextInputOverlay.kt")
-    private val infoBarSrc = sourceOf("app-server/src/main/java/com/dilinkauto/server/ui/InfoBar.kt")
-    private val navBarSrc = sourceOf("app-server/src/main/java/com/dilinkauto/server/ui/nav/PersistentNavBar.kt")
-    private val homeSrc = sourceOf("app-server/src/main/java/com/dilinkauto/server/ui/screen/HomeScreen.kt")
+    private val shellSrc = RepoSourceLoader.readText(
+        "app-server/src/main/java/com/dilinkauto/server/ui/screen/CarShell.kt",
+    )
+    private val textInputOverlaySrc = RepoSourceLoader.readText(
+        "app-server/src/main/java/com/dilinkauto/server/ui/screen/CarTextInputOverlay.kt",
+    )
+    private val infoBarSrc = RepoSourceLoader.readText("app-server/src/main/java/com/dilinkauto/server/ui/InfoBar.kt")
+    private val navBarSrc = RepoSourceLoader.readText(
+        "app-server/src/main/java/com/dilinkauto/server/ui/nav/PersistentNavBar.kt",
+    )
+    private val homeSrc = RepoSourceLoader.readText(
+        "app-server/src/main/java/com/dilinkauto/server/ui/screen/HomeScreen.kt",
+    )
 
     @Test
     fun `TextInputUiHolder tracks entry visibility and toggle state across HOME and APP`() {
@@ -195,15 +203,5 @@ class CarShellRecompositionScopeTest {
             }
         }
         error("函数体大括号未闭合: $signaturePrefix")
-    }
-
-    private fun sourceOf(relativePath: String): String {
-        var dir: File? = File(".").absoluteFile
-        while (dir != null) {
-            val candidate = File(dir, relativePath)
-            if (candidate.isFile) return candidate.readText()
-            dir = dir.parentFile
-        }
-        error("找不到 $relativePath —— 测试工作目录：${File(".").absolutePath}")
     }
 }

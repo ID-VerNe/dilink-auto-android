@@ -1,6 +1,7 @@
 package com.dilinkauto.client.service
 
 import com.dilinkauto.protocol.Connection
+import com.dilinkauto.protocol.testing.RepoSourceLoader
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -12,7 +13,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 import java.net.InetSocketAddress
 import java.nio.channels.ServerSocketChannel
 import java.nio.channels.SocketChannel
@@ -115,8 +115,10 @@ class ConnectionServiceRecoveryTest {
 
     @Test
     fun `wiring guarantees handshake error teardown and dynamic IP refresh`() {
-        val serviceSrc = sourceOf("app-client/src/main/java/com/dilinkauto/client/service/ConnectionService.kt")
-        val mainScreenSrc = sourceOf("app-client/src/main/java/com/dilinkauto/client/ui/MainScreen.kt")
+        val serviceSrc = RepoSourceLoader.readText(
+            "app-client/src/main/java/com/dilinkauto/client/service/ConnectionService.kt",
+        )
+        val mainScreenSrc = RepoSourceLoader.readText("app-client/src/main/java/com/dilinkauto/client/ui/MainScreen.kt")
 
         val handleControl = serviceSrc
             .substringAfter("private fun handleControlFrame(")
@@ -159,7 +161,9 @@ class ConnectionServiceRecoveryTest {
 
     @Test
     fun `wiring guarantees handleHandshake detaches vdClient under vdLock and runs teardown outside lock`() {
-        val serviceSrc = sourceOf("app-client/src/main/java/com/dilinkauto/client/service/ConnectionService.kt")
+        val serviceSrc = RepoSourceLoader.readText(
+            "app-client/src/main/java/com/dilinkauto/client/service/ConnectionService.kt",
+        )
 
         val handleControl = serviceSrc
             .substringAfter("private fun handleControlFrame(")
@@ -268,15 +272,5 @@ class ConnectionServiceRecoveryTest {
             }
         }
         return text.length
-    }
-
-    private fun sourceOf(relativePath: String): String {
-        var dir: File? = File(".").absoluteFile
-        while (dir != null) {
-            val candidate = File(dir, relativePath)
-            if (candidate.isFile) return candidate.readText()
-            dir = dir.parentFile
-        }
-        error("找不到 $relativePath —— 测试工作目录：${File(".").absolutePath}")
     }
 }

@@ -3,6 +3,7 @@
 package com.dilinkauto.server.ui.screen
 
 import android.util.Log
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -383,6 +384,21 @@ fun CarShell(service: CarConnectionService) {
         )
     }
 
+    // 壳层基础返回键路由：串流镜像页透传 VD，串流主页拦截单次返回防误退，未连接启动页放行系统退出。
+    // 注册在叶子宿主与内容区之前，确保浮层/弹窗/搜索/输入条的 BackHandler 优先级更高。
+    val baseBackAction = resolveCarBackAction(
+        CarBackState(
+            showStreamingMode = showStreamingMode,
+            isConnected = isConnected,
+            currentScreen = effectiveScreen,
+        ),
+    )
+    BackHandler(enabled = baseBackAction != CarBackAction.ALLOW_SYSTEM_EXIT) {
+        if (baseBackAction == CarBackAction.FORWARD_TO_VD) {
+            service.goBack()
+        }
+    }
+
     // 叶子宿主：应用详情弹窗、空调弹出设置块与壳层设置抽屉，各自独立收集所需状态流。
     AppInfoDialogHost(service = service)
     AcControlSheetHost(
@@ -399,6 +415,7 @@ fun CarShell(service: CarConnectionService) {
     )
 
     if (showDisconnectConfirm) {
+        BackHandler(enabled = true) { showDisconnectConfirm = false }
         AlertDialog(
             onDismissRequest = { showDisconnectConfirm = false },
             title = {
@@ -830,6 +847,7 @@ private fun AppInfoDialogHost(service: CarConnectionService) {
     val appInfoData by service.appInfoData.collectAsState()
     val onDismiss = remember(service) { { service.clearAppInfoData() } }
     appInfoData?.let { info ->
+        BackHandler(enabled = true, onBack = onDismiss)
         AppInfoDialog(info = info, onDismiss = onDismiss)
     }
 }
@@ -853,6 +871,7 @@ private fun AcControlSheetHost(
     }
     if (!visible) return
 
+    BackHandler(enabled = true, onBack = onDismiss)
     val acState by service.acState.collectAsState()
     val onStepTemp: (Int) -> Unit = remember(service) {
         { delta ->
@@ -927,6 +946,7 @@ private fun SettingsDrawerHost(
     val visible = drawerState.visible
     if (!visible) return
 
+    BackHandler(enabled = true, onBack = onDismiss)
     val state by service.state.collectAsState()
     val isConnected = state == CarConnectionService.State.STREAMING ||
         state == CarConnectionService.State.CONNECTED

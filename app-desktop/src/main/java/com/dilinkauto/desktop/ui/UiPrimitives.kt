@@ -28,6 +28,8 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -130,6 +132,28 @@ internal fun Modifier.accessibleFocusRing(
 }
 
 /**
+ * 窗口级文本输入焦点追踪器：记录当前是否有单行输入框持有 Compose 焦点，
+ * 供 [DesktopWindow] 在 `onPreviewKeyEvent` 中避免劫持输入框内的 `Esc` 或 `Alt+Home`。
+ */
+internal class TextInputFocusTracker {
+    private val focusedTokens = mutableSetOf<Any>()
+
+    val isTextInputFocused: Boolean
+        get() = focusedTokens.isNotEmpty()
+
+    fun setFocused(token: Any, focused: Boolean) {
+        if (focused) {
+            focusedTokens.add(token)
+        } else {
+            focusedTokens.remove(token)
+        }
+    }
+}
+
+/** 桌面窗口向共享输入原语提供的焦点追踪器（未提供时为 null）。 */
+internal val LocalTextInputFocusTracker = compositionLocalOf<TextInputFocusTracker?> { null }
+
+/**
  * 单行输入框的 `Tab` / `Shift+Tab` 焦点移动处理（WCAG 2.2 SC 2.1.2 / Technique G21）。
  *
  * 仅在 `KeyEventType.KeyDown` 且按键为 `Key.Tab` 时移动焦点并消费事件，
@@ -148,8 +172,26 @@ internal fun handleTabFocusTraversal(
 }
 
 /**
- * 可复用的单行数字输入框：自带高对比度焦点环、数字过滤、`Tab`/`Shift+Tab` 焦点穿越，
- * 以及必填无障碍名称与可选错误语义。
+ * 单行输入框的回车提交处理：在 `KeyEventType.KeyDown` 且按键为 `Key.Enter` 或 `Key.NumPadEnter`
+ * 时触发 [onSubmit] 并消费事件；未提供 [onSubmit] 时不拦截事件。
+ */
+internal fun handleSubmitKey(
+    key: Key,
+    eventType: KeyEventType,
+    onSubmit: (() -> Unit)?,
+): Boolean {
+    val isSubmitKey = key == Key.Enter || key == Key.NumPadEnter
+    return if (onSubmit != null && eventType == KeyEventType.KeyDown && isSubmitKey) {
+        onSubmit()
+        true
+    } else {
+        false
+    }
+}
+
+/**
+ * 可复用的单行数字输入框：自带高对比度焦点环、数字过滤、`Tab`/`Shift+Tab` 焦点穿越、
+ * 可选回车提交，以及必填无障碍名称与可选错误语义。
  */
 @Composable
 @Suppress("FunctionNaming", "LongParameterList")
@@ -159,9 +201,15 @@ internal fun NumericTextField(
     contentDescription: String,
     maxDigits: Int = 3,
     errorMessage: String? = null,
+    onSubmit: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val focusManager = LocalFocusManager.current
+    val focusTracker = LocalTextInputFocusTracker.current
+    val focusToken = remember { Any() }
+    DisposableEffect(focusTracker, focusToken) {
+        onDispose { focusTracker?.setFocused(focusToken, false) }
+    }
     val shape = RoundedCornerShape(6.dp)
     val borderColor = if (errorMessage != null) Palette.Error else Palette.Border
     BasicTextField(
@@ -172,12 +220,17 @@ internal fun NumericTextField(
         cursorBrush = SolidColor(Palette.Accent),
         modifier = modifier
             .accessibleFocusRing(shape)
+            .onFocusChanged { focusTracker?.setFocused(focusToken, it.isFocused || it.hasFocus) }
             .onPreviewKeyEvent { event ->
                 handleTabFocusTraversal(
                     key = event.key,
                     eventType = event.type,
                     isShiftPressed = event.isShiftPressed,
                     moveFocus = focusManager::moveFocus,
+                ) || handleSubmitKey(
+                    key = event.key,
+                    eventType = event.type,
+                    onSubmit = onSubmit,
                 )
             }
             .semantics {
@@ -457,7 +510,7 @@ internal fun ToggleSwitch(
     }
 }
 
-/** 无 material 依赖的单行输入框，自带高对比度焦点环、`Tab`/`Shift+Tab` 焦点穿越、边框、占位提示与无障碍语义；最小高度 40dp，随字体缩放自动增高。 */
+/** 无 material 依赖的单行输入框，自带高对比度焦点环、`Tab`/`Shift+Tab` 焦点穿越、可选回车提交、边框、占位提示与无障碍语义；最小高度 40dp，随字体缩放自动增高。 */
 @Composable
 @Suppress("FunctionNaming", "LongParameterList")
 internal fun TextInputField(
@@ -467,9 +520,15 @@ internal fun TextInputField(
     placeholder: String = "",
     isError: Boolean = false,
     errorMessage: String? = null,
+    onSubmit: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val focusManager = LocalFocusManager.current
+    val focusTracker = LocalTextInputFocusTracker.current
+    val focusToken = remember { Any() }
+    DisposableEffect(focusTracker, focusToken) {
+        onDispose { focusTracker?.setFocused(focusToken, false) }
+    }
     val shape = RoundedCornerShape(8.dp)
     val borderColor = if (isError || errorMessage != null) Palette.Error else Palette.Border
     Box(
@@ -496,12 +555,17 @@ internal fun TextInputField(
             cursorBrush = SolidColor(Palette.Accent),
             modifier = Modifier
                 .fillMaxWidth()
+                .onFocusChanged { focusTracker?.setFocused(focusToken, it.isFocused || it.hasFocus) }
                 .onPreviewKeyEvent { event ->
                     handleTabFocusTraversal(
                         key = event.key,
                         eventType = event.type,
                         isShiftPressed = event.isShiftPressed,
                         moveFocus = focusManager::moveFocus,
+                    ) || handleSubmitKey(
+                        key = event.key,
+                        eventType = event.type,
+                        onSubmit = onSubmit,
                     )
                 }
                 .semantics {

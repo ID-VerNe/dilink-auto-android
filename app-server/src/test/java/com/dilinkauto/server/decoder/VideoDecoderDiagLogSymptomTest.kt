@@ -1,9 +1,9 @@
 package com.dilinkauto.server.decoder
 
+import com.dilinkauto.protocol.testing.RepoSourceLoader
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 /**
  * 微重同步丢弃日志的现场症状回归（issue #535）。
@@ -78,7 +78,7 @@ class VideoDecoderDiagLogSymptomTest {
 
     @Test
     fun `四处微重同步丢弃日志不得再用计数取模`() {
-        val src = sourceOf(DECODER_PATH)
+        val src = RepoSourceLoader.readText(DECODER_PATH)
         val legacyConditions = listOf(
             "skipCount <= 5 || skipCount % 30 == 0L",
             "resyncSkippedFrames <= 5 || resyncSkippedFrames % 60 == 0L",
@@ -103,7 +103,7 @@ class VideoDecoderDiagLogSymptomTest {
                 src.contains(site),
             )
         }
-        val loggerSrc = sourceOf(DIAG_DROP_LOGGER_PATH)
+        val loggerSrc = RepoSourceLoader.readText(DIAG_DROP_LOGGER_PATH)
         val limiterKeys = listOf(
             "DIAG_SRC_FEED_SKIP",
             "DIAG_SRC_RESYNC_RECV",
@@ -116,17 +116,6 @@ class VideoDecoderDiagLogSymptomTest {
                 loggerSrc.contains("limiter.onEvent($key)"),
             )
         }
-    }
-
-    /** Gradle 测试工作目录不保证是仓库根，向上找到含源文件的目录（同其他源码守卫测试）。 */
-    private fun sourceOf(relativePath: String): String {
-        var dir: File? = File(".").absoluteFile
-        while (dir != null) {
-            val candidate = File(dir, relativePath)
-            if (candidate.isFile) return candidate.readText()
-            dir = dir.parentFile
-        }
-        error("找不到 $relativePath —— 测试工作目录：${File(".").absolutePath}")
     }
 
     private companion object {

@@ -1,9 +1,9 @@
 package com.dilinkauto.client
 
+import com.dilinkauto.protocol.testing.RepoSourceLoader
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 /**
  * issue #523 源码级契约：Shizuku 喂 stdin 不得依赖 EOF，必须在等待进程退出前关闭 PFD。
@@ -18,7 +18,7 @@ import java.io.File
 class ShizukuManagerStdinContractTest {
 
     private val source: String by lazy {
-        readSource("app-client/src/main/java/com/dilinkauto/client/ShizukuManager.kt")
+        RepoSourceLoader.readText("app-client/src/main/java/com/dilinkauto/client/ShizukuManager.kt")
     }
 
     @Test
@@ -60,15 +60,5 @@ class ShizukuManagerStdinContractTest {
                 "firstClose=$firstClose waitIndex=$waitIndex",
             firstClose in 0 until waitIndex,
         )
-    }
-
-    private fun readSource(relative: String): String {
-        var dir: File? = File(".").absoluteFile
-        while (dir != null) {
-            val candidate = File(dir, relative)
-            if (candidate.isFile) return candidate.readText()
-            dir = dir.parentFile
-        }
-        error("找不到 $relative —— 测试工作目录：${File(".").absolutePath}")
     }
 }

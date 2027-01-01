@@ -1,9 +1,9 @@
 package com.dilinkauto.server.ui
 
+import com.dilinkauto.protocol.testing.RepoSourceLoader
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 /**
  * 车机端共享 UI 原语无障碍语义回归钉子（WCAG 2.2 SC 4.1.2 / SC 1.3.1 / SC 2.1.1）。
@@ -13,19 +13,39 @@ import java.io.File
  */
 class ServerAccessibilityContractTest {
 
-    private val infoBarSrc = sourceOf("app-server/src/main/java/com/dilinkauto/server/ui/InfoBar.kt")
-    private val primitivesSrc = sourceOf("app-server/src/main/java/com/dilinkauto/server/ui/AccessiblePrimitives.kt")
-    private val navComponentsSrc = sourceOf("app-server/src/main/java/com/dilinkauto/server/ui/nav/NavBarComponents.kt")
-    private val persistentNavSrc = sourceOf("app-server/src/main/java/com/dilinkauto/server/ui/nav/PersistentNavBar.kt")
-    private val acSheetSrc = sourceOf("app-server/src/main/java/com/dilinkauto/server/ui/screen/AcControlSheet.kt")
+    private val infoBarSrc = RepoSourceLoader.readText("app-server/src/main/java/com/dilinkauto/server/ui/InfoBar.kt")
+    private val primitivesSrc = RepoSourceLoader.readText(
+        "app-server/src/main/java/com/dilinkauto/server/ui/AccessiblePrimitives.kt",
+    )
+    private val navComponentsSrc = RepoSourceLoader.readText(
+        "app-server/src/main/java/com/dilinkauto/server/ui/nav/NavBarComponents.kt",
+    )
+    private val persistentNavSrc = RepoSourceLoader.readText(
+        "app-server/src/main/java/com/dilinkauto/server/ui/nav/PersistentNavBar.kt",
+    )
+    private val acSheetSrc = RepoSourceLoader.readText(
+        "app-server/src/main/java/com/dilinkauto/server/ui/screen/AcControlSheet.kt",
+    )
     private val launchScreenSrc =
-        sourceOf("app-server/src/main/java/com/dilinkauto/server/ui/screen/CarLaunchScreen.kt")
-    private val launchSettingsSrc = sourceOf("app-server/src/main/java/com/dilinkauto/server/ui/screen/CarLaunchSettings.kt")
-    private val nowPlayingSrc = sourceOf("app-server/src/main/java/com/dilinkauto/server/ui/screen/NowPlayingBar.kt")
-    private val carShellSrc = sourceOf("app-server/src/main/java/com/dilinkauto/server/ui/screen/CarShell.kt")
-    private val appInfoDialogSrc = sourceOf("app-server/src/main/java/com/dilinkauto/server/ui/screen/AppInfoDialog.kt")
-    private val homeScreenSrc = sourceOf("app-server/src/main/java/com/dilinkauto/server/ui/screen/HomeScreen.kt")
-    private val mirrorScreenSrc = sourceOf("app-server/src/main/java/com/dilinkauto/server/ui/screen/MirrorScreen.kt")
+        RepoSourceLoader.readText("app-server/src/main/java/com/dilinkauto/server/ui/screen/CarLaunchScreen.kt")
+    private val launchSettingsSrc = RepoSourceLoader.readText(
+        "app-server/src/main/java/com/dilinkauto/server/ui/screen/CarLaunchSettings.kt",
+    )
+    private val nowPlayingSrc = RepoSourceLoader.readText(
+        "app-server/src/main/java/com/dilinkauto/server/ui/screen/NowPlayingBar.kt",
+    )
+    private val carShellSrc = RepoSourceLoader.readText(
+        "app-server/src/main/java/com/dilinkauto/server/ui/screen/CarShell.kt",
+    )
+    private val appInfoDialogSrc = RepoSourceLoader.readText(
+        "app-server/src/main/java/com/dilinkauto/server/ui/screen/AppInfoDialog.kt",
+    )
+    private val homeScreenSrc = RepoSourceLoader.readText(
+        "app-server/src/main/java/com/dilinkauto/server/ui/screen/HomeScreen.kt",
+    )
+    private val mirrorScreenSrc = RepoSourceLoader.readText(
+        "app-server/src/main/java/com/dilinkauto/server/ui/screen/MirrorScreen.kt",
+    )
 
     @Test
     fun clickableInfoChipAssignsButtonRole() {
@@ -213,15 +233,5 @@ class ServerAccessibilityContractTest {
             "MirrorTouchProxy 不应保留未配对 performClick 的原始 setOnTouchListener",
             mirrorScreenSrc.contains("setOnTouchListener"),
         )
-    }
-
-    private fun sourceOf(relativePath: String): String {
-        var dir: File? = File(".").absoluteFile
-        while (dir != null) {
-            val candidate = File(dir, relativePath)
-            if (candidate.isFile) return candidate.readText()
-            dir = dir.parentFile
-        }
-        error("找不到 $relativePath —— 测试工作目录：${File(".").absolutePath}")
     }
 }

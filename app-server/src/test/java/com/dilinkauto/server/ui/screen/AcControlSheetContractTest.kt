@@ -1,10 +1,10 @@
 package com.dilinkauto.server.ui.screen
 
+import com.dilinkauto.protocol.testing.RepoSourceLoader
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 /**
  * 紧凑横屏空调弹窗（AcControlSheet）与信息条可点 chip（InfoBar）的布局和契约单测。
@@ -18,8 +18,10 @@ import java.io.File
  */
 class AcControlSheetContractTest {
 
-    private val acSheetSrc = sourceOf("app-server/src/main/java/com/dilinkauto/server/ui/screen/AcControlSheet.kt")
-    private val infoBarSrc = sourceOf("app-server/src/main/java/com/dilinkauto/server/ui/InfoBar.kt")
+    private val acSheetSrc = RepoSourceLoader.readText(
+        "app-server/src/main/java/com/dilinkauto/server/ui/screen/AcControlSheet.kt",
+    )
+    private val infoBarSrc = RepoSourceLoader.readText("app-server/src/main/java/com/dilinkauto/server/ui/InfoBar.kt")
 
     @Test
     fun `landscape AC dialog fits within 333dp head unit viewport`() {
@@ -39,6 +41,38 @@ class AcControlSheetContractTest {
         assertFalse(
             "窄屏（<480dp）必须走单列布局",
             AcControlLayout.isTwoColumn(479),
+        )
+        assertTrue(
+            "533dp 横屏双列下左列内部宽度必须容纳 140dp 风量步进控件",
+            AcControlLayout.windStepperFitsInTwoColumn(AcControlLayout.TARGET_LANDSCAPE_VIEWPORT_WIDTH_DP),
+        )
+        val innerWidth = AcControlLayout.leftColumnInnerWidthDp(533)
+        val minStepperWidth = AcControlLayout.minWindStepperWidthDp()
+        assertTrue(
+            "左列内部宽度（${innerWidth}dp）必须 >= 最小步进宽度（${minStepperWidth}dp）",
+            innerWidth >= minStepperWidth,
+        )
+        assertEquals(48, AcControlLayout.CLOSE_BUTTON_SIZE_DP)
+    }
+
+    @Test
+    fun `AcControlSheet stacks fan label, adds header close button, and locks single-line pills`() {
+        assertTrue(
+            "顶栏必须包含绑定 ac_action_close 的关闭按钮",
+            acSheetSrc.contains("R.string.ac_action_close") && acSheetSrc.contains("AcCloseButton("),
+        )
+        val steppersSrc = acSheetSrc.substringAfter("private fun AcSteppersColumn(")
+            .substringBefore("private fun AcModesColumn(")
+        assertTrue(
+            "风量标签必须使用 titleSmall 叠放于步进条上方",
+            steppersSrc.contains("R.string.ac_wind_level") &&
+                steppersSrc.contains("MaterialTheme.typography.titleSmall"),
+        )
+        val actionBtnSrc = acSheetSrc.substringAfter("private fun AcActionButton(")
+        assertTrue(
+            "AcActionButton 文本必须锁定单行并带省略号防双行撑高",
+            actionBtnSrc.contains("maxLines = 1") &&
+                actionBtnSrc.contains("overflow = TextOverflow.Ellipsis"),
         )
     }
 
@@ -139,15 +173,5 @@ class AcControlSheetContractTest {
             portraitInfoBarSrc.contains("textStyle = MaterialTheme.typography.titleMedium") &&
                 portraitInfoBarSrc.contains("minHeight = 48.dp"),
         )
-    }
-
-    private fun sourceOf(relativePath: String): String {
-        var dir: File? = File(".").absoluteFile
-        while (dir != null) {
-            val candidate = File(dir, relativePath)
-            if (candidate.isFile) return candidate.readText()
-            dir = dir.parentFile
-        }
-        error("找不到 $relativePath —— 测试工作目录：${File(".").absolutePath}")
     }
 }

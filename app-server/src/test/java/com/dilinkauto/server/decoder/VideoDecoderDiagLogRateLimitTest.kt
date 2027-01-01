@@ -1,9 +1,9 @@
 package com.dilinkauto.server.decoder
 
+import com.dilinkauto.protocol.testing.RepoSourceLoader
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 /**
  * VideoDecoder 微重同步诊断日志的确定性用例（issue #535，假时钟驱动）。
@@ -158,25 +158,14 @@ class VideoDecoderDiagLogRateLimitTest {
 
     @Test
     fun `四处丢弃点与断链来源必须显式接线`() {
-        val src = sourceOf(DECODER_PATH)
+        val src = RepoSourceLoader.readText(DECODER_PATH)
         assertTrue("队满驱逐断链必须传 queueEvict", src.contains("noteGap(src = DIAG_SRC_QUEUE_EVICT)"))
         assertTrue("P 帧队满断链必须传 queueFullP", src.contains("noteGap(src = DIAG_SRC_QUEUE_FULL_P)"))
         assertTrue("输入缓冲失败断链必须传 inputFail", src.contains("noteGap(src = DIAG_SRC_INPUT_FAIL)"))
         assertTrue("LINK GAP 预置断链必须传 linkGap", src.contains("noteGap(src = DIAG_SRC_LINK_GAP)"))
         assertTrue("喂帧跳过必须接入限流出口 feedSkip", src.contains("diagDropLog.feedSkip("))
-        val loggerSrc = sourceOf(DIAG_DROP_LOGGER_PATH)
+        val loggerSrc = RepoSourceLoader.readText(DIAG_DROP_LOGGER_PATH)
         assertTrue("限流出口必须对 feedSkip 调用限流器", loggerSrc.contains("limiter.onEvent(DIAG_SRC_FEED_SKIP)"))
-    }
-
-    /** Gradle 测试工作目录不保证是仓库根，向上找到含源文件的目录（同其他源码守卫测试）。 */
-    private fun sourceOf(relativePath: String): String {
-        var dir: File? = File(".").absoluteFile
-        while (dir != null) {
-            val candidate = File(dir, relativePath)
-            if (candidate.isFile) return candidate.readText()
-            dir = dir.parentFile
-        }
-        error("找不到 $relativePath —— 测试工作目录：${File(".").absolutePath}")
     }
 
     private companion object {

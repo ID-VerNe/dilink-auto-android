@@ -1,9 +1,9 @@
 package com.dilinkauto.server.ui.screen
 
+import com.dilinkauto.protocol.testing.RepoSourceLoader
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 /**
  * issue #278-PA 的源码级回归钉子：信息栏空调 chip + 弹出设置块（温度档）。
@@ -17,12 +17,22 @@ import java.io.File
  */
 class AcChipSourceContractTest {
 
-    private val shellSrc = sourceOf("app-server/src/main/java/com/dilinkauto/server/ui/screen/CarShell.kt")
-    private val infoBarSrc = sourceOf("app-server/src/main/java/com/dilinkauto/server/ui/InfoBar.kt")
-    private val navBarSrc = sourceOf("app-server/src/main/java/com/dilinkauto/server/ui/nav/PersistentNavBar.kt")
-    private val launchSettingsSrc = sourceOf("app-server/src/main/java/com/dilinkauto/server/ui/screen/CarLaunchSettings.kt")
-    private val serviceSrc = sourceOf("app-server/src/main/java/com/dilinkauto/server/service/CarConnectionService.kt")
-    private val providerSrc = sourceOf("app-server/src/main/java/com/dilinkauto/server/service/AcSettingsProvider.kt")
+    private val shellSrc = RepoSourceLoader.readText(
+        "app-server/src/main/java/com/dilinkauto/server/ui/screen/CarShell.kt",
+    )
+    private val infoBarSrc = RepoSourceLoader.readText("app-server/src/main/java/com/dilinkauto/server/ui/InfoBar.kt")
+    private val navBarSrc = RepoSourceLoader.readText(
+        "app-server/src/main/java/com/dilinkauto/server/ui/nav/PersistentNavBar.kt",
+    )
+    private val launchSettingsSrc = RepoSourceLoader.readText(
+        "app-server/src/main/java/com/dilinkauto/server/ui/screen/CarLaunchSettings.kt",
+    )
+    private val serviceSrc = RepoSourceLoader.readText(
+        "app-server/src/main/java/com/dilinkauto/server/service/CarConnectionService.kt",
+    )
+    private val providerSrc = RepoSourceLoader.readText(
+        "app-server/src/main/java/com/dilinkauto/server/service/AcSettingsProvider.kt",
+    )
 
     @Test
     fun `InfoChip carries optional onClick without changing plain chips`() {
@@ -136,16 +146,5 @@ class AcChipSourceContractTest {
             sectionBlock.contains("sizeIn(minWidth = 48.dp, minHeight = 48.dp)") ||
                 sectionBlock.contains("defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)"),
         )
-    }
-
-    /** Gradle 测试工作目录不保证是仓库根，向上找到含源文件的目录（同 CarShellAltitudeChipTest）。 */
-    private fun sourceOf(relativePath: String): String {
-        var dir: File? = File(".").absoluteFile
-        while (dir != null) {
-            val candidate = File(dir, relativePath)
-            if (candidate.isFile) return candidate.readText()
-            dir = dir.parentFile
-        }
-        error("找不到 $relativePath —— 测试工作目录：${File(".").absolutePath}")
     }
 }

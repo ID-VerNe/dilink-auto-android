@@ -1,9 +1,9 @@
 package com.dilinkauto.client.service
 
+import com.dilinkauto.protocol.testing.RepoSourceLoader
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 /**
  * 源码级初始化守卫（2026-10-09 真机崩溃回归）。
@@ -30,7 +30,11 @@ import java.io.File
  */
 class ConnectionServiceInitGuardTest {
 
-    private val source: String by lazy { readSource() }
+    private val source: String by lazy {
+        RepoSourceLoader.readText(
+            "app-client/src/main/java/com/dilinkauto/client/service/ConnectionService.kt",
+        )
+    }
 
     /** by lazy 化的字段：访问时机不受 onCreate 语句顺序或线程约束。 */
     private val lazyFields = listOf("notifier", "assetDeployer")
@@ -77,19 +81,5 @@ class ConnectionServiceInitGuardTest {
             "onStartCommand 必须处理 intent=null（START_STICKY 重启），并恢复前台通知 + 监听循环",
             Regex("""null\s*->""").containsMatchIn(body),
         )
-    }
-
-    /** Gradle 测试的工作目录不保证是模块根，向上找到含源文件的目录。 */
-    private fun readSource(): String {
-        var dir: File? = File(".").absoluteFile
-        while (dir != null) {
-            val candidate = File(
-                dir,
-                "app-client/src/main/java/com/dilinkauto/client/service/ConnectionService.kt",
-            )
-            if (candidate.isFile) return candidate.readText()
-            dir = dir.parentFile
-        }
-        error("找不到 ConnectionService.kt —— 测试工作目录：${File(".").absolutePath}")
     }
 }

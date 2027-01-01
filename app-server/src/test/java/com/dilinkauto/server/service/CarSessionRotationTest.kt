@@ -24,14 +24,6 @@ import java.util.concurrent.atomic.AtomicBoolean
  */
 class CarSessionRotationTest {
 
-    private fun allocateCoordinator(): CarSessionCoordinator {
-        val unsafeClass = Class.forName("sun.misc.Unsafe")
-        val field = unsafeClass.getDeclaredField("theUnsafe").apply { isAccessible = true }
-        val unsafe = field.get(null)
-        val allocateInstance = unsafeClass.getMethod("allocateInstance", Class::class.java)
-        return allocateInstance.invoke(unsafe, CarSessionCoordinator::class.java) as CarSessionCoordinator
-    }
-
     private fun createConnectedSockets(): Pair<SocketChannel, SocketChannel> {
         val server = ServerSocketChannel.open()
         server.bind(InetSocketAddress("127.0.0.1", 0))
@@ -50,7 +42,7 @@ class CarSessionRotationTest {
 
     @Test
     fun rehandshakeOnExistingControlLocked_cleansUpAudioConnectionAndStopsPlayer() = runBlocking {
-        val coordinator = allocateCoordinator()
+        val coordinator = allocateInstance(CarSessionCoordinator::class.java)
         val testScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
 
         val player = AudioPlayer()
