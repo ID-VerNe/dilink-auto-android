@@ -196,6 +196,7 @@
     <string name="ac_temp_up">Павысіць тэмпературу</string>
     <string name="ac_action_turn_on">Уключыць</string>
     <string name="ac_action_turn_off">Выключыць</string>
+    <string name="ac_action_close">Закрыць</string>
     <string name="ac_wind_level">Абдзіманне</string>
     <string name="ac_wind_up">Павялічыць абдзіманне</string>
     <string name="ac_wind_down">Паменшыць абдзіманне</string>

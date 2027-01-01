@@ -40,6 +40,38 @@ class AcControlSheetContractTest {
             "窄屏（<480dp）必须走单列布局",
             AcControlLayout.isTwoColumn(479),
         )
+        assertTrue(
+            "533dp 横屏双列下左列内部宽度必须容纳 140dp 风量步进控件",
+            AcControlLayout.windStepperFitsInTwoColumn(AcControlLayout.TARGET_LANDSCAPE_VIEWPORT_WIDTH_DP),
+        )
+        val innerWidth = AcControlLayout.leftColumnInnerWidthDp(533)
+        val minStepperWidth = AcControlLayout.minWindStepperWidthDp()
+        assertTrue(
+            "左列内部宽度（${innerWidth}dp）必须 >= 最小步进宽度（${minStepperWidth}dp）",
+            innerWidth >= minStepperWidth,
+        )
+        assertEquals(48, AcControlLayout.CLOSE_BUTTON_SIZE_DP)
+    }
+
+    @Test
+    fun `AcControlSheet stacks fan label, adds header close button, and locks single-line pills`() {
+        assertTrue(
+            "顶栏必须包含绑定 ac_action_close 的关闭按钮",
+            acSheetSrc.contains("R.string.ac_action_close") && acSheetSrc.contains("AcCloseButton("),
+        )
+        val steppersSrc = acSheetSrc.substringAfter("private fun AcSteppersColumn(")
+            .substringBefore("private fun AcModesColumn(")
+        assertTrue(
+            "风量标签必须使用 titleSmall 叠放于步进条上方",
+            steppersSrc.contains("R.string.ac_wind_level") &&
+                steppersSrc.contains("MaterialTheme.typography.titleSmall"),
+        )
+        val actionBtnSrc = acSheetSrc.substringAfter("private fun AcActionButton(")
+        assertTrue(
+            "AcActionButton 文本必须锁定单行并带省略号防双行撑高",
+            actionBtnSrc.contains("maxLines = 1") &&
+                actionBtnSrc.contains("overflow = TextOverflow.Ellipsis"),
+        )
     }
 
     @Test

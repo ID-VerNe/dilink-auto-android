@@ -196,6 +196,7 @@
     <string name="ac_temp_up">Температураны көтеру</string>
     <string name="ac_action_turn_on">Қосу</string>
     <string name="ac_action_turn_off">Өшіру</string>
+    <string name="ac_action_close">Жабу</string>
     <string name="ac_wind_level">Жел</string>
     <string name="ac_wind_up">Жел деңгейін көтеру</string>
     <string name="ac_wind_down">Жел деңгейін төмендету</string>

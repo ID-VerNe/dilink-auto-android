@@ -196,6 +196,7 @@
     <string name="ac_temp_up">Augmenter la température</string>
     <string name="ac_action_turn_on">Allumer</string>
     <string name="ac_action_turn_off">Éteindre</string>
+    <string name="ac_action_close">Fermer</string>
     <string name="ac_wind_level">Ventil.</string>
     <string name="ac_wind_up">Augmenter la ventilation</string>
     <string name="ac_wind_down">Réduire la ventilation</string>
