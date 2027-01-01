@@ -21,7 +21,7 @@ class CarDiagSnapshotWiringTest {
     private val audioPlayer = RepoSourceLoader.readText(AUDIO_PLAYER_PATH)
     private val carService = RepoSourceLoader.readText(CAR_SERVICE_PATH)
     private val snapshot = RepoSourceLoader.readText(SNAPSHOT_PATH)
-    private val sampler = RepoSourceLoader.readText(SAMPLER_PATH)
+    private val sharedSampler = RepoSourceLoader.readText(SHARED_SAMPLER_PATH)
 
     @Test
     fun `STALL 与 STALLED 各接一行委托 且 LINK GAP 不触发`() {
@@ -94,19 +94,13 @@ class CarDiagSnapshotWiringTest {
     }
 
     @Test
-    fun `车机采集覆盖 Wi-Fi 链路 socket 队列 内存 CPU 与 proc 指标`() {
-        assertTrue("Wi-Fi 链路指标", sampler.contains("wifi?.connectionInfo"))
-        assertTrue("活动网络", sampler.contains("cm?.activeNetwork"))
-        assertTrue("linkAddresses", sampler.contains("linkAddresses"))
-        assertTrue("TrafficStats 收发字节", sampler.contains("TrafficStats.getUidRxBytes(uid)"))
-        assertTrue("TrafficStats 增量", sampler.contains("\"rxDelta\" to"))
-        assertTrue("内存", sampler.contains("runtime.totalMemory()"))
-        assertTrue("CPU", sampler.contains("Process.getElapsedCpuTime()"))
-        assertTrue("/proc/self/stat", sampler.contains("parseProcStat(File(\"/proc/self/stat\")"))
-        assertTrue("/proc/self/schedstat", sampler.contains("parseSchedStat(File(\"/proc/self/schedstat\")"))
-        assertTrue("/proc/net/tcp 本 uid", sampler.contains("parseOwnTcp(File(\"/proc/net/tcp\")"))
-        assertFalse("车机裁剪掉 fgPkg 字段（车机前台恒为本应用）", sampler.contains("\"fgPkg\" to"))
-        assertFalse("车机不枚举前台进程", sampler.contains("runningAppProcesses"))
+    fun `车机采集接线到共享 AndroidDiagSampler 并关闭前台包名且不采隐私字段`() {
+        assertTrue(
+            "车机端必须使用共享 AndroidDiagSampler 且关闭 includeForegroundApp",
+            snapshot.contains("AndroidDiagSampler(context.applicationContext, includeForegroundApp = false)"),
+        )
+        val privacy = listOf("ssid", "bssid", "macAddress")
+        assertFalse("不采 SSID / BSSID / MAC 等隐私字段", privacy.any { sharedSampler.contains(it) })
     }
 
     private companion object {
@@ -118,7 +112,7 @@ class CarDiagSnapshotWiringTest {
             "app-server/src/main/java/com/dilinkauto/server/service/CarConnectionService.kt"
         const val SNAPSHOT_PATH =
             "app-server/src/main/java/com/dilinkauto/server/diag/CarDiagSnapshot.kt"
-        const val SAMPLER_PATH =
-            "app-server/src/main/java/com/dilinkauto/server/diag/CarDiagSampler.kt"
+        const val SHARED_SAMPLER_PATH =
+            "protocol/src/main/java/com/dilinkauto/protocol/AndroidDiagSampler.kt"
     }
 }

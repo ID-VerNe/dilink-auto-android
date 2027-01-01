@@ -3,12 +3,13 @@ package com.dilinkauto.client.service
 import android.content.Context
 import android.os.SystemClock
 import com.dilinkauto.client.FileLog
+import com.dilinkauto.protocol.AndroidDiagSampler
 import com.dilinkauto.protocol.DiagSnapshot
 import com.dilinkauto.protocol.DiagTrigger
 import com.dilinkauto.protocol.DiagTriggerGate
 import java.io.File
-import java.text.SimpleDateFormat
-import java.util.Date
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /**
@@ -18,7 +19,7 @@ import java.util.Locale
  *  - 控制帧 `0x4`（HEARTBEAT_ACK）间隙 > 6s（`onControlFrame`，由 `ConnectionService` 一行委托）；
  *  - `CarLog rx > 2000ms`（`onCarLogRx`，延迟来自 `CarLogClockBridge.lastAnnotatedDelayMs`）。
  *
- * 命中后交给一次性后台线程采样（[PhoneDiagSampler]），拼成单行 `[DiagSnapshot] src=phone ...`：
+ * 命中后交给一次性后台线程采样（[AndroidDiagSampler]），拼成单行 `[DiagSnapshot] src=phone ...`：
  *  - 主落盘：`FileLog.w(..., force = true)` → `client.log`（绕过 `enabled`，release 默认关日志时也抓得到）；
  *  - 备份落盘：`filesDir/diag/<yyyyMMdd-HHmmss-SSS>.txt`，环形只保留最新 20 条，
  *    并随「分享日志」一起打包（`FileLog.zipLogs`）。
@@ -32,8 +33,9 @@ object PhoneDiagSnapshot {
     private const val TAG = "DiagSnapshot"
     private const val DIAG_DIR_NAME = "diag"
     private const val DIAG_FILE_SUFFIX = ".txt"
-    private const val RING_FILE_PATTERN = "yyyyMMdd-HHmmss-SSS"
     private const val INITIAL_FIELDS = 40
+    private val RING_FILE_FORMATTER: DateTimeFormatter =
+        DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss-SSS", Locale.US)
 
     private val gate = DiagTriggerGate()
 
@@ -41,13 +43,13 @@ object PhoneDiagSnapshot {
     private var appContext: Context? = null
 
     @Volatile
-    private var sampler: PhoneDiagSampler? = null
+    private var sampler: AndroidDiagSampler? = null
 
     /** 由 `ClientApp.onCreate` 调用（Application 上下文，进程内只调一次）。 */
     fun init(context: Context) {
         val app = context.applicationContext
         appContext = app
-        sampler = PhoneDiagSampler(app)
+        sampler = AndroidDiagSampler(app, includeForegroundApp = true)
     }
 
     /** 控制帧入口（`ConnectionService.handleControlFrame` 一行委托）。 */
@@ -105,7 +107,7 @@ object PhoneDiagSnapshot {
         try {
             val dir = diagDir() ?: return
             if (!dir.exists() && !dir.mkdirs()) return
-            val name = SimpleDateFormat(RING_FILE_PATTERN, Locale.US).format(Date()) + DIAG_FILE_SUFFIX
+            val name = LocalDateTime.now().format(RING_FILE_FORMATTER) + DIAG_FILE_SUFFIX
             File(dir, name).writeText(line + "\n", Charsets.UTF_8)
             val names = dir.list()?.filter { it.endsWith(DIAG_FILE_SUFFIX) } ?: emptyList()
             for (stale in DiagSnapshot.ringPrune(names)) {

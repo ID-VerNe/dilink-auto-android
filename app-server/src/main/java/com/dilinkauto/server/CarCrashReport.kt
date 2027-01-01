@@ -5,8 +5,8 @@ import android.content.Context
 import com.dilinkauto.protocol.DeviceInfo
 import java.io.PrintWriter
 import java.io.StringWriter
-import java.text.SimpleDateFormat
-import java.util.Date
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /**
@@ -16,9 +16,12 @@ import java.util.Locale
  */
 internal object CarCrashReport {
 
+    private val TIMESTAMP_FORMATTER: DateTimeFormatter =
+        DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss.SSS", Locale.US)
+
     /** Full crash report: timestamp, thread, stack trace and process state. */
     fun build(thread: Thread, throwable: Throwable): String {
-        val ts = SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.US).format(Date())
+        val ts = LocalDateTime.now().format(TIMESTAMP_FORMATTER)
         val sw = StringWriter()
         throwable.printStackTrace(PrintWriter(sw))
 

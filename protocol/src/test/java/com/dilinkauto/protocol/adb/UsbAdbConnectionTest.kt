@@ -20,6 +20,8 @@ class UsbAdbConnectionTest {
         val delayBeforeCloseMs: Long = 20L,
         val sendClose: Boolean = true,
         val delayBeforeOutputMs: Long = 0L,
+        val sendOpenOkay: Boolean = true,
+        val rejectOpenWithClose: Boolean = false,
     )
 
     private class FakeUsbAdbConnection(
@@ -61,11 +63,17 @@ class UsbAdbConnectionTest {
                     remoteToLocal[remoteId] = localId
                     streamResponses[localId] = response
 
-                    // 立即回 A_OKAY 建流
+                    // 根据脚本决定建流行为：正常回 A_OKAY、直接 A_CLSE 拒流，或静默超时
                     executor.execute {
-                        handleMessage(AdbProtocol.A_OKAY, remoteId, localId, null)
-                        if (!dest.contains("stdin-mode")) {
-                            deliverOutputAndClose(remoteId, localId, response)
+                        when {
+                            response.rejectOpenWithClose ->
+                                handleMessage(AdbProtocol.A_CLSE, remoteId, localId, null)
+                            response.sendOpenOkay -> {
+                                handleMessage(AdbProtocol.A_OKAY, remoteId, localId, null)
+                                if (!dest.contains("stdin-mode")) {
+                                    deliverOutputAndClose(remoteId, localId, response)
+                                }
+                            }
                         }
                     }
                 }
@@ -338,6 +346,64 @@ class UsbAdbConnectionTest {
 
             assertTrue("未收到 A_CNXN 时应超时返回 false", !ok)
             assertTrue("应遵守给定超时而非 30s 挂死，实际=${elapsedMs}ms", elapsedMs < 500L)
+        } finally {
+            conn.shutdown()
+        }
+    }
+
+    private fun assertAllStreamMapsEmpty(conn: UsbAdbConnection) {
+        val mapFields =
+            listOf(
+                "streamData",
+                "streamPeerIds",
+                "streamClosed",
+                "pendingOpens",
+                "streamOkays",
+            )
+        for (name in mapFields) {
+            val field = UsbAdbConnection::class.java.getDeclaredField(name)
+            field.isAccessible = true
+            val map = field.get(conn) as java.util.Map<*, *>
+            assertEquals("建流失败后 $name 必须清空，避免内存泄漏", 0, map.size())
+        }
+    }
+
+    @Test
+    fun `open rejection cleans up all five stream maps including streamOkays`() {
+        val conn =
+            FakeUsbAdbConnection { _, _ ->
+                ScriptedResponse(sendOpenOkay = false, rejectOpenWithClose = true)
+            }
+        try {
+            assertNull(conn.shell("reject-shell"))
+            assertAllStreamMapsEmpty(conn)
+
+            assertNull(conn.shellWithInput("stdin-mode reject", "payload".toByteArray()))
+            assertAllStreamMapsEmpty(conn)
+
+            assertEquals(-1, conn.shellNoWait("reject-nowait"))
+            assertAllStreamMapsEmpty(conn)
+        } finally {
+            conn.shutdown()
+        }
+    }
+
+    @Test
+    fun `open timeout cleans up all five stream maps including streamOkays`() {
+        val conn =
+            FakeUsbAdbConnection { _, _ ->
+                ScriptedResponse(sendOpenOkay = false, rejectOpenWithClose = false)
+            }
+        conn.openTimeoutMs = 60L
+        try {
+            assertNull(conn.shell("timeout-shell"))
+            assertAllStreamMapsEmpty(conn)
+
+            assertNull(conn.shellWithInput("stdin-mode timeout", "payload".toByteArray()))
+            assertAllStreamMapsEmpty(conn)
+
+            assertEquals(-1, conn.shellNoWait("timeout-nowait"))
+            assertAllStreamMapsEmpty(conn)
         } finally {
             conn.shutdown()
         }

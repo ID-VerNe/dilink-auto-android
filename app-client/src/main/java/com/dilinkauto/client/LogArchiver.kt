@@ -8,8 +8,8 @@ import java.io.FileOutputStream
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
-import java.text.SimpleDateFormat
-import java.util.Date
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
@@ -50,7 +50,7 @@ internal class LogArchiver(
         if (currentFile.exists() && currentFile.length() > 0) {
             val archive = File(
                 logDir,
-                archivePrefix + SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date()) + ".log",
+                archivePrefix + LocalDateTime.now().format(ARCHIVE_TIMESTAMP_FORMATTER) + ".log",
             )
             if (!currentFile.renameTo(archive)) {
                 Log.e(TAG, "Failed to rename ${currentFile.name} to ${archive.name}")
@@ -153,6 +153,8 @@ internal class LogArchiver(
     companion object {
         private const val TAG = "LogArchiver"
         const val ZIP_NAME = "dilinkauto-logs.zip"
+        private val ARCHIVE_TIMESTAMP_FORMATTER: DateTimeFormatter =
+            DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss", Locale.US)
 
         /**
          * Where the vd-server shell process writes its log — the same path the
