@@ -1,20 +1,24 @@
 package com.dilinkauto.server.ui.screen
 
+import com.dilinkauto.protocol.testing.RepoSourceLoader
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 /**
  * 启动页设置抽屉、480dp 横屏断点、48dp 预设按钮与文案去术语化的源码契约测试。
  */
 class CarLaunchDrawerContractTest {
 
-    private val screenSrc = sourceOf("app-server/src/main/java/com/dilinkauto/server/ui/screen/CarLaunchScreen.kt")
-    private val settingsSrc = sourceOf("app-server/src/main/java/com/dilinkauto/server/ui/screen/CarLaunchSettings.kt")
-    private val enStrings = sourceOf("app-server/src/main/res/values/strings.xml")
-    private val zhCnStrings = sourceOf("app-server/src/main/res/values-zh-rCN/strings.xml")
-    private val zhStrings = sourceOf("app-server/src/main/res/values-zh/strings.xml")
+    private val screenSrc = RepoSourceLoader.readText(
+        "app-server/src/main/java/com/dilinkauto/server/ui/screen/CarLaunchScreen.kt",
+    )
+    private val settingsSrc = RepoSourceLoader.readText(
+        "app-server/src/main/java/com/dilinkauto/server/ui/screen/CarLaunchSettings.kt",
+    )
+    private val enStrings = RepoSourceLoader.readText("app-server/src/main/res/values/strings.xml")
+    private val zhCnStrings = RepoSourceLoader.readText("app-server/src/main/res/values-zh-rCN/strings.xml")
+    private val zhStrings = RepoSourceLoader.readText("app-server/src/main/res/values-zh/strings.xml")
 
     @Test
     fun `wide breakpoint is lowered to 480dp with tighter outer padding`() {
@@ -72,7 +76,9 @@ class CarLaunchDrawerContractTest {
             drawerContainer.contains("decorFitsSystemWindows = false"),
         )
         assertTrue("宽屏 Dialog 必须允许返回键关闭", drawerContainer.contains("dismissOnBackPress = true"))
-        val primitivesSrc = sourceOf("app-server/src/main/java/com/dilinkauto/server/ui/AccessiblePrimitives.kt")
+        val primitivesSrc = RepoSourceLoader.readText(
+            "app-server/src/main/java/com/dilinkauto/server/ui/AccessiblePrimitives.kt",
+        )
         val scrimBody = primitivesSrc
             .substringAfter("fun AccessibleModalScrim(")
             .substringBefore("fun KeyValueInfoRow(")
@@ -172,15 +178,5 @@ class CarLaunchDrawerContractTest {
                 assertFalse("$name 不得再包含术语: $term", content.contains(term, ignoreCase = true))
             }
         }
-    }
-
-    private fun sourceOf(relativePath: String): String {
-        var dir: File? = File(".").absoluteFile
-        while (dir != null) {
-            val candidate = File(dir, relativePath)
-            if (candidate.isFile) return candidate.readText()
-            dir = dir.parentFile
-        }
-        error("找不到 $relativePath —— 测试工作目录：${File(".").absolutePath}")
     }
 }

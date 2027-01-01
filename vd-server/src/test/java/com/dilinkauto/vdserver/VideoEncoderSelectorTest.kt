@@ -4,6 +4,7 @@ import android.media.MediaCodec
 import android.media.MediaFormat
 import android.view.Surface
 import com.dilinkauto.protocol.VideoConfig
+import com.dilinkauto.protocol.testing.RepoSourceLoader
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -40,7 +41,7 @@ class VideoEncoderSelectorTest {
                 releaseCodec = { codecReleased.set(true) },
                 releaseSurface = {
                     if (it === dummySurface) surfaceReleased.set(true)
-                }
+                },
             )
             fail("Expected IllegalStateException")
         } catch (e: IllegalStateException) {
@@ -68,7 +69,7 @@ class VideoEncoderSelectorTest {
                 createInputSurface = { throw RuntimeException("createInputSurface failed") },
                 start = {},
                 releaseCodec = { codecReleased.set(true) },
-                releaseSurface = { surfaceReleased.set(true) }
+                releaseSurface = { surfaceReleased.set(true) },
             )
             fail("Expected RuntimeException")
         } catch (e: RuntimeException) {
@@ -95,7 +96,7 @@ class VideoEncoderSelectorTest {
             createInputSurface = { dummySurface },
             start = {},
             releaseCodec = { codecReleased.set(true) },
-            releaseSurface = { surfaceReleased.set(true) }
+            releaseSurface = { surfaceReleased.set(true) },
         )
 
         assertTrue(surface === dummySurface)
@@ -114,7 +115,7 @@ class VideoEncoderSelectorTest {
     @Test
     fun repeatPreviousFrameAfterComesFromVideoConfigMicros() {
         assertEquals(500_000L, VideoConfig.KEEP_ALIVE_COMPOSE_INTERVAL_MICROS)
-        val src = sourceOf("vd-server/src/main/java/com/dilinkauto/vdserver/VideoEncoderSelector.kt")
+        val src = RepoSourceLoader.readText("vd-server/src/main/java/com/dilinkauto/vdserver/VideoEncoderSelector.kt")
         // 只认「调用点」那一行：新增含该 key 的注释不会让这里抛无信息的异常。
         val calls = src.lineSequence()
             .filter { "repeat-previous-frame-after" in it && "format.setLong(" in it }
@@ -130,16 +131,5 @@ class VideoEncoderSelectorTest {
             "取值必须来自 VideoConfig.KEEP_ALIVE_COMPOSE_INTERVAL_MICROS（issue #244）",
             line.contains("VideoConfig.KEEP_ALIVE_COMPOSE_INTERVAL_MICROS"),
         )
-    }
-
-    /** Gradle 测试工作目录不保证是仓库根，向上找到含源文件的目录。 */
-    private fun sourceOf(relativePath: String): String {
-        var dir: java.io.File? = java.io.File(".").absoluteFile
-        while (dir != null) {
-            val candidate = java.io.File(dir, relativePath)
-            if (candidate.isFile) return candidate.readText()
-            dir = dir.parentFile
-        }
-        error("找不到 $relativePath —— 测试工作目录：${java.io.File(".").absolutePath}")
     }
 }

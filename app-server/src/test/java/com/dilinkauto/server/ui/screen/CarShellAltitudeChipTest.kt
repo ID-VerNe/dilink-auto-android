@@ -1,9 +1,9 @@
 package com.dilinkauto.server.ui.screen
 
+import com.dilinkauto.protocol.testing.RepoSourceLoader
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 /**
  * issue #50 的源码级回归钉子：信息栏**不再渲染海拔**。
@@ -20,8 +20,12 @@ import java.io.File
  */
 class CarShellAltitudeChipTest {
 
-    private val shellSrc = sourceOf("app-server/src/main/java/com/dilinkauto/server/ui/screen/CarShell.kt")
-    private val providerSrc = sourceOf("app-server/src/main/java/com/dilinkauto/server/service/AltitudeProvider.kt")
+    private val shellSrc = RepoSourceLoader.readText(
+        "app-server/src/main/java/com/dilinkauto/server/ui/screen/CarShell.kt",
+    )
+    private val providerSrc = RepoSourceLoader.readText(
+        "app-server/src/main/java/com/dilinkauto/server/service/AltitudeProvider.kt",
+    )
 
     @Test
     fun `info bar no longer renders the altitude chip`() {
@@ -41,16 +45,5 @@ class CarShellAltitudeChipTest {
             "AltitudeProvider 必须保留采集与 [Altitude] 诊断日志，将来有可信来源可直接恢复渲染",
             providerSrc.contains("[Altitude]"),
         )
-    }
-
-    /** Gradle 测试工作目录不保证是仓库根，向上找到含源文件的目录。 */
-    private fun sourceOf(relativePath: String): String {
-        var dir: File? = File(".").absoluteFile
-        while (dir != null) {
-            val candidate = File(dir, relativePath)
-            if (candidate.isFile) return candidate.readText()
-            dir = dir.parentFile
-        }
-        error("找不到 $relativePath —— 测试工作目录：${File(".").absolutePath}")
     }
 }

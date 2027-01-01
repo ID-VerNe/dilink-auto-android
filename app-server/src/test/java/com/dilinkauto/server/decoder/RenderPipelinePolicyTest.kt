@@ -2,12 +2,12 @@ package com.dilinkauto.server.decoder
 
 import android.graphics.SurfaceTexture
 import android.view.Surface
+import com.dilinkauto.protocol.testing.RepoSourceLoader
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 /**
  * issue #198：没有 Surface、或没有在当前 Surface 上渲染过帧时，不允许报 `STREAMING`。
@@ -164,7 +164,7 @@ class RenderPipelinePolicyTest {
 
     @Test
     fun `coordinator gates streaming on the render pipeline`() {
-        val coordinator = sourceOf(COORDINATOR_PATH)
+        val coordinator = RepoSourceLoader.readText(COORDINATOR_PATH)
 
         assertTrue(
             "handleVideoFrame 必须用 RenderPipelinePolicy.canEnterStreaming 判定，而不是收到帧就置 _videoReady",
@@ -182,7 +182,7 @@ class RenderPipelinePolicyTest {
 
     @Test
     fun `coordinator routes surface callbacks through the policy`() {
-        val coordinator = sourceOf(COORDINATOR_PATH)
+        val coordinator = RepoSourceLoader.readText(COORDINATOR_PATH)
 
         assertTrue(
             "surfaceCreated 必须经 RenderPipelinePolicy.onSurfaceCreated 分派",
@@ -196,7 +196,7 @@ class RenderPipelinePolicyTest {
 
     @Test
     fun `decoder counts only frames actually released to a valid surface`() {
-        val decoder = sourceOf(DECODER_PATH)
+        val decoder = RepoSourceLoader.readText(DECODER_PATH)
 
         assertTrue(
             "VideoDecoder 必须维护 framesRenderedOnSurface",
@@ -218,9 +218,9 @@ class RenderPipelinePolicyTest {
      */
     @Test
     fun `first rendered frame triggers the readiness check without waiting for another frame`() {
-        val coordinator = sourceOf(COORDINATOR_PATH)
-        val service = sourceOf(SERVICE_PATH)
-        val decoder = sourceOf(DECODER_PATH)
+        val coordinator = RepoSourceLoader.readText(COORDINATOR_PATH)
+        val service = RepoSourceLoader.readText(SERVICE_PATH)
+        val decoder = RepoSourceLoader.readText(DECODER_PATH)
 
         assertTrue("VideoDecoder 首帧上屏必须有回调出口", decoder.contains("onFirstFrameOnSurface?.invoke()"))
         assertTrue(
@@ -243,9 +243,9 @@ class RenderPipelinePolicyTest {
      */
     @Test
     fun `decoder rebuild after a failed rebind requests an IDR through the shared gate`() {
-        val coordinator = sourceOf(COORDINATOR_PATH)
-        val decoder = sourceOf(DECODER_PATH)
-        val service = sourceOf(SERVICE_PATH)
+        val coordinator = RepoSourceLoader.readText(COORDINATOR_PATH)
+        val decoder = RepoSourceLoader.readText(DECODER_PATH)
+        val service = RepoSourceLoader.readText(SERVICE_PATH)
 
         assertTrue(
             "重建成功后必须在唯一重建入口里请求 IDR",
@@ -269,17 +269,6 @@ class RenderPipelinePolicyTest {
 
     private class FakeSurface(private var valid: Boolean) : Surface(SurfaceTexture(0)) {
         override fun isValid(): Boolean = valid
-    }
-
-    /** Gradle 测试工作目录不保证是仓库根，向上找到含源文件的目录（同 SyncFrameRequestGateSourceTest）。 */
-    private fun sourceOf(relativePath: String): String {
-        var dir: File? = File(".").absoluteFile
-        while (dir != null) {
-            val candidate = File(dir, relativePath)
-            if (candidate.isFile) return candidate.readText()
-            dir = dir.parentFile
-        }
-        error("找不到 $relativePath —— 测试工作目录：${File(".").absolutePath}")
     }
 
     private companion object {

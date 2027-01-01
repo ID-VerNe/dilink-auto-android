@@ -1,10 +1,10 @@
 package com.dilinkauto.server.ui.screen
 
+import com.dilinkauto.protocol.testing.RepoSourceLoader
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 /**
  * 主页紧凑工具栏、精简媒体播放栏与置顶角标的回归测试。
@@ -17,9 +17,15 @@ import java.io.File
  */
 class HomeScreenLayoutTest {
 
-    private val homeSrc = sourceOf("app-server/src/main/java/com/dilinkauto/server/ui/screen/HomeScreen.kt")
-    private val nowPlayingSrc = sourceOf("app-server/src/main/java/com/dilinkauto/server/ui/screen/NowPlayingBar.kt")
-    private val carShellSrc = sourceOf("app-server/src/main/java/com/dilinkauto/server/ui/screen/CarShell.kt")
+    private val homeSrc = RepoSourceLoader.readText(
+        "app-server/src/main/java/com/dilinkauto/server/ui/screen/HomeScreen.kt",
+    )
+    private val nowPlayingSrc = RepoSourceLoader.readText(
+        "app-server/src/main/java/com/dilinkauto/server/ui/screen/NowPlayingBar.kt",
+    )
+    private val carShellSrc = RepoSourceLoader.readText(
+        "app-server/src/main/java/com/dilinkauto/server/ui/screen/CarShell.kt",
+    )
 
     @Test
     fun `533x333dp landscape display leaves at least 225dp for AppGrid while media plays`() {
@@ -122,7 +128,9 @@ class HomeScreenLayoutTest {
             compactBar.contains("maxLines = 2"),
         )
 
-        val acSheetSrc = sourceOf("app-server/src/main/java/com/dilinkauto/server/ui/screen/AcControlSheet.kt")
+        val acSheetSrc = RepoSourceLoader.readText(
+            "app-server/src/main/java/com/dilinkauto/server/ui/screen/AcControlSheet.kt",
+        )
         val actionButton = acSheetSrc.substringAfter("private fun AcActionButton(")
         assertTrue(
             "AcActionButton 必须使用 adaptiveMinHeight 替代固定高度",
@@ -133,15 +141,5 @@ class HomeScreenLayoutTest {
             actionButton.contains("maxLines = 1") &&
                 actionButton.contains("overflow = TextOverflow.Ellipsis"),
         )
-    }
-
-    private fun sourceOf(relativePath: String): String {
-        var dir: File? = File(".").absoluteFile
-        while (dir != null) {
-            val candidate = File(dir, relativePath)
-            if (candidate.isFile) return candidate.readText()
-            dir = dir.parentFile
-        }
-        error("找不到 $relativePath —— 测试工作目录：${File(".").absolutePath}")
     }
 }

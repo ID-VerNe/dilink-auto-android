@@ -1,10 +1,10 @@
 package com.dilinkauto.server.decoder
 
+import com.dilinkauto.protocol.testing.RepoSourceLoader
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 /**
  * 冷启动补喂缓存 IDR 的代次守卫（issue #216）。
@@ -106,7 +106,7 @@ class CachedKeyFrameGenerationTest {
 
     @Test
     fun `缓存写入必须记录当前 codec 代次`() {
-        val src = sourceOf(DECODER_PATH)
+        val src = RepoSourceLoader.readText(DECODER_PATH)
         assertTrue(
             "停播期缓存必须带 codecGeneration，写死 0 会让跨代判定彻底失效（issue #216）",
             src.contains("cachedKeyFrameStore.replace(codecGeneration, data)"),
@@ -115,7 +115,7 @@ class CachedKeyFrameGenerationTest {
 
     @Test
     fun `冷启动补喂缓存 IDR 之前必须校验 codec 代次`() {
-        val src = sourceOf(DECODER_PATH)
+        val src = RepoSourceLoader.readText(DECODER_PATH)
         val guard = src.indexOf("cachedKeyFrameStore.take(generation)")
         val feedLog = src.indexOf("Feeding cached KEYFRAME for cold-start reference")
 
@@ -135,7 +135,7 @@ class CachedKeyFrameGenerationTest {
 
     @Test
     fun `冷启动没有可用参考帧时必须走 noteGap 主动请求 IDR`() {
-        val src = sourceOf(DECODER_PATH)
+        val src = RepoSourceLoader.readText(DECODER_PATH)
         val coldStart = src.indexOf("if (!reusedCachedKeyFrame) {")
         assertTrue("找不到冷启动分支", coldStart >= 0)
 
@@ -194,7 +194,7 @@ class CachedKeyFrameGenerationTest {
 
     @Test
     fun `重建路径只保留一个 IDR 请求点`() {
-        val src = sourceOf(DECODER_PATH)
+        val src = RepoSourceLoader.readText(DECODER_PATH)
         val recreateStart = src.indexOf("fun recreateDecoder(")
         val recreateEnd = src.indexOf("fun requestSyncAfterRebuild(")
         assertTrue("找不到 recreateDecoder 函数体", recreateStart in 0 until recreateEnd)
@@ -224,17 +224,6 @@ class CachedKeyFrameGenerationTest {
 
         assertFalse("已处于 awaitingIdr 时不得重复请求", d.noteGap())
         assertEquals(1, requests)
-    }
-
-    /** Gradle 测试工作目录不保证是仓库根，向上找到含源文件的目录（同 VideoDecoderRebuildSyncTest）。 */
-    private fun sourceOf(relativePath: String): String {
-        var dir: File? = File(".").absoluteFile
-        while (dir != null) {
-            val candidate = File(dir, relativePath)
-            if (candidate.isFile) return candidate.readText()
-            dir = dir.parentFile
-        }
-        error("找不到 $relativePath —— 测试工作目录：${File(".").absolutePath}")
     }
 
     private companion object {

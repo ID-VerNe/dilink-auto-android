@@ -93,6 +93,7 @@ dependencies {
     // vd-server had NO test source set at all, which left the encode hot path
     // (frame header layout, writeAll deadline, adaptive bitrate) completely
     // unguarded. Added so DRY-3 / SRP-4 can be done with a regression net.
+    testImplementation(testFixtures(project(":protocol-core")))
     testImplementation("junit:junit:4.13.2")
 }
 

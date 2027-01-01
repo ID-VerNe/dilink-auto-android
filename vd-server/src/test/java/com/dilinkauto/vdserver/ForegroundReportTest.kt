@@ -1,9 +1,9 @@
 package com.dilinkauto.vdserver
 
+import com.dilinkauto.protocol.testing.RepoSourceLoader
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 /**
  * issue #527：vd-server 前台应用去重上报与三端接线契约。
@@ -67,10 +67,14 @@ class ForegroundReportTest {
 
     @Test
     fun `foreground reporting is wired at every known top-app transition point`() {
-        val routerSrc = sourceOf("vd-server/src/main/java/com/dilinkauto/vdserver/CarCommandRouter.kt")
-        val pipelineSrc = sourceOf("vd-server/src/main/java/com/dilinkauto/vdserver/PipelineServer.kt")
-        val vdClientSrc = sourceOf("app-client/src/main/java/com/dilinkauto/client/display/VirtualDisplayClient.kt")
-        val connSrc = sourceOf("app-client/src/main/java/com/dilinkauto/client/service/ConnectionService.kt")
+        val routerSrc = RepoSourceLoader.readText("vd-server/src/main/java/com/dilinkauto/vdserver/CarCommandRouter.kt")
+        val pipelineSrc = RepoSourceLoader.readText("vd-server/src/main/java/com/dilinkauto/vdserver/PipelineServer.kt")
+        val vdClientSrc = RepoSourceLoader.readText(
+            "app-client/src/main/java/com/dilinkauto/client/display/VirtualDisplayClient.kt",
+        )
+        val connSrc = RepoSourceLoader.readText(
+            "app-client/src/main/java/com/dilinkauto/client/service/ConnectionService.kt",
+        )
 
         // checkStackEmpty：空栈报 null，顶层为 SELF_PACKAGE 报 null，否则报顶层包
         assertTrue(routerSrc.contains("notifyForegroundApp(null)"))
@@ -85,15 +89,5 @@ class ForegroundReportTest {
         assertTrue(pipelineSrc.contains("VdLifecycle.encodeForegroundApp(pkg)"))
         assertTrue(vdClientSrc.contains("VdLifecycle.MSG_APP_FOREGROUND -> handleForegroundAppRelay()"))
         assertTrue(connSrc.contains("c.sendControl(ControlMsg.APP_STARTED, VdLifecycle.encodeForegroundApp(pkg))"))
-    }
-
-    private fun sourceOf(relativePath: String): String {
-        var dir: File? = File(".").absoluteFile
-        while (dir != null) {
-            val candidate = File(dir, relativePath)
-            if (candidate.isFile) return candidate.readText()
-            dir = dir.parentFile
-        }
-        error("找不到 $relativePath —— 测试工作目录：${File(".").absolutePath}")
     }
 }

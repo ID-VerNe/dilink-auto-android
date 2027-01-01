@@ -1,5 +1,6 @@
 package com.dilinkauto.vdserver
 
+import com.dilinkauto.protocol.testing.RepoSourceLoader
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -21,7 +22,7 @@ import org.junit.Test
 class PipelineServerLifecycleBindingTest {
 
     private val src: String by lazy {
-        sourceOf("vd-server/src/main/java/com/dilinkauto/vdserver/PipelineServer.kt")
+        RepoSourceLoader.readText("vd-server/src/main/java/com/dilinkauto/vdserver/PipelineServer.kt")
     }
 
     /** 去注释后的代码文本：正向断言只在这份文本上做，注释里保留旧串不算命中。 */
@@ -80,16 +81,5 @@ class PipelineServerLifecycleBindingTest {
             val idx = line.indexOf("//")
             if (idx >= 0) line.substring(0, idx) else line
         }
-    }
-
-    /** Gradle 测试工作目录不保证是仓库根，向上找到含源文件的目录。 */
-    private fun sourceOf(relativePath: String): String {
-        var dir: java.io.File? = java.io.File(".").absoluteFile
-        while (dir != null) {
-            val candidate = java.io.File(dir, relativePath)
-            if (candidate.isFile) return candidate.readText()
-            dir = dir.parentFile
-        }
-        error("找不到 $relativePath —— 测试工作目录：${java.io.File(".").absolutePath}")
     }
 }

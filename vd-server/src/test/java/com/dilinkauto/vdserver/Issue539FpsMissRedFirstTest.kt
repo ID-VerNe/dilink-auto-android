@@ -1,5 +1,6 @@
 package com.dilinkauto.vdserver
 
+import com.dilinkauto.protocol.testing.RepoSourceLoader
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -191,26 +192,17 @@ class Issue539FpsMissRedFirstTest {
     /** 源码钉子：GlPipeline 的 W 行与 VirtualDisplayCreator 的刷新率日志必须改走新纯函数。 */
     @Test
     fun `pipeline warning and refresh rate log go through tested formatters`() {
-        val glSource = sourceOf("vd-server/src/main/java/com/dilinkauto/vdserver/GlPipeline.kt")
+        val glSource = RepoSourceLoader.readText("vd-server/src/main/java/com/dilinkauto/vdserver/GlPipeline.kt")
         assertTrue(
             "GlPipeline 的 W 行必须改走 FpsMissDiagnostics.warningLine（issue #539 候选 B）",
             glSource.contains("FpsMissDiagnostics.warningLine("),
         )
-        val creatorSource = sourceOf("vd-server/src/main/java/com/dilinkauto/vdserver/VirtualDisplayCreator.kt")
+        val creatorSource = RepoSourceLoader.readText(
+            "vd-server/src/main/java/com/dilinkauto/vdserver/VirtualDisplayCreator.kt",
+        )
         assertTrue(
             "VirtualDisplayCreator 的刷新率请求日志必须改走 RefreshRateDiagnostics.requestLine（issue #539 候选 A）",
             creatorSource.contains("RefreshRateDiagnostics.requestLine("),
         )
-    }
-
-    /** Gradle 测试工作目录不保证是仓库根，向上找到含源文件的目录。 */
-    private fun sourceOf(relativePath: String): String {
-        var dir: java.io.File? = java.io.File(".").absoluteFile
-        while (dir != null) {
-            val candidate = java.io.File(dir, relativePath)
-            if (candidate.isFile) return candidate.readText()
-            dir = dir.parentFile
-        }
-        error("找不到 $relativePath —— 测试工作目录：${java.io.File(".").absolutePath}")
     }
 }

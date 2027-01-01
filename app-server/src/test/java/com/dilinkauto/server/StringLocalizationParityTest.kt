@@ -1,5 +1,6 @@
 package com.dilinkauto.server
 
+import com.dilinkauto.protocol.testing.RepoSourceLoader
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
@@ -31,7 +32,7 @@ class StringLocalizationParityTest {
 
     @Test
     fun `all bundled locales have full key parity and non-empty values`() {
-        val resDir = resolveResDir()
+        val resDir = RepoSourceLoader.dir("app-server/src/main/res")
         val baseStrings = parseStrings(File(resDir, "values/strings.xml"))
         assertTrue("默认英文 strings.xml 不应为空", baseStrings.isNotEmpty())
 
@@ -56,7 +57,7 @@ class StringLocalizationParityTest {
 
     @Test
     fun `all localized strings preserve exact format specifiers`() {
-        val resDir = resolveResDir()
+        val resDir = RepoSourceLoader.dir("app-server/src/main/res")
         val baseStrings = parseStrings(File(resDir, "values/strings.xml"))
 
         for (locale in expectedLocales) {
@@ -75,7 +76,7 @@ class StringLocalizationParityTest {
 
     @Test
     fun `chinese catalogs stay aligned and allowlist empty prompt is localized`() {
-        val resDir = resolveResDir()
+        val resDir = RepoSourceLoader.dir("app-server/src/main/res")
         val baseStrings = parseStrings(File(resDir, "values/strings.xml"))
         val zhStrings = parseStrings(File(resDir, "values-zh/strings.xml"))
         val zhCnStrings = parseStrings(File(resDir, "values-zh-rCN/strings.xml"))
@@ -111,20 +112,5 @@ class StringLocalizationParityTest {
             assertTrue("${file.path} 中存在重复的 key：$name", previous == null)
         }
         return result
-    }
-
-    /** Gradle 测试工作目录不保证是仓库根，向上定位 `app-server/src/main/res`。 */
-    private fun resolveResDir(): File {
-        var dir: File? = File(".").absoluteFile
-        while (dir != null) {
-            val direct = File(dir, "app-server/src/main/res")
-            if (direct.isDirectory) return direct
-            val moduleLocal = File(dir, "src/main/res")
-            if (File(moduleLocal, "values/strings.xml").isFile && dir.name == "app-server") {
-                return moduleLocal
-            }
-            dir = dir.parentFile
-        }
-        error("找不到 app-server/src/main/res —— 测试工作目录：${File(".").absolutePath}")
     }
 }

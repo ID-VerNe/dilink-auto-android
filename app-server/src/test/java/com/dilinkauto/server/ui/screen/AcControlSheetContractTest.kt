@@ -1,10 +1,10 @@
 package com.dilinkauto.server.ui.screen
 
+import com.dilinkauto.protocol.testing.RepoSourceLoader
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 /**
  * 紧凑横屏空调弹窗（AcControlSheet）与信息条可点 chip（InfoBar）的布局和契约单测。
@@ -18,8 +18,10 @@ import java.io.File
  */
 class AcControlSheetContractTest {
 
-    private val acSheetSrc = sourceOf("app-server/src/main/java/com/dilinkauto/server/ui/screen/AcControlSheet.kt")
-    private val infoBarSrc = sourceOf("app-server/src/main/java/com/dilinkauto/server/ui/InfoBar.kt")
+    private val acSheetSrc = RepoSourceLoader.readText(
+        "app-server/src/main/java/com/dilinkauto/server/ui/screen/AcControlSheet.kt",
+    )
+    private val infoBarSrc = RepoSourceLoader.readText("app-server/src/main/java/com/dilinkauto/server/ui/InfoBar.kt")
 
     @Test
     fun `landscape AC dialog fits within 333dp head unit viewport`() {
@@ -171,15 +173,5 @@ class AcControlSheetContractTest {
             portraitInfoBarSrc.contains("textStyle = MaterialTheme.typography.titleMedium") &&
                 portraitInfoBarSrc.contains("minHeight = 48.dp"),
         )
-    }
-
-    private fun sourceOf(relativePath: String): String {
-        var dir: File? = File(".").absoluteFile
-        while (dir != null) {
-            val candidate = File(dir, relativePath)
-            if (candidate.isFile) return candidate.readText()
-            dir = dir.parentFile
-        }
-        error("找不到 $relativePath —— 测试工作目录：${File(".").absolutePath}")
     }
 }

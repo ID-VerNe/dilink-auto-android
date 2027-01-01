@@ -2,11 +2,11 @@ package com.dilinkauto.server.ui.nav
 
 import com.dilinkauto.protocol.AppCategory
 import com.dilinkauto.protocol.AppInfo
+import com.dilinkauto.protocol.testing.RepoSourceLoader
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 /**
  * 导航栏应用快捷入口与「最近」安全门禁的 JVM 单测。
@@ -418,10 +418,16 @@ class NavDockShortcutTest {
 
     @Test
     fun `CarShell 上提置顶与最近状态并接入导航栏快捷入口与 Recent 安全门禁`() {
-        val shellSrc = sourceOf("app-server/src/main/java/com/dilinkauto/server/ui/screen/CarShell.kt")
-        val homeSrc = sourceOf("app-server/src/main/java/com/dilinkauto/server/ui/screen/HomeScreen.kt")
-        val navBarSrc = sourceOf("app-server/src/main/java/com/dilinkauto/server/ui/nav/PersistentNavBar.kt")
-        val componentsSrc = sourceOf("app-server/src/main/java/com/dilinkauto/server/ui/nav/NavBarComponents.kt")
+        val shellSrc = RepoSourceLoader.readText("app-server/src/main/java/com/dilinkauto/server/ui/screen/CarShell.kt")
+        val homeSrc = RepoSourceLoader.readText(
+            "app-server/src/main/java/com/dilinkauto/server/ui/screen/HomeScreen.kt",
+        )
+        val navBarSrc = RepoSourceLoader.readText(
+            "app-server/src/main/java/com/dilinkauto/server/ui/nav/PersistentNavBar.kt",
+        )
+        val componentsSrc = RepoSourceLoader.readText(
+            "app-server/src/main/java/com/dilinkauto/server/ui/nav/NavBarComponents.kt",
+        )
 
         assertTrue("CarShell 必须持有 PinnedAppsRepository", shellSrc.contains("PinnedAppsRepository("))
         assertFalse("HomeScreen 不得再维护重复的本地 PinnedAppsRepository", homeSrc.contains("PinnedAppsRepository("))
@@ -444,15 +450,5 @@ class NavDockShortcutTest {
         assertTrue("PersistentBottomNavBar 必须使用自适应底栏槽位计算", navBarSrc.contains("NavBarLayout.maxBottomBarShortcutSlots("))
         assertTrue("DockShortcutButton 必须复用 ServerApp.iconCache.getPrepared", componentsSrc.contains("ServerApp.iconCache.getPrepared("))
         assertTrue("DockShortcutButton 必须守住 48dp 最小触控高度", componentsSrc.contains(".heightIn(min = 48.dp)"))
-    }
-
-    private fun sourceOf(relativePath: String): String {
-        var dir: File? = File(".").absoluteFile
-        while (dir != null) {
-            val candidate = File(dir, relativePath)
-            if (candidate.isFile) return candidate.readText()
-            dir = dir.parentFile
-        }
-        error("找不到 $relativePath —— 测试工作目录：${File(".").absolutePath}")
     }
 }

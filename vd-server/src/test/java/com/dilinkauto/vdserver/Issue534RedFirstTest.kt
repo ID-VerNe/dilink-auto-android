@@ -1,6 +1,7 @@
 package com.dilinkauto.vdserver
 
 import com.dilinkauto.protocol.SyncRequestGate
+import com.dilinkauto.protocol.testing.RepoSourceLoader
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -137,7 +138,7 @@ class Issue534RedFirstTest {
      */
     @Test
     fun `sendDrops must use the demoted gate entry instead of the shared throttle`() {
-        val source = sourceOf("vd-server/src/main/java/com/dilinkauto/vdserver/GlPipeline.kt")
+        val source = RepoSourceLoader.readText("vd-server/src/main/java/com/dilinkauto/vdserver/GlPipeline.kt")
         assertFalse(
             "GlPipeline 不得再让 sendDrops 直接走 requestSyncFrameThrottled" +
                 "（与 car request 共用 1000ms/2 窗口，issue #534）",
@@ -147,16 +148,5 @@ class Issue534RedFirstTest {
             "GlPipeline 的 sendDrops 必须走 SyncRequestGate 的降权入口（tryAcquireSendDrops）",
             source.contains("tryAcquireSendDrops("),
         )
-    }
-
-    /** Gradle 测试工作目录不保证是仓库根，向上找到含源文件的目录。 */
-    private fun sourceOf(relativePath: String): String {
-        var dir: java.io.File? = java.io.File(".").absoluteFile
-        while (dir != null) {
-            val candidate = java.io.File(dir, relativePath)
-            if (candidate.isFile) return candidate.readText()
-            dir = dir.parentFile
-        }
-        error("找不到 $relativePath —— 测试工作目录：${java.io.File(".").absolutePath}")
     }
 }

@@ -1,9 +1,9 @@
 package com.dilinkauto.desktop.ui
 
 import com.dilinkauto.protocol.VdDeployArgs
+import com.dilinkauto.protocol.testing.RepoSourceLoader
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 /**
  * 桌面端无障碍名称与输入框语义绑定的单元测试与源码契约测试。
@@ -11,11 +11,11 @@ import java.io.File
 class DesktopAccessibilityTest {
 
     private val displaySettingsSrc =
-        sourceOf("app-desktop/src/main/java/com/dilinkauto/desktop/ui/DisplaySettings.kt")
+        RepoSourceLoader.readText("app-desktop/src/main/java/com/dilinkauto/desktop/ui/DisplaySettings.kt")
     private val connectionSetupSrc =
-        sourceOf("app-desktop/src/main/java/com/dilinkauto/desktop/ui/ConnectionSetupView.kt")
+        RepoSourceLoader.readText("app-desktop/src/main/java/com/dilinkauto/desktop/ui/ConnectionSetupView.kt")
     private val desktopWindowSrc =
-        sourceOf("app-desktop/src/main/java/com/dilinkauto/desktop/ui/DesktopWindow.kt")
+        RepoSourceLoader.readText("app-desktop/src/main/java/com/dilinkauto/desktop/ui/DesktopWindow.kt")
 
     @Test
     fun `dpiOverrideLabel 包含 DPI 覆盖与有效范围说明`() {
@@ -58,15 +58,5 @@ class DesktopAccessibilityTest {
             "SwingPanel 必须绑定 SwingVideoView.ACCESSIBLE_NAME 作为 contentDescription",
             swingPanelBlock.contains(".semantics { contentDescription = SwingVideoView.ACCESSIBLE_NAME }"),
         )
-    }
-
-    private fun sourceOf(relativePath: String): String {
-        var dir: File? = File(".").absoluteFile
-        while (dir != null) {
-            val candidate = File(dir, relativePath)
-            if (candidate.isFile) return candidate.readText()
-            dir = dir.parentFile
-        }
-        error("找不到 $relativePath —— 测试工作目录：${File(".").absolutePath}")
     }
 }

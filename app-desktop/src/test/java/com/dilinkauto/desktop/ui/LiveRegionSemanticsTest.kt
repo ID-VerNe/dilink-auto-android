@@ -1,9 +1,9 @@
 package com.dilinkauto.desktop.ui
 
+import com.dilinkauto.protocol.testing.RepoSourceLoader
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 /**
  * WCAG 2.2 SC 4.1.3 实时区域语义回归测试（app-desktop 5 处动态状态与错误区域）。
@@ -12,11 +12,15 @@ class LiveRegionSemanticsTest {
 
     @Test
     fun `DesktopWindow keeps SwingPanel free of liveRegion while MirrorStateViews covers loading and recovery cards`() {
-        val windowSrc = sourceOf("app-desktop/src/main/java/com/dilinkauto/desktop/ui/DesktopWindow.kt")
+        val windowSrc = RepoSourceLoader.readText(
+            "app-desktop/src/main/java/com/dilinkauto/desktop/ui/DesktopWindow.kt",
+        )
         val swingPanelBlock = windowSrc.substringAfter("SwingPanel(").substringBefore(")")
         assertFalse("SwingPanel 视频容器不得附加 liveRegion", swingPanelBlock.contains("liveRegion"))
 
-        val viewsSrc = sourceOf("app-desktop/src/main/java/com/dilinkauto/desktop/ui/MirrorStateViews.kt")
+        val viewsSrc = RepoSourceLoader.readText(
+            "app-desktop/src/main/java/com/dilinkauto/desktop/ui/MirrorStateViews.kt",
+        )
         val loadingView = viewsSrc.substringAfter("internal fun StagedLoadingView").substringBefore("internal fun DisconnectRecoveryCard")
         val disconnectCard = viewsSrc.substringAfter("internal fun DisconnectRecoveryCard").substringBefore("internal fun SelfHealRecoveryCard")
         val selfHealCard = viewsSrc
@@ -39,7 +43,7 @@ class LiveRegionSemanticsTest {
 
     @Test
     fun `DisplaySettings exposes Polite for decoder status and Polite or Assertive for phoneScreenHint`() {
-        val src = sourceOf("app-desktop/src/main/java/com/dilinkauto/desktop/ui/DisplaySettings.kt")
+        val src = RepoSourceLoader.readText("app-desktop/src/main/java/com/dilinkauto/desktop/ui/DisplaySettings.kt")
         assertTrue("解码器状态必须声明 LiveRegionMode.Polite", src.contains("LiveRegionMode.Polite"))
         assertTrue(
             "phoneScreenHint 失败提示必须使用 LiveRegionMode.Assertive",
@@ -49,18 +53,8 @@ class LiveRegionSemanticsTest {
 
     @Test
     fun `AppGridView exposes Polite on empty app list state`() {
-        val src = sourceOf("app-desktop/src/main/java/com/dilinkauto/desktop/ui/AppGridView.kt")
+        val src = RepoSourceLoader.readText("app-desktop/src/main/java/com/dilinkauto/desktop/ui/AppGridView.kt")
         val emptyBranch = src.substringAfter("if (apps.isEmpty())").substringBefore("LazyVerticalGrid")
         assertTrue("AppGridView 空列表提示必须声明 LiveRegionMode.Polite", emptyBranch.contains("LiveRegionMode.Polite"))
-    }
-
-    private fun sourceOf(relativePath: String): String {
-        var dir: File? = File(".").absoluteFile
-        while (dir != null) {
-            val candidate = File(dir, relativePath)
-            if (candidate.isFile) return candidate.readText()
-            dir = dir.parentFile
-        }
-        error("找不到 $relativePath —— 测试工作目录：${File(".").absolutePath}")
     }
 }
