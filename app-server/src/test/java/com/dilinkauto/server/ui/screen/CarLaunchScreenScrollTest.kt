@@ -1,10 +1,10 @@
 package com.dilinkauto.server.ui.screen
 
+import com.dilinkauto.protocol.testing.RepoSourceLoader
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 /**
  * issue #173 PA 的源码级回归钉子：车机启动页的**窄屏内容列必须可滚动**；
@@ -27,7 +27,7 @@ import java.io.File
 class CarLaunchScreenScrollTest {
 
     private val path = "app-server/src/main/java/com/dilinkauto/server/ui/screen/CarLaunchScreen.kt"
-    private val src = sourceOf(path)
+    private val src = RepoSourceLoader.readText(path)
 
     private val wide: String by lazy {
         src.substringAfter("Two-column layout for wide screens")
@@ -126,7 +126,9 @@ class CarLaunchScreenScrollTest {
 
     @Test
     fun `ConnectionStatus uses AdaptiveScrollColumn and ManualConnectBox uses adaptiveMinHeight`() {
-        val connSrc = sourceOf("app-server/src/main/java/com/dilinkauto/server/ui/screen/ConnectionStatusScreen.kt")
+        val connSrc = RepoSourceLoader.readText(
+            "app-server/src/main/java/com/dilinkauto/server/ui/screen/ConnectionStatusScreen.kt",
+        )
         val statusBody = connSrc.substringAfter("fun ConnectionStatus(").substringBefore("fun ManualConnectBox(")
         assertTrue(
             "ConnectionStatus 必须使用 AdaptiveScrollColumn 以保证 333dp 矮屏和 200% 字号下可滚动到达 ManualConnectBox",
@@ -137,16 +139,5 @@ class CarLaunchScreenScrollTest {
             "ManualConnectBox 连接按钮必须使用 adaptiveMinHeight 替代固定高度",
             manualBox.contains(".adaptiveMinHeight(if (compact) 48.dp else 56.dp)"),
         )
-    }
-
-    /** Gradle 测试工作目录不保证是仓库根，向上找到含源文件的目录。 */
-    private fun sourceOf(relativePath: String): String {
-        var dir: File? = File(".").absoluteFile
-        while (dir != null) {
-            val candidate = File(dir, relativePath)
-            if (candidate.isFile) return candidate.readText()
-            dir = dir.parentFile
-        }
-        error("找不到 $relativePath —— 测试工作目录：${File(".").absolutePath}")
     }
 }

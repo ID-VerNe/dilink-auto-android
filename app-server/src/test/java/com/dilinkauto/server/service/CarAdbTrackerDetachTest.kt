@@ -40,14 +40,6 @@ class CarAdbTrackerDetachTest {
         }
     }
 
-    private fun <T> allocateInstance(clazz: Class<T>): T {
-        val unsafeClass = Class.forName("sun.misc.Unsafe")
-        val field = unsafeClass.getDeclaredField("theUnsafe").apply { isAccessible = true }
-        val unsafe = field.get(null)
-        val allocateInstance = unsafeClass.getMethod("allocateInstance", Class::class.java)
-        return allocateInstance.invoke(unsafe, clazz) as T
-    }
-
     private fun createTracker(
         context: Context,
         onUsbDetachedMidSession: () -> Unit = {},

@@ -1,9 +1,9 @@
 package com.dilinkauto.server.decoder
 
+import com.dilinkauto.protocol.testing.RepoSourceLoader
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 /**
  * 首连等 Surface 28.7s 的归因插桩与记账分账守卫（issue #229）。
@@ -28,7 +28,7 @@ class FirstConnectSurfaceAttributionTest {
 
     @Test
     fun `MirrorScreen 的 update 块必须上报壳层可见性`() {
-        val src = sourceOf(MIRROR_PATH)
+        val src = RepoSourceLoader.readText(MIRROR_PATH)
         val update = src.indexOf("update = { container ->")
         assertTrue("找不到 AndroidView update 块", update >= 0)
         val report = src.indexOf("service.onMirrorScreenVisibilityChanged(visible)", update)
@@ -41,18 +41,18 @@ class FirstConnectSurfaceAttributionTest {
 
     @Test
     fun `CarConnectionService 必须转发可见性上报给会话编排层`() {
-        val src = sourceOf(SERVICE_PATH)
+        val src = RepoSourceLoader.readText(SERVICE_PATH)
         assertTrue(
             "service facade 少了转发，MirrorScreen 的上报到不了 coordinator",
             src.contains(
-                "fun onMirrorScreenVisibilityChanged(visible: Boolean) = sessionCoordinator.onMirrorScreenVisibilityChanged(visible)"
+                "fun onMirrorScreenVisibilityChanged(visible: Boolean) = sessionCoordinator.onMirrorScreenVisibilityChanged(visible)",
             ),
         )
     }
 
     @Test
     fun `coordinator 必须有可见性入口且只在字段声明处复位为 false`() {
-        val src = sourceOf(COORDINATOR_PATH)
+        val src = RepoSourceLoader.readText(COORDINATOR_PATH)
         assertTrue(
             "缺少可见性入口方法",
             src.contains("fun onMirrorScreenVisibilityChanged(visible: Boolean)"),
@@ -67,7 +67,7 @@ class FirstConnectSurfaceAttributionTest {
 
     @Test
     fun `waiting for surface 日志必须带 mirrorVisible 归因`() {
-        val src = sourceOf(COORDINATOR_PATH)
+        val src = RepoSourceLoader.readText(COORDINATOR_PATH)
         val wait = src.indexOf("[Video] waiting for surface")
         assertTrue("找不到等待日志", wait >= 0)
         val attribution = src.indexOf("mirrorVisible=\$mirrorScreenVisible", wait)
@@ -80,7 +80,7 @@ class FirstConnectSurfaceAttributionTest {
 
     @Test
     fun `surface 回调日志三处都必须带 mirrorVisible 便于配对用户点击`() {
-        val src = sourceOf(COORDINATOR_PATH)
+        val src = RepoSourceLoader.readText(COORDINATOR_PATH)
         assertEquals(
             "surface created / surface destroyed 日志必须与 waiting 日志一样带 mirrorVisible" +
                 "（回签者靠它确认 surfaceCreated 是用户点击触发的，issue #229）",
@@ -93,7 +93,7 @@ class FirstConnectSurfaceAttributionTest {
 
     @Test
     fun `缓存 IDR 的四个作废点必须全部走停播期分项`() {
-        val src = sourceOf(DECODER_PATH)
+        val src = RepoSourceLoader.readText(DECODER_PATH)
         // 四个作废点：start() 跨代 Discarded、新 CONFIG 清缓存、停播期覆盖替换、stop() 清缓存。
         assertEquals(
             "必须恰好四个作废点走 onKeyDroppedBeforeStart（多=误改 in-stream 丢帧，少=分账漏点）",
@@ -113,22 +113,11 @@ class FirstConnectSurfaceAttributionTest {
 
     @Test
     fun `Fed 汇总行必须带 keys_prestart_drop 分项`() {
-        val src = sourceOf(DECODER_PATH)
+        val src = RepoSourceLoader.readText(DECODER_PATH)
         assertTrue(
             "汇总行少了停播期分项，现场无法回答「IDR 丢在 start 之前还是码流里」（issue #229）",
             src.contains("keys_prestart_drop=\${snap.keyDroppedBeforeStart}"),
         )
-    }
-
-    /** Gradle 测试工作目录不保证是仓库根，向上找到含源文件的目录（同 CachedKeyFrameGenerationTest）。 */
-    private fun sourceOf(relativePath: String): String {
-        var dir: File? = File(".").absoluteFile
-        while (dir != null) {
-            val candidate = File(dir, relativePath)
-            if (candidate.isFile) return candidate.readText()
-            dir = dir.parentFile
-        }
-        error("找不到 $relativePath —— 测试工作目录：${File(".").absolutePath}")
     }
 
     private companion object {

@@ -3,6 +3,7 @@
 // 保证协议只有一份实现，避免两套代码漂移。
 plugins {
     id("org.jetbrains.kotlin.jvm")
+    id("java-test-fixtures")
 }
 
 kotlin {

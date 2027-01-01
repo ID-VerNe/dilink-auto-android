@@ -1,6 +1,7 @@
 package com.dilinkauto.client.service
 
 import com.dilinkauto.protocol.VdDeploy
+import com.dilinkauto.protocol.testing.RepoSourceLoader
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -266,20 +267,13 @@ class AssetDeployerExtractTest {
         assertEquals(expectedDigest, (second as AssetDeployer.Result.Current).sha256)
 
         // 源码契约：生产代码 AssetDeployer.kt 不得再调用 readBytes()
-        var dir: File? = File(".").absoluteFile
-        var deployerFile: File? = null
-        while (dir != null) {
-            val candidate = File(dir, "app-client/src/main/java/com/dilinkauto/client/service/AssetDeployer.kt")
-            if (candidate.isFile) {
-                deployerFile = candidate
-                break
-            }
-            dir = dir.parentFile
-        }
-        assertTrue("应能定位 AssetDeployer.kt", deployerFile != null)
+        val deployerFile = RepoSourceLoader.file(
+            "app-client/src/main/java/com/dilinkauto/client/service/AssetDeployer.kt",
+        )
+        assertTrue("应能定位 AssetDeployer.kt", deployerFile.isFile)
         assertFalse(
             "AssetDeployer.kt 生产代码不得调用 readBytes()",
-            deployerFile!!.readText().contains("readBytes("),
+            deployerFile.readText().contains("readBytes("),
         )
     }
 }

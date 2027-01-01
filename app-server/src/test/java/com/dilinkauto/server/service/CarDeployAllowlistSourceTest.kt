@@ -1,8 +1,8 @@
 package com.dilinkauto.server.service
 
+import com.dilinkauto.protocol.testing.RepoSourceLoader
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 /**
  * issue #21 的源码级钉子：**车机端 ADB 部署路径**必须把「握手响应带来的车机可见应用
@@ -26,10 +26,10 @@ class CarDeployAllowlistSourceTest {
     private val clientPath = "app-client/src/main/java/com/dilinkauto/client/service/ConnectionService.kt"
     private val messagesPath = "protocol-core/src/main/java/com/dilinkauto/protocol/Messages.kt"
 
-    private val deployer = sourceOf(deployerPath)
-    private val coordinator = sourceOf(coordinatorPath)
-    private val client = sourceOf(clientPath)
-    private val messages = sourceOf(messagesPath)
+    private val deployer = RepoSourceLoader.readText(deployerPath)
+    private val coordinator = RepoSourceLoader.readText(coordinatorPath)
+    private val client = RepoSourceLoader.readText(clientPath)
+    private val messages = RepoSourceLoader.readText(messagesPath)
 
     @Test
     fun `handshake response carries the car visible allowlist`() {
@@ -82,16 +82,5 @@ class CarDeployAllowlistSourceTest {
             "车机部署日志必须打出让回签能对上的 allowlist 计数（issue #21）",
             deployer.contains("allowlist="),
         )
-    }
-
-    /** Gradle 测试工作目录不保证是仓库根，向上找到含源文件的目录。 */
-    private fun sourceOf(relativePath: String): String {
-        var dir: File? = File(".").absoluteFile
-        while (dir != null) {
-            val candidate = File(dir, relativePath)
-            if (candidate.isFile) return candidate.readText()
-            dir = dir.parentFile
-        }
-        error("找不到 $relativePath —— 测试工作目录：${File(".").absolutePath}")
     }
 }

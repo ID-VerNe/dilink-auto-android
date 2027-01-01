@@ -1,9 +1,9 @@
 package com.dilinkauto.vdserver
 
+import com.dilinkauto.protocol.testing.RepoSourceLoader
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 /**
  * 源码级安全护栏测试：校验 `PipelineServer` 与 `CarCommandRouter` 的认证、fail-closed、
@@ -12,10 +12,10 @@ import java.io.File
 class PipelineServerAuthTest {
 
     private val pipelineSrc: String by lazy {
-        sourceOf("vd-server/src/main/java/com/dilinkauto/vdserver/PipelineServer.kt")
+        RepoSourceLoader.readText("vd-server/src/main/java/com/dilinkauto/vdserver/PipelineServer.kt")
     }
     private val routerSrc: String by lazy {
-        sourceOf("vd-server/src/main/java/com/dilinkauto/vdserver/CarCommandRouter.kt")
+        RepoSourceLoader.readText("vd-server/src/main/java/com/dilinkauto/vdserver/CarCommandRouter.kt")
     }
     private val pipelineCode: String by lazy { deComment(pipelineSrc) }
     private val routerCode: String by lazy { deComment(routerSrc) }
@@ -78,15 +78,5 @@ class PipelineServerAuthTest {
             val idx = line.indexOf("//")
             if (idx >= 0) line.substring(0, idx) else line
         }
-    }
-
-    private fun sourceOf(relativePath: String): String {
-        var dir: File? = File(".").absoluteFile
-        while (dir != null) {
-            val candidate = File(dir, relativePath)
-            if (candidate.isFile) return candidate.readText()
-            dir = dir.parentFile
-        }
-        error("找不到 $relativePath —— 测试工作目录：${File(".").absolutePath}")
     }
 }

@@ -18,28 +18,6 @@ import org.junit.Test
  */
 class CarSessionForegroundAppTest {
 
-    private fun <T> allocateInstance(clazz: Class<T>): T {
-        val unsafeClass = Class.forName("sun.misc.Unsafe")
-        val field = unsafeClass.getDeclaredField("theUnsafe").apply { isAccessible = true }
-        val unsafe = field.get(null)
-        return unsafeClass.getMethod("allocateInstance", Class::class.java).invoke(unsafe, clazz) as T
-    }
-
-    private fun setField(obj: Any, name: String, value: Any?) {
-        var cls: Class<*>? = obj.javaClass
-        while (cls != null) {
-            try {
-                val f = cls.getDeclaredField(name)
-                f.isAccessible = true
-                f.set(obj, value)
-                return
-            } catch (_: NoSuchFieldException) {
-                cls = cls.superclass
-            }
-        }
-        throw NoSuchFieldException(name)
-    }
-
     private fun invokeHandleControlFrame(coordinator: CarSessionCoordinator, messageType: Byte, payload: ByteArray) {
         val method = CarSessionCoordinator::class.java.getDeclaredMethod(
             "handleControlFrame",

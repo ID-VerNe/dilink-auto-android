@@ -1,8 +1,8 @@
 package com.dilinkauto.client.service
 
+import com.dilinkauto.protocol.testing.RepoSourceLoader
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 /**
  * 源码级钉子（issue #200）：网络事件必须先过 [NetworkRebuildPolicy] 再决定是否拆会话。
@@ -14,7 +14,9 @@ import java.io.File
  */
 class NetworkChangeWiringTest {
 
-    private val source = sourceOf("app-client/src/main/java/com/dilinkauto/client/service/ConnectionService.kt")
+    private val source = RepoSourceLoader.readText(
+        "app-client/src/main/java/com/dilinkauto/client/service/ConnectionService.kt",
+    )
 
     @Test
     fun `网络可用时必须经过重建判据`() {
@@ -54,16 +56,5 @@ class NetworkChangeWiringTest {
             "必须用 Connection.msSinceLastFrameReceived() 取静默时长（单一口径）",
             source.contains("msSinceLastFrameReceived()"),
         )
-    }
-
-    /** Gradle 测试工作目录不保证是仓库根，向上找到含源文件的目录。 */
-    private fun sourceOf(relativePath: String): String {
-        var dir: File? = File(".").absoluteFile
-        while (dir != null) {
-            val candidate = File(dir, relativePath)
-            if (candidate.isFile) return candidate.readText()
-            dir = dir.parentFile
-        }
-        error("找不到 $relativePath —— 测试工作目录：${File(".").absolutePath}")
     }
 }

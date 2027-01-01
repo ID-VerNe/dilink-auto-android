@@ -149,6 +149,7 @@ dependencies {
     implementation("dev.rikka.shizuku:aidl:13.1.5")
     implementation("dev.rikka.shizuku:provider:13.1.5")
 
+    testImplementation(testFixtures(project(":protocol-core")))
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.7.3")
     testImplementation(platform("androidx.compose:compose-bom:2023.10.01"))

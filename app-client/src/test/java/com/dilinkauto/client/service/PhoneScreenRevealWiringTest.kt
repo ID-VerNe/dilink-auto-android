@@ -1,8 +1,8 @@
 package com.dilinkauto.client.service
 
+import com.dilinkauto.protocol.testing.RepoSourceLoader
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 /**
  * 源码级钉子（issue #529）：手机侧显露必须接入 30s 自动重新遮罩，且显式隐藏/离开
@@ -11,7 +11,9 @@ import java.io.File
  */
 class PhoneScreenRevealWiringTest {
 
-    private val source = sourceOf("app-client/src/main/java/com/dilinkauto/client/service/ConnectionService.kt")
+    private val source = RepoSourceLoader.readText(
+        "app-client/src/main/java/com/dilinkauto/client/service/ConnectionService.kt",
+    )
 
     @Test
     fun `phone_action reveal schedules auto rehide and timeout writes reveal_timeout`() {
@@ -68,22 +70,14 @@ class PhoneScreenRevealWiringTest {
                 source.contains("onPhoneScreenAutoHidePrefChanged("),
         )
 
-        val mainActivitySource = sourceOf("app-client/src/main/java/com/dilinkauto/client/MainActivity.kt")
+        val mainActivitySource = RepoSourceLoader.readText(
+            "app-client/src/main/java/com/dilinkauto/client/MainActivity.kt",
+        )
         assertTrue(
             "MainActivity 必须通过 onUserInteraction 节流上报用户活动并使用分层 MaskedUnderlyingLayer 保留页面状态",
             mainActivitySource.contains("override fun onUserInteraction()") &&
                 mainActivitySource.contains("ConnectionService.notifyPhoneScreenUserActivity(") &&
                 mainActivitySource.contains("MaskedUnderlyingLayer(masked = masked)"),
         )
-    }
-
-    private fun sourceOf(relativePath: String): String {
-        var dir: File? = File(".").absoluteFile
-        while (dir != null) {
-            val candidate = File(dir, relativePath)
-            if (candidate.isFile) return candidate.readText()
-            dir = dir.parentFile
-        }
-        error("找不到 $relativePath —— 测试工作目录：${File(".").absolutePath}")
     }
 }

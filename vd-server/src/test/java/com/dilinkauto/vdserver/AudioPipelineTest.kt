@@ -1,5 +1,6 @@
 package com.dilinkauto.vdserver
 
+import com.dilinkauto.protocol.testing.RepoSourceLoader
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -502,7 +503,7 @@ class AudioPipelineTest {
 
     @Test
     fun captureLoopParksUsingPacerWaitInsteadOfFixedIdleSleep() {
-        val source = readRepoFile("vd-server/src/main/java/com/dilinkauto/vdserver/AudioPipeline.kt")
+        val source = RepoSourceLoader.readText("vd-server/src/main/java/com/dilinkauto/vdserver/AudioPipeline.kt")
         val loopStart = source.indexOf("private fun captureLoop(")
         assertTrue("找不到 AudioPipeline.captureLoop 定义", loopStart >= 0)
         val loopEnd = source.indexOf("private fun queuePcm(", loopStart)
@@ -521,16 +522,6 @@ class AudioPipelineTest {
             "captureLoop 不得回退为固定 LockSupport.parkNanos(IDLE_SLEEP_NANOS)",
             loopBody.contains("LockSupport.parkNanos(IDLE_SLEEP_NANOS)"),
         )
-    }
-
-    private fun readRepoFile(relativePath: String): String {
-        var dir: java.io.File? = java.io.File(".").absoluteFile
-        while (dir != null) {
-            val candidate = java.io.File(dir, relativePath)
-            if (candidate.isFile) return candidate.readText()
-            dir = dir.parentFile
-        }
-        error("找不到 $relativePath —— 测试工作目录：${java.io.File(".").absolutePath}")
     }
 
     /** 记录收到的 CONFIG / FRAME，用于纯 JVM 上的降级路径断言。 */

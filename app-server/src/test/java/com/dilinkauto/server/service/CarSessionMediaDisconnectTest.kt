@@ -1,7 +1,6 @@
 package com.dilinkauto.server.service
 
 import android.content.ContextWrapper
-import android.content.SharedPreferences
 import com.dilinkauto.protocol.Channel
 import com.dilinkauto.protocol.DataMsg
 import com.dilinkauto.protocol.FrameCodec
@@ -25,67 +24,6 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 class CarSessionMediaDisconnectTest {
 
-    private class InMemoryPrefs : SharedPreferences {
-        private val store = mutableMapOf<String, Any?>()
-        override fun getAll(): MutableMap<String, *> = store
-        override fun getString(key: String?, defValue: String?): String? = (store[key] as? String) ?: defValue
-
-        @Suppress("UNCHECKED_CAST")
-        override fun getStringSet(key: String?, defValues: MutableSet<String>?): MutableSet<String>? =
-            (store[key] as? MutableSet<String>) ?: defValues
-        override fun getInt(key: String?, defValue: Int): Int = (store[key] as? Int) ?: defValue
-        override fun getLong(key: String?, defValue: Long): Long = (store[key] as? Long) ?: defValue
-        override fun getFloat(key: String?, defValue: Float): Float = (store[key] as? Float) ?: defValue
-        override fun getBoolean(key: String?, defValue: Boolean): Boolean = (store[key] as? Boolean) ?: defValue
-        override fun contains(key: String?): Boolean = store.containsKey(key)
-        override fun edit(): SharedPreferences.Editor = object : SharedPreferences.Editor {
-            private val pending = mutableMapOf<String, Any?>()
-            private val removals = mutableSetOf<String>()
-            override fun putString(key: String?, value: String?) = apply { pending[key!!] = value }
-            override fun putStringSet(key: String?, values: MutableSet<String>?) = apply { pending[key!!] = values }
-            override fun putInt(key: String?, value: Int) = apply { pending[key!!] = value }
-            override fun putLong(key: String?, value: Long) = apply { pending[key!!] = value }
-            override fun putFloat(key: String?, value: Float) = apply { pending[key!!] = value }
-            override fun putBoolean(key: String?, value: Boolean) = apply { pending[key!!] = value }
-            override fun remove(key: String?) = apply { removals.add(key!!) }
-            override fun clear() = apply { removals.addAll(store.keys) }
-            override fun commit(): Boolean {
-                flush()
-                return true
-            }
-            override fun apply() = flush()
-            private fun flush() {
-                removals.forEach { store.remove(it) }
-                store.putAll(pending)
-            }
-        }
-        override fun registerOnSharedPreferenceChangeListener(l: SharedPreferences.OnSharedPreferenceChangeListener?) {}
-        override fun unregisterOnSharedPreferenceChangeListener(l: SharedPreferences.OnSharedPreferenceChangeListener?) {}
-    }
-
-    @Suppress("UNCHECKED_CAST")
-    private fun <T> allocateInstance(clazz: Class<T>): T {
-        val unsafeClass = Class.forName("sun.misc.Unsafe")
-        val field = unsafeClass.getDeclaredField("theUnsafe").apply { isAccessible = true }
-        val unsafe = field.get(null)
-        return unsafeClass.getMethod("allocateInstance", Class::class.java).invoke(unsafe, clazz) as T
-    }
-
-    private fun setField(obj: Any, name: String, value: Any?) {
-        var cls: Class<*>? = obj.javaClass
-        while (cls != null) {
-            try {
-                val f = cls.getDeclaredField(name)
-                f.isAccessible = true
-                f.set(obj, value)
-                return
-            } catch (_: NoSuchFieldException) {
-                cls = cls.superclass
-            }
-        }
-        throw NoSuchFieldException(name)
-    }
-
     private fun newCoordinator(): Triple<CarSessionCoordinator, MutableStateFlow<MediaMetadata?>, MutableStateFlow<PlaybackState?>> {
         ServerApp::class.java.getDeclaredField("iconCache").apply {
             isAccessible = true
@@ -93,8 +31,7 @@ class CarSessionMediaDisconnectTest {
         }
 
         val prefs = InMemoryPrefs().apply { edit().putBoolean("user_disconnected", true).commit() }
-        val carPrefs = allocateInstance(CarPrefs::class.java)
-        setField(carPrefs, "prefs", prefs)
+        val carPrefs = newInMemoryCarPrefs(prefs)
 
         val adbTracker = allocateInstance(CarAdbTracker::class.java)
         val coordinator = allocateInstance(CarSessionCoordinator::class.java)

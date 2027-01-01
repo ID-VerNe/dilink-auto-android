@@ -1,9 +1,9 @@
 package com.dilinkauto.client.ui
 
+import com.dilinkauto.protocol.testing.RepoSourceLoader
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 /**
  * 手机端共享 UI 原语无障碍语义回归钉子（WCAG 2.2 SC 4.1.2 / SC 1.3.1）。
@@ -13,9 +13,15 @@ import java.io.File
  */
 class ClientAccessibilityContractTest {
 
-    private val settingsSrc = sourceOf("app-client/src/main/java/com/dilinkauto/client/ui/SettingsScreen.kt")
-    private val labeledControlsSrc = sourceOf("app-client/src/main/java/com/dilinkauto/client/ui/LabeledControls.kt")
-    private val maskSrc = sourceOf("app-client/src/main/java/com/dilinkauto/client/ui/PhoneScreenMask.kt")
+    private val settingsSrc = RepoSourceLoader.readText(
+        "app-client/src/main/java/com/dilinkauto/client/ui/SettingsScreen.kt",
+    )
+    private val labeledControlsSrc = RepoSourceLoader.readText(
+        "app-client/src/main/java/com/dilinkauto/client/ui/LabeledControls.kt",
+    )
+    private val maskSrc = RepoSourceLoader.readText(
+        "app-client/src/main/java/com/dilinkauto/client/ui/PhoneScreenMask.kt",
+    )
 
     @Test
     fun settingsScreenAssignsRolesSelectableGroupAndStateDescriptionWithoutCheckmarks() {
@@ -52,15 +58,5 @@ class ClientAccessibilityContractTest {
             "PhoneScreenMask 语义块必须声明 role = Role.Button",
             maskSrc.contains("role = Role.Button"),
         )
-    }
-
-    private fun sourceOf(relativePath: String): String {
-        var dir: File? = File(".").absoluteFile
-        while (dir != null) {
-            val candidate = File(dir, relativePath)
-            if (candidate.isFile) return candidate.readText()
-            dir = dir.parentFile
-        }
-        error("找不到 $relativePath —— 测试工作目录：${File(".").absolutePath}")
     }
 }

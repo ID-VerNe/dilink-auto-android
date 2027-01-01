@@ -1,9 +1,9 @@
 package com.dilinkauto.server.service
 
+import com.dilinkauto.protocol.testing.RepoSourceLoader
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 /**
  * 车机端安全护栏测试（沿用 [CarDeployAllowlistSourceTest] 的源码钉子范式，不依赖 Android 运行时）：
@@ -15,10 +15,18 @@ import java.io.File
 class VdServerDeployerPlanTest {
 
     private val deployerCode: String by lazy {
-        deComment(sourceOf("app-server/src/main/java/com/dilinkauto/server/service/VdServerDeployer.kt"))
+        deComment(
+            RepoSourceLoader.readText(
+                "app-server/src/main/java/com/dilinkauto/server/service/VdServerDeployer.kt",
+            ),
+        )
     }
     private val coordinatorCode: String by lazy {
-        deComment(sourceOf("app-server/src/main/java/com/dilinkauto/server/service/CarSessionCoordinator.kt"))
+        deComment(
+            RepoSourceLoader.readText(
+                "app-server/src/main/java/com/dilinkauto/server/service/CarSessionCoordinator.kt",
+            ),
+        )
     }
 
     @Test
@@ -80,15 +88,5 @@ class VdServerDeployerPlanTest {
             val idx = line.indexOf("//")
             if (idx >= 0) line.substring(0, idx) else line
         }
-    }
-
-    private fun sourceOf(relativePath: String): String {
-        var dir: File? = File(".").absoluteFile
-        while (dir != null) {
-            val candidate = File(dir, relativePath)
-            if (candidate.isFile) return candidate.readText()
-            dir = dir.parentFile
-        }
-        error("找不到 $relativePath —— 测试工作目录：${File(".").absolutePath}")
     }
 }

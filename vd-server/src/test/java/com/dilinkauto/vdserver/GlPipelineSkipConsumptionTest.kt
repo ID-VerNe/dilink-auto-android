@@ -1,5 +1,6 @@
 package com.dilinkauto.vdserver
 
+import com.dilinkauto.protocol.testing.RepoSourceLoader
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -25,7 +26,7 @@ import org.junit.Test
 class GlPipelineSkipConsumptionTest {
 
     private val src: String by lazy {
-        sourceOf("vd-server/src/main/java/com/dilinkauto/vdserver/GlPipeline.kt")
+        RepoSourceLoader.readText("vd-server/src/main/java/com/dilinkauto/vdserver/GlPipeline.kt")
     }
 
     /** 去注释后的代码文本：正向 / 反向断言都只在这份文本上做，注释留旧串不算命中。 */
@@ -141,6 +142,7 @@ class GlPipelineSkipConsumptionTest {
      *   按嵌套深度整体剥离；
      * - 代码文本原样保留。仅用于源码钉子，不参与运行时编码。
      */
+    @Suppress("LongMethod", "CyclomaticComplexMethod", "NestedBlockDepth")
     private fun deComment(text: String): String {
         val out = StringBuilder(text.length)
         var i = 0
@@ -151,16 +153,30 @@ class GlPipelineSkipConsumptionTest {
             val c = text[i]
             when (state) {
                 State.Code -> when {
-                    c == '"' -> { state = State.Str; out.append(c); i++ }
-                    c == '\'' -> { state = State.Char; out.append(c); i++ }
-                    c == '/' && i + 1 < n && text[i + 1] == '/' -> { state = State.Line; i += 2 }
+                    c == '"' -> {
+                        state = State.Str
+                        out.append(c)
+                        i++
+                    }
+                    c == '\'' -> {
+                        state = State.Char
+                        out.append(c)
+                        i++
+                    }
+                    c == '/' && i + 1 < n && text[i + 1] == '/' -> {
+                        state = State.Line
+                        i += 2
+                    }
                     c == '/' && i + 1 < n && text[i + 1] == '*' -> {
                         state = State.Block
                         blockDepth = 1
                         out.append(' ')
                         i += 2
                     }
-                    else -> { out.append(c); i++ }
+                    else -> {
+                        out.append(c)
+                        i++
+                    }
                 }
                 State.Str -> {
                     out.append(c)
@@ -183,11 +199,17 @@ class GlPipelineSkipConsumptionTest {
                     }
                 }
                 State.Line -> {
-                    if (c == '\n') { state = State.Code; out.append(c) }
+                    if (c == '\n') {
+                        state = State.Code
+                        out.append(c)
+                    }
                     i++
                 }
                 State.Block -> when {
-                    c == '/' && i + 1 < n && text[i + 1] == '*' -> { blockDepth++; i += 2 }
+                    c == '/' && i + 1 < n && text[i + 1] == '*' -> {
+                        blockDepth++
+                        i += 2
+                    }
                     c == '*' && i + 1 < n && text[i + 1] == '/' -> {
                         blockDepth--
                         i += 2
@@ -202,17 +224,6 @@ class GlPipelineSkipConsumptionTest {
 
     private enum class State { Code, Line, Block, Str, Char }
 
-    /** Gradle 测试工作目录不保证是仓库根，向上找到含源文件的目录。 */
-    private fun sourceOf(relativePath: String): String {
-        var dir: java.io.File? = java.io.File(".").absoluteFile
-        while (dir != null) {
-            val candidate = java.io.File(dir, relativePath)
-            if (candidate.isFile) return candidate.readText()
-            dir = dir.parentFile
-        }
-        error("找不到 $relativePath —— 测试工作目录：${java.io.File(".").absolutePath}")
-    }
-
     private companion object {
         /**
          * 「以 compose 动作不等式守卫维护动作」的缺陷写法正则族。
@@ -220,7 +231,7 @@ class GlPipelineSkipConsumptionTest {
          * 比较符：`!=` / `!==`；右值：`ComposeDecision.Action.SKIP` 或别名裸 `SKIP`。
          */
         val composeNotSkipGuardRegex = Regex(
-            "\\b(?:plan\\.compose|action|compose|plan\\.action)\\s*!={1,2}\\s*(?:ComposeDecision\\.Action\\.)?SKIP"
+            "\\b(?:plan\\.compose|action|compose|plan\\.action)\\s*!={1,2}\\s*(?:ComposeDecision\\.Action\\.)?SKIP",
         )
     }
 }

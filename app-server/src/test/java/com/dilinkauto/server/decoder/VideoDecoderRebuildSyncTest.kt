@@ -2,11 +2,11 @@ package com.dilinkauto.server.decoder
 
 import android.graphics.SurfaceTexture
 import android.view.Surface
+import com.dilinkauto.protocol.testing.RepoSourceLoader
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 /**
  * 重建解码器后的 IDR 补偿（issue #207 欠账，收口在 issue #205 的唯一重建入口里）。
@@ -65,7 +65,7 @@ class VideoDecoderRebuildSyncTest {
 
     @Test
     fun `一次重建只有一个请求点_调用方不得再请求`() {
-        val decoderSrc = sourceOf(DECODER_PATH)
+        val decoderSrc = RepoSourceLoader.readText(DECODER_PATH)
         // 只看 recreateDecoder 的函数体：`noteGap()` 里还有一处 onNeedsSyncFrame?.invoke()
         // （参考链断裂），那是另一条路径，不在「一次重建」的范围内。
         val bodyStart = decoderSrc.indexOf("fun recreateDecoder(")
@@ -83,7 +83,7 @@ class VideoDecoderRebuildSyncTest {
             Regex("""onNeedsSyncFrame\?\.invoke\(\)""").findAll(recreateBody).count(),
         )
 
-        val coordinatorSrc = sourceOf(COORDINATOR_PATH)
+        val coordinatorSrc = RepoSourceLoader.readText(COORDINATOR_PATH)
         assertTrue(
             "#198 回退必须走 recreateDecoder()",
             coordinatorSrc.contains("videoDecoder.recreateDecoder("),
@@ -92,17 +92,6 @@ class VideoDecoderRebuildSyncTest {
             "调用方不得在 recreateDecoder 之后再 requestSyncFrame，否则一次重建占两个名额",
             coordinatorSrc.contains("requestSyncFrame(\"decoder rebuilt"),
         )
-    }
-
-    /** Gradle 测试工作目录不保证是仓库根，向上找到含源文件的目录（同 RenderPipelinePolicyTest）。 */
-    private fun sourceOf(relativePath: String): String {
-        var dir: File? = File(".").absoluteFile
-        while (dir != null) {
-            val candidate = File(dir, relativePath)
-            if (candidate.isFile) return candidate.readText()
-            dir = dir.parentFile
-        }
-        error("找不到 $relativePath —— 测试工作目录：${File(".").absolutePath}")
     }
 
     private companion object {

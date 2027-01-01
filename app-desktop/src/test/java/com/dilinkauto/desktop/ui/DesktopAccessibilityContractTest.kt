@@ -1,9 +1,9 @@
 package com.dilinkauto.desktop.ui
 
+import com.dilinkauto.protocol.testing.RepoSourceLoader
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 /**
  * 桌面端共享 UI 原语无障碍语义回归钉子（WCAG 2.2 SC 4.1.2 / SC 1.3.1）。
@@ -13,10 +13,16 @@ import java.io.File
  */
 class DesktopAccessibilityContractTest {
 
-    private val uiPrimitivesSrc = sourceOf("app-desktop/src/main/java/com/dilinkauto/desktop/ui/UiPrimitives.kt")
-    private val appGridSrc = sourceOf("app-desktop/src/main/java/com/dilinkauto/desktop/ui/AppGridView.kt")
-    private val desktopWindowSrc = sourceOf("app-desktop/src/main/java/com/dilinkauto/desktop/ui/DesktopWindow.kt")
-    private val desktopGradleSrc = sourceOf("app-desktop/build.gradle.kts")
+    private val uiPrimitivesSrc = RepoSourceLoader.readText(
+        "app-desktop/src/main/java/com/dilinkauto/desktop/ui/UiPrimitives.kt",
+    )
+    private val appGridSrc = RepoSourceLoader.readText(
+        "app-desktop/src/main/java/com/dilinkauto/desktop/ui/AppGridView.kt",
+    )
+    private val desktopWindowSrc = RepoSourceLoader.readText(
+        "app-desktop/src/main/java/com/dilinkauto/desktop/ui/DesktopWindow.kt",
+    )
+    private val desktopGradleSrc = RepoSourceLoader.readText("app-desktop/build.gradle.kts")
 
     @Test
     fun checkRowUsesToggleableCheckboxAndClearsDecorativeCheckmarkSemantics() {
@@ -81,7 +87,9 @@ class DesktopAccessibilityContractTest {
 
     @Test
     fun shortcutDrawerIsDockedBesideSwingPanelAndUsesButtonRoleForClose() {
-        val shortcutDrawerSrc = sourceOf("app-desktop/src/main/java/com/dilinkauto/desktop/ui/ShortcutDrawer.kt")
+        val shortcutDrawerSrc = RepoSourceLoader.readText(
+            "app-desktop/src/main/java/com/dilinkauto/desktop/ui/ShortcutDrawer.kt",
+        )
         val iconButtonBlock = uiPrimitivesSrc.substringAfter("internal fun IconActionButton(")
             .substringBefore("internal val NoSessionEnded")
         assertTrue(
@@ -103,7 +111,7 @@ class DesktopAccessibilityContractTest {
 
     @Test
     fun productionViewsDoNotCallRawBasicTextFieldOutsideUiPrimitives() {
-        val uiDir = dirOf("app-desktop/src/main/java/com/dilinkauto/desktop/ui")
+        val uiDir = RepoSourceLoader.dir("app-desktop/src/main/java/com/dilinkauto/desktop/ui")
         val offenders = uiDir
             .listFiles { file -> file.isFile && file.extension == "kt" && file.name != "UiPrimitives.kt" }
             .orEmpty()
@@ -136,25 +144,5 @@ class DesktopAccessibilityContractTest {
             textBlock.contains("this.contentDescription = contentDescription"),
         )
         assertTrue("TextInputField 必须在出错时声明 error(errorMessage)", textBlock.contains("error(errorMessage)"))
-    }
-
-    private fun dirOf(relativePath: String): File {
-        var dir: File? = File(".").absoluteFile
-        while (dir != null) {
-            val candidate = File(dir, relativePath)
-            if (candidate.isDirectory) return candidate
-            dir = dir.parentFile
-        }
-        error("找不到目录 $relativePath —— 测试工作目录：${File(".").absolutePath}")
-    }
-
-    private fun sourceOf(relativePath: String): String {
-        var dir: File? = File(".").absoluteFile
-        while (dir != null) {
-            val candidate = File(dir, relativePath)
-            if (candidate.isFile) return candidate.readText()
-            dir = dir.parentFile
-        }
-        error("找不到 $relativePath —— 测试工作目录：${File(".").absolutePath}")
     }
 }

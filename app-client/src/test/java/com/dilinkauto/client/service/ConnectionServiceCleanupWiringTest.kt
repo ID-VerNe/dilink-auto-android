@@ -1,9 +1,9 @@
 package com.dilinkauto.client.service
 
+import com.dilinkauto.protocol.testing.RepoSourceLoader
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 /**
  * 源码级钉子（issue #538-b）：`cleanupSession` 的幂等闸门与 `stale session #0` 噪声。
@@ -20,7 +20,9 @@ import java.io.File
  */
 class ConnectionServiceCleanupWiringTest {
 
-    private val source = sourceOf("app-client/src/main/java/com/dilinkauto/client/service/ConnectionService.kt")
+    private val source = RepoSourceLoader.readText(
+        "app-client/src/main/java/com/dilinkauto/client/service/ConnectionService.kt",
+    )
 
     /** 从 `listenAndHandleOneConnection` 里的局部 `sessionId` 一直截到帧处理器之前（含 finally）。 */
     private fun listenLoopBlock(): String =
@@ -137,16 +139,5 @@ class ConnectionServiceCleanupWiringTest {
             "已收尾代际的迟到失败必须按 wasCleaned 静默，不刷 stale 日志",
             teardown.contains("sessionCleanupGate.wasCleaned(sessionId)"),
         )
-    }
-
-    /** Gradle 测试工作目录不保证是仓库根，向上找到含源文件的目录。 */
-    private fun sourceOf(relativePath: String): String {
-        var dir: File? = File(".").absoluteFile
-        while (dir != null) {
-            val candidate = File(dir, relativePath)
-            if (candidate.isFile) return candidate.readText()
-            dir = dir.parentFile
-        }
-        error("找不到 $relativePath —— 测试工作目录：${File(".").absolutePath}")
     }
 }
