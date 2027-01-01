@@ -17,12 +17,7 @@
     <ID>CyclomaticComplexMethod:VideoDecoder.kt$VideoDecoder$fun onFrameReceived(isConfig: Boolean, data: ByteArray)</ID>
     <ID>CyclomaticComplexMethod:VideoDecoder.kt$VideoDecoder$fun start( surface: Surface, width: Int, height: Int, fps: Int = VideoConfig.TARGET_FPS, requestIdrOnColdStart: Boolean = true, )</ID>
     <ID>EmptyFunctionBlock:CarPrefsThemeModeTest.kt$CarPrefsThemeModeTest.InMemorySharedPreferences${}</ID>
-    <ID>EmptyFunctionBlock:CarSessionAutoReconnectGuardTest.kt$CarSessionAutoReconnectGuardTest.InMemoryPrefs${}</ID>
     <ID>EmptyFunctionBlock:CarSessionCoordinatorConnectTest.kt$CarSessionCoordinatorConnectTest.&lt;no name provided&gt;${}</ID>
-    <ID>EmptyFunctionBlock:CarSessionCoordinatorConnectTest.kt$CarSessionCoordinatorConnectTest.InMemoryPrefs${}</ID>
-    <ID>EmptyFunctionBlock:CarSessionMediaDisconnectTest.kt$CarSessionMediaDisconnectTest.InMemoryPrefs${}</ID>
-    <ID>EmptyFunctionBlock:CarSessionUserDisconnectTest.kt$CarSessionUserDisconnectTest.InMemoryPrefs${}</ID>
-    <ID>EmptyFunctionBlock:CarSessionWifiTrackGuardTest.kt$CarSessionWifiTrackGuardTest.InMemoryPrefs${}</ID>
     <ID>EmptyFunctionBlock:RemoteAdbControllerTransportFailureTest.kt$RemoteAdbControllerTransportFailureTest.FakeConnection${}</ID>
     <ID>FunctionNaming:AcControlSheet.kt$@Composable internal fun AcControlSheet( state: AcUiState?, onStepTemp: (Int) -&gt; Unit, onStepWind: (Int) -&gt; Unit, onCycleWindMode: () -&gt; Unit, onToggleCycle: () -&gt; Unit, onToggleVentilation: () -&gt; Unit, onToggleCompressor: () -&gt; Unit, onTogglePower: () -&gt; Unit, onDismiss: () -&gt; Unit, )</ID>
     <ID>FunctionNaming:AcControlSheet.kt$@Composable private fun AcActionButton( label: String, enabled: Boolean, onClick: () -&gt; Unit, modifier: Modifier = Modifier, active: Boolean = false, checked: Boolean? = null, stateDescription: String? = null, )</ID>
@@ -197,9 +192,6 @@
     <ID>LoopWithTooManyJumpStatements:CarSessionCoordinator.kt$CarSessionCoordinator$while</ID>
     <ID>LoopWithTooManyJumpStatements:NavBarLayout.kt$NavBarLayout$for</ID>
     <ID>LoopWithTooManyJumpStatements:VideoDecoder.kt$VideoDecoder$while</ID>
-    <ID>MagicNumber:AcControlSheet.kt$0.46f</ID>
-    <ID>MagicNumber:AcControlSheet.kt$0.54f</ID>
-    <ID>MagicNumber:AcControlSheet.kt$0.92f</ID>
     <ID>MagicNumber:AcControlSheet.kt$AcControlLayout$3</ID>
     <ID>MagicNumber:AcControlState.kt$AcWindMode.DEFROST$5</ID>
     <ID>MagicNumber:AcControlState.kt$AcWindMode.FACE_DEFROST$7</ID>
@@ -313,7 +305,6 @@
     <ID>MagicNumber:WeatherProvider.kt$WeatherProvider$5_000</ID>
     <ID>MagicNumber:WeatherProvider.kt$WeatherProvider$8_000</ID>
     <ID>MatchingDeclarationName:VdDeployerDpiPolicy.kt$VdDeployDpi</ID>
-    <ID>MaxLineLength:AcChipSourceContractTest.kt$AcChipSourceContractTest$private val launchSettingsSrc = sourceOf("app-server/src/main/java/com/dilinkauto/server/ui/screen/CarLaunchSettings.kt")</ID>
     <ID>MaxLineLength:AcControlSheet.kt$color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)</ID>
     <ID>MaxLineLength:AppIconCache.kt$AppIconCache$suspend</ID>
     <ID>MaxLineLength:AudioPlayer.kt$AudioPlayer$log("CONFIG received: ${config.sampleRate}Hz/${config.channelCount}ch bitrate=${config.bitrate} csd=${config.csd.size}B")</ID>
@@ -351,7 +342,6 @@
     <ID>MaxLineLength:CarConnectionService.kt$CarConnectionService$internal fun setStatusMessage(resId: Int, vararg formatArgs: Any)</ID>
     <ID>MaxLineLength:CarLaunchDrawerContractTest.kt$CarLaunchDrawerContractTest$listOf("values-zh-rCN/strings.xml" to zhCnStrings, "values-zh/strings.xml" to zhStrings)</ID>
     <ID>MaxLineLength:CarLaunchScreen.kt$style = if (compact) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.headlineLarge</ID>
-    <ID>MaxLineLength:CarLaunchScreenReconnectTest.kt$CarLaunchScreenReconnectTest$private val coordinatorSrc = sourceOf("app-server/src/main/java/com/dilinkauto/server/service/CarSessionCoordinator.kt")</ID>
     <ID>MaxLineLength:CarLaunchSettings.kt$containerColor = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.carColors.chipUnselected</ID>
     <ID>MaxLineLength:CarLaunchSettings.kt$contentColor = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant</ID>
     <ID>MaxLineLength:CarLaunchSettings.kt$val compactLabel = if (manualSuffix.isNotEmpty()) manualSuffix else stringResource(R.string.manual_custom_hint)</ID>
@@ -362,12 +352,6 @@
     <ID>MaxLineLength:CarLogWriterPacedFlushTest.kt$CarLogWriterPacedFlushTest$fun</ID>
     <ID>MaxLineLength:CarPrefsThemeModeTest.kt$CarPrefsThemeModeTest.InMemorySharedPreferences$override fun registerOnSharedPreferenceChangeListener(listener: SharedPreferences.OnSharedPreferenceChangeListener?)</ID>
     <ID>MaxLineLength:CarPrefsThemeModeTest.kt$CarPrefsThemeModeTest.InMemorySharedPreferences$override fun unregisterOnSharedPreferenceChangeListener(listener: SharedPreferences.OnSharedPreferenceChangeListener?)</ID>
-    <ID>MaxLineLength:CarSessionAutoReconnectGuardTest.kt$CarSessionAutoReconnectGuardTest$private val coordinatorSrc = sourceOf("app-server/src/main/java/com/dilinkauto/server/service/CarSessionCoordinator.kt")</ID>
-    <ID>MaxLineLength:CarSessionAutoReconnectGuardTest.kt$CarSessionAutoReconnectGuardTest.InMemoryPrefs$override fun unregisterOnSharedPreferenceChangeListener(l: SharedPreferences.OnSharedPreferenceChangeListener?)</ID>
-    <ID>MaxLineLength:CarSessionAutoReconnectGuardTest.kt$CarSessionAutoReconnectGuardTest.InMemoryPrefs.Editor$override fun putBoolean(key: String?, value: Boolean): SharedPreferences.Editor</ID>
-    <ID>MaxLineLength:CarSessionAutoReconnectGuardTest.kt$CarSessionAutoReconnectGuardTest.InMemoryPrefs.Editor$override fun putFloat(key: String?, value: Float): SharedPreferences.Editor</ID>
-    <ID>MaxLineLength:CarSessionAutoReconnectGuardTest.kt$CarSessionAutoReconnectGuardTest.InMemoryPrefs.Editor$override fun putString(key: String?, value: String?): SharedPreferences.Editor</ID>
-    <ID>MaxLineLength:CarSessionAutoReconnectGuardTest.kt$CarSessionAutoReconnectGuardTest.InMemoryPrefs.Editor$override fun putStringSet(key: String?, values: MutableSet&lt;String&gt;?): SharedPreferences.Editor</ID>
     <ID>MaxLineLength:CarSessionCoordinator.kt$CarSessionCoordinator$carLogSend("Car viewport changed -&gt; re-handshake ${target.width}x${target.height} (was ${vdWidth}x$vdHeight)")</ID>
     <ID>MaxLineLength:CarSessionCoordinator.kt$CarSessionCoordinator$carLogSend("Connecting video (${Ports.VIDEO_PORT}) and input (${Ports.INPUT_PORT}) with session auth...")</ID>
     <ID>MaxLineLength:CarSessionCoordinator.kt$CarSessionCoordinator$carLogSend("Handshake OK: ${response.deviceName} jarPath=${response.vdServerJarPath} connMethod=${response.connectionMethod} vdDpi=${response.vdDpi}")</ID>
@@ -431,34 +415,17 @@
     <ID>MaxLineLength:CarSessionCoordinatorConnectTest.kt$CarSessionCoordinatorConnectTest.&lt;no name provided&gt;$override fun resolveActivity(intent: android.content.Intent, flags: Int): android.content.pm.ResolveInfo?</ID>
     <ID>MaxLineLength:CarSessionCoordinatorConnectTest.kt$CarSessionCoordinatorConnectTest.&lt;no name provided&gt;$override fun resolveService(intent: android.content.Intent, flags: Int): android.content.pm.ResolveInfo?</ID>
     <ID>MaxLineLength:CarSessionCoordinatorConnectTest.kt$CarSessionCoordinatorConnectTest.&lt;no name provided&gt;$override fun setComponentEnabledSetting(componentName: android.content.ComponentName, newState: Int, flags: Int)</ID>
-    <ID>MaxLineLength:CarSessionCoordinatorConnectTest.kt$CarSessionCoordinatorConnectTest.InMemoryPrefs$override fun unregisterOnSharedPreferenceChangeListener(l: SharedPreferences.OnSharedPreferenceChangeListener?)</ID>
-    <ID>MaxLineLength:CarSessionCoordinatorConnectTest.kt$CarSessionCoordinatorConnectTest.InMemoryPrefs.Editor$override fun putBoolean(key: String?, value: Boolean): SharedPreferences.Editor</ID>
-    <ID>MaxLineLength:CarSessionCoordinatorConnectTest.kt$CarSessionCoordinatorConnectTest.InMemoryPrefs.Editor$override fun putFloat(key: String?, value: Float): SharedPreferences.Editor</ID>
-    <ID>MaxLineLength:CarSessionCoordinatorConnectTest.kt$CarSessionCoordinatorConnectTest.InMemoryPrefs.Editor$override fun putString(key: String?, value: String?): SharedPreferences.Editor</ID>
-    <ID>MaxLineLength:CarSessionCoordinatorConnectTest.kt$CarSessionCoordinatorConnectTest.InMemoryPrefs.Editor$override fun putStringSet(key: String?, values: MutableSet&lt;String&gt;?): SharedPreferences.Editor</ID>
     <ID>MaxLineLength:CarSessionMediaDisconnectTest.kt$CarSessionMediaDisconnectTest$coordinator.handleDataFrame(FrameCodec.Frame(Channel.DATA, DataMsg.MEDIA_METADATA, byteArrayOf(0x00, 0x10)), gen)</ID>
     <ID>MaxLineLength:CarSessionMediaDisconnectTest.kt$CarSessionMediaDisconnectTest$coordinator.handleDataFrame(FrameCodec.Frame(Channel.DATA, DataMsg.MEDIA_PLAYBACK_STATE, byteArrayOf(0x01)), gen)</ID>
     <ID>MaxLineLength:CarSessionMediaDisconnectTest.kt$CarSessionMediaDisconnectTest$coordinator.handleDataFrame(FrameCodec.Frame(Channel.DATA, DataMsg.MEDIA_PLAYBACK_STATE, lateState.encode()), gen1)</ID>
     <ID>MaxLineLength:CarSessionMediaDisconnectTest.kt$CarSessionMediaDisconnectTest$private</ID>
-    <ID>MaxLineLength:CarSessionMediaDisconnectTest.kt$CarSessionMediaDisconnectTest.InMemoryPrefs$override fun unregisterOnSharedPreferenceChangeListener(l: SharedPreferences.OnSharedPreferenceChangeListener?)</ID>
     <ID>MaxLineLength:CarSessionRotationTest.kt$CarSessionRotationTest$val audioExecutorField = CarSessionCoordinator::class.java.getDeclaredField("audioExecutor").apply { isAccessible = true }</ID>
     <ID>MaxLineLength:CarSessionRotationTest.kt$CarSessionRotationTest$val audioPlayerField = CarSessionCoordinator::class.java.getDeclaredField("audioPlayer").apply { isAccessible = true }</ID>
     <ID>MaxLineLength:CarSessionRotationTest.kt$CarSessionRotationTest$val statusField = CarSessionCoordinator::class.java.getDeclaredField("_statusMessage").apply { isAccessible = true }</ID>
     <ID>MaxLineLength:CarSessionRotationTest.kt$CarSessionRotationTest$val surfaceWaitField = CarSessionCoordinator::class.java.getDeclaredField("surfaceWait").apply { isAccessible = true }</ID>
     <ID>MaxLineLength:CarSessionRotationTest.kt$CarSessionRotationTest$val videoDecoderField = CarSessionCoordinator::class.java.getDeclaredField("videoDecoder").apply { isAccessible = true }</ID>
     <ID>MaxLineLength:CarSessionRotationTest.kt$CarSessionRotationTest$val videoReadyField = CarSessionCoordinator::class.java.getDeclaredField("_videoReady").apply { isAccessible = true }</ID>
-    <ID>MaxLineLength:CarSessionUserDisconnectTest.kt$CarSessionUserDisconnectTest.InMemoryPrefs$override fun unregisterOnSharedPreferenceChangeListener(l: SharedPreferences.OnSharedPreferenceChangeListener?)</ID>
-    <ID>MaxLineLength:CarSessionUserDisconnectTest.kt$CarSessionUserDisconnectTest.InMemoryPrefs.Editor$override fun putBoolean(key: String?, value: Boolean): SharedPreferences.Editor</ID>
-    <ID>MaxLineLength:CarSessionUserDisconnectTest.kt$CarSessionUserDisconnectTest.InMemoryPrefs.Editor$override fun putFloat(key: String?, value: Float): SharedPreferences.Editor</ID>
-    <ID>MaxLineLength:CarSessionUserDisconnectTest.kt$CarSessionUserDisconnectTest.InMemoryPrefs.Editor$override fun putString(key: String?, value: String?): SharedPreferences.Editor</ID>
-    <ID>MaxLineLength:CarSessionUserDisconnectTest.kt$CarSessionUserDisconnectTest.InMemoryPrefs.Editor$override fun putStringSet(key: String?, values: MutableSet&lt;String&gt;?): SharedPreferences.Editor</ID>
     <ID>MaxLineLength:CarSessionWifiTrackGuardTest.kt$CarSessionWifiTrackGuardTest$fun</ID>
-    <ID>MaxLineLength:CarSessionWifiTrackGuardTest.kt$CarSessionWifiTrackGuardTest.InMemoryPrefs$override fun unregisterOnSharedPreferenceChangeListener(l: SharedPreferences.OnSharedPreferenceChangeListener?)</ID>
-    <ID>MaxLineLength:CarSessionWifiTrackGuardTest.kt$CarSessionWifiTrackGuardTest.InMemoryPrefs.Editor$override fun putBoolean(key: String?, value: Boolean): SharedPreferences.Editor</ID>
-    <ID>MaxLineLength:CarSessionWifiTrackGuardTest.kt$CarSessionWifiTrackGuardTest.InMemoryPrefs.Editor$override fun putFloat(key: String?, value: Float): SharedPreferences.Editor</ID>
-    <ID>MaxLineLength:CarSessionWifiTrackGuardTest.kt$CarSessionWifiTrackGuardTest.InMemoryPrefs.Editor$override fun putString(key: String?, value: String?): SharedPreferences.Editor</ID>
-    <ID>MaxLineLength:CarSessionWifiTrackGuardTest.kt$CarSessionWifiTrackGuardTest.InMemoryPrefs.Editor$override fun putStringSet(key: String?, values: MutableSet&lt;String&gt;?): SharedPreferences.Editor</ID>
-    <ID>MaxLineLength:CarShellRecompositionScopeTest.kt$CarShellRecompositionScopeTest$private val textInputOverlaySrc = sourceOf("app-server/src/main/java/com/dilinkauto/server/ui/screen/CarTextInputOverlay.kt")</ID>
     <ID>MaxLineLength:CarTouchSender.kt$CarTouchSender$log("Touch #$count action=${event.action} ptr=${event.pointerId} x=${"%.2f".format(event.x)} y=${"%.2f".format(event.y)}", "I")</ID>
     <ID>MaxLineLength:FirstConnectSurfaceAttributionTest.kt$FirstConnectSurfaceAttributionTest$"fun onMirrorScreenVisibilityChanged(visible: Boolean) = sessionCoordinator.onMirrorScreenVisibilityChanged(visible)"</ID>
     <ID>MaxLineLength:HomeScreen.kt$Icon(Icons.Default.Delete, null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(28.dp))</ID>
@@ -478,7 +445,6 @@
     <ID>MaxLineLength:NowPlayingUiStateTest.kt$NowPlayingUiStateTest$assertEquals(10_000L, interpolatePlaybackPositionMs(paused, elapsedSinceUpdateMs = 5_000L, durationMs = 60_000L))</ID>
     <ID>MaxLineLength:NowPlayingUiStateTest.kt$NowPlayingUiStateTest$assertEquals(12_500L, interpolatePlaybackPositionMs(playing, elapsedSinceUpdateMs = 2_500L, durationMs = 60_000L))</ID>
     <ID>MaxLineLength:NowPlayingUiStateTest.kt$NowPlayingUiStateTest$assertEquals(60_000L, interpolatePlaybackPositionMs(playing, elapsedSinceUpdateMs = 99_000L, durationMs = 60_000L))</ID>
-    <ID>MaxLineLength:ServerAccessibilityContractTest.kt$ServerAccessibilityContractTest$private val launchSettingsSrc = sourceOf("app-server/src/main/java/com/dilinkauto/server/ui/screen/CarLaunchSettings.kt")</ID>
     <ID>MaxLineLength:UsbPendingIntentTest.kt$UsbPendingIntentTest$org.junit.Assert.assertSame("Device should be pending before service connects", dummyDevice, pendingUsbDevice)</ID>
     <ID>MaxLineLength:VdServerDeployerPlanTest.kt$VdServerDeployerPlanTest$deployerCode.contains("val carHost = sessionCoordinator.localHost?.takeIf { it.isNotBlank() } ?: VdDeployArgs.CAR_HOST_ANY")</ID>
     <ID>MaxLineLength:VideoDecoder.kt$VideoDecoder$log("Fed ${snap.fed} $counters queue=${frameQueue.size} skips=$skipCount resync=${resync.awaitingIdr} decodeMs=${"%.1f".format(decodeMs)}$fpsText")</ID>

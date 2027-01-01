@@ -80,7 +80,6 @@
     <ID>MagicNumber:VideoStreamPipe.kt$VideoStreamPipe.&lt;no name provided&gt;$0xFF</ID>
     <ID>MatchingDeclarationName:ConnectionSetupView.kt$ConnectionProbeUiState</ID>
     <ID>MatchingDeclarationName:DesktopMain.kt$StartupPlan</ID>
-    <ID>MatchingDeclarationName:DesktopWindow.kt$DesktopView</ID>
     <ID>MaxLineLength:AdbDeployTest.kt$AdbDeployTest$val plan = AdbDeploy.plan(config(width = 1280, height = 720), phoneVdWidth = -1, phoneVdHeight = -1, authToken = testAuthToken)</ID>
     <ID>MaxLineLength:AdbDeployTest.kt$AdbDeployTest$val plan = AdbDeploy.plan(config(width = 1280, height = 720), phoneVdWidth = 0, phoneVdHeight = 0, authToken = testAuthToken)</ID>
     <ID>MaxLineLength:AdbDeployTest.kt$AdbDeployTest$val plan = AdbDeploy.plan(config(width = 1280, height = 720), phoneVdWidth = 3192, phoneVdHeight = 1794, authToken = testAuthToken)</ID>

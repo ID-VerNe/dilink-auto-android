@@ -10,7 +10,6 @@
     <ID>CyclomaticComplexMethod:GlPipeline.kt$GlPipeline$fun cleanup( deleteProgram: (Int) -&gt; Unit = { if (it != 0) GLES20.glDeleteProgram(it) }, deleteTextures: (Int) -&gt; Unit = { if (it != 0) GLES20.glDeleteTextures(1, intArrayOf(it), 0) }, terminateDisplay: (EGLDisplay) -&gt; Unit = { EGL14.eglTerminate(it) }, )</ID>
     <ID>CyclomaticComplexMethod:GlPipeline.kt$GlPipeline$fun pipelineLoop( encoder: MediaCodec, carVideo: SocketChannel, running: () -&gt; Boolean, consumeSyncRequest: () -&gt; Boolean, /** * issue #254：第一帧编码输出被排空时回调一次。用来记录「VD 就绪 → 首帧」， * 证明建屏（预建）先于出帧完成；默认 no-op，测试与旧调用点不受影响。 */ onFirstFrame: () -&gt; Unit = {}, )</ID>
     <ID>CyclomaticComplexMethod:GlPipelineDiagFlagCachingTest.kt$GlPipelineDiagFlagCachingTest$private fun deComment(text: String): String</ID>
-    <ID>CyclomaticComplexMethod:GlPipelineSkipConsumptionTest.kt$GlPipelineSkipConsumptionTest$private fun deComment(text: String): String</ID>
     <ID>CyclomaticComplexMethod:PipelineServer.kt$PipelineServer$private fun bindAndAccept(): ConnectionSet?</ID>
     <ID>CyclomaticComplexMethod:ProcessWatchdog.kt$ProcessWatchdog$internal fun runLoop()</ID>
     <ID>CyclomaticComplexMethod:TeardownPlan.kt$TeardownRunner$fun run(): TeardownReport</ID>
@@ -195,7 +194,6 @@
     <ID>NestedBlockDepth:AudioPipeline.kt$AudioPipeline$private fun emitFrame(enc: MediaCodec, outputId: Int, info: MediaCodec.BufferInfo)</ID>
     <ID>NestedBlockDepth:GlPipeline.kt$GlPipeline$fun pipelineLoop( encoder: MediaCodec, carVideo: SocketChannel, running: () -&gt; Boolean, consumeSyncRequest: () -&gt; Boolean, /** * issue #254：第一帧编码输出被排空时回调一次。用来记录「VD 就绪 → 首帧」， * 证明建屏（预建）先于出帧完成；默认 no-op，测试与旧调用点不受影响。 */ onFirstFrame: () -&gt; Unit = {}, )</ID>
     <ID>NestedBlockDepth:GlPipelineDiagFlagCachingTest.kt$GlPipelineDiagFlagCachingTest$private fun deComment(text: String): String</ID>
-    <ID>NestedBlockDepth:GlPipelineSkipConsumptionTest.kt$GlPipelineSkipConsumptionTest$private fun deComment(text: String): String</ID>
     <ID>NestedBlockDepth:PipelineServer.kt$PipelineServer$fun run()</ID>
     <ID>NestedBlockDepth:PipelineServer.kt$PipelineServer$private fun connectToPhoneHost(): SocketChannel?</ID>
     <ID>NestedBlockDepth:PipelineServerLifecycleBindingTest.kt$PipelineServerLifecycleBindingTest$private fun lifecycleWriterSites(text: String): List&lt;String&gt;</ID>
