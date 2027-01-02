@@ -134,6 +134,7 @@ fun HomeContent(
 ) {
     val state by service.state.collectAsState()
     val appList by service.appList.collectAsState()
+    val syncedLauncherOrder by service.syncedLauncherOrder.collectAsState()
 
     var searchQuery by remember { mutableStateOf("") }
     var searchExpanded by remember { mutableStateOf(false) }
@@ -218,6 +219,7 @@ fun HomeContent(
                 AppGrid(
                     apps = appList,
                     pinnedApps = pinnedApps,
+                    syncedAppOrder = syncedLauncherOrder,
                     onTogglePin = togglePin,
                     searchQuery = searchQuery,
                     onClearSearch = onCloseSearch,
@@ -428,6 +430,32 @@ data class AppTileData(
     val isPinned: Boolean,
 )
 
+/**
+ * 按手机端同步的启动器顺序排列主页应用；未同步（旧手机/空列表）时回落到车机本地置顶 + 名称升序。
+ */
+internal fun orderAppsForHome(
+    apps: List<AppInfo>,
+    pinnedApps: Set<String>,
+    syncedOrder: List<String>,
+): List<AppInfo> {
+    val distinct = apps.distinctBy { it.packageName }
+    if (syncedOrder.isNotEmpty()) {
+        val rank = HashMap<String, Int>(syncedOrder.size)
+        syncedOrder.forEachIndexed { index, pkg -> rank.putIfAbsent(pkg, index) }
+        return distinct.sortedWith(
+            compareBy<AppInfo> { rank[it.packageName] ?: Int.MAX_VALUE }
+                .thenBy { it.appName.lowercase() }
+                .thenBy { it.packageName },
+        )
+    }
+    val withSortKey = distinct.map { it to it.appName.lowercase() }
+    return withSortKey.sortedWith(
+        compareByDescending<Pair<AppInfo, String>> { pinnedApps.contains(it.first.packageName) }
+            .thenBy { it.second },
+    ).map { it.first }
+}
+
+@Suppress("FunctionNaming", "LongMethod", "LongParameterList")
 @Composable
 fun AppGrid(
     apps: List<AppInfo>,
@@ -439,6 +467,7 @@ fun AppGrid(
     modifier: Modifier = Modifier,
     searchQuery: String = "",
     onClearSearch: () -> Unit = {},
+    syncedAppOrder: List<String> = emptyList(),
 ) {
     // Uninstall is destructive and runs on the *phone* (the car only sends the
     // request), so it is confirmed here before anything leaves the device
@@ -451,15 +480,8 @@ fun AppGrid(
     val handleAppInfo = remember(onAppInfo) { { pkg: String -> onAppInfo(pkg) } }
     val handleTogglePin = remember(onTogglePin) { { pkg: String -> onTogglePin(pkg) } }
 
-    val filteredApps = remember(apps, searchQuery, pinnedApps) {
-        val distinct = apps.distinctBy { it.packageName }
-        // Pre-compute the lowercase sort key once per app rather than on every
-        // comparison during the sort.
-        val withSortKey = distinct.map { it to it.appName.lowercase() }
-        val sorted = withSortKey.sortedWith(
-            compareByDescending<Pair<AppInfo, String>> { pinnedApps.contains(it.first.packageName) }
-                .thenBy { it.second },
-        ).map { it.first }
+    val filteredApps = remember(apps, searchQuery, pinnedApps, syncedAppOrder) {
+        val sorted = orderAppsForHome(apps, pinnedApps, syncedAppOrder)
         if (searchQuery.isBlank()) {
             sorted
         } else {

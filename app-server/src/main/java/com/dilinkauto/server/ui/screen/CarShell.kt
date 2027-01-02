@@ -5,6 +5,7 @@ package com.dilinkauto.server.ui.screen
 import android.util.Log
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -121,11 +122,14 @@ internal data class ReconnectSettingsSnapshot(
     val startupFps: Int,
     val vdAreaTier: Int,
 ) {
-    fun diffCount(other: ReconnectSettingsSnapshot): Int {
+    fun diffCount(
+        other: ReconnectSettingsSnapshot,
+        liveDpiSupported: Boolean = false,
+    ): Int {
         var count = 0
         if (devMode != other.devMode) count++
         if (audioEnabled != other.audioEnabled) count++
-        if (startupDpi != other.startupDpi) count++
+        if (!liveDpiSupported && startupDpi != other.startupDpi) count++
         if (startupBitrate != other.startupBitrate) count++
         if (startupFps != other.startupFps) count++
         if (vdAreaTier != other.vdAreaTier) count++
@@ -239,6 +243,7 @@ fun CarShell(service: CarConnectionService) {
     val appList by service.appList.collectAsState()
     // issue #527：VD 当前前台应用（phone 端回报），仅在镜像页用于隐藏同包快捷入口；切换很低频。
     val foregroundApp by service.foregroundApp.collectAsState()
+    val syncedLauncherOrder by service.syncedLauncherOrder.collectAsState()
     val phoneName by service.phoneName.collectAsState()
     val dockPosition by service.carPrefs.dockPositionFlow.collectAsState()
     val hasApps = appList.isNotEmpty()
@@ -393,13 +398,14 @@ fun CarShell(service: CarConnectionService) {
     } else {
         if (currentScreen == Screen.APP) foregroundApp else null
     }
-    val dockShortcuts = remember(appList, pinnedApps, recentApps, visibleForeground) {
+    val dockShortcuts = remember(appList, pinnedApps, recentApps, visibleForeground, syncedLauncherOrder) {
         NavBarLayout.selectShortcuts(
             apps = appList,
             pinnedPackages = pinnedApps,
             recentPackages = recentApps,
             maxSlots = NavBarLayout.MAX_SHORTCUT_SLOTS,
             foregroundPackage = visibleForeground,
+            syncedOrder = syncedLauncherOrder,
         )
     }
 
@@ -560,6 +566,7 @@ fun CarShell(service: CarConnectionService) {
                                 isLandscape = true,
                                 appList = appList,
                                 recentApps = recentApps,
+                                syncedLauncherOrder = syncedLauncherOrder,
                                 onOpenSettings = onOpenSettings,
                                 onScreenChange = onScreenChange,
                             )
@@ -607,6 +614,7 @@ fun CarShell(service: CarConnectionService) {
                             isLandscape = false,
                             appList = appList,
                             recentApps = recentApps,
+                            syncedLauncherOrder = syncedLauncherOrder,
                             onOpenSettings = onOpenSettings,
                             onScreenChange = onScreenChange,
                         )
@@ -984,6 +992,7 @@ private fun SettingsDrawerHost(
     val devMode by service.carPrefs.devModeFlow.collectAsState()
     val audioEnabled by service.carPrefs.audioEnabledFlow.collectAsState()
     val phoneAudioSupported by service.phoneAudioSupported.collectAsState()
+    val phoneLiveDisplayScalingSupported by service.phoneLiveDisplayScalingSupported.collectAsState()
     val startupDpi by service.carPrefs.startupDpiFlow.collectAsState()
     val effectiveVdDpi by service.effectiveVdDpi.collectAsState()
     val effectiveVdSafeMaxDpi by service.effectiveVdSafeMaxDpi.collectAsState()
@@ -1002,7 +1011,10 @@ private fun SettingsDrawerHost(
         vdAreaTier = vdAreaTier,
     )
     val pendingReconnectChangeCount = if (isConnected && baselineSnapshot != null) {
-        baselineSnapshot.diffCount(currentSnapshot)
+        baselineSnapshot.diffCount(
+            other = currentSnapshot,
+            liveDpiSupported = phoneLiveDisplayScalingSupported,
+        )
     } else {
         0
     }
@@ -1027,7 +1039,12 @@ private fun SettingsDrawerHost(
         phoneAudioSupported = phoneAudioSupported,
         onAudioEnabledChange = { service.carPrefs.audioEnabled = it },
         startupDpi = startupDpi,
-        onStartupDpiChange = { service.carPrefs.startupDpi = it },
+        onStartupDpiChange = { dpi ->
+            service.carPrefs.startupDpi = dpi
+            if (isConnected && phoneLiveDisplayScalingSupported) {
+                service.applyLiveDisplayScaling(dpi = dpi)
+            }
+        },
         dpiNote = dpiNote,
         startupFps = startupFps,
         onStartupFpsChange = { service.setStartupFps(it) },
@@ -1067,6 +1084,7 @@ internal fun CarContentArea(
     isLandscape: Boolean = true,
     appList: List<AppInfo> = emptyList(),
     recentApps: List<String> = emptyList(),
+    syncedLauncherOrder: List<String> = emptyList(),
     onOpenSettings: () -> Unit = {},
     onScreenChange: (Screen) -> Unit = {},
     mirrorContent: @Composable (CarConnectionService, Boolean) -> Unit = { svc, visible ->
@@ -1105,14 +1123,23 @@ internal fun CarContentArea(
                     VideoWaitOverlay(service = service, onHome = onHome)
                 }
                 if (effectiveScreen == Screen.APP) {
-                    if (isLandscape) {
-                        DashboardToggleButton(
-                            onEnterDashboard = { onScreenChange(Screen.DASHBOARD) },
-                            modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .padding(12.dp)
-                                .zIndex(DASHBOARD_TOGGLE_Z_INDEX),
+                    Row(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(12.dp)
+                            .zIndex(DASHBOARD_TOGGLE_Z_INDEX),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        LiveDisplayQuickControlHost(
+                            service = service,
+                            isConnected = isConnected,
                         )
+                        if (isLandscape) {
+                            DashboardToggleButton(
+                                onEnterDashboard = { onScreenChange(Screen.DASHBOARD) },
+                            )
+                        }
                     }
                     OverlayNowPlayingHost(
                         service = service,
@@ -1128,6 +1155,7 @@ internal fun CarContentArea(
                     apps = appList,
                     pinnedApps = pinnedApps,
                     recentApps = recentApps,
+                    syncedOrder = syncedLauncherOrder,
                     onExitDashboard = { onScreenChange(Screen.APP) },
                     onLaunchApp = launchApp,
                     modifier = Modifier.width(companionWidthDp.dp),

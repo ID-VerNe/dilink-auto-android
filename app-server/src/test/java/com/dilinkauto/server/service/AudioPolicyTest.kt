@@ -45,6 +45,17 @@ class AudioPolicyTest {
     }
 
     @Test
+    fun `phone supports live display scaling only when the live scaling bit is set`() {
+        assertTrue(phoneSupportsLiveDisplayScaling(0x40))
+        assertTrue(phoneSupportsLiveDisplayScaling(0x01 or 0x02 or 0x40))
+        assertFalse(phoneSupportsLiveDisplayScaling(0x01))
+        assertFalse(phoneSupportsLiveDisplayScaling(0x01 or 0x02 or 0x20))
+        assertFalse(phoneSupportsLiveDisplayScaling(0x00))
+        assertFalse(phoneSupportsLiveDisplayScaling(0x7FFFFFBF))
+        assertTrue(phoneSupportsLiveDisplayScaling(0x7FFFFFFF))
+    }
+
+    @Test
     fun `phone supports navigation only when the navigation bit is set`() {
         assertTrue(phoneSupportsNavigation(0x10))
         assertTrue(phoneSupportsNavigation(0x01 or 0x02 or 0x10))

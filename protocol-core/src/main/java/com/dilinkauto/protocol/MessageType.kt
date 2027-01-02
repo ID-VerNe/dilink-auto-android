@@ -82,6 +82,14 @@ object ControlMsg {
      * 老版本 vd-server 忽略未知 opcode，不影响会话。
      */
     const val TRIGGER_VOICE_ASSIST: Byte = 0x37
+
+    /**
+     * Car → Phone (vd-server): 会话内实时调整虚拟屏 DPI 与前台应用窗口形态（全屏 / 居中竖屏）。
+     *
+     * 载荷见 [LiveDisplayScalingMessage]；老版本 vd-server 忽略未知 opcode，
+     * 车机依据握手响应 [FEATURE_LIVE_DISPLAY_SCALING] 决定是否显示快捷控制条并免重连生效。
+     */
+    const val SET_LIVE_DISPLAY_SCALING: Byte = 0x38
 }
 
 /** Video channel message types */
@@ -113,6 +121,13 @@ object DataMsg {
 
     /** Phone → Car: app info data (payload: AppInfoDataMessage) */
     const val APP_INFO_DATA: Byte = 0x07
+
+    /**
+     * Phone → Car: 手机端同步的车机启动器排序与默认启动应用配置（载荷见 [LauncherConfigMessage]）。
+     *
+     * 向后兼容：老车机忽略未知 DataMsg 类型，新老版本混用不影响握手与应用列表同步。
+     */
+    const val LAUNCHER_CONFIG: Byte = 0x08
     const val MEDIA_METADATA: Byte = 0x10
     const val MEDIA_PLAYBACK_STATE: Byte = 0x11
     const val MEDIA_ACTION: Byte = 0x12

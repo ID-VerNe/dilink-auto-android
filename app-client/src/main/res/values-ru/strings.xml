@@ -253,4 +253,14 @@
     <string name="settings_paired_devices">Сопряжённые устройства</string>
     <string name="paired_devices_empty">Нет сопряжённых устройств. Новые приёмники запросят подтверждение при подключении.</string>
     <string name="paired_device_revoke">Отозвать</string>
+    <string name="allowlist_startup_title">Приложение по умолчанию</string>
+    <string name="allowlist_startup_none">Нет (оставаться на главном экране)</string>
+    <string name="allowlist_startup_desc">Автоматически запускается при новом подключении к автомобилю.</string>
+    <string name="allowlist_startup_badge">Старт</string>
+    <string name="allowlist_startup_change">Изменить</string>
+    <string name="allowlist_section_enabled">Включённые приложения (%1$d)</string>
+    <string name="allowlist_section_other">Другие приложения (%1$d)</string>
+    <string name="allowlist_move_up_a11y">Переместить %1$s выше</string>
+    <string name="allowlist_move_down_a11y">Переместить %1$s ниже</string>
+    <string name="allowlist_position_state_a11y">Позиция %1$d из %2$d</string>
 </resources>

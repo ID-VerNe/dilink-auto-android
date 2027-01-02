@@ -15,7 +15,9 @@ import com.dilinkauto.protocol.AppInfo
 import com.dilinkauto.protocol.AppInfoDataMessage
 import com.dilinkauto.protocol.BackoffPolicy
 import com.dilinkauto.protocol.ControlMsg
+import com.dilinkauto.protocol.DisplayWindowMode
 import com.dilinkauto.protocol.ForegroundNotifier
+import com.dilinkauto.protocol.LiveDisplayScalingMessage
 import com.dilinkauto.protocol.MediaAction
 import com.dilinkauto.protocol.MediaMetadata
 import com.dilinkauto.protocol.NavigationState
@@ -163,6 +165,16 @@ class CarConnectionService : Service() {
     /** issue #337：手机端是否支持文本输入桥（握手响应 FEATURE_TEXT_INPUT）。 */
     val phoneTextInputSupported: StateFlow<Boolean> get() = sessionCoordinator.phoneTextInputSupported
 
+    /** 手机端是否支持会话内实时 DPI/比例调整（握手响应 FEATURE_LIVE_DISPLAY_SCALING）。 */
+    val phoneLiveDisplayScalingSupported: StateFlow<Boolean>
+        get() = sessionCoordinator.phoneLiveDisplayScalingSupported
+
+    /** 当前会话中处于 9:16 竖屏窗口模式的应用包名集合。 */
+    val livePortraitPackages: StateFlow<Set<String>> get() = sessionCoordinator.livePortraitPackages
+
+    /** 手机端同步过来的启动器应用顺序。 */
+    val syncedLauncherOrder: StateFlow<List<String>> get() = sessionCoordinator.syncedLauncherOrder
+
     /** issue #337：文本输入桥状态（0 未协商/不支持，1 就绪，2 失败）。 */
     val textInputState: StateFlow<Int> get() = sessionCoordinator.textInputState
 
@@ -270,6 +282,13 @@ class CarConnectionService : Service() {
     fun goRecent() = sessionCoordinator.goRecent()
     fun goHome() = sessionCoordinator.goHome()
     fun goBack() = sessionCoordinator.goBack()
+
+    /** 会话内实时调整虚拟显示器 DPI 或当前应用窗口比例（全屏 / 9:16 竖屏）。 */
+    fun applyLiveDisplayScaling(
+        dpi: Int = LiveDisplayScalingMessage.DPI_UNCHANGED,
+        windowMode: DisplayWindowMode = DisplayWindowMode.UNCHANGED,
+        packageName: String? = null,
+    ): Boolean = sessionCoordinator.applyLiveDisplayScaling(dpi, windowMode, packageName)
 
     /**
      * issue #338/#349：控制端切换手机屏幕遮罩；仅在已连接会话内生效。

@@ -5,6 +5,9 @@ import com.dilinkauto.client.FileLog
 import com.dilinkauto.protocol.AppListMessage
 import com.dilinkauto.protocol.Connection
 import com.dilinkauto.protocol.DataMsg
+import com.dilinkauto.protocol.LauncherConfigMessage
+import com.dilinkauto.protocol.ProtocolDecodeException
+import com.dilinkauto.protocol.requirePackageName
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -61,15 +64,33 @@ internal class AppListBuilder(
                     sendMutex.withLock {
                         val generation = iconGate.currentGeneration()
                         val stagedHashes = HashMap<String, String>()
-                        val allowed = allowedPackages()
-                        val apps = appInfoProvider.build(iconGate, allowed, stagedHashes)
+                        val orderedAllowed = allowlistRepo.getOrderedAllowedPackages(
+                            context.packageManager,
+                            seedIfUnconfigured = true,
+                        )
+                        val allowed = orderedAllowed?.toCollection(LinkedHashSet())
+                        val apps = appInfoProvider.build(
+                            iconGate = iconGate,
+                            allowedPackages = allowed,
+                            stagedHashes = stagedHashes,
+                            orderedPackages = orderedAllowed,
+                        )
                         ensureActive()
                         val payload = AppListMessage(apps).encode()
                         ensureActive()
                         conn.sendData(DataMsg.APP_LIST, payload)
                         iconGate.commitIfGeneration(generation, stagedHashes)
+                        val launcherConfig = buildLauncherConfig(apps.map { it.packageName })
+                        if (launcherConfig != null) {
+                            ensureActive()
+                            conn.sendData(DataMsg.LAUNCHER_CONFIG, launcherConfig.encode())
+                        }
                         val skipped = apps.count { it.iconPng.isEmpty() }
-                        FileLog.i(TAG, "App list sent: ${apps.size} apps ($skipped icons skipped/unchanged)")
+                        FileLog.i(
+                            TAG,
+                            "App list sent: ${apps.size} apps ($skipped icons skipped/unchanged, " +
+                                "startup=${launcherConfig?.defaultStartupPackage ?: "<none>"})",
+                        )
                     }
                 } catch (e: CancellationException) {
                     throw e
@@ -89,6 +110,22 @@ internal class AppListBuilder(
      * 共用同一份读取/首启播种逻辑，保证「引擎看到的集合」= 「发给车机的集合」。
      */
     internal fun allowedPackages(): Set<String>? = allowlistRepo.getAllowedPackages(context.packageManager, seedIfUnconfigured = true)
+
+    private fun buildLauncherConfig(sentPackages: List<String>): LauncherConfigMessage? {
+        val safeOrder = sentPackages.mapNotNull { pkg ->
+            try {
+                requirePackageName(pkg)
+            } catch (_: ProtocolDecodeException) {
+                null
+            }
+        }
+        val sentSet = safeOrder.toHashSet()
+        val startupPkg = allowlistRepo.getDefaultStartupPackage()?.takeIf { it in sentSet }
+        return LauncherConfigMessage(
+            orderedPackages = safeOrder,
+            defaultStartupPackage = startupPkg,
+        )
+    }
 
     /** Clear the icon-hash cache so the next [sendAppList] re-sends every icon. */
     fun resetIconHashes() {

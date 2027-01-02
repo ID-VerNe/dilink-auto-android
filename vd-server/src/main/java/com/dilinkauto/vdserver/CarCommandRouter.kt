@@ -3,12 +3,15 @@ package com.dilinkauto.vdserver
 import com.dilinkauto.protocol.AppTargets
 import com.dilinkauto.protocol.AppUninstalledMessage
 import com.dilinkauto.protocol.ControlMsg
+import com.dilinkauto.protocol.DisplayWindowMode
 import com.dilinkauto.protocol.FrameCodec
 import com.dilinkauto.protocol.LaunchAppMessage
+import com.dilinkauto.protocol.LiveDisplayScalingMessage
 import com.dilinkauto.protocol.RecentsParser
 import com.dilinkauto.protocol.VdDeploy
 import com.dilinkauto.protocol.requireComponentName
 import com.dilinkauto.protocol.requirePackageName
+import java.util.Collections
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.Executor
 import java.util.concurrent.ExecutorService
@@ -40,7 +43,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  * @param allowedPackages 车机可见应用的包名集合（issue #21，来自部署端 argv）。空集合 =
  *   部署端没下传，建屏恢复不做白名单过滤（车机/桌面 ADB 路径的既有行为）。
  */
-@Suppress("LongParameterList")
+@Suppress("LongParameterList", "LargeClass")
 internal class CarCommandRouter(
     private val exec: (String) -> Unit,
     private val execOut: (String) -> String?,
@@ -117,6 +120,11 @@ internal class CarCommandRouter(
     private val stackCheckInFlight = AtomicBoolean(false)
     private val voiceAssistLock = Any()
     private var lastVoiceAssistAtNs: Long = Long.MIN_VALUE
+    private val liveScalingLock = Any()
+    private var lastLiveScalingAtNs: Long = Long.MIN_VALUE
+
+    /** 会话内标记为居中竖屏窗口模式的包名集合，后续重新拉起同应用时自动沿用。 */
+    private val portraitPackages: MutableSet<String> = Collections.synchronizedSet(HashSet())
 
     /**
      * 校验包名是否在车机可见应用白名单内。
@@ -207,6 +215,20 @@ internal class CarCommandRouter(
                     PipeLog.log("TRIGGER_VOICE_ASSIST: debounced within ${VOICE_ASSIST_DEBOUNCE_MS}ms")
                 }
             }
+            // 会话内实时调整虚拟屏 DPI 与前台应用全屏/竖屏窗口形态（250ms 防抖，异步执行不阻塞 TouchReader）。
+            ControlMsg.SET_LIVE_DISPLAY_SCALING -> {
+                val msg = try {
+                    LiveDisplayScalingMessage.decode(f.payload)
+                } catch (e: Exception) {
+                    PipeLog.err("SET_LIVE_DISPLAY_SCALING: decode failed: ${e.message}")
+                    return
+                }
+                if (tryAcquireLiveScalingDebounce()) {
+                    submitBlockingCommand("SET_LIVE_DISPLAY_SCALING") { applyLiveDisplayScaling(msg) }
+                } else {
+                    PipeLog.log("SET_LIVE_DISPLAY_SCALING: debounced within ${LIVE_SCALING_DEBOUNCE_MS}ms")
+                }
+            }
         }
     }
 
@@ -242,6 +264,59 @@ internal class CarCommandRouter(
         lastVoiceAssistAtNs = now
         true
     }
+
+    private fun tryAcquireLiveScalingDebounce(): Boolean = synchronized(liveScalingLock) {
+        val now = nanoTime()
+        if (lastLiveScalingAtNs != Long.MIN_VALUE && now - lastLiveScalingAtNs < LIVE_SCALING_DEBOUNCE_NS) {
+            return false
+        }
+        lastLiveScalingAtNs = now
+        true
+    }
+
+    /**
+     * 在当前虚拟屏上实时执行 DPI 变更与/或前台任务窗口形态切换（全屏 vs 居中竖屏），不重建会话。
+     */
+    private fun applyLiveDisplayScaling(msg: LiveDisplayScalingMessage) {
+        val id = displayId()
+        if (id < 0) {
+            PipeLog.log("SET_LIVE_DISPLAY_SCALING: ignored (virtual display not ready)")
+            return
+        }
+        when {
+            msg.dpi == LiveDisplayScalingMessage.DPI_AUTO -> {
+                exec("wm density reset -d $id")
+                PipeLog.log("SET_LIVE_DISPLAY_SCALING: reset DPI on display=$id")
+            }
+            msg.dpi > 0 -> {
+                val clamped = clampLiveDpi(msg.dpi)
+                exec("wm density $clamped -d $id")
+                PipeLog.log("SET_LIVE_DISPLAY_SCALING: set DPI=$clamped on display=$id")
+            }
+        }
+        if (msg.windowMode != DisplayWindowMode.UNCHANGED) {
+            val sec = ActivityDumpParser.displaySection(execOut("dumpsys activity activities 2>/dev/null") ?: "", id)
+            val topMatch = sec?.let { ActivityDumpParser.TOP_ACTIVITY_RE.find(it) }
+            val topPkg = topMatch?.groupValues?.get(1)?.substringBefore('/')?.takeIf { it.isNotEmpty() }
+            val topTaskId = topMatch?.groupValues?.get(2)?.toIntOrNull()
+            val targetPkg = msg.packageName.ifEmpty { topPkg.orEmpty() }
+            val usePortrait = msg.windowMode == DisplayWindowMode.ADAPTIVE_PORTRAIT
+            if (targetPkg.isNotEmpty()) {
+                if (usePortrait) {
+                    portraitPackages.add(targetPkg)
+                } else {
+                    portraitPackages.remove(targetPkg)
+                }
+            }
+            if (topTaskId != null && topTaskId > 0) {
+                resizeTaskForMode(topTaskId, id, portrait = usePortrait)
+            } else {
+                PipeLog.log("SET_LIVE_DISPLAY_SCALING: no top task on display=$id for mode=${msg.windowMode}")
+            }
+        }
+    }
+
+    internal fun isPortraitPackage(pkg: String): Boolean = pkg in portraitPackages
 
     private fun triggerVoiceAssist() {
         val primaryOut = execOut(VOICE_COMMAND_CMD)
@@ -451,7 +526,7 @@ internal class CarCommandRouter(
                 PipeLog.log("ensureContent: restored ${target.packageName} (Task ${target.taskId}) on display=$id")
                 // issue #527：自愈恢复把目标任务拉回 VD 前台，上报该前台应用。
                 notifyForegroundApp(target.packageName)
-                fillTask(target.taskId, id)
+                resizeTaskForMode(target.taskId, id, portrait = isPortraitPackage(target.packageName))
             } else {
                 PipeLog.err("ensureContent: ${target.packageName} did not become display $id's visible task (after='${ActivityDumpParser.summarizeDisplay(after)}')")
             }
@@ -605,8 +680,8 @@ internal class CarCommandRouter(
                     PipeLog.log("quickSwitch: am start -> ${out?.trim()?.replace(Regex("\\s+"), " ")?.take(200) ?: "<no output>"}")
                     // issue #527：快速切换目标是明确的前台应用，立即上报。
                     notifyForegroundApp(target.packageName)
-                    // 旧会话遗留的小窗任务切回前台时同样铺满（新任务由 launchApp 铺满）。
-                    fillTask(target.taskId, id)
+                    // 旧会话遗留的小窗任务切回前台时按已记录形态铺满或居中竖屏（新任务由 launchApp 处理）。
+                    resizeTaskForMode(target.taskId, id, portrait = isPortraitPackage(target.packageName))
                     // 跨 display 迁移 + resize 同样是脱同步的触发形态（issue #19）。
                     recheckLayersAfterFill()
                 }
@@ -653,7 +728,7 @@ internal class CarCommandRouter(
                     } else {
                         // issue #527：顶层已确认是刚启动的包，上报真实前台（供车机隐藏快捷入口）。
                         notifyForegroundApp(pkg)
-                        fillTask(taskId, id)
+                        resizeTaskForMode(taskId, id, portrait = isPortraitPackage(pkg))
                         // issue #19：DTA 被踢出层树就发生在这次 resize 之后约 1.6s
                         // （创建期那次检查必然读到健康），所以 fill 完必须再查一次。
                         recheckLayersAfterFill()
@@ -685,6 +760,35 @@ internal class CarCommandRouter(
         }
         val out = execOut("am task resize $taskId 0 0 $w $h")
         PipeLog.log("fill: task $taskId -> 0,0-$w,$h out='${out?.trim()?.replace(Regex("\\s+"), " ")?.take(120) ?: "<no output>"}'")
+    }
+
+    /**
+     * 按目标窗口形态（全屏或居中竖屏）调整 task 边界；虚拟屏为竖屏时自动退回全屏。
+     */
+    private fun resizeTaskForMode(
+        taskId: Int,
+        id: Int,
+        portrait: Boolean,
+        dims: Pair<Int, Int>? = null,
+    ) {
+        if (!portrait) {
+            fillTask(taskId, id, dims)
+            return
+        }
+        val size = if (dims == null) execOut("wm size -d $id 2>/dev/null") else null
+        val parsed = dims ?: ActivityDumpParser.parseWmSize(size)
+        val w = parsed?.first
+        val h = parsed?.second
+        if (taskId <= 0 || w == null || h == null) {
+            PipeLog.log("portrait resize: skipping task $taskId (display $id size='${size?.trim() ?: "<null>"}')")
+            return
+        }
+        val bounds = computePortraitBounds(w, h)
+        val out = execOut("am task resize $taskId ${bounds.joinToString(" ")}")
+        PipeLog.log(
+            "portrait resize: task $taskId -> ${bounds.joinToString(",")} " +
+                "out='${out?.trim()?.replace(Regex("\\s+"), " ")?.take(120) ?: "<no output>"}'",
+        )
     }
 
     /**
@@ -1001,6 +1105,33 @@ internal class CarCommandRouter(
         /** 方向盘语音键防抖窗口：500ms 内重复帧丢弃，避免连续拉起多次语音助手。 */
         const val VOICE_ASSIST_DEBOUNCE_MS = 500L
         private const val VOICE_ASSIST_DEBOUNCE_NS = VOICE_ASSIST_DEBOUNCE_MS * 1_000_000L
+
+        /** 实时显示缩放防抖窗口：250ms 内合并连续点击，避免频繁触发系统配置重载。 */
+        const val LIVE_SCALING_DEBOUNCE_MS = 250L
+        private const val LIVE_SCALING_DEBOUNCE_NS = LIVE_SCALING_DEBOUNCE_MS * 1_000_000L
+        private const val PORTRAIT_ASPECT_NUMERATOR = 9
+        private const val PORTRAIT_ASPECT_DENOMINATOR = 16
+
+        /** 将实时 DPI 夹紧到协议允许区间 [120, 480]。 */
+        internal fun clampLiveDpi(dpi: Int): Int =
+            dpi.coerceIn(LiveDisplayScalingMessage.MIN_DPI, LiveDisplayScalingMessage.MAX_DPI)
+
+        /**
+         * 计算居中 9:16 竖屏窗口边界 `[left, top, right, bottom]`。
+         * 若当前显示本身为竖屏或正方形（`displayWidth <= displayHeight`），直接返回全屏边界。
+         */
+        internal fun computePortraitBounds(displayWidth: Int, displayHeight: Int): IntArray {
+            if (displayWidth <= 0 || displayHeight <= 0) return intArrayOf(0, 0, 0, 0)
+            return if (displayWidth <= displayHeight) {
+                intArrayOf(0, 0, displayWidth, displayHeight)
+            } else {
+                val portraitWidth = (displayHeight * PORTRAIT_ASPECT_NUMERATOR / PORTRAIT_ASPECT_DENOMINATOR)
+                    .coerceIn(1, displayWidth)
+                val left = (displayWidth - portraitWidth) / 2
+                val right = (left + portraitWidth).coerceAtMost(displayWidth)
+                intArrayOf(left, 0, right, displayHeight)
+            }
+        }
         private const val VOICE_COMMAND_CMD = "am start -a android.intent.action.VOICE_COMMAND"
         private const val ASSIST_COMMAND_CMD = "am start -a android.intent.action.ASSIST"
 

@@ -253,4 +253,14 @@
     <string name="settings_paired_devices">Спалучаныя прылады</string>
     <string name="paired_devices_empty">Няма спалучаных прылад. Новыя прылады запатрабуюць пацвярджэння.</string>
     <string name="paired_device_revoke">Адклікаць</string>
+    <string name="allowlist_startup_title">Праграма па змаўчанні</string>
+    <string name="allowlist_startup_none">Няма (заставацца на галоўным экране)</string>
+    <string name="allowlist_startup_desc">Аўтаматычна запускаецца пры новым падключэнні да аўто.</string>
+    <string name="allowlist_startup_badge">Старт</string>
+    <string name="allowlist_startup_change">Змяніць</string>
+    <string name="allowlist_section_enabled">Уключаныя праграмы (%1$d)</string>
+    <string name="allowlist_section_other">Іншыя праграмы (%1$d)</string>
+    <string name="allowlist_move_up_a11y">Перамясціць %1$s вышэй</string>
+    <string name="allowlist_move_down_a11y">Перамясціць %1$s ніжэй</string>
+    <string name="allowlist_position_state_a11y">Пазіцыя %1$d з %2$d</string>
 </resources>

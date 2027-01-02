@@ -253,4 +253,14 @@
     <string name="settings_paired_devices">Appareils associés</string>
     <string name="paired_devices_empty">Aucun appareil associé. Les nouveaux récepteurs demanderont confirmation.</string>
     <string name="paired_device_revoke">Révoquer</string>
+    <string name="allowlist_startup_title">Application de démarrage par défaut</string>
+    <string name="allowlist_startup_none">Aucune (rester sur l’accueil)</string>
+    <string name="allowlist_startup_desc">Se lance automatiquement lors d’une nouvelle connexion à la voiture.</string>
+    <string name="allowlist_startup_badge">Démarrage</string>
+    <string name="allowlist_startup_change">Modifier</string>
+    <string name="allowlist_section_enabled">Applications activées (%1$d)</string>
+    <string name="allowlist_section_other">Autres applications (%1$d)</string>
+    <string name="allowlist_move_up_a11y">Monter %1$s</string>
+    <string name="allowlist_move_down_a11y">Descendre %1$s</string>
+    <string name="allowlist_position_state_a11y">Position %1$d sur %2$d</string>
 </resources>

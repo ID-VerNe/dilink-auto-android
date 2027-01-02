@@ -2,6 +2,7 @@ package com.dilinkauto.client.service
 
 import android.os.Build
 import com.dilinkauto.protocol.FEATURE_AUDIO
+import com.dilinkauto.protocol.FEATURE_LIVE_DISPLAY_SCALING
 import com.dilinkauto.protocol.FEATURE_NAVIGATION
 import com.dilinkauto.protocol.FEATURE_TEXT_INPUT
 import com.dilinkauto.protocol.FEATURE_VIDEO
@@ -37,7 +38,9 @@ internal fun phoneFeatures(
     sdkInt: Int,
     textInputEnabled: Boolean = true,
     navigationEnabled: Boolean = true,
+    liveDisplayScalingEnabled: Boolean = true,
 ): Int =
     phoneAudioFeatures(sdkInt) or
         (if (textInputEnabled) FEATURE_TEXT_INPUT else 0) or
-        (if (navigationEnabled) FEATURE_NAVIGATION else 0)
+        (if (navigationEnabled) FEATURE_NAVIGATION else 0) or
+        (if (liveDisplayScalingEnabled) FEATURE_LIVE_DISPLAY_SCALING else 0)

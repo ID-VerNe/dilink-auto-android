@@ -281,5 +281,19 @@
     <!-- TOFU mTLS Pairing SAS -->
     <string name="pairing_sas_title">Confirme o pareamento no seu celular</string>
     <string name="pairing_sas_hint">Verifique se este código de 6 dígitos corresponde ao exibido no celular</string>
+
+    <!-- Live display scaling quick controls -->
+    <string name="live_display_pill_label">Tela</string>
+    <string name="live_display_pill_expand_desc">Abrir controles de escala da tela</string>
+    <string name="live_display_pill_collapse_desc">Recolher controles da tela</string>
+    <string name="live_display_mode_fullscreen">Tela cheia</string>
+    <string name="live_display_mode_portrait">Retrato</string>
+    <string name="live_display_mode_selected">Selecionado</string>
+    <string name="live_display_dpi_decrease">Diminuir DPI</string>
+    <string name="live_display_dpi_increase">Aumentar DPI</string>
+    <string name="live_display_dpi_value">%1$d DPI</string>
+    <string name="live_display_dpi_auto">Auto</string>
+    <string name="live_display_dpi_auto_desc">Redefinir DPI para Automático</string>
+    <string name="live_display_update_failed">Falha ao atualizar a tela, tente novamente</string>
 </resources>
 

@@ -1,6 +1,7 @@
 package com.dilinkauto.server.service
 
 import com.dilinkauto.protocol.FEATURE_AUDIO
+import com.dilinkauto.protocol.FEATURE_LIVE_DISPLAY_SCALING
 import com.dilinkauto.protocol.FEATURE_NAVIGATION
 import com.dilinkauto.protocol.FEATURE_TEXT_INPUT
 import com.dilinkauto.protocol.FEATURE_VIDEO
@@ -37,6 +38,10 @@ internal fun carRequestFeatures(
 /** 手机（采集端）回传的能力位里是否置了导航状态同步位。 */
 internal fun phoneSupportsNavigation(features: Int): Boolean =
     features and FEATURE_NAVIGATION != 0
+
+/** 手机（采集端）回传的能力位里是否置了实时显示缩放/比例位（无需重连）。 */
+internal fun phoneSupportsLiveDisplayScaling(features: Int): Boolean =
+    features and FEATURE_LIVE_DISPLAY_SCALING != 0
 
 /**
  * issue #337：手机（采集端）回传的能力位里是否置了文本输入桥位。

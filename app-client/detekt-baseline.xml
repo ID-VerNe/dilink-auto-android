@@ -22,7 +22,6 @@
     <ID>FunctionNaming:AccessiblePrimitives.kt$@Composable fun AdaptiveScrollColumn( modifier: Modifier = Modifier, scrollState: ScrollState = rememberScrollState(), contentPadding: PaddingValues = PaddingValues(0.dp), verticalArrangement: Arrangement.Vertical = Arrangement.Top, horizontalAlignment: Alignment.Horizontal = Alignment.Start, content: @Composable ColumnScope.() -&gt; Unit, )</ID>
     <ID>FunctionNaming:AccessiblePrimitives.kt$@Composable fun ScreenTitle( text: String, modifier: Modifier = Modifier, style: TextStyle = MaterialTheme.typography.headlineMedium, color: Color = Color.White, fontWeight: FontWeight? = null, textAlign: TextAlign? = null, )</ID>
     <ID>FunctionNaming:AccessiblePrimitives.kt$@Composable fun SectionHeading( text: String, modifier: Modifier = Modifier, style: TextStyle = MaterialTheme.typography.labelLarge, color: Color = Color.Gray, fontWeight: FontWeight? = FontWeight.Bold, textAlign: TextAlign? = null, )</ID>
-    <ID>FunctionNaming:AllowlistScreen.kt$@Composable fun AllowlistScreen(onBack: () -&gt; Unit)</ID>
     <ID>FunctionNaming:CarSetupInstallSection.kt$@Composable fun InstallStageProgress( status: String, statusKind: InstallStatus = InstallStatus.parse(status), )</ID>
     <ID>FunctionNaming:CarSetupInstallSection.kt$@Composable internal fun ManualCarIpField( value: String, onValueChange: (String) -&gt; Unit, errorText: String?, modifier: Modifier = Modifier, )</ID>
     <ID>FunctionNaming:LabeledControls.kt$@Composable fun LabeledRadioRow( selected: Boolean, onClick: () -&gt; Unit, label: String, modifier: Modifier = Modifier, enabled: Boolean = true, contentPadding: PaddingValues = PaddingValues(vertical = 8.dp), )</ID>
@@ -35,7 +34,6 @@
     <ID>FunctionNaming:UpdateUi.kt$@Composable fun AboutUpdateSection()</ID>
     <ID>FunctionNaming:UpdateUi.kt$@Composable fun MainUpdateBanner()</ID>
     <ID>LargeClass:ConnectionService.kt$ConnectionService : Service</ID>
-    <ID>LongMethod:AllowlistScreen.kt$@Composable fun AllowlistScreen(onBack: () -&gt; Unit)</ID>
     <ID>LongMethod:CarInstallCoordinator.kt$CarInstallCoordinator$suspend fun install(explicitIp: String? = null)</ID>
     <ID>LongMethod:CarIpLocator.kt$CarIpLocator$suspend fun findCarAdb(controlConnectionRemoteIp: String?): String?</ID>
     <ID>LongMethod:CarSetupInstallSection.kt$@Composable fun InstallStageProgress( status: String, statusKind: InstallStatus = InstallStatus.parse(status), )</ID>
@@ -149,11 +147,6 @@
     <ID>MaxLineLength:AllowlistIconCache.kt$AllowlistIconCache.&lt;no name provided&gt;$override fun removeEldestEntry(eldest: MutableMap.MutableEntry&lt;String, CacheEntry&lt;T&gt;&gt;?): Boolean</ID>
     <ID>MaxLineLength:AllowlistRepositoryTest.kt$AllowlistRepositoryTest.FakePrefs$override fun registerOnSharedPreferenceChangeListener(listener: SharedPreferences.OnSharedPreferenceChangeListener?)</ID>
     <ID>MaxLineLength:AllowlistRepositoryTest.kt$AllowlistRepositoryTest.FakePrefs$override fun unregisterOnSharedPreferenceChangeListener(listener: SharedPreferences.OnSharedPreferenceChangeListener?)</ID>
-    <ID>MaxLineLength:AllowlistRepositoryTest.kt$AllowlistRepositoryTest.FakePrefs.FakeEditor$override fun putBoolean(key: String?, value: Boolean): SharedPreferences.Editor</ID>
-    <ID>MaxLineLength:AllowlistRepositoryTest.kt$AllowlistRepositoryTest.FakePrefs.FakeEditor$override fun putFloat(key: String?, value: Float): SharedPreferences.Editor</ID>
-    <ID>MaxLineLength:AllowlistRepositoryTest.kt$AllowlistRepositoryTest.FakePrefs.FakeEditor$override fun putLong(key: String?, value: Long): SharedPreferences.Editor</ID>
-    <ID>MaxLineLength:AllowlistRepositoryTest.kt$AllowlistRepositoryTest.FakePrefs.FakeEditor$override fun putString(key: String?, value: String?): SharedPreferences.Editor</ID>
-    <ID>MaxLineLength:AllowlistRepositoryTest.kt$AllowlistRepositoryTest.FakePrefs.FakeEditor$override fun putStringSet(key: String?, values: MutableSet&lt;String&gt;?): SharedPreferences.Editor</ID>
     <ID>MaxLineLength:AllowlistScreen.kt$Icon(Icons.Default.ArrowBack, contentDescription = stringResource(R.string.action_back), tint = Color.White)</ID>
     <ID>MaxLineLength:AllowlistScreen.kt$ScreenTitle(stringResource(R.string.allowlist_title), style = MaterialTheme.typography.titleLarge, color = Color.White)</ID>
     <ID>MaxLineLength:AllowlistScreen.kt$Text(stringResource(R.string.allowlist_desc), style = MaterialTheme.typography.bodySmall, color = Color.Gray)</ID>
