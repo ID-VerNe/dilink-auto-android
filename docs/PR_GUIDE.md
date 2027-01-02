@@ -85,6 +85,7 @@ git worktree add .worktrees/wt-<issue> -b <type>/<issue>-<slug> main
 
 1. 本机跑与 CI 对齐的完整六模块构建、单测与脚本门禁，确认不是靠开发机私有状态绿出来的：
    ```powershell
+   pre-commit run --all-files --show-diff-on-failure
    .\gradlew.bat :app-client:lintDebug :app-server:lintDebug :vd-server:lintDebug :protocol:lintDebug detekt spotlessCheck checkDetektBaselineDrift checkAndroidLintBaselineDrift
    .\gradlew.bat :app-client:assembleDebug :app-client:testDebugUnitTest :vd-server:testDebugUnitTest :app-server:testDebugUnitTest :protocol-core:test :protocol:testDebugUnitTest :app-desktop:test
    # 涉及 scripts/ 或发版脚本时同步自查（与 CI build-and-test / script-tests 对齐，需已激活含 Pillow 的 .vnev）：
@@ -113,12 +114,13 @@ git worktree add .worktrees/wt-<issue> -b <type>/<issue>-<slug> main
    ```
    - 输出**非空**（有 check）且**全部 success**（exit 0）才合格。输出为空 = CI 没跑（见下「Actions 启用前置」），**不因按钮能点就合**。
    - 「CI 没跑」与「CI 红了」同等不合格；「本机等价门禁」不再代替 CI —— PR 正文「## 测试」段必须**同时**贴本机 `.\gradlew.bat` 原始输出与 CI run 链接，缺一即视为未验证。
-   - `.github/workflows/build.yml` 在 `push`（`main`）与 `pull_request`（`main`）上以 `contents: read` 权限并行运行四条门禁，并由 `ci-gate`（`if: always()`）汇总单一最终检查项（PR 推送新提交会自动取消同一 PR 的旧运行，`push main` 不取消；PR 场景 Gradle 缓存强制只读 `cache-read-only: true`）：
-     - **`lint`**：四模块 Android Lint（`:app-client:lintDebug :app-server:lintDebug :vd-server:lintDebug :protocol:lintDebug`；`app-client` 与 `app-server` 将 `UnusedResources` 提升为 error，`app-client` 与 `protocol` 无 baseline，`app-server` 与 `vd-server` 由 `lint-baseline.xml` 锁定存量）+ 全 6 模块 Detekt + Spotless ktlint（`ratchetFrom("origin/main")`，`fetch-depth: 0`）。
-     - **`build-and-test`**：`python3 -m unittest discover -s scripts/tests -v` + `:app-client:assembleDebug` + 五个 Linux/Android 模块单测（`:app-client:testDebugUnitTest :vd-server:testDebugUnitTest :app-server:testDebugUnitTest :protocol-core:test :protocol:testDebugUnitTest`）并上传 debug APK。
+   - `.github/workflows/build.yml` 在 `push`（`main`）与 `pull_request`（`main`）上以 `contents: read` 权限并行运行五条门禁，并由 `ci-gate`（`if: always()`）汇总单一最终检查项（PR 推送新提交会自动取消同一 PR 的旧运行，`push main` 不取消；PR 场景 Gradle 缓存强制只读 `cache-read-only: true`）：
+     - **`script-lint`**：运行固定版本 `pre-commit run --all-files --show-diff-on-failure`，统一执行 `.pre-commit-config.yaml` 全部 6 个钩子（`check-yaml`、`check-json`、`end-of-file-fixer`、`detect-private-key`、`ruff-check`、`shellcheck`），无状态执行以遵守 Audit B-03 缓存隔离。
+     - **`lint`**：四模块 Android Lint（`:app-client:lintDebug :app-server:lintDebug :vd-server:lintDebug :protocol:lintDebug`；`app-client` 与 `app-server` 将 `UnusedResources` 提升为 error，`app-client` 与 `protocol` 无 baseline，`app-server` 与 `vd-server` 由 `lint-baseline.xml` 锁定存量）+ 全 6 模块 Detekt + Spotless ktlint（`ratchetFrom("origin/main")`，`fetch-depth: 0`）；失败时上传 `verify-lint-reports` 产物（保留 7 天）。
+     - **`build-and-test`**：`python3 -m unittest discover -s scripts/tests -v` + `:app-client:assembleDebug` + 五个 Linux/Android 模块单测（`:app-client:testDebugUnitTest :vd-server:testDebugUnitTest :app-server:testDebugUnitTest :protocol-core:test :protocol:testDebugUnitTest`）并上传 debug APK；失败时上传 `verify-android-test-reports` 产物（保留 7 天）。
      - **`script-tests`**：不装 Android SDK 的轻量并行门禁，运行 `bash scripts/lib/mock-adb/run-mock-test.sh --offline-only` 与 `python scripts/test_release_scripts.py -v`（PR #404）。
-     - **`test-desktop`**：`windows-latest` 执行 `.\gradlew.bat :app-desktop:test`。
-     - **`ci-gate`**：校验上述四条 job 全部 `success`，作为 `gh pr checks` 与分支保护的稳定汇总门禁（PR #405）。
+     - **`test-desktop`**：`windows-latest` 执行 `.\gradlew.bat :app-desktop:test`；失败时上传 `verify-desktop-test-reports` 产物（保留 7 天）。
+     - **`ci-gate`**：校验上述五条 job 全部 `success`，作为 `gh pr checks` 与分支保护的稳定汇总门禁（PR #405）。
 
    **Actions 启用前置**：本仓库现为独立项目（2026-05 曾从上游 fork，2026-11-01 已脱离 GitHub fork 网络，`isFork=false`、`parent=null`），当前 push / PR 自动触发；以下规则只适用于仍在 fork 网络里的副本。fork 的 workflow 默认不自动运行，owner 须先在 Actions 页点过「I understand my workflows, go ahead and enable them」，否则任何 PR/push 都零 check（`gh pr checks` 输出为空）。启用只对未来事件生效，**不回溯补跑**已合并的 PR。`actions/permissions` 显示 `enabled:true` 与「Actions 页未启用」是两个不同开关，前者为 true 不代表后者已点。
 

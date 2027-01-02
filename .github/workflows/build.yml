@@ -19,7 +19,7 @@ jobs:
   # 纯门禁 workflow：统一复用 verify-reusable.yml（与 build-release.yml 前置门禁保持单一事实源），
   # 在 push 与 pull_request 上并行执行 script-lint / lint / build-and-test / script-tests / test-desktop。
   # 不再在 push 事件上跑 assembleRelease —— 正式发布由 build-release.yml
-  # 在 push main 时自动触发（issue #390），build-pre-release.yml 仅保留历史 tag 形态；
+  # 在本 workflow 于 main 分支 push 校验成功后经 workflow_run 自动串联触发（issue #390），build-pre-release.yml 仅保留历史 tag 形态；
   # Audit B-03 的 cache 投毒防护仍保留：PR 只读缓存，push 可写。
   # 不注入任何签名 secret —— 本 workflow 不产发布产物（audit B-09/F-09）。
   verify:

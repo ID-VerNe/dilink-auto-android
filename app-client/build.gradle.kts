@@ -9,6 +9,31 @@ val wantsReleaseBuild = gradle.startParameter.taskNames.any {
     it.contains("release", ignoreCase = true)
 }
 
+// 通过 Gradle 解析并校验 Robolectric 4.11.1 所需 SDK 29 / SDK 33 预插桩 JAR，
+// 配合 robolectric.offline=true 复用 ~/.gradle 缓存并经 gradle/verification-metadata.xml 校验 SHA-256，
+// 消除单测运行期直连 Maven Central 造成的网络抖动（issue #473）。
+// 同一 group:artifact 的不同版本必须拆分为独立 configuration，避免 Gradle 冲突消解只保留最高版本。
+val robolectricSdk29 by configurations.creating {
+    isCanBeConsumed = false
+    isCanBeResolved = true
+    isTransitive = false
+}
+val robolectricSdk33 by configurations.creating {
+    isCanBeConsumed = false
+    isCanBeResolved = true
+    isTransitive = false
+}
+val robolectricSdk34 by configurations.creating {
+    isCanBeConsumed = false
+    isCanBeResolved = true
+    isTransitive = false
+}
+val robolectricSdkDir = layout.buildDirectory.dir("robolectric-sdks")
+val syncRobolectricSdks by tasks.registering(Sync::class) {
+    from(robolectricSdk29, robolectricSdk33, robolectricSdk34)
+    into(robolectricSdkDir)
+}
+
 android {
     namespace = "com.dilinkauto.client"
     compileSdk = 34
@@ -117,6 +142,11 @@ android {
     testOptions {
         unitTests.isReturnDefaultValues = true
         unitTests.isIncludeAndroidResources = true
+        unitTests.all {
+            it.dependsOn(syncRobolectricSdks)
+            it.systemProperty("robolectric.offline", "true")
+            it.systemProperty("robolectric.dependency.dir", robolectricSdkDir.get().asFile.absolutePath)
+        }
     }
 
 // L2 门禁：app-client 存量 lint baseline 已烧清（commit e8646b3），不再配置 baseline，
@@ -155,6 +185,9 @@ dependencies {
     testImplementation(platform("androidx.compose:compose-bom:2023.10.01"))
     testImplementation("androidx.compose.ui:ui-test-junit4")
     testImplementation("org.robolectric:robolectric:4.11.1")
+    robolectricSdk29("org.robolectric:android-all-instrumented:10-robolectric-5803371-i4")
+    robolectricSdk33("org.robolectric:android-all-instrumented:13-robolectric-9030017-i4")
+    robolectricSdk34("org.robolectric:android-all-instrumented:14-robolectric-10818077-i4")
     debugImplementation(platform("androidx.compose:compose-bom:2023.10.01"))
     debugImplementation("androidx.compose.ui:ui-test-manifest")
 }
