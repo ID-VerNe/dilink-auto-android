@@ -198,8 +198,6 @@
     <ID>NestedBlockDepth:PipelineServer.kt$PipelineServer$private fun connectToPhoneHost(): SocketChannel?</ID>
     <ID>NestedBlockDepth:PipelineServerLifecycleBindingTest.kt$PipelineServerLifecycleBindingTest$private fun lifecycleWriterSites(text: String): List&lt;String&gt;</ID>
     <ID>NestedBlockDepth:PortAcceptor.kt$PortAcceptor$fun acceptCarChannel( server: ServerSocketChannel, timeoutMs: Int, socketBufBytes: Int, isAllowedPeer: (SocketChannel) -&gt; Boolean, isRunning: () -&gt; Boolean = { true }, onRefusedPeer: (SocketChannel) -&gt; Unit = {}, expectedAuthToken: String? = null, handshakeTimeoutMs: Long = VdSessionAuth.DEFAULT_HANDSHAKE_TIMEOUT_MS, onAuthFailed: (SocketChannel) -&gt; Unit = {}, ): SocketChannel?</ID>
-    <ID>NewLineAtEndOfFile:AdaptiveBitrate.kt$com.dilinkauto.vdserver.AdaptiveBitrate.kt</ID>
-    <ID>NewLineAtEndOfFile:AdaptiveBitrateTest.kt$com.dilinkauto.vdserver.AdaptiveBitrateTest.kt</ID>
     <ID>NewLineAtEndOfFile:TextInputRoute.kt$com.dilinkauto.vdserver.TextInputRoute.kt</ID>
     <ID>NewLineAtEndOfFile:TextInputRouteTest.kt$com.dilinkauto.vdserver.TextInputRouteTest.kt</ID>
     <ID>NewLineAtEndOfFile:TouchDiagnostics.kt$com.dilinkauto.vdserver.TouchDiagnostics.kt</ID>

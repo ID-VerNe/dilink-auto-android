@@ -168,7 +168,6 @@
     <ID>NewLineAtEndOfFile:ThreadPriority.kt$com.dilinkauto.protocol.ThreadPriority.kt</ID>
     <ID>ReturnCount:AltitudeFormat.kt$AltitudeFormat$fun acceptVerticalAccuracy(hasVerticalAccuracy: Boolean, vAccMeters: Float): Boolean</ID>
     <ID>ReturnCount:AltitudeFormat.kt$AltitudeFormat$fun bootstrapReady(samples: List&lt;Double&gt;): Boolean</ID>
-    <ID>ReturnCount:BatteryReportGate.kt$BatteryReportGate$fun shouldSend(level: Int, charging: Boolean, nowMs: Long): Boolean</ID>
     <ID>ReturnCount:BlackScreenDetector.kt$BlackScreenDetector$fun onFrame(isKeyFrame: Boolean, size: Int, nowMs: Long = clock())</ID>
     <ID>ReturnCount:CarLogClockBridge.kt$CarLogClockBridge$fun annotate(line: String, phoneMonoNowMs: Long): String</ID>
     <ID>ReturnCount:CityFormat.kt$CityFormat$fun parseAmapCity(json: String?): String?</ID>

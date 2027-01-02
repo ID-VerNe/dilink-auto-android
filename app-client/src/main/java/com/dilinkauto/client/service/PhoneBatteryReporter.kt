@@ -168,7 +168,7 @@ internal class PhoneBatteryReporter(
     private fun maybeSend(sample: BatterySample) {
         if (!isReady()) return
         val now = SystemClock.elapsedRealtime()
-        if (!gate.shouldSend(sample.level, sample.charging, now)) return
+        if (!gate.shouldSend(sample.level, sample.charging, now, sample.temperatureC)) return
         try {
             val payload = PhoneStatus(
                 level = sample.level,
@@ -178,7 +178,7 @@ internal class PhoneBatteryReporter(
             val enqueued = send(DataMsg.PHONE_STATUS, payload)
             // issue #245-A：send 返回的是「帧是否真的进了写队列」。队列满或已关闭时帧没
             // 上线，不能推进基准（否则 60s 内不再重报），交给下一轮广播 / 1s 兜底重试。
-            if (!gate.markSentIfEnqueued(sample.level, sample.charging, now, enqueued)) {
+            if (!gate.markSentIfEnqueued(sample.level, sample.charging, now, enqueued, sample.temperatureC)) {
                 FileLog.w(
                     TAG,
                     "phone status not enqueued (write queue full / closed), will retry: level=${sample.level}",

@@ -266,5 +266,14 @@
     <!-- TOFU mTLS Pairing SAS -->
     <string name="pairing_sas_title">Подтвердите сопряжение на телефоне</string>
     <string name="pairing_sas_hint">Убедитесь, что этот 6-значный код совпадает с кодом на телефоне</string>
+
+    <!-- Phone thermal warning chip & banner -->
+    <string name="thermal_chip_warm_a11y">Телефон нагрелся, %1$d°C</string>
+    <string name="thermal_chip_critical_a11y">Перегрев телефона, %1$d°C</string>
+    <string name="thermal_banner_warm_title">Телефон нагрелся (%1$d°C) · Качество потока снижено</string>
+    <string name="thermal_banner_warm_tip">Уберите телефон от солнца или приостановите зарядку</string>
+    <string name="thermal_banner_critical_title">Перегрев телефона (%1$d°C) · Минимальное качество потока</string>
+    <string name="thermal_banner_critical_tip">Приостановите зарядку и дайте телефону остыть</string>
+    <string name="thermal_banner_dismiss_desc">Закрыть предупреждение о температуре</string>
 </resources>
 

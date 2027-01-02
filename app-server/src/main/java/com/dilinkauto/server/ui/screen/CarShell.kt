@@ -5,6 +5,8 @@ package com.dilinkauto.server.ui.screen
 import android.util.Log
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -15,12 +17,17 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AcUnit
 import androidx.compose.material.icons.filled.BlurOn
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.CloudQueue
 import androidx.compose.material.icons.filled.Dehaze
+import androidx.compose.material.icons.filled.Thermostat
 import androidx.compose.material.icons.filled.Thunderstorm
 import androidx.compose.material.icons.filled.WaterDrop
 import androidx.compose.material.icons.filled.WbCloudy
@@ -28,6 +35,8 @@ import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
@@ -50,6 +59,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -57,12 +67,15 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.dilinkauto.protocol.AppInfo
 import com.dilinkauto.protocol.MediaAction
 import com.dilinkauto.protocol.PlaybackState
 import com.dilinkauto.protocol.TextInput
+import com.dilinkauto.protocol.ThermalPolicy
+import com.dilinkauto.protocol.ThermalState
 import com.dilinkauto.protocol.WeatherCondition
 import com.dilinkauto.server.R
 import com.dilinkauto.server.data.PinnedAppsRepository
@@ -71,17 +84,20 @@ import com.dilinkauto.server.service.AcControlState
 import com.dilinkauto.server.service.CarConnectionService
 import com.dilinkauto.server.service.CarPrefs
 import com.dilinkauto.server.service.ConnectionFeedbackState
+import com.dilinkauto.server.service.PhoneStatusUiState
 import com.dilinkauto.server.ui.InfoBar
 import com.dilinkauto.server.ui.InfoChip
 import com.dilinkauto.server.ui.InfoChipColumn
 import com.dilinkauto.server.ui.InfoChipList
 import com.dilinkauto.server.ui.InfoChipMetrics
+import com.dilinkauto.server.ui.InfoChipTone
 import com.dilinkauto.server.ui.ScreenTitle
 import com.dilinkauto.server.ui.nav.DockAppShortcut
 import com.dilinkauto.server.ui.nav.LocalRailCompact
 import com.dilinkauto.server.ui.nav.NavBarLayout
 import com.dilinkauto.server.ui.nav.PersistentBottomNavBar
 import com.dilinkauto.server.ui.nav.PersistentNavBar
+import com.dilinkauto.server.ui.theme.carColors
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -106,6 +122,16 @@ private const val WIDE_SCREEN_BREAKPOINT_DP = 480
 
 /** 全屏镜像右上角分屏切换入口的层级权重。 */
 private const val DASHBOARD_TOGGLE_Z_INDEX = 2f
+
+/** 顶部温控告警横幅的层级权重与视觉常量（非阻塞、可关闭）。 */
+private const val THERMAL_BANNER_Z_INDEX = 4f
+private const val THERMAL_BANNER_BG_ALPHA = 0.95f
+private const val THERMAL_BANNER_BORDER_ALPHA = 0.70f
+private const val THERMAL_BANNER_MAX_WIDTH_DP = 560
+private const val THERMAL_BANNER_CORNER_DP = 12
+private const val THERMAL_BANNER_ICON_DP = 24
+private const val THERMAL_BANNER_CLOSE_ICON_DP = 20
+private const val THERMAL_BANNER_CLOSE_TOUCH_DP = 48
 
 /**
  * 需重连才能生效的 6 项设置快照，用于已连接状态下统计设置抽屉内的待生效变更数量。
@@ -810,6 +836,7 @@ private fun InfoChipHost(
                         ),
                     ),
                 )
+                buildThermalInfoChip(phoneStatusState, localContext)?.let(::add)
                 buildAcInfoChip(acState, acOffText, onOpenAcSheet, localContext)?.let(::add)
             },
         )
@@ -1120,6 +1147,108 @@ internal fun CarContentArea(
                 DockedNowPlayingHost(service = service, isConnected = isConnected)
             }
         }
+        ThermalWarningBannerHost(
+            service = service,
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = 12.dp, start = 16.dp, end = 16.dp)
+                .zIndex(THERMAL_BANNER_Z_INDEX),
+        )
+    }
+}
+
+/** 顶部温控告警横幅叶子宿主：独立收集 `phoneStatusState`，避免触发镜像或主内容区重组。 */
+@Suppress("FunctionNaming")
+@Composable
+private fun ThermalWarningBannerHost(
+    service: CarConnectionService,
+    modifier: Modifier = Modifier,
+) {
+    val phoneStatus by service.phoneStatusState.collectAsState()
+    val thermalState = phoneStatus?.thermalState ?: ThermalState.NORMAL
+    var dismissedState by remember { mutableStateOf<ThermalState?>(null) }
+
+    LaunchedEffect(thermalState) {
+        if (thermalState == ThermalState.NORMAL) {
+            dismissedState = null
+        }
+    }
+
+    val temperatureC = phoneStatus?.temperatureC
+    if (thermalState == ThermalState.NORMAL || temperatureC == null || dismissedState == thermalState) return
+
+    ThermalWarningBanner(
+        thermalState = thermalState,
+        temperatureC = temperatureC,
+        onDismiss = { dismissedState = thermalState },
+        modifier = modifier,
+    )
+}
+
+/** 非阻塞可关闭的手机温控告警横幅，通过 `LiveRegionMode.Polite` 播报且不抢焦点。 */
+@Suppress("FunctionNaming")
+@Composable
+private fun ThermalWarningBanner(
+    thermalState: ThermalState,
+    temperatureC: Int,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val isCritical = thermalState == ThermalState.CRITICAL
+    val accentColor = if (isCritical) MaterialTheme.colorScheme.error else MaterialTheme.carColors.warning
+    val title = stringResource(
+        if (isCritical) R.string.thermal_banner_critical_title else R.string.thermal_banner_warm_title,
+        temperatureC,
+    )
+    val tip = stringResource(
+        if (isCritical) R.string.thermal_banner_critical_tip else R.string.thermal_banner_warm_tip,
+    )
+    val shape = RoundedCornerShape(THERMAL_BANNER_CORNER_DP.dp)
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = modifier
+            .widthIn(max = THERMAL_BANNER_MAX_WIDTH_DP.dp)
+            .clip(shape)
+            .background(MaterialTheme.carColors.cardElevated.copy(alpha = THERMAL_BANNER_BG_ALPHA))
+            .border(1.dp, accentColor.copy(alpha = THERMAL_BANNER_BORDER_ALPHA), shape)
+            .semantics { liveRegion = LiveRegionMode.Polite }
+            .padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+    ) {
+        Icon(
+            imageVector = Icons.Default.Thermostat,
+            contentDescription = null,
+            tint = accentColor,
+            modifier = Modifier.size(THERMAL_BANNER_ICON_DP.dp),
+        )
+        Column(modifier = Modifier.weight(1f, fill = false)) {
+            Text(
+                text = title,
+                color = MaterialTheme.colorScheme.onSurface,
+                style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = tip,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodySmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        IconButton(
+            onClick = onDismiss,
+            modifier = Modifier.size(THERMAL_BANNER_CLOSE_TOUCH_DP.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Default.Close,
+                contentDescription = stringResource(R.string.thermal_banner_dismiss_desc),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(THERMAL_BANNER_CLOSE_ICON_DP.dp),
+            )
+        }
     }
 }
 
@@ -1339,6 +1468,27 @@ private fun buildWeatherInfoChip(
         contentDescription = context.getString(a11yRes, conditionLabel, currentWeather.temperature),
         icon = weatherConditionIcon(currentWeather.conditionType),
     )
+}
+
+private fun buildThermalInfoChip(
+    phoneStatus: PhoneStatusUiState?,
+    context: android.content.Context,
+): InfoChip? {
+    val activeStatus = phoneStatus?.takeIf { it.thermalState != ThermalState.NORMAL }
+    val temperatureC = activeStatus?.temperatureC
+    val chipText = ThermalPolicy.formatTemperatureChip(temperatureC)
+    return if (activeStatus != null && temperatureC != null && chipText != null) {
+        val isCritical = activeStatus.thermalState == ThermalState.CRITICAL
+        val a11yRes = if (isCritical) R.string.thermal_chip_critical_a11y else R.string.thermal_chip_warm_a11y
+        InfoChip(
+            text = chipText,
+            contentDescription = context.getString(a11yRes, temperatureC),
+            icon = Icons.Default.Thermostat,
+            tone = if (isCritical) InfoChipTone.CRITICAL else InfoChipTone.WARNING,
+        )
+    } else {
+        null
+    }
 }
 
 private fun buildAcInfoChip(

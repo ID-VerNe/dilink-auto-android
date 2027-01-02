@@ -26,6 +26,8 @@ import com.dilinkauto.protocol.ProtocolDecodeException
 import com.dilinkauto.protocol.SettingsFormat
 import com.dilinkauto.protocol.SyncRequestGate
 import com.dilinkauto.protocol.TextInput
+import com.dilinkauto.protocol.ThermalPolicy
+import com.dilinkauto.protocol.ThermalState
 import com.dilinkauto.protocol.VdDeploy
 import com.dilinkauto.protocol.VdDeployArgs
 import com.dilinkauto.protocol.VdLifecycle
@@ -227,6 +229,12 @@ internal class CarSessionCoordinator(
     @Volatile private var connectionScope: Job? = null
 
     @Volatile private var gatewayPollJob: Job? = null
+
+    /** 当前会话推算出的手机温控档位（可空以兼容单测 Unsafe.allocateInstance）。 */
+    @Volatile private var currentPhoneThermalState: ThermalState? = null
+
+    /** 最近一次成功下发到 vd-server 的温控档位（null 等价于 NORMAL）。 */
+    @Volatile private var lastSentThermalState: ThermalState? = null
 
     @Volatile private var discoveryJob: Job? = null
 
@@ -1356,12 +1364,13 @@ internal class CarSessionCoordinator(
             DataMsg.APP_UNINSTALLED -> appListReceiver.onAppUninstalled(frame.payload)
             DataMsg.APP_INFO_DATA -> appListReceiver.onAppInfoData(frame.payload)
             DataMsg.PHONE_STATUS -> {
-                // issue #151：手机电量。坏帧只丢这一条并留痕，绝不能把 data reader 打断
+                // issue #151：手机电量与温控状态。坏帧只丢这一条并留痕，绝不能把 data reader 打断
                 // （与 docs/protocol.md 的「Decoding contract」一致）。
                 try {
                     val status = PhoneStatus.decode(frame.payload)
                     carLogSend("phone status level=${status.level} charging=${status.charging} temp=${status.temperatureC}")
                     onPhoneStatus(status)
+                    handlePhoneStatusThermal(status.temperatureC)
                 } catch (e: ProtocolDecodeException) {
                     carLogSend("Malformed PHONE_STATUS ignored: ${e.message}", "W")
                 }
@@ -1622,6 +1631,8 @@ internal class CarSessionCoordinator(
         // 成立，且下一次上报 / 新会话首帧会覆盖。彻底修需要把整条 DATA 派发串行化
         // （session generation），与 media 状态「断开未清」同源，留到统一的「断开态清理」
         // 重构一起做；本单不引入局部守卫（无单测可钉住时序）。
+        currentPhoneThermalState = null
+        lastSentThermalState = null
         onPhoneStatus(null)
         // 断连立即清空媒体元数据与播放状态，并递增会话代际，防止旧连接迟到帧回写陈旧曲目。
         clearMediaStateOnDisconnect()
@@ -1890,6 +1901,20 @@ internal class CarSessionCoordinator(
 
     /** 方向盘语音键转发至手机触发语音助手（无 HFP / 无麦克风上行）。 */
     fun triggerVoiceAssist(): Boolean = sendCommandToVd(ControlMsg.TRIGGER_VOICE_ASSIST)
+
+    /** 向 vd-server 下发手机温控档位（1 字节载荷），触发编码帧率与码率上限调节。 */
+    internal fun sendThermalState(state: ThermalState): Boolean =
+        sendCommandToVd(ControlMsg.SET_THERMAL_STATE, byteArrayOf(state.wireCode))
+
+    private fun handlePhoneStatusThermal(temperatureC: Int?) {
+        val prevThermal = currentPhoneThermalState ?: ThermalState.NORMAL
+        val nextThermal = ThermalPolicy.evaluate(prevThermal, temperatureC)
+        currentPhoneThermalState = nextThermal
+        val sentThermal = lastSentThermalState ?: ThermalState.NORMAL
+        if (nextThermal != sentThermal && sendThermalState(nextThermal)) {
+            lastSentThermalState = nextThermal
+        }
+    }
 
     /**
      * issue #338/#349：控制端切换手机屏幕黑遮罩。`hidden=true` 发 0（隐藏），

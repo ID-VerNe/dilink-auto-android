@@ -82,14 +82,14 @@ class BatteryReportGateTest {
                 level = 85,
                 charging = false,
                 nowMs = 60_000,
-                enqueued = false
-            )
+                enqueued = false,
+            ),
         )
         // 基准仍停在 0：1s 后重试仍放行，兜底等待按下限 1s 计而不是再等 60s
         assertTrue(gate.shouldSend(level = 85, charging = false, nowMs = 61_000))
         assertEquals(
             BatteryReportGate.MIN_HEARTBEAT_TICK_MS,
-            gate.msUntilHeartbeat(61_000)
+            gate.msUntilHeartbeat(61_000),
         )
     }
 
@@ -101,8 +101,8 @@ class BatteryReportGateTest {
                 level = 85,
                 charging = false,
                 nowMs = 60_000,
-                enqueued = true
-            )
+                enqueued = true,
+            ),
         )
         // 基准已推进到 60s，61s 时电量没变 → 不发
         assertFalse(gate.shouldSend(level = 85, charging = false, nowMs = 61_000))
@@ -147,7 +147,7 @@ class BatteryReportGateTest {
             if (gap > maxGap) maxGap = gap
             assertTrue(
                 "兜底到点必须放行（now=$now）",
-                gate.shouldSend(level = 83, charging = false, nowMs = now)
+                gate.shouldSend(level = 83, charging = false, nowMs = now),
             )
             gate.markSent(level = 83, charging = false, nowMs = now)
             lastSent = now
@@ -156,7 +156,7 @@ class BatteryReportGateTest {
         assertEquals(
             "兜底间隔必须回到最迟 60s，不能是 60s + 相位差",
             heartbeat,
-            maxGap
+            maxGap,
         )
     }
 
@@ -165,5 +165,35 @@ class BatteryReportGateTest {
         gate.markSent(level = 85, charging = false, nowMs = 100_000)
         // 时钟回拨到 0：剩余量 160s 被钳到 heartbeat，而不是拖出更长的等待。
         assertEquals(BatteryReportGate.HEARTBEAT_MS, gate.msUntilHeartbeat(0))
+    }
+
+    @Test
+    fun `温控档位变化在 60 秒心跳窗口内立即放行并遵循滞回`() {
+        // t=0 正常温度上报基准
+        gate.markSent(level = 80, charging = true, nowMs = 0, temperatureC = 38)
+        // t=1s 升到 42°C 仍为 NORMAL 且电量不变 → 不发
+        assertFalse(gate.shouldSend(level = 80, charging = true, nowMs = 1_000, temperatureC = 42))
+        // t=2s 到达 43°C 进入 WARM → 立即放行，不等 60s 心跳
+        assertTrue(gate.shouldSend(level = 80, charging = true, nowMs = 2_000, temperatureC = 43))
+        gate.markSent(level = 80, charging = true, nowMs = 2_000, temperatureC = 43)
+
+        // t=3s 回落到 41°C 仍在 WARM 滞回带内 → 不发
+        assertFalse(gate.shouldSend(level = 80, charging = true, nowMs = 3_000, temperatureC = 41))
+        // t=4s 升到 47°C 进入 CRITICAL → 立即放行
+        assertTrue(gate.shouldSend(level = 80, charging = true, nowMs = 4_000, temperatureC = 47))
+        gate.markSent(level = 80, charging = true, nowMs = 4_000, temperatureC = 47)
+
+        // t=5s 降到 44°C 退回 WARM → 立即放行
+        assertTrue(gate.shouldSend(level = 80, charging = true, nowMs = 5_000, temperatureC = 44))
+        gate.markSent(level = 80, charging = true, nowMs = 5_000, temperatureC = 44)
+
+        // t=6s 降到 40°C 恢复 NORMAL → 立即放行
+        assertTrue(gate.shouldSend(level = 80, charging = true, nowMs = 6_000, temperatureC = 40))
+    }
+
+    @Test
+    fun `温度缺失时不误触发温控立即上报`() {
+        gate.markSent(level = 80, charging = false, nowMs = 0, temperatureC = null)
+        assertFalse(gate.shouldSend(level = 80, charging = false, nowMs = 1_000, temperatureC = null))
     }
 }

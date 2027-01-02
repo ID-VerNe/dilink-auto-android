@@ -10,6 +10,7 @@ import com.dilinkauto.protocol.FrameCodec
 import com.dilinkauto.protocol.NioReader
 import com.dilinkauto.protocol.Ports
 import com.dilinkauto.protocol.TextInput
+import com.dilinkauto.protocol.ThermalState
 import com.dilinkauto.protocol.VdDeploy
 import com.dilinkauto.protocol.VdDeployArgs
 import com.dilinkauto.protocol.VdDpiResolver
@@ -26,6 +27,7 @@ import java.nio.channels.SocketChannel
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 import java.util.concurrent.locks.LockSupport
 
 /**
@@ -309,6 +311,8 @@ class PipelineServer(
         onForegroundApp = { pkg ->
             lifecycle.enqueue(VdLifecycle.MSG_APP_FOREGROUND, VdLifecycle.encodeForegroundApp(pkg))
         },
+        // 车机下发温控档位：经原子引用交给 Pipeline 线程平滑调节帧率与码率上限。
+        onThermalState = { state -> thermalState.set(state) },
     )
     private lateinit var glPipeline: GlPipeline
 
@@ -339,6 +343,9 @@ class PipelineServer(
      * GL/编码器状态只在 Pipeline 线程碰（见 GlPipeline 的线程模型说明）。
      */
     private val syncFrameRequested = AtomicBoolean(false)
+
+    /** 车机下发的最新手机温控档位；由 TouchReader 写入、Pipeline 线程读取。 */
+    private val thermalState = AtomicReference(ThermalState.NORMAL)
 
     companion object {
         private const val BITRATE = VideoConfig.DEFAULT_BITRATE // alias — bitrate bounds live in VideoConfig
@@ -462,7 +469,10 @@ class PipelineServer(
             glPipeline = GlPipeline(
                 displayWidth, displayHeight, encodeWidth, encodeHeight, fps,
                 frameIntervalNanos, bitrate, diagSampler, ::diagFlagEnabled,
-            ).also { it.encoderSurface = encoderSurface }
+            ).also {
+                it.encoderSurface = encoderSurface
+                it.thermalState = thermalState
+            }
 
             // Start pipeline thread — it initializes EGL/GL and signals when VD input surface is ready.
             //
