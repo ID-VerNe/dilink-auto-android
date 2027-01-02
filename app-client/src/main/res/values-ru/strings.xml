@@ -160,12 +160,14 @@
     <!-- Phone screen black mask (issue #338) -->
     <string name="notification_streaming_hidden">Трансляция · Экран телефона скрыт (дважды коснитесь, чтобы показать)</string>
     <string name="notification_streaming_shown">Трансляция · Экран телефона виден (скроется через 30 с бездействия)</string>
+    <string name="notification_streaming_shown_manual">Трансляция · Экран телефона виден (остаётся видимым до ручного скрытия)</string>
     <string name="notification_action_show_screen">Показать экран телефона</string>
     <string name="notification_action_hide_screen">Скрыть экран телефона</string>
     <string name="phone_screen_visible_title">Экран телефона виден</string>
     <string name="phone_screen_visible_desc">Трансляция активна. Скрытие закрывает только этот экран и не завершает сеанс.</string>
     <string name="phone_screen_hide">Скрыть экран телефона</string>
     <string name="phone_screen_visible_hint">Автоматически скрывается через 30 с бездействия. Дважды нажмите на чёрный экран, чтобы снова показать его.</string>
+    <string name="phone_screen_visible_hint_manual">Остаётся видимым, пока вы не скроете его. Дважды нажмите на чёрный экран, чтобы снова показать его.</string>
     <string name="phone_screen_mask_hint">Экран телефона скрыт · Дважды коснитесь, чтобы показать</string>
     <string name="phone_screen_mask_reveal_a11y">Экран телефона скрыт. Дважды коснитесь, чтобы показать экран телефона.</string>
 

@@ -37,4 +37,20 @@ internal class BackStack<T>(initial: T) {
         history.clear()
         current = to
     }
+
+    /** 导出从栈底到栈顶（含 [current]）的有序快照，供配置变更重建时持久化。 */
+    fun snapshot(): List<T> = history.toList() + current
+
+    /**
+     * 从有序快照恢复返回栈；空列表保持当前栈不变并返回 false。
+     */
+    fun restore(entries: List<T>): Boolean {
+        if (entries.isEmpty()) return false
+        history.clear()
+        for (i in 0 until entries.lastIndex) {
+            history.addLast(entries[i])
+        }
+        current = entries.last()
+        return true
+    }
 }

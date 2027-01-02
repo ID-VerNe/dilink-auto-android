@@ -31,6 +31,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import com.dilinkauto.client.service.ConnectionService
 import com.dilinkauto.client.service.PairingApprovalCoordinator
 import com.dilinkauto.client.service.UpdateManager
+import com.dilinkauto.client.service.shouldKeepScreenOn
 import com.dilinkauto.client.service.shouldShowPhoneScreenMask
 import com.dilinkauto.client.ui.BackStack
 import com.dilinkauto.client.ui.DiLinkAutoTheme
@@ -79,11 +80,34 @@ class MainActivity : ComponentActivity() {
      * Top-level screen routing (audit R3-SRP-09) — replaces the previous
      * onboarding/settings/allowlist boolean trio with a single sealed state.
      */
-    private sealed interface Screen {
-        data object Onboarding : Screen
-        data object Main : Screen
-        data object Settings : Screen
-        data object Allowlist : Screen
+    internal sealed interface Screen {
+        val routeKey: String
+
+        data object Onboarding : Screen {
+            override val routeKey: String = "onboarding"
+        }
+
+        data object Main : Screen {
+            override val routeKey: String = "main"
+        }
+
+        data object Settings : Screen {
+            override val routeKey: String = "settings"
+        }
+
+        data object Allowlist : Screen {
+            override val routeKey: String = "allowlist"
+        }
+
+        companion object {
+            fun fromRouteKey(key: String): Screen? = when (key) {
+                Onboarding.routeKey -> Onboarding
+                Main.routeKey -> Main
+                Settings.routeKey -> Settings
+                Allowlist.routeKey -> Allowlist
+                else -> null
+            }
+        }
     }
 
     private val navigation = BackStack<Screen>(Screen.Main)
@@ -93,11 +117,12 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // Prevent screen lock while streaming — HyperOS may override system timeout settings
-        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-
         samsungWarningDismissed = appPrefs.getBoolean(KEY_SAMSUNG_WARNING_DISMISSED, false)
-        navigation.reset(if (onboardingCompleted) Screen.Main else Screen.Onboarding)
+        restoreNavigationStack(
+            navigation = navigation,
+            onboardingCompleted = onboardingCompleted,
+            savedKeys = savedInstanceState?.getStringArrayList(KEY_NAV_STACK),
+        )
         handlePhoneScreenIntent(intent)
 
         // Auto-start the service when the app is opened (e.g. by the car via USB ADB).
@@ -124,8 +149,21 @@ class MainActivity : ComponentActivity() {
                 val isSharingLogs by shareActionController.isSharingLogs.collectAsState()
                 // issue #338：遮罩只在 STREAMING 且状态为隐藏时渲染；断连/待机自动消失。
                 val masked = shouldShowPhoneScreenMask(serviceState, phoneScreenHidden)
-                var settingsFocusTarget by remember { mutableStateOf<SettingsFocusTarget?>(null) }
+                val keepScreenOn = shouldKeepScreenOn(serviceState)
+                var settingsFocusTarget by rememberSaveable { mutableStateOf<SettingsFocusTarget?>(null) }
                 val openNotificationRecovery = rememberNotificationRecoveryAction()
+
+                DisposableEffect(keepScreenOn) {
+                    val window = this@MainActivity.window
+                    if (keepScreenOn) {
+                        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                    } else {
+                        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                    }
+                    onDispose {
+                        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                    }
+                }
 
                 DisposableEffect(masked) {
                     val window = this@MainActivity.window
@@ -306,6 +344,14 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putStringArrayList(
+            KEY_NAV_STACK,
+            ArrayList(navigation.snapshot().map { it.routeKey }),
+        )
+    }
+
     override fun onResume() {
         super.onResume()
         // issue #391：启动/回前台自动检查更新（受 auto_check 偏好与 6h 冷却约束，
@@ -367,19 +413,12 @@ class MainActivity : ComponentActivity() {
         startService(intent)
     }
 
-    private fun installOnCar(ip: String? = null) {
-        val intent = Intent(this, ConnectionService::class.java).apply {
-            action = ConnectionService.ACTION_INSTALL_CAR
-            if (!ip.isNullOrBlank()) putExtra("car_ip", ip)
-        }
-        startService(intent)
-    }
-
     companion object {
         private const val PREFS_NAME = "dilinkauto_onboarding"
         private const val KEY_ONBOARDING_DONE = "has_completed_onboarding"
         private const val KEY_USER_STOPPED = "user_stopped_service"
         private const val KEY_SAMSUNG_WARNING_DISMISSED = "samsung_warning_dismissed"
+        private const val KEY_NAV_STACK = "main_activity_nav_stack"
         private const val INSTANT_DENIAL_THRESHOLD_MS = 250L
         private const val USER_INTERACTION_THROTTLE_MS = 1_000L
 
@@ -388,5 +427,28 @@ class MainActivity : ComponentActivity() {
 
         /** issue #338：通知栏「Hide phone screen」→ 打开本页并重新盖上遮罩。 */
         const val ACTION_HIDE_PHONE_SCREEN = "com.dilinkauto.client.action.HIDE_PHONE_SCREEN"
+    }
+}
+
+private fun Context.installOnCar(ip: String? = null) {
+    val intent = Intent(this, ConnectionService::class.java).apply {
+        action = ConnectionService.ACTION_INSTALL_CAR
+        if (!ip.isNullOrBlank()) putExtra("car_ip", ip)
+    }
+    startService(intent)
+}
+
+private fun restoreNavigationStack(
+    navigation: BackStack<MainActivity.Screen>,
+    onboardingCompleted: Boolean,
+    savedKeys: List<String>?,
+) {
+    if (!onboardingCompleted) {
+        navigation.reset(MainActivity.Screen.Onboarding)
+        return
+    }
+    val restored = savedKeys?.mapNotNull { MainActivity.Screen.fromRouteKey(it) }.orEmpty()
+    if (!navigation.restore(restored)) {
+        navigation.reset(MainActivity.Screen.Main)
     }
 }

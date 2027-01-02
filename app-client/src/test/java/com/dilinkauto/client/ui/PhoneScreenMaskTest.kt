@@ -204,6 +204,11 @@ class PhoneScreenMaskTest {
             .performClick()
         assertEquals(1, keepVisibleClicks)
 
+        composeRule.onNodeWithText(context.getString(R.string.phone_screen_visible_hint))
+            .assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.phone_screen_visible_hint_manual))
+            .assertDoesNotExist()
+
         composeRule.onNodeWithText(context.getString(R.string.phone_screen_hide))
             .assertIsDisplayed()
             .performClick()
@@ -229,10 +234,21 @@ class PhoneScreenMaskTest {
 
         composeRule.onNodeWithText(context.getString(R.string.phone_screen_auto_hide_paused)).assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.phone_screen_keep_visible)).assertDoesNotExist()
+        composeRule.onNodeWithText(context.getString(R.string.phone_screen_visible_hint_manual)).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.phone_screen_visible_hint)).assertDoesNotExist()
 
         state = PhoneScreenRevealState(autoHideEnabled = false, heldVisible = false, autoHideDeadlineElapsedMs = null)
         composeRule.waitForIdle()
         composeRule.onNodeWithText(context.getString(R.string.phone_screen_auto_hide_disabled)).assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.phone_screen_keep_visible)).assertDoesNotExist()
+        composeRule.onNodeWithText(context.getString(R.string.phone_screen_visible_hint_manual)).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.phone_screen_visible_hint)).assertDoesNotExist()
+
+        // 车机触发显示（autoHideEnabled=true, heldVisible=false, deadline=null）：同样不误报 30s 自动隐藏
+        state = PhoneScreenRevealState(autoHideEnabled = true, heldVisible = false, autoHideDeadlineElapsedMs = null)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(context.getString(R.string.phone_screen_keep_visible)).assertDoesNotExist()
+        composeRule.onNodeWithText(context.getString(R.string.phone_screen_visible_hint_manual)).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.phone_screen_visible_hint)).assertDoesNotExist()
     }
 }

@@ -449,7 +449,7 @@ internal fun PhoneScreenVisibleCard(
     nowElapsedMs: () -> Long = { SystemClock.elapsedRealtime() },
 ) {
     val deadlineMs = revealState.autoHideDeadlineElapsedMs
-    val countdownActive = revealState.autoHideEnabled && !revealState.heldVisible && deadlineMs != null
+    val countdownActive = revealState.isCountdownActive
     val remainingMs = rememberRemainingAutoHideMs(deadlineMs, countdownActive, nowElapsedMs)
 
     val statusModeText = when {
@@ -526,7 +526,7 @@ internal fun PhoneScreenVisibleCard(
                         .fillMaxWidth()
                         .heightIn(min = 48.dp),
                     shape = RoundedCornerShape(16.dp),
-                    border = BorderStroke(1.dp, ReadinessColors.AmberBorder),
+                    border = BorderStroke(1.dp, ReadinessColors.AmberControlBorder),
                 ) {
                     Text(
                         stringResource(R.string.phone_screen_keep_visible),
@@ -537,7 +537,13 @@ internal fun PhoneScreenVisibleCard(
             }
             Spacer(Modifier.height(8.dp))
             Text(
-                stringResource(R.string.phone_screen_visible_hint),
+                stringResource(
+                    if (countdownActive) {
+                        R.string.phone_screen_visible_hint
+                    } else {
+                        R.string.phone_screen_visible_hint_manual
+                    },
+                ),
                 style = MaterialTheme.typography.bodySmall,
                 color = Color.Gray,
             )
@@ -565,8 +571,8 @@ private fun PhoneScreenAutoHideCountdown(remainingMs: Long) {
             .fillMaxWidth()
             .height(6.dp)
             .clip(RoundedCornerShape(3.dp)),
-        color = ReadinessColors.AmberAccent,
-        trackColor = ReadinessColors.AmberBorder,
+        color = ReadinessColors.AmberProgressFill,
+        trackColor = ReadinessColors.AmberControlBorder,
     )
     Spacer(Modifier.height(6.dp))
     Text(
