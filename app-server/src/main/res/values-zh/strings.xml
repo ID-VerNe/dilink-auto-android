@@ -314,5 +314,19 @@
     <!-- TOFU mTLS Pairing SAS -->
     <string name="pairing_sas_title">请在手机上确认配对</string>
     <string name="pairing_sas_hint">请核对此 6 位验证码与手机屏幕显示的一致</string>
+
+    <!-- Live display scaling quick controls -->
+    <string name="live_display_pill_label">显示</string>
+    <string name="live_display_pill_expand_desc">展开实时显示缩放控制</string>
+    <string name="live_display_pill_collapse_desc">收起显示控制</string>
+    <string name="live_display_mode_fullscreen">全屏</string>
+    <string name="live_display_mode_portrait">竖屏</string>
+    <string name="live_display_mode_selected">已选中</string>
+    <string name="live_display_dpi_decrease">降低 DPI</string>
+    <string name="live_display_dpi_increase">提高 DPI</string>
+    <string name="live_display_dpi_value">%1$d DPI</string>
+    <string name="live_display_dpi_auto">自动</string>
+    <string name="live_display_dpi_auto_desc">恢复自动 DPI</string>
+    <string name="live_display_update_failed">显示调整未生效，请重试</string>
 </resources>
 

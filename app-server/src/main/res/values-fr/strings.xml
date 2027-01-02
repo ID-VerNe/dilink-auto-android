@@ -281,5 +281,19 @@
     <!-- TOFU mTLS Pairing SAS -->
     <string name="pairing_sas_title">Confirmez l\'appairage sur votre téléphone</string>
     <string name="pairing_sas_hint">Vérifiez que ce code à 6 chiffres correspond à celui affiché sur votre téléphone</string>
+
+    <!-- Live display scaling quick controls -->
+    <string name="live_display_pill_label">Affichage</string>
+    <string name="live_display_pill_expand_desc">Ouvrir les commandes de mise à l\'échelle</string>
+    <string name="live_display_pill_collapse_desc">Réduire les commandes d\'affichage</string>
+    <string name="live_display_mode_fullscreen">Plein écran</string>
+    <string name="live_display_mode_portrait">Portrait</string>
+    <string name="live_display_mode_selected">Sélectionné</string>
+    <string name="live_display_dpi_decrease">Diminuer le DPI</string>
+    <string name="live_display_dpi_increase">Augmenter le DPI</string>
+    <string name="live_display_dpi_value">%1$d DPI</string>
+    <string name="live_display_dpi_auto">Auto</string>
+    <string name="live_display_dpi_auto_desc">Réinitialiser le DPI sur Auto</string>
+    <string name="live_display_update_failed">Échec de la mise à jour de l\'affichage, veuillez réessayer</string>
 </resources>
 

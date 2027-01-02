@@ -281,5 +281,19 @@
     <!-- TOFU mTLS Pairing SAS -->
     <string name="pairing_sas_title">Telefoningizda ulanishni tasdiqlang</string>
     <string name="pairing_sas_hint">Ushbu 6 xonali kod telefoningizdagi kod bilan bir xilligini tekshiring</string>
+
+    <!-- Live display scaling quick controls -->
+    <string name="live_display_pill_label">Ekran</string>
+    <string name="live_display_pill_expand_desc">Ekran masshtabi boshqaruvini ochish</string>
+    <string name="live_display_pill_collapse_desc">Ekran boshqaruvini yigʻish</string>
+    <string name="live_display_mode_fullscreen">Toʻliq ekran</string>
+    <string name="live_display_mode_portrait">Portret</string>
+    <string name="live_display_mode_selected">Tanlangan</string>
+    <string name="live_display_dpi_decrease">DPI ni kamaytirish</string>
+    <string name="live_display_dpi_increase">DPI ni oshirish</string>
+    <string name="live_display_dpi_value">%1$d DPI</string>
+    <string name="live_display_dpi_auto">Avto</string>
+    <string name="live_display_dpi_auto_desc">DPI ni Avto holatiga qaytarish</string>
+    <string name="live_display_update_failed">Ekranni yangilab boʻlmadi, qayta urinib koʻring</string>
 </resources>
 

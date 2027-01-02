@@ -167,14 +167,16 @@ internal fun DashboardCompanionColumn(
     onExitDashboard: () -> Unit,
     onLaunchApp: (String) -> Unit,
     modifier: Modifier = Modifier,
+    syncedOrder: List<String> = emptyList(),
 ) {
-    val shortcuts = remember(apps, pinnedApps, recentApps) {
+    val shortcuts = remember(apps, pinnedApps, recentApps, syncedOrder) {
         NavBarLayout.selectShortcuts(
             apps = apps,
             pinnedPackages = pinnedApps,
             recentPackages = recentApps,
             maxSlots = DASHBOARD_MAX_SHORTCUTS,
             foregroundPackage = null,
+            syncedOrder = syncedOrder,
         )
     }
 

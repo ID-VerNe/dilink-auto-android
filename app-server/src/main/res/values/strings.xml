@@ -315,5 +315,19 @@
     <!-- TOFU mTLS Pairing SAS -->
     <string name="pairing_sas_title">Confirm pairing on your phone</string>
     <string name="pairing_sas_hint">Verify this 6-digit code matches the dialog on your phone</string>
+
+    <!-- Live display scaling quick controls -->
+    <string name="live_display_pill_label">Display</string>
+    <string name="live_display_pill_expand_desc">Open display scaling controls</string>
+    <string name="live_display_pill_collapse_desc">Collapse display controls</string>
+    <string name="live_display_mode_fullscreen">Fullscreen</string>
+    <string name="live_display_mode_portrait">Portrait</string>
+    <string name="live_display_mode_selected">Selected</string>
+    <string name="live_display_dpi_decrease">Decrease DPI</string>
+    <string name="live_display_dpi_increase">Increase DPI</string>
+    <string name="live_display_dpi_value">%1$d DPI</string>
+    <string name="live_display_dpi_auto">Auto</string>
+    <string name="live_display_dpi_auto_desc">Reset DPI to Auto</string>
+    <string name="live_display_update_failed">Display update failed, please try again</string>
 </resources>
 

@@ -255,4 +255,14 @@
     <string name="settings_paired_devices">Paired Devices</string>
     <string name="paired_devices_empty">No paired receivers yet. New devices will ask for confirmation when connecting.</string>
     <string name="paired_device_revoke">Revoke</string>
+    <string name="allowlist_startup_title">Default startup app</string>
+    <string name="allowlist_startup_none">None (stay on Home)</string>
+    <string name="allowlist_startup_desc">Launches automatically on a fresh connection to the car.</string>
+    <string name="allowlist_startup_badge">Startup</string>
+    <string name="allowlist_startup_change">Change</string>
+    <string name="allowlist_section_enabled">Enabled apps (%1$d)</string>
+    <string name="allowlist_section_other">Other apps (%1$d)</string>
+    <string name="allowlist_move_up_a11y">Move %1$s up</string>
+    <string name="allowlist_move_down_a11y">Move %1$s down</string>
+    <string name="allowlist_position_state_a11y">Position %1$d of %2$d</string>
 </resources>

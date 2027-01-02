@@ -190,18 +190,20 @@ internal object NavBarLayout {
      *
      * 规则：
      * 1. 仅保留当前会话 [apps] 中存在的应用；
-     * 2. 置顶应用（[pinnedPackages]）优先，按应用名小写升序（同包名兜底）确定稳定顺序；
-     * 3. 剩余槽位按 [recentPackages] 从最近到最远补齐，自动去重（已入选的置顶应用不重复出现）；
+     * 2. 若手机端同步了启动器顺序（[syncedOrder] 非空），优先按同步顺序填槽；否则回落为车机本地
+     *    置顶应用（[pinnedPackages]）按应用名小写升序；
+     * 3. 剩余槽位按 [recentPackages] 从最近到最远补齐，自动去重；
      * 4. issue #527：当前镜像页正在显示的前台应用（[foregroundPackage]）不得出现在快捷入口里
-     *    ——置顶与最近补槽都跳过它，把槽位让给其它可切换应用（`null` 表示无已知前台，行为不变）。
+     *    ——置顶/同步与最近补槽都跳过它，把槽位让给其它可切换应用（`null` 表示无已知前台，行为不变）。
      */
-    @Suppress("CyclomaticComplexMethod") // 置顶/最近/去重/前台排除四类规则同处一函数保证槽位顺序单一来源
+    @Suppress("CyclomaticComplexMethod", "LongParameterList") // 同步顺序/置顶/最近/去重/前台排除同处一函数保证槽位顺序单一来源
     fun selectShortcuts(
         apps: List<AppInfo>,
         pinnedPackages: Set<String>,
         recentPackages: List<String>,
         maxSlots: Int = MAX_SHORTCUT_SLOTS,
         foregroundPackage: String? = null,
+        syncedOrder: List<String> = emptyList(),
     ): List<DockAppShortcut> {
         val limit = maxSlots.coerceIn(0, MAX_SHORTCUT_SLOTS)
         if (limit == 0 || apps.isEmpty()) return emptyList()
@@ -214,21 +216,38 @@ internal object NavBarLayout {
         val result = ArrayList<DockAppShortcut>(limit)
         val selectedPackages = HashSet<String>(limit)
 
-        val pinnedApps = appsByPackage.values
-            .filter { it.packageName in pinnedPackages && it.packageName != foregroundPackage }
-            .sortedWith(compareBy<AppInfo> { it.appName.lowercase() }.thenBy { it.packageName })
+        if (syncedOrder.isNotEmpty()) {
+            for (pkg in syncedOrder) {
+                if (result.size >= limit) break
+                if (pkg == foregroundPackage) continue
+                val app = appsByPackage[pkg] ?: continue
+                if (!selectedPackages.add(pkg)) continue
+                result.add(
+                    DockAppShortcut(
+                        packageName = app.packageName,
+                        appName = app.appName,
+                        category = app.category,
+                        isPinned = pkg in pinnedPackages,
+                    ),
+                )
+            }
+        } else {
+            val pinnedApps = appsByPackage.values
+                .filter { it.packageName in pinnedPackages && it.packageName != foregroundPackage }
+                .sortedWith(compareBy<AppInfo> { it.appName.lowercase() }.thenBy { it.packageName })
 
-        for (app in pinnedApps) {
-            if (result.size >= limit) break
-            result.add(
-                DockAppShortcut(
-                    packageName = app.packageName,
-                    appName = app.appName,
-                    category = app.category,
-                    isPinned = true,
-                ),
-            )
-            selectedPackages.add(app.packageName)
+            for (app in pinnedApps) {
+                if (result.size >= limit) break
+                result.add(
+                    DockAppShortcut(
+                        packageName = app.packageName,
+                        appName = app.appName,
+                        category = app.category,
+                        isPinned = true,
+                    ),
+                )
+                selectedPackages.add(app.packageName)
+            }
         }
 
         for (pkg in recentPackages) {

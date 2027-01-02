@@ -253,4 +253,14 @@
     <string name="settings_paired_devices">Ulangan qurilmalar</string>
     <string name="paired_devices_empty">Ulangan qurilmalar yo\'q. Yangi qurilmalar ulanganda tasdiqlash so\'raladi.</string>
     <string name="paired_device_revoke">Bekor qilish</string>
+    <string name="allowlist_startup_title">Standart boshlang‘ich ilova</string>
+    <string name="allowlist_startup_none">Yo‘q (Bosh ekranda qolish)</string>
+    <string name="allowlist_startup_desc">Avtomobilga yangi ulanganda avtomatik ishga tushadi.</string>
+    <string name="allowlist_startup_badge">Boshlash</string>
+    <string name="allowlist_startup_change">O‘zgartirish</string>
+    <string name="allowlist_section_enabled">Yoqilgan ilovalar (%1$d)</string>
+    <string name="allowlist_section_other">Boshqa ilovalar (%1$d)</string>
+    <string name="allowlist_move_up_a11y">%1$s ilovasini yuqoriga ko‘tarish</string>
+    <string name="allowlist_move_down_a11y">%1$s ilovasini pastga tushirish</string>
+    <string name="allowlist_position_state_a11y">%2$d tadan %1$d-o‘rin</string>
 </resources>

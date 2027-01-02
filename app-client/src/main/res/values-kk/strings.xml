@@ -253,4 +253,14 @@
     <string name="settings_paired_devices">Жұпталған құрылғылар</string>
     <string name="paired_devices_empty">Жұпталған құрылғылар жоқ. Жаңа құрылғылар қосылғанда растау сұрайды.</string>
     <string name="paired_device_revoke">Жою</string>
+    <string name="allowlist_startup_title">Әдепкі іске қосылатын қолданба</string>
+    <string name="allowlist_startup_none">Жоқ (басты экранда қалу)</string>
+    <string name="allowlist_startup_desc">Көлікке жаңадан қосылғанда автоматты түрде ашылады.</string>
+    <string name="allowlist_startup_badge">Іске қосу</string>
+    <string name="allowlist_startup_change">Өзгерту</string>
+    <string name="allowlist_section_enabled">Қосылған қолданбалар (%1$d)</string>
+    <string name="allowlist_section_other">Басқа қолданбалар (%1$d)</string>
+    <string name="allowlist_move_up_a11y">%1$s жоғары жылжыту</string>
+    <string name="allowlist_move_down_a11y">%1$s төмен жылжыту</string>
+    <string name="allowlist_position_state_a11y">%2$d ішінен %1$d-орын</string>
 </resources>

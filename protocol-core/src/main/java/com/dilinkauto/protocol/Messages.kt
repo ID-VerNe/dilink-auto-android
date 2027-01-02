@@ -970,3 +970,162 @@ data class AppInfoDataMessage(
         }
     }
 }
+
+// ─── Live Display Scaling (car → phone/vd-server) ───
+
+/**
+ * 车机实时显示缩放命令中的窗口形态枚举（[ControlMsg.SET_LIVE_DISPLAY_SCALING]）。
+ */
+enum class DisplayWindowMode(val id: Byte) {
+    /** 保持当前窗口形态不变（仅调整 DPI 时使用）。 */
+    UNCHANGED(0),
+
+    /** 将前台应用铺满虚拟屏全屏边界（`0 0 W H`）。 */
+    FULLSCREEN(1),
+
+    /** 将前台应用调整为居中竖屏窗口边界，并在会话内记住该包名。 */
+    ADAPTIVE_PORTRAIT(2),
+    ;
+
+    companion object {
+        fun fromId(id: Byte): DisplayWindowMode = entries.find { it.id == id }
+            ?: throw ProtocolDecodeException("Unknown DisplayWindowMode id: $id")
+    }
+}
+
+/**
+ * 车机 → 手机（vd-server）实时显示缩放载荷（[ControlMsg.SET_LIVE_DISPLAY_SCALING]）。
+ *
+ * 线格式（大端序）：
+ * - `dpi` (int32, 4B)：`-1` 表示不修改 DPI，`0` 表示恢复自动（`wm density reset`），`120..480` 表示目标 DPI；
+ * - `windowMode` (uint8, 1B)：见 [DisplayWindowMode]；
+ * - `packageName` (2B len + UTF-8)：可选目标前台应用包名，非空时经 [requirePackageName] 校验。
+ */
+data class LiveDisplayScalingMessage(
+    val dpi: Int = DPI_UNCHANGED,
+    val windowMode: DisplayWindowMode = DisplayWindowMode.UNCHANGED,
+    val packageName: String = "",
+) {
+    init {
+        require(dpi == DPI_UNCHANGED || dpi == DPI_AUTO || dpi in MIN_DPI..MAX_DPI) {
+            "Live display DPI must be $DPI_UNCHANGED, $DPI_AUTO, or in $MIN_DPI..$MAX_DPI, got $dpi"
+        }
+        if (packageName.isNotEmpty()) {
+            requirePackageName(packageName)
+        }
+    }
+
+    fun encode(): ByteArray {
+        val pkgBytes = encodeUtf8Field(packageName)
+        val buf = ByteBuffer.allocate(HEADER_BYTES + LENGTH_PREFIX_BYTES + pkgBytes.size)
+            .order(ByteOrder.BIG_ENDIAN)
+        buf.putInt(dpi)
+        buf.put(windowMode.id)
+        buf.putUtf8Bytes(pkgBytes)
+        return buf.array()
+    }
+
+    companion object {
+        /** DPI(4B) + windowMode(1B) 固定头长度。 */
+        private const val HEADER_BYTES = 5
+
+        /** UTF-8 长度前缀字节数。 */
+        private const val LENGTH_PREFIX_BYTES = 2
+
+        /** 不修改当前虚拟屏 DPI。 */
+        const val DPI_UNCHANGED = -1
+
+        /** 恢复自动计算 DPI（`wm density reset -d <id>`）。 */
+        const val DPI_AUTO = 0
+
+        /** 实时 DPI 允许的最小值。 */
+        const val MIN_DPI = 120
+
+        /** 实时 DPI 允许的最大值。 */
+        const val MAX_DPI = 480
+
+        fun decode(data: ByteArray): LiveDisplayScalingMessage {
+            val buf = ByteBuffer.wrap(data).order(ByteOrder.BIG_ENDIAN)
+            buf.require(HEADER_BYTES)
+            val dpi = buf.getInt()
+            if (dpi != DPI_UNCHANGED && dpi != DPI_AUTO && dpi !in MIN_DPI..MAX_DPI) {
+                throw ProtocolDecodeException("Invalid live display DPI: $dpi")
+            }
+            val mode = DisplayWindowMode.fromId(buf.get())
+            val rawPkg = buf.readShortLengthPrefixedOrEmpty()
+            val safePkg = if (rawPkg.isNotEmpty()) requirePackageName(rawPkg) else ""
+            return LiveDisplayScalingMessage(
+                dpi = dpi,
+                windowMode = mode,
+                packageName = safePkg,
+            )
+        }
+    }
+}
+
+// ─── Phone-Synced Launcher Config (phone → car) ───
+
+/**
+ * 手机 → 车机的启动器顺序与默认启动应用配置（[DataMsg.LAUNCHER_CONFIG]）。
+ *
+ * 线格式（大端序）：
+ * - `count` (uint16, 2B)：有序应用包名数量；
+ * - `orderedPackages` (`count` × `[2B len + UTF-8]`)：按手机端自定义顺序排列的包名列表；
+ * - `defaultStartupPackage` (`2B len + UTF-8`)：默认启动应用包名，空串表示不自动启动。
+ *
+ * 所有非空包名均在编解码边界强制经 [requirePackageName] 校验。
+ */
+data class LauncherConfigMessage(
+    val orderedPackages: List<String>,
+    val defaultStartupPackage: String? = null,
+) {
+    init {
+        require(orderedPackages.size <= MAX_ORDERED_PACKAGES) {
+            "LauncherConfig orderedPackages too large: ${orderedPackages.size}"
+        }
+        for (pkg in orderedPackages) {
+            requirePackageName(pkg)
+        }
+        if (defaultStartupPackage != null) {
+            requirePackageName(defaultStartupPackage)
+        }
+    }
+
+    fun encode(): ByteArray {
+        val pkgBytesList = orderedPackages.map { encodeUtf8Field(it) }
+        val startupBytes = encodeUtf8Field(defaultStartupPackage.orEmpty())
+        var totalSize = 2 + 2 + startupBytes.size
+        for (bytes in pkgBytesList) {
+            totalSize += 2 + bytes.size
+        }
+        val buf = ByteBuffer.allocate(totalSize).order(ByteOrder.BIG_ENDIAN)
+        buf.putShort(pkgBytesList.size.toShort())
+        for (bytes in pkgBytesList) {
+            buf.putUtf8Bytes(bytes)
+        }
+        buf.putUtf8Bytes(startupBytes)
+        return buf.array()
+    }
+
+    companion object {
+        /** 16 位无符号计数上限。 */
+        const val MAX_ORDERED_PACKAGES = 0xFFFF
+
+        fun decode(data: ByteArray): LauncherConfigMessage {
+            val buf = ByteBuffer.wrap(data).order(ByteOrder.BIG_ENDIAN)
+            buf.require(2)
+            val count = buf.getShort().toInt() and MAX_ORDERED_PACKAGES
+            val seen = LinkedHashSet<String>(count)
+            repeat(count) {
+                val pkg = requirePackageName(buf.readShortLengthPrefixed())
+                seen.add(pkg)
+            }
+            val rawStartup = buf.readShortLengthPrefixedOrEmpty()
+            val startupPkg = if (rawStartup.isNotEmpty()) requirePackageName(rawStartup) else null
+            return LauncherConfigMessage(
+                orderedPackages = seen.toList(),
+                defaultStartupPackage = startupPkg,
+            )
+        }
+    }
+}

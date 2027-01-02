@@ -11,9 +11,12 @@ import com.dilinkauto.protocol.Connection
 import com.dilinkauto.protocol.ControlMsg
 import com.dilinkauto.protocol.DataMsg
 import com.dilinkauto.protocol.Discovery
+import com.dilinkauto.protocol.DisplayWindowMode
 import com.dilinkauto.protocol.FrameCodec
 import com.dilinkauto.protocol.HandshakeResponse
 import com.dilinkauto.protocol.LaunchAppMessage
+import com.dilinkauto.protocol.LauncherConfigMessage
+import com.dilinkauto.protocol.LiveDisplayScalingMessage
 import com.dilinkauto.protocol.MediaAction
 import com.dilinkauto.protocol.MediaActionMessage
 import com.dilinkauto.protocol.MediaMetadata
@@ -32,6 +35,7 @@ import com.dilinkauto.protocol.VdLifecycle
 import com.dilinkauto.protocol.VdSessionAuth
 import com.dilinkauto.protocol.VideoConfig
 import com.dilinkauto.protocol.VideoMsg
+import com.dilinkauto.protocol.requirePackageName
 import com.dilinkauto.server.CarCrashHandler
 import com.dilinkauto.server.R
 import com.dilinkauto.server.adb.WifiGatewayProbe
@@ -350,6 +354,27 @@ internal class CarSessionCoordinator(
     private val _phoneNavigationSupported = MutableStateFlow(false)
     val phoneNavigationSupported: StateFlow<Boolean> = _phoneNavigationSupported.asStateFlow()
 
+    /** 手机端握手响应是否置了 FEATURE_LIVE_DISPLAY_SCALING（支持会话内实时 DPI/比例调整）。 */
+    private val _phoneLiveDisplayScalingSupported: MutableStateFlow<Boolean>? = MutableStateFlow(false)
+    val phoneLiveDisplayScalingSupported: StateFlow<Boolean>
+        get() = (_phoneLiveDisplayScalingSupported ?: MutableStateFlow(false)).asStateFlow()
+
+    /** 当前会话中处于 9:16 竖屏窗口模式的包名集合（按会话重置）。 */
+    private val _livePortraitPackages: MutableStateFlow<Set<String>>? = MutableStateFlow(emptySet())
+    val livePortraitPackages: StateFlow<Set<String>>
+        get() = (_livePortraitPackages ?: MutableStateFlow(emptySet())).asStateFlow()
+
+    /** 手机端同步过来的启动器应用顺序（空列表表示未同步或旧手机，退回本地固定应用排序）。 */
+    private val _syncedLauncherOrder: MutableStateFlow<List<String>>? = MutableStateFlow(emptyList())
+    val syncedLauncherOrder: StateFlow<List<String>>
+        get() = (_syncedLauncherOrder ?: MutableStateFlow(emptyList())).asStateFlow()
+
+    /** 手机端同步的默认启动应用包名（仅当前会话内存有效，断连清零）。 */
+    @Volatile internal var syncedDefaultStartupPackage: String? = null
+
+    /** 当前会话是否已消费过默认启动应用的首次自动拉起（断连后重置）。 */
+    @Volatile internal var startupAutoLaunchConsumed: Boolean = false
+
     /**
      * issue #337：文本输入桥状态（[TextInput.STATE_UNSUPPORTED] / [TextInput.STATE_READY] /
      * [TextInput.STATE_FAILED]）。0 = 未协商或手机未报告；1 = 无 UI IME 已就绪；2 = 失败。
@@ -606,6 +631,11 @@ internal class CarSessionCoordinator(
         handshakeDone = false
         // issue #21：上一台手机的白名单不得跨会话残留。
         handshakeAllowedPackages = emptySet()
+        _phoneLiveDisplayScalingSupported?.value = false
+        _livePortraitPackages?.value = emptySet()
+        _syncedLauncherOrder?.value = emptyList()
+        syncedDefaultStartupPackage = null
+        startupAutoLaunchConsumed = false
         sessionAuthToken = ""
         handshakeLifecycleToken = ""
         _videoReady.value = false
@@ -758,6 +788,11 @@ internal class CarSessionCoordinator(
         shizukuMode = false
         handshakeDone = false
         handshakeAllowedPackages = emptySet()
+        _phoneLiveDisplayScalingSupported?.value = false
+        _livePortraitPackages?.value = emptySet()
+        _syncedLauncherOrder?.value = emptyList()
+        syncedDefaultStartupPackage = null
+        startupAutoLaunchConsumed = false
         sessionAuthToken = ""
         handshakeLifecycleToken = ""
         _phoneName.value = ""
@@ -787,7 +822,13 @@ internal class CarSessionCoordinator(
                     carLogSend("All connections ready — connected")
                     _state.value = CarConnectionService.State.CONNECTED
                     setStatusMessage(R.string.status_waiting_video)
-                    tryConsumeReconnectResume(currentAvailablePackages())
+                    val available = currentAvailablePackages()
+                    val resumed = tryConsumeReconnectResume(available)
+                    if (resumed != null) {
+                        startupAutoLaunchConsumed = true
+                    } else {
+                        tryConsumeStartupAutoLaunch(available)
+                    }
                 } else if (wifiReady && !usbReady && !shizukuMode) {
                     setStatusMessage(R.string.status_waiting_usb)
                 } else if (!wifiReady && usbReady) {
@@ -802,7 +843,13 @@ internal class CarSessionCoordinator(
                     carLogSend("Video ready — streaming")
                     _state.value = CarConnectionService.State.STREAMING
                     consecutiveFailures = 0
-                    tryConsumeReconnectResume(currentAvailablePackages())
+                    val available = currentAvailablePackages()
+                    val resumed = tryConsumeReconnectResume(available)
+                    if (resumed != null) {
+                        startupAutoLaunchConsumed = true
+                    } else {
+                        tryConsumeStartupAutoLaunch(available)
+                    }
                 }
             }
 
@@ -1246,6 +1293,8 @@ internal class CarSessionCoordinator(
                 _phoneAudioSupported.value = phoneSupportsAudio(response.supportedFeatures)
                 _phoneTextInputSupported.value = phoneSupportsTextInput(response.supportedFeatures)
                 _phoneNavigationSupported.value = phoneSupportsNavigation(response.supportedFeatures)
+                _phoneLiveDisplayScalingSupported?.value = phoneSupportsLiveDisplayScaling(response.supportedFeatures)
+                _livePortraitPackages?.value = emptySet()
                 _navigationState.value = null
                 _textInputState.value = TextInput.STATE_UNSUPPORTED
                 _foregroundApp.value = null
@@ -1406,6 +1455,22 @@ internal class CarSessionCoordinator(
                 onLogToggle(enabled)
                 carLogSend("Logging ${if (enabled) "enabled" else "disabled"} by phone")
             }
+            DataMsg.LAUNCHER_CONFIG -> handleLauncherConfigFrame(frame.payload)
+        }
+    }
+
+    private fun handleLauncherConfigFrame(payload: ByteArray) {
+        try {
+            val config = LauncherConfigMessage.decode(payload)
+            _syncedLauncherOrder?.value = config.orderedPackages
+            syncedDefaultStartupPackage = config.defaultStartupPackage
+            carLogSend(
+                "Synced launcher config: order=${config.orderedPackages.size} " +
+                    "defaultStartup=${config.defaultStartupPackage ?: "<none>"}",
+            )
+            tryConsumeStartupAutoLaunch(currentAvailablePackages())
+        } catch (e: ProtocolDecodeException) {
+            carLogSend("Malformed LAUNCHER_CONFIG ignored: ${e.message}", "W")
         }
     }
 
@@ -1635,6 +1700,11 @@ internal class CarSessionCoordinator(
         _phoneName.value = ""
         _phoneTextInputSupported.value = false
         (_phoneNavigationSupported as MutableStateFlow<Boolean>?)?.value = false
+        _phoneLiveDisplayScalingSupported?.value = false
+        _livePortraitPackages?.value = emptySet()
+        _syncedLauncherOrder?.value = emptyList()
+        syncedDefaultStartupPackage = null
+        startupAutoLaunchConsumed = false
         _textInputState.value = TextInput.STATE_UNSUPPORTED
         _foregroundApp.value = null
         _videoReady.value = false
@@ -1771,14 +1841,19 @@ internal class CarSessionCoordinator(
         }
     }
 
-    /** 应用列表更新时检查是否可消费一次性的断线重连恢复快照。 */
+    /** 应用列表更新时检查断线重连恢复快照与首次连接的默认启动应用自动拉起。 */
     internal fun onAppListUpdated(availablePackages: Set<String>) {
         if (availablePackages.isEmpty()) return
-        tryConsumeReconnectResume(availablePackages)
+        val resumed = tryConsumeReconnectResume(availablePackages)
+        if (resumed != null) {
+            startupAutoLaunchConsumed = true
+        } else {
+            tryConsumeStartupAutoLaunch(availablePackages)
+        }
     }
 
     private fun currentAvailablePackages(): Set<String> =
-        appListReceiver.appList.value.mapTo(HashSet()) { it.packageName }
+        (appListReceiver as CarAppListReceiver?)?.appList?.value?.mapTo(HashSet()) { it.packageName } ?: emptySet()
 
     private fun captureReconnectSnapshotBeforeClear() {
         val prefs = carPrefs as CarPrefs?
@@ -1828,6 +1903,40 @@ internal class CarSessionCoordinator(
         sendCommandToVd(ControlMsg.LAUNCH_APP, LaunchAppMessage(snapshot.packageName).encode())
         _autoResumedApp.tryEmit(snapshot.packageName)
         return snapshot.packageName
+    }
+
+    /**
+     * 首次连接就绪且无待恢复断线快照时，按手机同步的默认启动应用自动拉起一次。
+     * 每会话至多触发一次，断连后重置；包名须通过合法性、可用列表及白名单三重校验。
+     */
+    @Suppress("ReturnCount")
+    internal fun tryConsumeStartupAutoLaunch(availablePackages: Set<String>): String? {
+        if (startupAutoLaunchConsumed) return null
+        val st = _state.value
+        if (st != CarConnectionService.State.CONNECTED && st != CarConnectionService.State.STREAMING) {
+            return null
+        }
+        if (availablePackages.isEmpty()) return null
+        // 若存在断线重连恢复快照，优先交给重连恢复策略判定。
+        if (pendingReconnectSnapshot != null) return null
+        val pkg = syncedDefaultStartupPackage ?: return null
+        val validPkg = runCatching { requirePackageName(pkg) }.getOrNull()
+        if (validPkg == null) {
+            startupAutoLaunchConsumed = true
+            carLogSend("Ignored invalid default startup package: $pkg", "W")
+            return null
+        }
+        val allowed = handshakeAllowedPackages
+        if (validPkg !in availablePackages || (allowed.isNotEmpty() && validPkg !in allowed)) {
+            startupAutoLaunchConsumed = true
+            carLogSend("Skipped default startup app (not available/allowed): $validPkg")
+            return null
+        }
+        startupAutoLaunchConsumed = true
+        carLogSend("Auto-launching default startup app: $validPkg")
+        sendCommandToVd(ControlMsg.LAUNCH_APP, LaunchAppMessage(validPkg).encode())
+        _autoResumedApp.tryEmit(validPkg)
+        return validPkg
     }
 
     /**
@@ -1921,6 +2030,41 @@ internal class CarSessionCoordinator(
 
     fun goBack() {
         sendCommandToVd(ControlMsg.GO_BACK)
+    }
+
+    /**
+     * 向 vd-server 发送实时显示缩放/比例指令（无需断开重连）。
+     * 送达后同步乐观更新当前会话的有效 DPI 与竖屏窗口包集合。
+     */
+    fun applyLiveDisplayScaling(
+        dpi: Int = LiveDisplayScalingMessage.DPI_UNCHANGED,
+        windowMode: DisplayWindowMode = DisplayWindowMode.UNCHANGED,
+        packageName: String? = null,
+    ): Boolean {
+        val msg = LiveDisplayScalingMessage(
+            dpi = dpi,
+            windowMode = windowMode,
+            packageName = packageName.orEmpty(),
+        )
+        val delivered = sendCommandToVd(ControlMsg.SET_LIVE_DISPLAY_SCALING, msg.encode())
+        if (delivered) {
+            if (dpi == LiveDisplayScalingMessage.DPI_AUTO) {
+                _effectiveVdDpi.value = handshakeVdDpi
+            } else if (dpi > 0) {
+                _effectiveVdDpi.value = dpi
+            }
+            val targetPkg = packageName ?: (_foregroundApp as MutableStateFlow<String?>?)?.value
+            if (!targetPkg.isNullOrBlank()) {
+                val current = _livePortraitPackages?.value ?: emptySet()
+                when (windowMode) {
+                    DisplayWindowMode.ADAPTIVE_PORTRAIT -> _livePortraitPackages?.value = current + targetPkg
+                    DisplayWindowMode.FULLSCREEN -> _livePortraitPackages?.value = current - targetPkg
+                    DisplayWindowMode.UNCHANGED -> Unit
+                }
+            }
+        }
+        carLogSend("Live display scaling: dpi=$dpi mode=$windowMode pkg=${packageName ?: "<fg>"} delivered=$delivered")
+        return delivered
     }
 
     /** 方向盘语音键转发至手机触发语音助手（无 HFP / 无麦克风上行）。 */

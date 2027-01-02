@@ -254,4 +254,14 @@
     <string name="settings_paired_devices">已配对设备</string>
     <string name="paired_devices_empty">暂无已配对接收端。新设备首次连接时会弹出确认。</string>
     <string name="paired_device_revoke">撤销</string>
+    <string name="allowlist_startup_title">默认启动应用</string>
+    <string name="allowlist_startup_none">无（停留在车机主页）</string>
+    <string name="allowlist_startup_desc">新连接车机时自动打开该应用。</string>
+    <string name="allowlist_startup_badge">默认启动</string>
+    <string name="allowlist_startup_change">更改</string>
+    <string name="allowlist_section_enabled">已启用应用（%1$d）</string>
+    <string name="allowlist_section_other">其他应用（%1$d）</string>
+    <string name="allowlist_move_up_a11y">将 %1$s 上移</string>
+    <string name="allowlist_move_down_a11y">将 %1$s 下移</string>
+    <string name="allowlist_position_state_a11y">第 %1$d 位，共 %2$d 项</string>
 </resources>

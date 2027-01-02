@@ -39,24 +39,30 @@ class PhoneAudioPolicyTest {
         assertEquals(0x01 or 0x02, phoneAudioFeatures(30))
     }
 
-    // ─── issue #337：文本输入桥能力位 & 导航信息同步能力位 ───
+    // ─── issue #337：文本输入桥能力位 & 导航信息同步能力位 & 实时显示缩放能力位 ───
 
     @Test
-    fun `phoneFeatures adds text input bit 0x20 and navigation bit 0x10 to audio features`() {
-        assertEquals(0x01 or 0x10 or 0x20, phoneFeatures(29))
-        assertEquals(0x01 or 0x02 or 0x10 or 0x20, phoneFeatures(30))
-        assertEquals(0x01 or 0x02 or 0x10 or 0x20, phoneFeatures(35))
+    fun `phoneFeatures adds text input 0x20 navigation 0x10 and live scaling 0x40 to audio features`() {
+        assertEquals(0x01 or 0x10 or 0x20 or 0x40, phoneFeatures(29))
+        assertEquals(0x01 or 0x02 or 0x10 or 0x20 or 0x40, phoneFeatures(30))
+        assertEquals(0x01 or 0x02 or 0x10 or 0x20 or 0x40, phoneFeatures(35))
     }
 
     @Test
     fun `phoneFeatures omits text input bit only when explicitly disabled`() {
-        assertEquals(0x01 or 0x10, phoneFeatures(29, textInputEnabled = false))
-        assertEquals(0x01 or 0x02 or 0x10, phoneFeatures(30, textInputEnabled = false))
+        assertEquals(0x01 or 0x10 or 0x40, phoneFeatures(29, textInputEnabled = false))
+        assertEquals(0x01 or 0x02 or 0x10 or 0x40, phoneFeatures(30, textInputEnabled = false))
     }
 
     @Test
     fun `phoneFeatures omits navigation bit only when explicitly disabled`() {
-        assertEquals(0x01 or 0x20, phoneFeatures(29, navigationEnabled = false))
-        assertEquals(0x01 or 0x02 or 0x20, phoneFeatures(30, navigationEnabled = false))
+        assertEquals(0x01 or 0x20 or 0x40, phoneFeatures(29, navigationEnabled = false))
+        assertEquals(0x01 or 0x02 or 0x20 or 0x40, phoneFeatures(30, navigationEnabled = false))
+    }
+
+    @Test
+    fun `phoneFeatures omits live display scaling bit only when explicitly disabled`() {
+        assertEquals(0x01 or 0x10 or 0x20, phoneFeatures(29, liveDisplayScalingEnabled = false))
+        assertEquals(0x01 or 0x02 or 0x10 or 0x20, phoneFeatures(30, liveDisplayScalingEnabled = false))
     }
 }

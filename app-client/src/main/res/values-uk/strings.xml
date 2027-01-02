@@ -253,4 +253,14 @@
     <string name="settings_paired_devices">Спарені пристрої</string>
     <string name="paired_devices_empty">Немає спарених пристроїв. Нові приймачі вимагатимуть підтвердження.</string>
     <string name="paired_device_revoke">Відкликати</string>
+    <string name="allowlist_startup_title">Додаток за замовчуванням</string>
+    <string name="allowlist_startup_none">Немає (залишатися на головному екрані)</string>
+    <string name="allowlist_startup_desc">Автоматично запускається під час нового підключення до авто.</string>
+    <string name="allowlist_startup_badge">Старт</string>
+    <string name="allowlist_startup_change">Змінити</string>
+    <string name="allowlist_section_enabled">Увімкнені додатки (%1$d)</string>
+    <string name="allowlist_section_other">Інші додатки (%1$d)</string>
+    <string name="allowlist_move_up_a11y">Перемістити %1$s вище</string>
+    <string name="allowlist_move_down_a11y">Перемістити %1$s нижче</string>
+    <string name="allowlist_position_state_a11y">Позиція %1$d із %2$d</string>
 </resources>

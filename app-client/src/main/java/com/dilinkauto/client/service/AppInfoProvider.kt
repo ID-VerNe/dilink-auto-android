@@ -25,10 +25,11 @@ internal class AppInfoProvider(
         iconGate: IconHashGate,
         allowedPackages: Set<String>? = null,
         stagedHashes: MutableMap<String, String>? = null,
+        orderedPackages: List<String>? = null,
     ): List<AppInfo> {
         val pm = context.packageManager
         // Hidden-component and early allowlist filtering live in LauncherApps (audit R3-DRY-08).
-        return LauncherApps.queryEnabled(pm, allowedPackages).map { info ->
+        val apps = LauncherApps.queryEnabled(pm, allowedPackages).map { info ->
             val pkg = info.activityInfo.packageName
             // Use lastUpdateTime as a lightweight change indicator. The car-side
             // AppIconCache handles persistence, multi-size resizing, and
@@ -46,12 +47,33 @@ internal class AppInfoProvider(
                 iconPng,
                 hash,
             )
-        }.sortedBy { it.category.id }
+        }
+        return sortAppInfos(apps, orderedPackages)
     }
 
     private fun packageHash(pm: PackageManager, pkg: String): String = try {
         pm.getPackageInfo(pkg, 0).lastUpdateTime.toString()
     } catch (_: Exception) {
         ""
+    }
+
+    companion object {
+        /**
+         * 若手机端配置了自定义顺序，则优先按 [orderedPackages] 顺序排列；
+         * 未在列表中的兜底条目保持按类别 ID 升序。
+         */
+        internal fun sortAppInfos(apps: List<AppInfo>, orderedPackages: List<String>?): List<AppInfo> {
+            if (orderedPackages.isNullOrEmpty()) {
+                return apps.sortedBy { it.category.id }
+            }
+            val orderIndex = HashMap<String, Int>(orderedPackages.size)
+            orderedPackages.forEachIndexed { index, pkg ->
+                orderIndex.putIfAbsent(pkg, index)
+            }
+            return apps.sortedWith(
+                compareBy<AppInfo> { orderIndex[it.packageName] ?: Int.MAX_VALUE }
+                    .thenBy { it.category.id },
+            )
+        }
     }
 }

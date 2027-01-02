@@ -281,5 +281,19 @@
     <!-- TOFU mTLS Pairing SAS -->
     <string name="pairing_sas_title">Пацвердзіце спалучэнне на тэлефоне</string>
     <string name="pairing_sas_hint">Пераканайцеся, што гэты 6-значны код супадае з кодам на тэлефоне</string>
+
+    <!-- Live display scaling quick controls -->
+    <string name="live_display_pill_label">Экран</string>
+    <string name="live_display_pill_expand_desc">Адкрыць налады маштабу экрана</string>
+    <string name="live_display_pill_collapse_desc">Згарнуць налады экрана</string>
+    <string name="live_display_mode_fullscreen">На ўвесь экран</string>
+    <string name="live_display_mode_portrait">Партрэт</string>
+    <string name="live_display_mode_selected">Абрана</string>
+    <string name="live_display_dpi_decrease">Паменшыць DPI</string>
+    <string name="live_display_dpi_increase">Павялічыць DPI</string>
+    <string name="live_display_dpi_value">%1$d DPI</string>
+    <string name="live_display_dpi_auto">Аўта</string>
+    <string name="live_display_dpi_auto_desc">Скінуць DPI на Аўта</string>
+    <string name="live_display_update_failed">Не ўдалося абнавіць экран, паспрабуйце яшчэ раз</string>
 </resources>
 

@@ -251,4 +251,14 @@
     <string name="settings_paired_devices">Dispositivos pareados</string>
     <string name="paired_devices_empty">Nenhum dispositivo pareado. Novos receptores pedirão confirmação ao conectar.</string>
     <string name="paired_device_revoke">Revogar</string>
+    <string name="allowlist_startup_title">App inicial padrão</string>
+    <string name="allowlist_startup_none">Nenhum (ficar na tela inicial)</string>
+    <string name="allowlist_startup_desc">Abre automaticamente em uma nova conexão com o carro.</string>
+    <string name="allowlist_startup_badge">Inicial</string>
+    <string name="allowlist_startup_change">Alterar</string>
+    <string name="allowlist_section_enabled">Apps ativados (%1$d)</string>
+    <string name="allowlist_section_other">Outros apps (%1$d)</string>
+    <string name="allowlist_move_up_a11y">Mover %1$s para cima</string>
+    <string name="allowlist_move_down_a11y">Mover %1$s para baixo</string>
+    <string name="allowlist_position_state_a11y">Posição %1$d de %2$d</string>
 </resources>
