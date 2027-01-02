@@ -281,5 +281,14 @@
     <!-- TOFU mTLS Pairing SAS -->
     <string name="pairing_sas_title">Confirmez l\'appairage sur votre téléphone</string>
     <string name="pairing_sas_hint">Vérifiez que ce code à 6 chiffres correspond à celui affiché sur votre téléphone</string>
+
+    <!-- Phone thermal warning chip & banner -->
+    <string name="thermal_chip_warm_a11y">Téléphone chaud, %1$d°C</string>
+    <string name="thermal_chip_critical_a11y">Surchauffe du téléphone, %1$d°C</string>
+    <string name="thermal_banner_warm_title">Téléphone chaud (%1$d°C) · Qualité réduite</string>
+    <string name="thermal_banner_warm_tip">Éloignez le téléphone du soleil ou suspendez la charge</string>
+    <string name="thermal_banner_critical_title">Surchauffe du téléphone (%1$d°C) · Qualité minimale</string>
+    <string name="thermal_banner_critical_tip">Suspendez la charge et laissez le téléphone refroidir</string>
+    <string name="thermal_banner_dismiss_desc">Fermer l\'alerte de température</string>
 </resources>
 

@@ -314,5 +314,14 @@
     <!-- TOFU mTLS Pairing SAS -->
     <string name="pairing_sas_title">请在手机上确认配对</string>
     <string name="pairing_sas_hint">请核对此 6 位验证码与手机屏幕显示的一致</string>
+
+    <!-- 手机温控告警与降载提示 -->
+    <string name="thermal_chip_warm_a11y">手机温度偏高，%1$d摄氏度</string>
+    <string name="thermal_chip_critical_a11y">手机过热，%1$d摄氏度</string>
+    <string name="thermal_banner_warm_title">手机偏热（%1$d°C）· 已降低投屏画质</string>
+    <string name="thermal_banner_warm_tip">请避免阳光直射或暂时停止充电</string>
+    <string name="thermal_banner_critical_title">手机过热（%1$d°C）· 已切换至最低画质</string>
+    <string name="thermal_banner_critical_tip">请暂停充电并让手机降温</string>
+    <string name="thermal_banner_dismiss_desc">关闭温度告警</string>
 </resources>
 

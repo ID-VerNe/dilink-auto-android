@@ -17,6 +17,8 @@ import com.dilinkauto.protocol.ComposeDecision
 import com.dilinkauto.protocol.FrameCodec
 import com.dilinkauto.protocol.FrameRateBudget
 import com.dilinkauto.protocol.SyncRequestGate
+import com.dilinkauto.protocol.ThermalPolicy
+import com.dilinkauto.protocol.ThermalState
 import com.dilinkauto.protocol.VideoConfig
 import com.dilinkauto.protocol.VideoMsg
 import java.nio.ByteBuffer
@@ -25,6 +27,7 @@ import java.nio.FloatBuffer
 import java.nio.channels.SocketChannel
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
 import java.util.concurrent.locks.LockSupport
 
 /**
@@ -95,6 +98,9 @@ internal class GlPipeline(
 
     /** The encoder surface, supplied by the caller before [initEglAndSurfaceTexture]. */
     var encoderSurface: Surface? = null
+
+    /** 车机下发的手机温控档位原子引用，由 TouchReader 写入、Pipeline 线程每拍读取。 */
+    var thermalState: AtomicReference<ThermalState> = AtomicReference(ThermalState.NORMAL)
 
     /** VD input surface, ready after [initEglAndSurfaceTexture] returns. */
     fun vdSurface(): Surface? = vdInputSurface
@@ -224,6 +230,8 @@ internal class GlPipeline(
         var keepAliveCount = 0L
         val keepAliveIntervalNanos = VideoConfig.KEEP_ALIVE_COMPOSE_INTERVAL_NANOS
         val adaptive = AdaptiveBitrate(bitrate)
+        var appliedThermalState = ThermalState.NORMAL
+        var activeFrameIntervalNanos = frameIntervalNanos
         // 有界队列 + 独立写线程（issue #3）：本线程只入队，写慢不再反压 updateTexImage。
         val sender = VideoFrameSender(
             writeFrame = { FrameCodec.writeFrameToChannel(carVideo, it) },
@@ -237,10 +245,29 @@ internal class GlPipeline(
             var diagEnabled = if (diagSampler != null) flagCheck() else false
             while (running()) {
                 tickCount++
+                val desiredThermal = thermalState.get()
+                if (desiredThermal != appliedThermalState) {
+                    appliedThermalState = desiredThermal
+                    val targetFps = ThermalPolicy.targetFps(fps, desiredThermal)
+                    activeFrameIntervalNanos = NANOS_PER_SECOND / targetFps
+                    if (adaptive.setThermalState(desiredThermal)) {
+                        applyBitrate(encoder, adaptive.currentBitrate)
+                        if (adaptive.needsSyncFrame) {
+                            if (requestSyncFrameThrottled(encoder, "thermal $desiredThermal")) {
+                                sendDropsPendingIdr = false
+                            }
+                            adaptive.onBitrateApplied()
+                        }
+                    }
+                    PipeLog.log(
+                        "Pipeline: thermal=$desiredThermal targetFps=$targetFps " +
+                            "bitrate=${adaptive.currentBitrate / BITS_PER_KILOBIT}kbps",
+                    )
+                }
                 val waitNs = nextFrameNanos - System.nanoTime()
                 if (waitNs > 0) LockSupport.parkNanos(waitNs)
-                nextFrameNanos += frameIntervalNanos
-                if (nextFrameNanos <= System.nanoTime()) nextFrameNanos = System.nanoTime() + frameIntervalNanos
+                nextFrameNanos += activeFrameIntervalNanos
+                if (nextFrameNanos <= System.nanoTime()) nextFrameNanos = System.nanoTime() + activeFrameIntervalNanos
 
                 val nowNanos = System.nanoTime()
                 val hasNewFrame = frameAvail.getAndSet(false)
@@ -651,5 +678,11 @@ internal class GlPipeline(
          * 足够排除启动抖动，又不至于让一次 30s 的验证抓不到证据。
          */
         internal const val FPS_MISS_WARN_WINDOWS = 3L
+
+        /** 纳秒与秒的换算系数。 */
+        private const val NANOS_PER_SECOND = 1_000_000_000L
+
+        /** 比特与千比特的换算系数。 */
+        private const val BITS_PER_KILOBIT = 1_000
     }
 }

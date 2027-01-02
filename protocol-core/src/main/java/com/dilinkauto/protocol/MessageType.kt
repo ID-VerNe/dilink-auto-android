@@ -82,6 +82,14 @@ object ControlMsg {
      * 老版本 vd-server 忽略未知 opcode，不影响会话。
      */
     const val TRIGGER_VOICE_ASSIST: Byte = 0x37
+
+    /**
+     * Car → Phone (vd-server): 下发手机温控档位以触发编码器自适应降载。
+     *
+     * payload 为 1 字节（见 [ThermalState.wireCode]：`0=NORMAL`、`1=WARM`、`2=CRITICAL`），
+     * 走输入口 9639 的 CONTROL 通道；老版本 vd-server 忽略未知 opcode，不影响会话。
+     */
+    const val SET_THERMAL_STATE: Byte = 0x38
 }
 
 /** Video channel message types */

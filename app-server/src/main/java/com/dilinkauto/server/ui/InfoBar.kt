@@ -60,12 +60,24 @@ import com.dilinkauto.server.ui.theme.carColors
  * - [contentDescription]：可选无障碍播报名称（如空调 chip 补充「空调控制」上下文）；
  *   为 `null` 时回退使用 [text]，不改变左栏 76dp 视觉文本长度。
  */
+/** 信息 chip 的语义色调：用于区分常规状态与温控告警（琥珀/红）。 */
+enum class InfoChipTone {
+    NORMAL,
+    WARNING,
+    CRITICAL,
+}
+
+private const val TONE_CHIP_BG_ALPHA = 0.16f
+private const val TONE_CHIP_BORDER_ALPHA = 0.70f
+private const val TONE_CHIP_CORNER_DP = 8
+
 @Immutable
 data class InfoChip(
     val text: String,
     val onClick: (() -> Unit)? = null,
     val contentDescription: String? = null,
     val icon: ImageVector? = null,
+    val tone: InfoChipTone = InfoChipTone.NORMAL,
 )
 
 /**
@@ -165,12 +177,27 @@ private fun PlainInfoChip(
     iconSize: Dp,
     iconSpacing: Dp,
 ) {
+    val contentColor = when (chip.tone) {
+        InfoChipTone.NORMAL -> MaterialTheme.colorScheme.onSurface
+        InfoChipTone.WARNING -> MaterialTheme.carColors.warning
+        InfoChipTone.CRITICAL -> MaterialTheme.colorScheme.error
+    }
+    val toneModifier = if (chip.tone != InfoChipTone.NORMAL) {
+        val shape = RoundedCornerShape(TONE_CHIP_CORNER_DP.dp)
+        Modifier
+            .clip(shape)
+            .background(contentColor.copy(alpha = TONE_CHIP_BG_ALPHA))
+            .border(1.dp, contentColor.copy(alpha = TONE_CHIP_BORDER_ALPHA), shape)
+            .padding(horizontal = 4.dp, vertical = 2.dp)
+    } else {
+        Modifier
+    }
     val semanticModifier = if (chip.contentDescription != null) {
-        Modifier.semantics(mergeDescendants = true) {
+        toneModifier.semantics(mergeDescendants = true) {
             contentDescription = chip.contentDescription
         }
     } else {
-        Modifier
+        toneModifier
     }
     if (chip.icon != null) {
         Row(
@@ -181,12 +208,12 @@ private fun PlainInfoChip(
             Icon(
                 imageVector = chip.icon,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurface,
+                tint = contentColor,
                 modifier = Modifier.size(iconSize),
             )
             Text(
                 text = chip.text,
-                color = MaterialTheme.colorScheme.onSurface,
+                color = contentColor,
                 style = textStyle,
                 textAlign = textAlign,
                 maxLines = 1,
@@ -196,7 +223,7 @@ private fun PlainInfoChip(
     } else {
         Text(
             text = chip.text,
-            color = MaterialTheme.colorScheme.onSurface,
+            color = contentColor,
             style = textStyle,
             textAlign = textAlign,
             maxLines = 1,

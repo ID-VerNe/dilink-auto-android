@@ -26,24 +26,32 @@ import kotlin.math.abs
  */
 class BatteryReportGate(
     private val heartbeatMs: Long = HEARTBEAT_MS,
-    private val changeDebounceMs: Long = CHANGE_DEBOUNCE_MS
+    private val changeDebounceMs: Long = CHANGE_DEBOUNCE_MS,
 ) {
     private var lastLevel: Int? = null
     private var lastCharging: Boolean? = null
+    private var lastThermalState: ThermalState = ThermalState.NORMAL
     private var lastSentAtMs: Long = 0L
 
-    fun shouldSend(level: Int, charging: Boolean, nowMs: Long): Boolean {
+    fun shouldSend(
+        level: Int,
+        charging: Boolean,
+        nowMs: Long,
+        temperatureC: Int? = null,
+    ): Boolean {
         val prevLevel = lastLevel
         val prevCharging = lastCharging
-        // 第一次采样：没有基准，直接发。
-        if (prevLevel == null || prevCharging == null) return true
-
         val elapsed = nowMs - lastSentAtMs
-        if (elapsed >= heartbeatMs) return true
-        if (level == prevLevel && charging == prevCharging) return false
-        if (charging != prevCharging) return true
-        if (abs(level - prevLevel) >= IMMEDIATE_DELTA_PERCENT) return true
-        return elapsed >= changeDebounceMs
+        return when {
+            // 第一次采样：没有基准，直接发。
+            prevLevel == null || prevCharging == null -> true
+            ThermalPolicy.evaluate(lastThermalState, temperatureC) != lastThermalState -> true
+            elapsed >= heartbeatMs -> true
+            level == prevLevel && charging == prevCharging -> false
+            charging != prevCharging -> true
+            abs(level - prevLevel) >= IMMEDIATE_DELTA_PERCENT -> true
+            else -> elapsed >= changeDebounceMs
+        }
     }
 
     /**
@@ -67,9 +75,15 @@ class BatteryReportGate(
     }
 
     /** 发送成功后记录本次值，作为下一轮节流的基准。 */
-    fun markSent(level: Int, charging: Boolean, nowMs: Long) {
+    fun markSent(
+        level: Int,
+        charging: Boolean,
+        nowMs: Long,
+        temperatureC: Int? = null,
+    ) {
         lastLevel = level
         lastCharging = charging
+        lastThermalState = ThermalPolicy.evaluate(lastThermalState, temperatureC)
         lastSentAtMs = nowMs
     }
 
@@ -84,9 +98,15 @@ class BatteryReportGate(
      *
      * @return true 表示已推进基准（帧确实入队）
      */
-    fun markSentIfEnqueued(level: Int, charging: Boolean, nowMs: Long, enqueued: Boolean): Boolean {
+    fun markSentIfEnqueued(
+        level: Int,
+        charging: Boolean,
+        nowMs: Long,
+        enqueued: Boolean,
+        temperatureC: Int? = null,
+    ): Boolean {
         if (!enqueued) return false
-        markSent(level, charging, nowMs)
+        markSent(level, charging, nowMs, temperatureC)
         return true
     }
 
@@ -94,6 +114,7 @@ class BatteryReportGate(
     fun reset() {
         lastLevel = null
         lastCharging = null
+        lastThermalState = ThermalState.NORMAL
         lastSentAtMs = 0L
     }
 

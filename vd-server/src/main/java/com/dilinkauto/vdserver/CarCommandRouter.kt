@@ -6,6 +6,7 @@ import com.dilinkauto.protocol.ControlMsg
 import com.dilinkauto.protocol.FrameCodec
 import com.dilinkauto.protocol.LaunchAppMessage
 import com.dilinkauto.protocol.RecentsParser
+import com.dilinkauto.protocol.ThermalState
 import com.dilinkauto.protocol.VdDeploy
 import com.dilinkauto.protocol.requireComponentName
 import com.dilinkauto.protocol.requirePackageName
@@ -77,6 +78,8 @@ internal class CarCommandRouter(
      * 去重后只在变化时回调；默认 no-op 保证既有单测构造不变。
      */
     private val onForegroundApp: (String?) -> Unit = {},
+    /** 车机下发手机温控档位（`ControlMsg.SET_THERMAL_STATE`），转发给编码管线做帧率/码率降载。 */
+    private val onThermalState: (ThermalState) -> Unit = {},
 ) {
     /** 注入的等待函数：生产用 [Thread.sleep]，单测可替换为假时钟统计模拟 sleep 时长。 */
     internal var sleepMs: (Long) -> Unit = { Thread.sleep(it) }
@@ -207,6 +210,8 @@ internal class CarCommandRouter(
                     PipeLog.log("TRIGGER_VOICE_ASSIST: debounced within ${VOICE_ASSIST_DEBOUNCE_MS}ms")
                 }
             }
+            ControlMsg.SET_THERMAL_STATE ->
+                onThermalState(f.payload.firstOrNull()?.let(ThermalState::fromWireCode) ?: ThermalState.NORMAL)
         }
     }
 
@@ -252,12 +257,6 @@ internal class CarCommandRouter(
             PipeLog.log("TRIGGER_VOICE_ASSIST: launched VOICE_COMMAND")
         }
     }
-
-    private fun isUnresolvedAmStart(output: String?): Boolean =
-        output.isNullOrBlank() ||
-            output.contains("Error:", ignoreCase = true) ||
-            output.contains("Unable to resolve", ignoreCase = true) ||
-            output.contains("No Activity found", ignoreCase = true)
 
     private fun openAppInfo(safePkg: String) {
         val s = execOut("cmd package resolve-activity --brief -a android.settings.APPLICATION_DETAILS_SETTINGS com.android.settings")?.trim()
@@ -960,18 +959,8 @@ internal class CarCommandRouter(
 
     internal companion object {
         /**
-         * 手机控制端包名，从跨模块常量派生（见 [AppTargets] 的说明：applicationId
-         * 变更时集中在这里改，不在各模块散落硬编码）。[moveTopApp] 用它跳过
-         * 把控制端自身搬进 VD —— 理由见那段的注释。[quickSwitch] 用它跳过
-         * 把「切换目标」选成控制端自身。
+         * 「铺满 VD」的轮询间隔（见 [fillLaunchedApp]）。
          */
-        private val SELF_PACKAGE = AppTargets.PHONE_MAIN_ACTIVITY.substringBefore('/')
-
-        /**
-         * 「铺满 VD」的轮询预算：8 × 300ms ≈ 2.4s，覆盖 am start 的异步落地
-         * （见 [fillLaunchedApp]）。
-         */
-        private const val FILL_RETRIES = 8
         private const val FILL_POLL_MS = 300L
 
         /**
@@ -979,18 +968,6 @@ internal class CarCommandRouter(
          * 300ms 与其它复查点同量级，不改变清理流程。
          */
         private const val TEARDOWN_PROBE_DELAY_MS = 300L
-
-        /**
-         * [recheckLayersAfterFill] 的等待：实车是 `am task resize` 之后约 1.6s 才
-         * 观察到 DTA 被踢出层树（issue #19），1.5s 会早于故障发生，取 1.8s 留余量。
-         */
-        private const val LAYER_RECHECK_DELAY_MS = 1_800L
-
-        /**
-         * issue #17：`am display move-stack` 是异步入队的，把 home 任务搬进 VD 后
-         * 等 400ms 再回读，避免读到迁移前的 display 段。
-         */
-        private const val HOME_TASK_VERIFY_MS = 400L
 
         /**
          * 阻塞控制命令（`LAUNCH_APP` / `APP_INFO`）有界队列上限：防止子进程挂起时
@@ -1001,21 +978,45 @@ internal class CarCommandRouter(
         /** 方向盘语音键防抖窗口：500ms 内重复帧丢弃，避免连续拉起多次语音助手。 */
         const val VOICE_ASSIST_DEBOUNCE_MS = 500L
         private const val VOICE_ASSIST_DEBOUNCE_NS = VOICE_ASSIST_DEBOUNCE_MS * 1_000_000L
-        private const val VOICE_COMMAND_CMD = "am start -a android.intent.action.VOICE_COMMAND"
-        private const val ASSIST_COMMAND_CMD = "am start -a android.intent.action.ASSIST"
 
         fun createBlockingCommandExecutor(
             queueCapacity: Int = BLOCKING_COMMAND_QUEUE_CAPACITY,
-        ): ExecutorService = ThreadPoolExecutor(
-            1,
-            1,
-            0L,
-            TimeUnit.MILLISECONDS,
-            ArrayBlockingQueue(queueCapacity),
-            ThreadFactory { runnable ->
-                Thread(runnable, "CarCmdWorker").apply { isDaemon = true }
-            },
-            ThreadPoolExecutor.AbortPolicy(),
-        )
+        ): ExecutorService = createCarCmdExecutor(queueCapacity)
     }
 }
+
+private fun createCarCmdExecutor(queueCapacity: Int): ExecutorService = ThreadPoolExecutor(
+    1,
+    1,
+    0L,
+    TimeUnit.MILLISECONDS,
+    ArrayBlockingQueue(queueCapacity),
+    ThreadFactory { runnable ->
+        Thread(runnable, "CarCmdWorker").apply { isDaemon = true }
+    },
+    ThreadPoolExecutor.AbortPolicy(),
+)
+
+/**
+ * 手机控制端包名，从跨模块常量派生（见 [AppTargets] 的说明：applicationId
+ * 变更时集中在这里改，不在各模块散落硬编码）。
+ */
+private val SELF_PACKAGE = AppTargets.PHONE_MAIN_ACTIVITY.substringBefore('/')
+
+/** 「铺满 VD」的轮询次数预算：8 × 300ms ≈ 2.4s，覆盖 am start 的异步落地。 */
+private const val FILL_RETRIES = 8
+
+/** 实车 `am task resize` 后等待层树稳定的延时（issue #19）。 */
+private const val LAYER_RECHECK_DELAY_MS = 1_800L
+
+/** 把 home 任务搬进 VD 后的回读等待时间（issue #17）。 */
+private const val HOME_TASK_VERIFY_MS = 400L
+
+private const val VOICE_COMMAND_CMD = "am start -a android.intent.action.VOICE_COMMAND"
+private const val ASSIST_COMMAND_CMD = "am start -a android.intent.action.ASSIST"
+
+private fun isUnresolvedAmStart(output: String?): Boolean =
+    output.isNullOrBlank() ||
+        output.contains("Error:", ignoreCase = true) ||
+        output.contains("Unable to resolve", ignoreCase = true) ||
+        output.contains("No Activity found", ignoreCase = true)

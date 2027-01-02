@@ -1,5 +1,6 @@
 package com.dilinkauto.vdserver
 
+import com.dilinkauto.protocol.ThermalState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -14,8 +15,8 @@ import org.junit.Test
  */
 class AdaptiveBitrateTest {
 
-    private fun slowWrite() = 20L * 1_000_000L   // 20ms > 15ms threshold
-    private fun fastWrite() = 5L * 1_000_000L    // 5ms
+    private fun slowWrite() = 20L * 1_000_000L // 20ms > 15ms threshold
+    private fun fastWrite() = 5L * 1_000_000L // 5ms
 
     @Test
     fun startsAtTheConfiguredCeiling() {
@@ -66,7 +67,7 @@ class AdaptiveBitrateTest {
     @Test
     fun recoveryRequiresTheFullCleanInterval() {
         val ab = AdaptiveBitrate(8_000_000)
-        ab.onFrameWritten(slowWrite())          // drop to 6 Mbps
+        ab.onFrameWritten(slowWrite()) // drop to 6 Mbps
         assertEquals(6_000_000, ab.currentBitrate)
 
         // One fast write arms the clean timer but must not recover yet.
@@ -77,8 +78,8 @@ class AdaptiveBitrateTest {
     @Test
     fun aSlowWriteResetsRecoveryProgress() {
         val ab = AdaptiveBitrate(8_000_000)
-        ab.onFrameWritten(fastWrite())          // arm clean timer
-        ab.onFrameWritten(slowWrite())          // drop; resets the timer
+        ab.onFrameWritten(fastWrite()) // arm clean timer
+        ab.onFrameWritten(slowWrite()) // drop; resets the timer
         assertEquals(6_000_000, ab.currentBitrate)
         // Recovery cannot start from a reset timer.
         assertFalse(ab.onFrameWritten(fastWrite()))
@@ -90,7 +91,7 @@ class AdaptiveBitrateTest {
         val ab = AdaptiveBitrate(
             ceiling = 8_000_000,
             slowWriteMillis = 15L,
-            cleanIntervalMillis = 0L   // every fast frame is a recovery opportunity
+            cleanIntervalMillis = 0L, // every fast frame is a recovery opportunity
         )
         // Must drop first — recovery only ever climbs back toward the ceiling.
         ab.onFrameWritten(slowWrite())
@@ -116,7 +117,7 @@ class AdaptiveBitrateTest {
         val ab = AdaptiveBitrate(
             ceiling = 8_000_000,
             slowWriteMillis = 15L,
-            cleanIntervalMillis = 30L
+            cleanIntervalMillis = 30L,
         )
         // 先触发一次降级：8M -> 6M
         ab.onFrameWritten(slowWrite())
@@ -133,5 +134,38 @@ class AdaptiveBitrateTest {
         // 紧接着的一帧（未满下一个清洁间隔）绝对不得连续爬升
         assertFalse("爬升后下一帧未满 cleanIntervalMillis 不得连续爬升", ab.onFrameWritten(fastWrite()))
         assertEquals(6_500_000, ab.currentBitrate)
+    }
+
+    @Test
+    fun thermalWarmCapsCeilingAt60PercentAndCriticalDropsToMinBitrate() {
+        val ab = AdaptiveBitrate(
+            ceiling = 8_000_000,
+            slowWriteMillis = 15L,
+            cleanIntervalMillis = 0L,
+        )
+        assertTrue(ab.setThermalState(ThermalState.WARM))
+        assertEquals(4_800_000, ab.effectiveCeiling)
+        assertEquals(4_800_000, ab.currentBitrate)
+        assertTrue(ab.needsSyncFrame)
+        ab.onBitrateApplied()
+
+        // 温控限幅期间即便连续快写也不得越过 60% 上限
+        repeat(20) {
+            ab.onFrameWritten(fastWrite())
+            assertTrue(ab.currentBitrate <= 4_800_000)
+        }
+
+        // 升级 CRITICAL 立即压到 MIN_BITRATE
+        assertTrue(ab.setThermalState(ThermalState.CRITICAL))
+        assertEquals(AdaptiveBitrate.MIN_BITRATE, ab.effectiveCeiling)
+        assertEquals(AdaptiveBitrate.MIN_BITRATE, ab.currentBitrate)
+        assertTrue(ab.needsSyncFrame)
+        ab.onBitrateApplied()
+
+        // 恢复 NORMAL 后放开上限，经清洁窗口平滑爬升回满载上限
+        assertFalse(ab.setThermalState(ThermalState.NORMAL))
+        assertEquals(8_000_000, ab.effectiveCeiling)
+        repeat(30) { ab.onFrameWritten(fastWrite()) }
+        assertEquals(8_000_000, ab.currentBitrate)
     }
 }

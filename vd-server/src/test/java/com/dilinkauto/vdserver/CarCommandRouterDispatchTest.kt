@@ -3,6 +3,7 @@ package com.dilinkauto.vdserver
 import com.dilinkauto.protocol.Channel
 import com.dilinkauto.protocol.ControlMsg
 import com.dilinkauto.protocol.FrameCodec
+import com.dilinkauto.protocol.ThermalState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -36,6 +37,7 @@ class CarCommandRouterDispatchTest {
         val execOuts = java.util.concurrent.CopyOnWriteArrayList<String>()
         val powers = java.util.concurrent.CopyOnWriteArrayList<Boolean>()
         val uninstallRequests = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val thermalStates = java.util.concurrent.CopyOnWriteArrayList<ThermalState>()
         val syncRequests = java.util.concurrent.atomic.AtomicInteger(0)
         val layerRepairs = java.util.concurrent.atomic.AtomicInteger(0)
         var displayId = 7
@@ -84,6 +86,7 @@ class CarCommandRouterDispatchTest {
             sdkInt = sdkInt,
             commandExecutor = commandExecutor,
             onRequestUninstall = { uninstallRequests += it },
+            onThermalState = { thermalStates += it },
         )
     }
 
@@ -294,7 +297,8 @@ Display #7 (activities from top to bottom):
         assertTrue(
             r.execOuts.any {
                 it.startsWith("am start --display 7 -a android.intent.action.MAIN") &&
-                    it.contains("android.intent.category.LAUNCHER 'com.foo.bar'") && !it.contains(" -n ")
+                    it.contains("android.intent.category.LAUNCHER 'com.foo.bar'") &&
+                    !it.contains(" -n ")
             },
         )
         r.router.shutdown()
@@ -1112,6 +1116,27 @@ Display #7 (activities from top to bottom):
         assertEquals(
             2,
             r.execOuts.count { it == "am start -a android.intent.action.VOICE_COMMAND" },
+        )
+    }
+
+    @Test
+    fun `set thermal state decodes 1-byte payload and falls back to NORMAL`() {
+        val r = Rig()
+        r.router.dispatch(control(ControlMsg.SET_THERMAL_STATE, byteArrayOf(ThermalState.WARM.wireCode)))
+        r.router.dispatch(control(ControlMsg.SET_THERMAL_STATE, byteArrayOf(ThermalState.CRITICAL.wireCode)))
+        r.router.dispatch(control(ControlMsg.SET_THERMAL_STATE, byteArrayOf(ThermalState.NORMAL.wireCode)))
+        r.router.dispatch(control(ControlMsg.SET_THERMAL_STATE, ByteArray(0)))
+        r.router.dispatch(control(ControlMsg.SET_THERMAL_STATE, byteArrayOf(0x7F)))
+
+        assertEquals(
+            listOf(
+                ThermalState.WARM,
+                ThermalState.CRITICAL,
+                ThermalState.NORMAL,
+                ThermalState.NORMAL,
+                ThermalState.NORMAL,
+            ),
+            r.thermalStates.toList(),
         )
     }
 }

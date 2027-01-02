@@ -1,5 +1,7 @@
 package com.dilinkauto.vdserver
 
+import com.dilinkauto.protocol.ThermalPolicy
+import com.dilinkauto.protocol.ThermalState
 import com.dilinkauto.protocol.VideoConfig
 
 /**
@@ -15,8 +17,8 @@ import com.dilinkauto.protocol.VideoConfig
  *    car is not draining. Drop to 75% (never below [MIN_BITRATE]) and request a
  *    sync frame so the new rate takes effect immediately.
  *  - **Recovery (slow):** after [cleanIntervalMillis] with no slow write, creep
- *    the rate back up by [RECOVERY_STEP] per interval, never above the ceiling
- *    the caller configured.
+ *    the rate back up by [RECOVERY_STEP] per interval, never above the effective
+ *    ceiling (configured ceiling capped by [ThermalState]).
  *
  * Pure and allocation-free on the hot path: [onFrameWritten] returns `true`
  * when it wants the caller to apply [currentBitrate].
@@ -26,14 +28,19 @@ internal class AdaptiveBitrate(
     /** A write slower than this many milliseconds counts as back-pressure. */
     private val slowWriteMillis: Long = 15L,
     /** Continuous clean time before the rate is allowed to climb again. */
-    private val cleanIntervalMillis: Long = 2000L
+    private val cleanIntervalMillis: Long = 2000L,
 ) {
-    private val ceiling = maxOf(MIN_BITRATE, ceiling)
+    private val configuredCeiling = maxOf(MIN_BITRATE, ceiling)
+    private var thermalState: ThermalState = ThermalState.NORMAL
+
+    /** 考虑温控限幅后的当前生效码率上限。 */
+    val effectiveCeiling: Int
+        get() = ThermalPolicy.bitrateCeiling(configuredCeiling, MIN_BITRATE, thermalState)
 
     // `this.` is required: a bare `ceiling` in a property initializer resolves to
     // the *constructor parameter* (which shadows the property), not the clamped
     // field above — without it a too-low configured ceiling would be used as-is.
-    var currentBitrate: Int = this.ceiling
+    var currentBitrate: Int = this.configuredCeiling
         private set
 
     /** Set when a drop happened, so the caller requests a sync frame once. */
@@ -41,6 +48,24 @@ internal class AdaptiveBitrate(
         private set
 
     private var cleanSinceNanos = 0L
+
+    /**
+     * 更新手机温控档位并同步收紧/放开码率上限。
+     *
+     * 若当前码率高于新上限，立即压低并置位 [needsSyncFrame] 返回 `true`；
+     * 恢复 [ThermalState.NORMAL] 时放开上限，由后续清洁窗口平滑爬升。
+     */
+    fun setThermalState(state: ThermalState): Boolean {
+        thermalState = state
+        val cap = effectiveCeiling
+        if (currentBitrate > cap) {
+            currentBitrate = cap
+            needsSyncFrame = true
+            cleanSinceNanos = 0L
+            return true
+        }
+        return false
+    }
 
     /**
      * Feed one frame-write duration.
@@ -67,7 +92,7 @@ internal class AdaptiveBitrate(
             (now - cleanSinceNanos) / 1_000_000L >= cleanIntervalMillis
         ) {
             cleanSinceNanos = now
-            val target = minOf(ceiling, currentBitrate + RECOVERY_STEP)
+            val target = minOf(effectiveCeiling, currentBitrate + RECOVERY_STEP)
             if (target > currentBitrate) {
                 currentBitrate = target
                 return true

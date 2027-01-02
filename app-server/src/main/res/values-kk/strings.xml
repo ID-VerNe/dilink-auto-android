@@ -281,5 +281,14 @@
     <!-- TOFU mTLS Pairing SAS -->
     <string name="pairing_sas_title">Телефонда жұптастыруды растаңыз</string>
     <string name="pairing_sas_hint">Осы 6 таңбалы код телефоныңыздағы кодпен сәйкес келетініне көз жеткізіңіз</string>
+
+    <!-- Phone thermal warning chip & banner -->
+    <string name="thermal_chip_warm_a11y">Телефон қызды, %1$d°C</string>
+    <string name="thermal_chip_critical_a11y">Телефон қатты қызды, %1$d°C</string>
+    <string name="thermal_banner_warm_title">Телефон қызды (%1$d°C) · Ағын сапасы төмендетілді</string>
+    <string name="thermal_banner_warm_tip">Телефонды күннен алыстатыңыз немесе зарядтауды кідіртіңіз</string>
+    <string name="thermal_banner_critical_title">Телефон қатты қызды (%1$d°C) · Ең төменгі ағын сапасы</string>
+    <string name="thermal_banner_critical_tip">Зарядтауды кідіртіп, телефонның суығанын күтіңіз</string>
+    <string name="thermal_banner_dismiss_desc">Қызу ескертуін жабу</string>
 </resources>
 

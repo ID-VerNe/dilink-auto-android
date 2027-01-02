@@ -315,5 +315,14 @@
     <!-- TOFU mTLS Pairing SAS -->
     <string name="pairing_sas_title">Confirm pairing on your phone</string>
     <string name="pairing_sas_hint">Verify this 6-digit code matches the dialog on your phone</string>
+
+    <!-- Phone thermal warning chip & banner -->
+    <string name="thermal_chip_warm_a11y">Phone warm, %1$d°C</string>
+    <string name="thermal_chip_critical_a11y">Phone overheating, %1$d°C</string>
+    <string name="thermal_banner_warm_title">Phone warm (%1$d°C) · Stream quality lowered</string>
+    <string name="thermal_banner_warm_tip">Move phone out of direct sun or pause charging</string>
+    <string name="thermal_banner_critical_title">Phone overheating (%1$d°C) · Minimum stream quality</string>
+    <string name="thermal_banner_critical_tip">Pause charging and let phone cool down</string>
+    <string name="thermal_banner_dismiss_desc">Dismiss thermal warning</string>
 </resources>
 
