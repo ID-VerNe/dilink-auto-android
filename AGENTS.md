@@ -85,25 +85,22 @@ python scripts/test_release_scripts.py -v
 .\gradlew.bat :protocol-core:test :app-desktop:test
 ```
 
-`.github/workflows/build.yml` 在 push 与 PR 上通过共享只读门禁 `.github/workflows/verify-reusable.yml` 并行运行五条校验并由 `ci-gate`（#405）汇总最终状态（PR 推送新提交会自动取消同一 PR 的旧运行，`push main` 不取消）：`script-lint`（`ruff` 与 `shellcheck`）、`lint`（`gradle/actions/wrapper-validation` 校验 `gradle-wrapper.jar` + 四模块 Android Lint `:app-client:lintDebug :app-server:lintDebug :vd-server:lintDebug :protocol:lintDebug` + 全 6 模块 Detekt + Spotless ktlint；`:app-client` 与 `:app-server` 已将 `UnusedResources` 设为 `error`（#465，`app-client/build.gradle.kts:126`、`app-server/build.gradle.kts:129`），`:app-server`/`:vd-server` 存量基线锁定，Detekt 基线按模块锁定，Spotless `ratchetFrom("origin/main")` 且 checkout `fetch-depth: 0`）、`build-and-test`（`gradle/actions/wrapper-validation` + 发版脚本 `unittest` + `:app-client:assembleDebug :app-client:testDebugUnitTest :vd-server:testDebugUnitTest :app-server:testDebugUnitTest :protocol-core:test :protocol:testDebugUnitTest`，`:vd-server` 承载 BuildRevisionNotInlinedTest，issue #178）、`script-tests`（#404，`bash scripts/lib/mock-adb/run-mock-test.sh --offline-only` + `python scripts/test_release_scripts.py -v`）、`test-desktop`（#444，`windows-latest` 执行 `gradle/actions/wrapper-validation` 与 `:app-desktop:test`）。`gradle/wrapper/gradle-wrapper.properties` 已配置 `distributionSha256Sum` 校验 `gradle-8.7-bin.zip`；所有 Android workflow 统一复用 `.github/actions/setup-android-gradle`（复用 runner 预装 Android SDK，Gradle 启用 caching/parallel，#410）。`.github/workflows/build-release.yml` 复用同一份 `.github/workflows/verify-reusable.yml` 作为发版前置阻塞 `verify` job（#406），保证任何未通过主 CI 的提交均无法进入 `build` / `publish`。PR 的「测试」段必须贴原始输出（不是「已通过」）。
+`.github/workflows/build.yml` 在 push 与 PR 上通过共享只读门禁 `.github/workflows/verify-reusable.yml` 并行运行五条校验并由 `ci-gate`（#405）汇总最终状态（PR 推送新提交会自动取消同一 PR 的旧运行，`push main` 不取消）：`script-lint`（`pre-commit run --all-files --show-diff-on-failure`，统一执行 `.pre-commit-config.yaml` 全部 6 个钩子：`check-yaml` / `check-json` / `end-of-file-fixer` / `detect-private-key` / `ruff-check` / `shellcheck`）、`lint`（`gradle/actions/wrapper-validation` 校验 `gradle-wrapper.jar` + 四模块 Android Lint `:app-client:lintDebug :app-server:lintDebug :vd-server:lintDebug :protocol:lintDebug` + 全 6 模块 Detekt + Spotless ktlint；`:app-client` 与 `:app-server` 已将 `UnusedResources` 设为 `error`（#465，`app-client/build.gradle.kts:126`、`app-server/build.gradle.kts:129`），`:app-server`/`:vd-server` 存量基线锁定，Detekt 基线按模块锁定，Spotless `ratchetFrom("origin/main")` 且 checkout `fetch-depth: 0`；失败时上传 `verify-lint-reports` 产物）、`build-and-test`（`gradle/actions/wrapper-validation` + 发版脚本 `unittest` + `:app-client:assembleDebug :app-client:testDebugUnitTest :vd-server:testDebugUnitTest :app-server:testDebugUnitTest :protocol-core:test :protocol:testDebugUnitTest`，`:vd-server` 承载 BuildRevisionNotInlinedTest，issue #178；失败时上传 `verify-android-test-reports` 产物）、`script-tests`（#404，`bash scripts/lib/mock-adb/run-mock-test.sh --offline-only` + `python scripts/test_release_scripts.py -v`）、`test-desktop`（#444，`windows-latest` 执行 `gradle/actions/wrapper-validation` 与 `:app-desktop:test`；失败时上传 `verify-desktop-test-reports` 产物）。`:app-client` 与 `:app-server` 的 Robolectric 4.11.1 单测运行在离线模式（`robolectric.offline=true` + `robolectric.dependency.dir`），通过 Gradle `robolectricSdk29` / `robolectricSdk33` / `robolectricSdk34` 配置解析并按 `gradle/verification-metadata.xml` SHA-256 校验 SDK 29 / SDK 33 / SDK 34（`compileSdk` 资源加载所需）的 `org.robolectric:android-all-instrumented` JAR，零运行期外网下载；若后续单测新增 `@Config(sdk = ...)` 目标版本，须同步补充对应的 `android-all-instrumented` 依赖坐标并更新 `gradle/verification-metadata.xml`。`gradle/wrapper/gradle-wrapper.properties` 已配置 `distributionSha256Sum` 校验 `gradle-8.7-bin.zip`；所有 Android workflow 统一复用 `.github/actions/setup-android-gradle`（复用 runner 预装 Android SDK，Gradle 启用 caching/parallel，#410）。`.github/workflows/build-release.yml` 在 `Build (Main)` 于 `main` 分支 `push` 校验通过后经 `workflow_run` 自动串联触发，先由只读 `eligibility` job（`scripts/check_release_paths.py`）对已验证的 `head_sha` 评估发版路径白名单再进入 `build` / `publish`（不再重复跑 `verify`）；手动 `workflow_dispatch` 仍保留阻塞式 `verify` job（复用 `.github/workflows/verify-reusable.yml`，#406），保证任何未通过主 CI 的提交均无法进入 `build` / `publish`。PR 的「测试」段必须贴原始输出（不是「已通过」）。
 
 ### 4.1 本地脚本门禁与 pre-commit（PowerShell）
 
-仓库根目录已提供固定版本的 `.pre-commit-config.yaml` 与 `ruff.toml`，与 CI 的 `script-lint` 口径一致。首次协作或新环境初始化时，在 PowerShell 中激活 `.vnev` 后安装钩子并运行本地检查：
+仓库根目录已提供固定版本的 `.pre-commit-config.yaml` 与 `ruff.toml`，CI 的 `script-lint` 直接执行 `pre-commit run --all-files --show-diff-on-failure`（覆盖 `check-yaml` / `check-json` / `end-of-file-fixer` / `detect-private-key` / `ruff-check` / `shellcheck`）。首次协作或新环境初始化时，在 PowerShell 中激活 `.vnev` 后安装钩子并运行本地检查：
 
 ```powershell
-# 1. 激活虚拟环境并安装工具
+# 1. 激活虚拟环境并安装固定版本 pre-commit
 .\.vnev\Scripts\Activate.ps1
-python -m pip install pre-commit ruff==0.17.8 shellcheck-py==0.12.0.1
+python -m pip install pre-commit==4.7.0
 
-# 2. 安装 Git pre-commit 钩子并全仓校验一次
+# 2. 安装 Git pre-commit 钩子
 pre-commit install
-pre-commit run --all-files
 
-# 3. 与 CI script-lint 对齐的本地单跑命令
-ruff check scripts/ debug-logs/
-$shFiles = @(Get-ChildItem -Path scripts -Recurse -Filter *.sh | ForEach-Object { $_.FullName }) + (Resolve-Path scripts\lib\mock-adb\adb).Path
-shellcheck -x -P SCRIPTDIR @shFiles
+# 3. 与 CI script-lint 完全对齐的单条本地校验命令
+pre-commit run --all-files --show-diff-on-failure
 ```
 
 ## 5. 现场取证
@@ -154,7 +151,7 @@ shellcheck -x -P SCRIPTDIR @shFiles
 | 正式签名证书 | `CN=DiLink Auto`，SHA-256 `84417b25a0ef960efcaa7e787c4779aa38ff1ffb265c345d95135a540e34f36a` |
 | keystore 位置 | 发布者本机 `%USERPROFILE%\.dilink-auto\dilink-auto-release.jks`；CI 走 `RELEASE_KEYSTORE_BASE64` secret 解码到 `$RUNNER_TEMP` |
 | 环境变量 | `RELEASE_KEYSTORE_PASSWORD` / `RELEASE_KEY_PASSWORD` 必需，`RELEASE_KEYSTORE_FILE` / `RELEASE_KEY_ALIAS` 可选 |
-| 触发条件 | `push main` 采用 Android 发版路径白名单（`app-client` / `app-server` / `vd-server` / `protocol` / `protocol-core` 的 `src/main/**`、`src/release/**`、`build.gradle.kts`、`proguard-rules.pro`，根 Gradle 文件与发版脚本；排除测试、debug 源码、`:app-desktop`、文档与基线）→ `Build (Release)` 自动构建并创建 `vYYYYMMDD-HHMM` tag + GitHub Release（含 `update.json`）；新增 Android 发版模块时需同步更新 `build-release.yml` 白名单；`workflow_dispatch` 可随时手动补发；历史 `vX.Y.Z-dev-N` → `Build (Pre-Release)` |
+| 触发条件 | `Build (Main)` 在 `push main` 校验成功后经 `workflow_run` 触发 `Build (Release)`，由只读 `eligibility` job（`scripts/check_release_paths.py`）对已验证的 `head_sha` 评估 Android 发版路径白名单（`app-client` / `app-server` / `vd-server` / `protocol` / `protocol-core` 的 `src/main/**`、`src/release/**`、`build.gradle.kts`、`proguard-rules.pro`，根 Gradle 文件与发版脚本；排除测试、debug 源码、`:app-desktop`、文档与基线），命中后跳过重复 `verify` 直接构建并创建 `vYYYYMMDD-HHMM` tag + GitHub Release（含 `update.json`）；新增 Android 发版模块时需同步更新 `scripts/check_release_paths.py` 白名单；`workflow_dispatch` 可随时手动补发（保留阻塞 `verify`）；历史 `vX.Y.Z-dev-N` → `Build (Pre-Release)` |
 | runner | 两条发布流水线都是 `ubuntu-latest`；本仓库**没有** self-hosted runner |
 
 ### 7.2 发布步骤（PowerShell）
@@ -177,7 +174,7 @@ gh workflow run build-release.yml -R ID-VerNe/dilink-auto-android --ref main
 - 正式签名上线后**旧包不能覆盖安装**，手机与车机都要先卸载。
 - `app-client` 的 `embedServerApk` 现在按客户端变体内嵌车机包（issue #37）：release 客户端内嵌正式签名车机包，debug 客户端内嵌 debug 包；`build-release.yml` 有证书摘要比对门禁，别把这条门禁删了。
 - `:vd-server:packageVdServerJar` 是 `vd-server.jar` 的单一打包来源（同时依赖 `:protocol:bundleLibRuntimeToJarDebug` 与 `:protocol-core:jar`，固定 ZipEntry 时间戳保证可复现），release-only 构建里否则会因找不到 protocol 的 debug `classes.jar` 而 D8 失败；`app-client:buildVdServer` 与 `app-server:buildVdServerJar` 只负责把该产物复制到各自 `src/main/assets/vd-server.jar`（app-server 挂在 `preBuild`，供无 Shizuku 时经 ADB stdin 暂存到手机，issue #470）。
-- `environment: release` 当前**没有**人工审批保护规则（`/environments` 返回 `total_count: 0`），但 `build-release.yml` 已拆分为 `verify → build → publish` 三段（#402 / #406）：先由只读阻塞 `verify` job（复用 `verify-reusable.yml` 全套五条门禁含 Gradle Wrapper 校验，不注入签名 secret）完成校验，再由 `build` job（无 `contents: write` 权限）解码 keystore、签名构建并校验证书指纹与 APK 版本号，最后由 `publish` job（挂载 `environment: release` 与 `contents: write`）发布 GitHub Release；`verify` 与 `build` 通过后会自动发版，别以为有人工审批闸门。
+- `environment: release` 当前**没有**人工审批保护规则（`/environments` 返回 `total_count: 0`），但 `build-release.yml` 已按只读前置门禁 → 只读签名构建 → 写权限发布分段（#402 / #406）：自动发版由 `Build (Main)` 在 `push main` 完整通过 `verify-reusable.yml` 后经 `workflow_run` 触发，先跑只读 `eligibility` job（无 `RELEASE_*` secret，校验 `head_sha` 变更是否命中发版白名单），手动 `workflow_dispatch` 则先跑阻塞 `verify` job（复用 `verify-reusable.yml`）；随后 `build` job（无 `contents: write` 权限、不挂载 `environment: release`）签出精确的已验证 `commit_sha`、解码 keystore、签名构建并校验证书指纹与 APK 版本号；最后 `publish` job（唯一挂载 `environment: release` 与 `contents: write`）以同一 `commit_sha` 作为 `target_commitish` 发布 GitHub Release。前置校验与 `build` 通过后会自动发版，别以为有人工审批闸门。
 - workflow 已改为 `push main` 触发、CI 现算版本（issue #390），不再用 tag 过滤器；`workflow_dispatch` 可手动补发。
 - `Leave fork network` 不可逆且无 API；本仓库 2026-11-01 实测脱离后 issues / PR / Release / secrets 均保留（只是 `parent` 变 `null`），但操作前仍建议导出备份。
 

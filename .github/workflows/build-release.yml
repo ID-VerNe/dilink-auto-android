@@ -8,48 +8,15 @@ name: Build (Release)
 # 思路对齐 abdm-rs 的 push-main 自动发版。
 #
 # 发布资产：DiLinkAuto-Phone.apk、DiLinkAuto-Car.apk、update.json（App 自更新用）。
-# 仅在 Android 发版模块源码/构建配置、根 Gradle 工具链或发版脚本变更时自动触发（白名单），
-# 排除测试、debug 源码、:app-desktop、文档与基线文件；新增 Android 发版模块时需同步更新下方 paths，
-# 或合并后通过 workflow_dispatch 手动补发。
+# 由 Build (Main) 在 main 分支 push 校验成功后经 workflow_run 自动串联触发，
+# 通过只读 eligibility job（scripts/check_release_paths.py）评估 Android 发版路径白名单，
+# 排除测试、debug 源码、:app-desktop、文档与基线文件；新增 Android 发版模块时需同步更新
+# scripts/check_release_paths.py，或合并后通过 workflow_dispatch 手动补发。
 on:
-  push:
+  workflow_run:
+    workflows: ["Build (Main)"]
+    types: [completed]
     branches: [main]
-    paths:
-      # Android 发版模块源码与构建配置（排除 src/test/**、src/debug/**、detekt/lint baseline 与 :app-desktop）
-      - 'app-client/src/main/**'
-      - 'app-client/src/release/**'
-      - 'app-client/build.gradle.kts'
-      - 'app-client/proguard-rules.pro'
-      - 'app-server/src/main/**'
-      - 'app-server/src/release/**'
-      - 'app-server/build.gradle.kts'
-      - 'app-server/proguard-rules.pro'
-      - 'vd-server/src/main/**'
-      - 'vd-server/src/release/**'
-      - 'vd-server/build.gradle.kts'
-      - 'vd-server/proguard-rules.pro'
-      - 'protocol/src/main/**'
-      - 'protocol/src/release/**'
-      - 'protocol/build.gradle.kts'
-      - 'protocol/proguard-rules.pro'
-      - 'protocol-core/src/main/**'
-      - 'protocol-core/src/release/**'
-      - 'protocol-core/build.gradle.kts'
-      - 'protocol-core/proguard-rules.pro'
-      # 根 Gradle 与工具链配置
-      - 'build.gradle.kts'
-      - 'settings.gradle.kts'
-      - 'gradle.properties'
-      - 'gradlew'
-      - 'gradle/**'
-      # 发版流水线与脚本
-      - '.github/workflows/build-release.yml'
-      - '.github/workflows/verify-reusable.yml'
-      - '.github/actions/setup-android-gradle/**'
-      - 'scripts/compute_release_version.py'
-      - 'scripts/verify_apk_version.py'
-      - 'scripts/release_notes.py'
-      - 'scripts/generate_update_manifest.py'
   workflow_dispatch:
 
 permissions:
@@ -60,23 +27,63 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # 阻塞式发布前置门禁：只读权限、不注入任何 RELEASE_* 签名 secret，
-  # 任一失败都会阻断后续 build/publish，避免坏包写入 update.json。
+  # 只读发版资格评估：仅在 Build (Main) 于 main 分支 push 成功完成后运行，
+  # 校验已验证提交（head_sha）的变更文件是否命中 Android 发版路径白名单；
+  # 不挂载 environment: release，也不注入任何 RELEASE_* 签名 secret（audit B-09/F-09）。
+  eligibility:
+    if: >-
+      github.event_name == 'workflow_run' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      should_release: ${{ steps.check.outputs.should_release }}
+      commit_sha: ${{ steps.check.outputs.commit_sha }}
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          fetch-depth: 2
+
+      - name: Evaluate Android release path allowlist
+        id: check
+        env:
+          COMMIT_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          python3 scripts/check_release_paths.py \
+            --commit "$COMMIT_SHA" \
+            --github-output "$GITHUB_OUTPUT"
+
+  # 阻塞式发布前置门禁：仅在手动 workflow_dispatch 时执行；
+  # workflow_run 已由 Build (Main) 在同一 head_sha 上完整跑通 verify-reusable.yml，不再重复执行。
+  # 只读权限、不注入任何 RELEASE_* 签名 secret，任一失败都会阻断后续 build/publish。
   verify:
+    if: github.event_name == 'workflow_dispatch'
     uses: ./.github/workflows/verify-reusable.yml
 
   build:
-    needs: verify
+    needs: [eligibility, verify]
+    if: >-
+      always() && (
+        (github.event_name == 'workflow_dispatch' && needs.verify.result == 'success') ||
+        (github.event_name == 'workflow_run' && needs.eligibility.result == 'success' && needs.eligibility.outputs.should_release == 'true')
+      )
     # 本仓库没有 self-hosted runner，必须走 ubuntu-latest。
     runs-on: ubuntu-latest
     timeout-minutes: 30
     outputs:
       version: ${{ steps.version.outputs.version }}
       tag: ${{ steps.version.outputs.tag }}
+      commit_sha: ${{ needs.eligibility.outputs.commit_sha || github.sha }}
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ needs.eligibility.outputs.commit_sha || github.sha }}
           fetch-depth: 0
           fetch-tags: true
 
@@ -223,7 +230,7 @@ jobs:
         uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3.1.1
         with:
           tag_name: ${{ needs.build.outputs.tag }}
-          target_commitish: ${{ github.sha }}
+          target_commitish: ${{ needs.build.outputs.commit_sha }}
           name: ${{ needs.build.outputs.tag }}
           body_path: dist/release-notes.md
           files: |

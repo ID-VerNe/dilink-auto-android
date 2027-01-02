@@ -121,6 +121,8 @@ tasks.register("packageVdServerJar") {
     val protocolJar = file("${rootDir}/protocol/build/intermediates/runtime_library_classes_jar/debug/classes.jar")
     val protocolCoreJar = file("${rootDir}/protocol-core/build/libs/protocol-core.jar")
     val d8Jar = file("${android.sdkDirectory}/build-tools/${android.buildToolsVersion}/lib/d8.jar")
+    val androidJar = file("${android.sdkDirectory}/platforms/android-${android.compileSdk}/android.jar")
+    val minApi = (android.defaultConfig.minSdk ?: 29).toString()
 
     // Kotlin stdlib + coroutines（vd-server 经 app_process 运行时需要）
     val kotlinLibs = project.configurations.detachedConfiguration(
@@ -132,6 +134,13 @@ tasks.register("packageVdServerJar") {
     outputs.upToDateWhen { false }
 
     doLast {
+        if (!androidJar.exists()) {
+            throw GradleException(
+                "android.jar not found at ${androidJar.absolutePath} — " +
+                    "install Android SDK platform android-${android.compileSdk} before running :vd-server:packageVdServerJar."
+            )
+        }
+
         val buildDir = vdsD8Dir.get().asFile
         buildDir.deleteRecursively()
         buildDir.mkdirs()
@@ -139,7 +148,11 @@ tasks.register("packageVdServerJar") {
         // DEX vd-server + protocol + protocol-core + kotlin stdlib
         val inputs = listOf(vdClassesJar.absolutePath, protocolJar.absolutePath, protocolCoreJar.absolutePath) +
             kotlinLibs.map { it.absolutePath }
-        val d8Args = (listOf("--output", buildDir.absolutePath) + inputs).toTypedArray()
+        val d8Args = (listOf(
+            "--min-api", minApi,
+            "--lib", androidJar.absolutePath,
+            "--output", buildDir.absolutePath
+        ) + inputs).toTypedArray()
 
         val d8ClassLoader = URLClassLoader(arrayOf(d8Jar.toURI().toURL()), javaClass.classLoader)
         try {
