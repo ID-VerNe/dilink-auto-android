@@ -1,9 +1,8 @@
 package com.dilinkauto.vdserver
 
 import java.io.File
-import java.nio.file.FileAlreadyExistsException
 import java.nio.file.Files
-import java.nio.file.attribute.PosixFilePermissions
+import java.nio.file.LinkOption
 
 /**
  * `screen_off_timeout` 原值的跨进程存档（默认 `/data/local/tmp/dilink-auto/screen-timeout.snapshot`）。
@@ -16,7 +15,7 @@ import java.nio.file.attribute.PosixFilePermissions
  * 下个会话也能恢复真实原值。
  *
  * 安全隔离：存档放在 shell（UID 2000）私有目录 [DEFAULT_DIR_PATH]（目录 `0700`、
- * 文件 `0600`），避免落到共享外部存储 `/sdcard` 被第三方应用篡改；[read] 仅接受
+ * 文件 `0600`、拒绝符号链接），避免落到共享外部存储 `/sdcard` 被第三方应用篡改；[read] 仅接受
  * 合法正整数并返回规范十进制串。
  *
  * 文件语义 = 「最近一次已知的用户原值」：每次会话开始都覆盖写入（读到哨兵时
@@ -33,59 +32,35 @@ import java.nio.file.attribute.PosixFilePermissions
 internal class TimeoutSnapshotFile(
     private val path: String = DEFAULT_PATH,
 ) {
-    /** 读取存档值；缺失 / 空 / 非正整数 / 读失败均返回 null，合法时返回规范整数串。 */
-    fun read(): String? = try {
-        File(path).takeIf { it.isFile }?.readText()?.trim()?.toLongOrNull()?.takeIf { it > 0L }?.toString()
-    } catch (_: Exception) {
-        null
-    }
+    /** 读取存档值；缺失 / 符号链接 / 非常规文件 / 空 / 非正整数 / 读失败均返回 null，合法时返回规范整数串。 */
+    fun read(): String? = runCatching {
+        val file = File(path)
+        val filePath = file.toPath()
+        if (!PrivateStateFiles.isRegularNonSymlink(filePath)) {
+            null
+        } else {
+            file.readText().trim().toLongOrNull()?.takeIf { it > 0L }?.toString()
+        }
+    }.getOrNull()
 
-    /** 覆盖写入存档值，并收紧目录（0700）与文件（0600）权限；写失败静默（退化为无存档）。 */
+    /** 覆盖写入存档值，强制目录（0700）与文件（0600）权限并拒绝符号链接；写失败静默（退化为无存档）。 */
     fun write(value: String) {
-        try {
+        runCatching {
             val file = File(path)
-            file.parentFile?.let { ensurePrivateDirectory(it) }
-            if (!file.exists()) {
-                try {
-                    Files.createFile(file.toPath(), PosixFilePermissions.asFileAttribute(FILE_PERMISSIONS))
-                } catch (_: FileAlreadyExistsException) {
-                    // 并发已创建，后续统一收紧权限并覆盖内容
-                } catch (_: UnsupportedOperationException) {
-                    file.createNewFile()
-                }
+            val filePath = file.toPath()
+            val parent = file.parentFile
+            val invalidParent = parent != null && !PrivateStateFiles.ensurePrivateDirectory(parent)
+            if (Files.isSymbolicLink(filePath) || invalidParent) {
+                return
             }
-            applyPermissions(file, isDirectory = false)
+            if (!Files.exists(filePath, LinkOption.NOFOLLOW_LINKS)) {
+                PrivateStateFiles.createPrivateFile(file)
+            }
+            if (Files.isSymbolicLink(filePath) || !Files.isRegularFile(filePath, LinkOption.NOFOLLOW_LINKS)) {
+                return
+            }
+            PrivateStateFiles.applyPermissions(file, isDirectory = false)
             file.writeText(value)
-        } catch (_: Exception) {
-        }
-    }
-
-    private fun ensurePrivateDirectory(dir: File) {
-        if (!dir.exists()) {
-            try {
-                Files.createDirectories(dir.toPath(), PosixFilePermissions.asFileAttribute(DIR_PERMISSIONS))
-            } catch (_: UnsupportedOperationException) {
-                dir.mkdirs()
-            }
-        }
-        applyPermissions(dir, isDirectory = true)
-    }
-
-    private fun applyPermissions(target: File, isDirectory: Boolean) {
-        try {
-            Files.setPosixFilePermissions(
-                target.toPath(),
-                if (isDirectory) DIR_PERMISSIONS else FILE_PERMISSIONS,
-            )
-        } catch (_: UnsupportedOperationException) {
-            target.setReadable(false, false)
-            target.setWritable(false, false)
-            target.setExecutable(false, false)
-            target.setReadable(true, true)
-            target.setWritable(true, true)
-            if (isDirectory) {
-                target.setExecutable(true, true)
-            }
         }
     }
 
@@ -93,7 +68,5 @@ internal class TimeoutSnapshotFile(
         /** shell 私有目录：避免落到共享外部存储 `/sdcard/DiLinkAuto`。 */
         const val DEFAULT_DIR_PATH = "/data/local/tmp/dilink-auto"
         const val DEFAULT_PATH = "$DEFAULT_DIR_PATH/${SessionScreenTimeout.SNAPSHOT_FILE_NAME}"
-        private val DIR_PERMISSIONS = PosixFilePermissions.fromString("rwx------")
-        private val FILE_PERMISSIONS = PosixFilePermissions.fromString("rw-------")
     }
 }

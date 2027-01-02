@@ -319,19 +319,16 @@ internal class AcSettingsProvider(
         }
         readFailures = 0
         val started = AcControlState.parseStartState(invokeGetInt(dev, "getAcStartState"))
-        var updated: Pair<Int, Boolean?>? = null
-        synchronized(stateLock) {
+        val (nextTemp, nextStarted) = synchronized(stateLock) {
             val cur = sink.value
             val nextTemp = if (cur != null && isUnconfirmedLocked(Control.TEMP)) cur.temperatureC else temp
             val nextStarted = if (cur != null && isUnconfirmedLocked(Control.POWER)) cur.started else started
             if (cur != null && cur.temperatureC == nextTemp && cur.started == nextStarted) return
             sink.value = (cur ?: AcUiState(temperatureC = nextTemp, started = nextStarted))
                 .copy(temperatureC = nextTemp, started = nextStarted)
-            updated = nextTemp to nextStarted
+            nextTemp to nextStarted
         }
-        updated?.let { (nextTemp, nextStarted) ->
-            log("chip read t=$nextTemp started=$nextStarted (idle)")
-        }
+        log("chip read t=$nextTemp started=$nextStarted (idle)")
     }
 
     // ---- 供单测直接等待收敛的内部挂起入口（复用同一期望状态队列与单写协程）----

@@ -10,7 +10,7 @@ import java.nio.file.attribute.PosixFilePermissions
 /**
  * Shell 私有状态文件的权限与符号链接校验辅助（目录 `0700`、文件 `0600`）。
  *
- * 统一服务于 [ProcessWatchdog]（PID/session 原子写与哨兵读取）及 [ImeSnapshotFile]，
+ * 统一服务于 [ProcessWatchdog]（PID/session 原子写与哨兵读取）、[ImeSnapshotFile] 及 [TimeoutSnapshotFile]，
  * 在非 POSIX 文件系统上自动退化为属主独占的 `File.setReadable`/`setWritable`/`setExecutable`。
  */
 internal object PrivateStateFiles {

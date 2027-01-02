@@ -154,7 +154,9 @@ internal class VirtualDisplayCreator(
         }
         // issue #153-PA / #244：rate<=0 守卫在 applyRefreshRateIfEnabled 内，未启用完全不碰 Builder。
         val rateApplied = applyRefreshRateIfEnabled(refreshRate, bld, bldClass, log = { log(it) })
-        val cfg = bldClass.getDeclaredMethod("build").apply { isAccessible = true }.invoke(bld)
+        val cfg = checkNotNull(bldClass.getDeclaredMethod("build").apply { isAccessible = true }.invoke(bld)) {
+            "VirtualDisplayConfig.Builder.build() 返回 null"
+        }
         return BuiltConfig(cfg, rateApplied)
     }
 
