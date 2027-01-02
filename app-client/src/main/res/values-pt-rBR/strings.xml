@@ -158,12 +158,14 @@
     <!-- Phone screen black mask (issue #338) -->
     <string name="notification_streaming_hidden">Transmissão · Tela do celular oculta (toque duas vezes para mostrar)</string>
     <string name="notification_streaming_shown">Transmitindo · Tela do celular visível (oculta após 30s de inatividade)</string>
+    <string name="notification_streaming_shown_manual">Transmitindo · Tela do celular visível (permanece visível até ocultar)</string>
     <string name="notification_action_show_screen">Mostrar tela do celular</string>
     <string name="notification_action_hide_screen">Ocultar tela do celular</string>
     <string name="phone_screen_visible_title">A tela do celular está visível</string>
     <string name="phone_screen_visible_desc">A transmissão está ativa. Ocultar cobre apenas esta tela; não encerra a sessão.</string>
     <string name="phone_screen_hide">Ocultar tela do celular</string>
     <string name="phone_screen_visible_hint">Oculta automaticamente após 30s de inatividade. Toque duas vezes na tela preta para mostrar novamente.</string>
+    <string name="phone_screen_visible_hint_manual">Permanece visível até você ocultar. Toque duas vezes na tela preta para mostrar novamente.</string>
     <string name="phone_screen_mask_hint">Tela do celular oculta · Toque duas vezes para mostrar</string>
     <string name="phone_screen_mask_reveal_a11y">Tela do celular oculta. Toque duas vezes para mostrar a tela do celular.</string>
 

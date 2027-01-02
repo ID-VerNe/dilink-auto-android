@@ -160,12 +160,14 @@
     <!-- Phone screen black mask (issue #338) -->
     <string name="notification_streaming_hidden">Translyatsiya · Telefon ekrani yashirilgan (ko‘rsatish uchun ikki marta bosing)</string>
     <string name="notification_streaming_shown">Uzatilmoqda · Telefon ekrani ko\'rinmoqda (30 s harakatsizlikdan so\'ng yashiriladi)</string>
+    <string name="notification_streaming_shown_manual">Uzatilmoqda · Telefon ekrani ko\'rinmoqda (qo\'lda yashirguncha ko\'rinib turadi)</string>
     <string name="notification_action_show_screen">Telefon ekranini ko‘rsatish</string>
     <string name="notification_action_hide_screen">Telefon ekranini yashirish</string>
     <string name="phone_screen_visible_title">Telefon ekrani ko‘rinadi</string>
     <string name="phone_screen_visible_desc">Translyatsiya faol. Yashirish faqat shu ekranni qoplaydi, seansni tugatmaydi.</string>
     <string name="phone_screen_hide">Telefon ekranini yashirish</string>
     <string name="phone_screen_visible_hint">30 s harakatsizlikdan so\'ng avtomatik yashiriladi. Qayta ko\'rsatish uchun qora ekranga ikki marta bosing.</string>
+    <string name="phone_screen_visible_hint_manual">Qo\'lda yashirguncha ko\'rinib turadi. Qayta ko\'rsatish uchun qora ekranga ikki marta bosing.</string>
     <string name="phone_screen_mask_hint">Telefon ekrani yashirilgan · Ko‘rsatish uchun ikki marta bosing</string>
     <string name="phone_screen_mask_reveal_a11y">Telefon ekrani yashirilgan. Telefon ekranini ko‘rsatish uchun ikki marta bosing.</string>
 

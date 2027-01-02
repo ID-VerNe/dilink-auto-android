@@ -7,12 +7,16 @@ import androidx.compose.ui.graphics.Color
 private const val AMBER_CARD_BG_HEX = 0xFF2A1F12
 private const val AMBER_ACCENT_HEX = 0xFFFFA726
 private const val AMBER_BORDER_HEX = 0x4DFFA726
+private const val AMBER_CONTROL_BORDER_HEX = 0xFF9A681C
+private const val AMBER_PROGRESS_FILL_HEX = 0xFFFFD54F
 private const val MUTED_SUBTITLE_HEX = 0xFFB0BEC5
 
 internal object ReadinessColors {
     val CardBackground = Color(AMBER_CARD_BG_HEX)
     val AmberAccent = Color(AMBER_ACCENT_HEX)
     val AmberBorder = Color(AMBER_BORDER_HEX)
+    val AmberControlBorder = Color(AMBER_CONTROL_BORDER_HEX)
+    val AmberProgressFill = Color(AMBER_PROGRESS_FILL_HEX)
     val MutedSubtitle = Color(MUTED_SUBTITLE_HEX)
 }
 

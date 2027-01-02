@@ -216,27 +216,32 @@ class ConnectionService : Service() {
                 serviceClass = ConnectionService::class.java,
                 action = ACTION_STOP,
             ),
-            // issue #338：随遮罩状态切换「Show / Hide phone screen」；点击直接打开
-            // MainActivity（用户触发的通知 PendingIntent，可绕过 Android 14 后台启动限制）。
+            // issue #338：仅在 STREAMING 状态展示「Show / Hide phone screen」动作；
+            // WAITING / CONNECTED 阶段省略无效按钮，避免点击无响应。
             extraActions = listOf({ ctx ->
-                val hidden = phoneScreenHidden.value
-                ForegroundNotifier.activityAction(
-                    iconRes = android.R.drawable.ic_menu_view,
-                    label = ctx.getString(
-                        if (hidden) {
-                            R.string.notification_action_show_screen
+                if (_serviceState.value != State.STREAMING) {
+                    null
+                } else {
+                    val hidden = phoneScreenHidden.value
+                    ForegroundNotifier.activityAction(
+                        iconRes = android.R.drawable.ic_menu_view,
+                        label = ctx.getString(
+                            if (hidden) {
+                                R.string.notification_action_show_screen
+                            } else {
+                                R.string.notification_action_hide_screen
+                            },
+                        ),
+                        activityClass = MainActivity::class.java,
+                        action = if (hidden) {
+                            MainActivity.ACTION_SHOW_PHONE_SCREEN
                         } else {
-                            R.string.notification_action_hide_screen
+                            MainActivity.ACTION_HIDE_PHONE_SCREEN
                         },
-                    ),
-                    activityClass = MainActivity::class.java,
-                    action = if (hidden) {
-                        MainActivity.ACTION_SHOW_PHONE_SCREEN
-                    } else {
-                        MainActivity.ACTION_HIDE_PHONE_SCREEN
-                    },
-                )(ctx)
+                    )(ctx)
+                }
             }),
+            contentIntent = ForegroundNotifier.activityContentIntent(MainActivity::class.java),
         )
     }
 
@@ -1747,13 +1752,7 @@ class ConnectionService : Service() {
             if (_serviceState.value == State.STREAMING) sendPhoneScreenState(hidden)
         }
         if (_serviceState.value == State.STREAMING) {
-            updateNotification(
-                if (hidden) {
-                    R.string.notification_streaming_hidden
-                } else {
-                    R.string.notification_streaming_shown
-                },
-            )
+            updateNotification(streamingNotificationMessageRes(hidden, _phoneScreenRevealState.value))
         }
     }
 
@@ -1791,6 +1790,12 @@ class ConnectionService : Service() {
         phoneScreenRevealJob = null
         phoneScreenRevealPolicy.holdVisible()
         publishPhoneScreenRevealState()
+        updateNotification(
+            streamingNotificationMessageRes(
+                phoneScreenHidden = false,
+                revealState = _phoneScreenRevealState.value,
+            ),
+        )
         FileLog.i(TAG, "Phone screen auto-hide paused for current reveal")
     }
 
@@ -1809,6 +1814,14 @@ class ConnectionService : Service() {
             schedulePhoneScreenRevealAutoHide()
         } else {
             publishPhoneScreenRevealState()
+        }
+        if (_serviceState.value == State.STREAMING && !_phoneScreenHidden.value) {
+            updateNotification(
+                streamingNotificationMessageRes(
+                    phoneScreenHidden = false,
+                    revealState = _phoneScreenRevealState.value,
+                ),
+            )
         }
     }
 

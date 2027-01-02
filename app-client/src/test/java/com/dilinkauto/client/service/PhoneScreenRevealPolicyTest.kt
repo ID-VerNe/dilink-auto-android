@@ -1,5 +1,6 @@
 package com.dilinkauto.client.service
 
+import com.dilinkauto.client.R
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -126,5 +127,50 @@ class PhoneScreenRevealPolicyTest {
         policy.onPhoneReveal(nowMs = 200_000L, autoHideEnabled = true)
         assertEquals(230_000L, policy.autoHideDeadlineMs())
         assertTrue(policy.shouldAutoHide(230_000L))
+    }
+
+    @Test
+    fun `streamingNotificationMessageRes selects copy matching hidden, countdown, paused, disabled, and car reveal`() {
+        val countdownState = PhoneScreenRevealState(
+            autoHideEnabled = true,
+            heldVisible = false,
+            autoHideDeadlineElapsedMs = 31_000L,
+        )
+        val pausedState = PhoneScreenRevealState(
+            autoHideEnabled = true,
+            heldVisible = true,
+            autoHideDeadlineElapsedMs = null,
+        )
+        val disabledState = PhoneScreenRevealState(
+            autoHideEnabled = false,
+            heldVisible = false,
+            autoHideDeadlineElapsedMs = null,
+        )
+        val carRevealState = PhoneScreenRevealState(
+            autoHideEnabled = true,
+            heldVisible = false,
+            autoHideDeadlineElapsedMs = null,
+        )
+
+        assertEquals(
+            R.string.notification_streaming_hidden,
+            streamingNotificationMessageRes(phoneScreenHidden = true, revealState = countdownState),
+        )
+        assertEquals(
+            R.string.notification_streaming_shown,
+            streamingNotificationMessageRes(phoneScreenHidden = false, revealState = countdownState),
+        )
+        assertEquals(
+            R.string.notification_streaming_shown_manual,
+            streamingNotificationMessageRes(phoneScreenHidden = false, revealState = pausedState),
+        )
+        assertEquals(
+            R.string.notification_streaming_shown_manual,
+            streamingNotificationMessageRes(phoneScreenHidden = false, revealState = disabledState),
+        )
+        assertEquals(
+            R.string.notification_streaming_shown_manual,
+            streamingNotificationMessageRes(phoneScreenHidden = false, revealState = carRevealState),
+        )
     }
 }
