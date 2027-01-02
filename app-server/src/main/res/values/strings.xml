@@ -145,6 +145,7 @@
     <string name="status_no_wireless_adb">Could not reach your phone wirelessly — check Wi-Fi and wireless debugging</string>
     <string name="status_no_phone_ip">Could not find your phone on Wi-Fi — check hotspot or enter IP manually</string>
     <string name="status_blank_host">Enter a phone address first</string>
+    <string name="status_invalid_host">Enter a valid IP address or host</string>
     <string name="status_bad_port">Port must be 1–65535</string>
     <string name="status_manual_connect_failed">Failed to connect to %1$s</string>
     <string name="status_connect_cancelled">Connection cancelled</string>
@@ -289,7 +290,21 @@
     <string name="dock_position_right">Right</string>
 
     <!-- Live navigation card & split-screen dashboard -->
-    <string name="nav_card_icon_desc">Navigation maneuver</string>
+    <string name="nav_maneuver_straight">Go straight</string>
+    <string name="nav_maneuver_turn_left">Turn left</string>
+    <string name="nav_maneuver_turn_right">Turn right</string>
+    <string name="nav_maneuver_slight_left">Slight left</string>
+    <string name="nav_maneuver_slight_right">Slight right</string>
+    <string name="nav_maneuver_sharp_left">Sharp left</string>
+    <string name="nav_maneuver_sharp_right">Sharp right</string>
+    <string name="nav_maneuver_uturn">Make a U-turn</string>
+    <string name="nav_maneuver_roundabout">Enter roundabout</string>
+    <string name="nav_maneuver_arrive">Arrive at destination</string>
+    <string name="nav_maneuver_merge">Merge</string>
+    <string name="nav_maneuver_exit">Take exit</string>
+    <string name="nav_maneuver_keep_left">Keep left</string>
+    <string name="nav_maneuver_keep_right">Keep right</string>
+    <string name="nav_maneuver_unknown">Navigation maneuver</string>
     <string name="nav_card_active_fallback">Navigation active</string>
     <string name="dashboard_title">Dashboard</string>
     <string name="dashboard_split_button">Split</string>

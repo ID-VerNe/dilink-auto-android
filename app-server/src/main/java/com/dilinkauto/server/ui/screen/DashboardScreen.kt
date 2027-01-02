@@ -45,6 +45,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.dilinkauto.protocol.AppInfo
@@ -55,18 +56,54 @@ import com.dilinkauto.server.ServerApp
 import com.dilinkauto.server.service.CarConnectionService
 import com.dilinkauto.server.ui.AccessibleSurfaceButton
 import com.dilinkauto.server.ui.SectionHeading
+import com.dilinkauto.server.ui.adaptiveMinHeight
 import com.dilinkauto.server.ui.nav.DockAppShortcut
 import com.dilinkauto.server.ui.nav.NavBarLayout
 import com.dilinkauto.server.ui.theme.carColors
 
-/** 仪表盘分屏主画面宽度占比（约 62%）。 */
+/** 仪表盘分屏主画面宽度占比（参考权重）。 */
 internal const val DASHBOARD_MIRROR_WEIGHT = 0.62f
 
-/** 仪表盘分屏右侧伴随栏宽度占比（约 38%）。 */
+/** 仪表盘分屏右侧伴随栏宽度占比（参考权重，实际受最小/最大 dp 预算夹紧）。 */
 internal const val DASHBOARD_COMPANION_WEIGHT = 0.38f
+
+/** 伴随栏最小宽度（dp）：保证 8dp 外边距 + 10dp 卡片内边距后仍有 156dp，完整容纳三枚 48dp 媒体键与 2x2 快捷磁贴。 */
+internal const val DASHBOARD_COMPANION_MIN_WIDTH_DP = 192f
+
+/** 伴随栏最大宽度（dp）：宽屏车机上限制右侧伴随栏扩张，为主镜像画面留出充足视野。 */
+internal const val DASHBOARD_COMPANION_MAX_WIDTH_DP = 240f
+
+/** 伴随栏外层水平内边距（dp）。 */
+internal const val DASHBOARD_COMPANION_HORIZONTAL_PADDING_DP = 8
+
+/** 伴随栏卡片内边距（dp）。 */
+internal const val DASHBOARD_CARD_PADDING_DP = 10
+
+/** 快捷磁贴网格每行列数（2x2 布局）。 */
+internal const val DASHBOARD_SHORTCUT_GRID_COLUMNS = 2
+
+/** 快捷磁贴网格间距（dp）。 */
+internal const val DASHBOARD_SHORTCUT_GRID_SPACING_DP = 8
 
 /** 仪表盘快捷启动应用上限。 */
 internal const val DASHBOARD_MAX_SHORTCUTS = 4
+
+/**
+ * 计算分屏伴随栏宽度（dp）：按 38% 参考比例计算并夹紧至 `[192dp, 240dp]`，
+ * 在 1280x800@2.4（457.5dp 内容区）下保底 192dp，宽屏下上限 240dp。
+ */
+internal fun computeDashboardCompanionWidthDp(totalWidthDp: Float): Float {
+    val target = totalWidthDp * DASHBOARD_COMPANION_WEIGHT
+    return target.coerceIn(DASHBOARD_COMPANION_MIN_WIDTH_DP, DASHBOARD_COMPANION_MAX_WIDTH_DP)
+}
+
+/** 计算给定伴随栏宽度下的单枚 2x2 快捷磁贴可用宽度（dp）。 */
+internal fun computeDashboardShortcutTileWidthDp(companionWidthDp: Float): Float {
+    val cardInnerWidth = companionWidthDp -
+        (DASHBOARD_COMPANION_HORIZONTAL_PADDING_DP * 2) -
+        (DASHBOARD_CARD_PADDING_DP * 2)
+    return (cardInnerWidth - DASHBOARD_SHORTCUT_GRID_SPACING_DP) / DASHBOARD_SHORTCUT_GRID_COLUMNS
+}
 
 /**
  * 竖屏视口自动退回：分屏仪表盘仅在横屏生效，竖屏时 [Screen.DASHBOARD] 回落为 [Screen.APP]。
@@ -149,7 +186,7 @@ internal fun DashboardCompanionColumn(
             modifier = Modifier
                 .fillMaxHeight()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .padding(horizontal = DASHBOARD_COMPANION_HORIZONTAL_PADDING_DP.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             DashboardCompanionHeader(onExitDashboard = onExitDashboard)
@@ -237,7 +274,7 @@ private fun DashboardMediaCardHost(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = BorderStroke(1.dp, MaterialTheme.carColors.outlineBorder),
     ) {
-        Column(modifier = Modifier.padding(12.dp)) {
+        Column(modifier = Modifier.padding(DASHBOARD_CARD_PADDING_DP.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     modifier = Modifier
@@ -338,59 +375,66 @@ private fun DashboardShortcutsCard(
         border = BorderStroke(1.dp, MaterialTheme.carColors.outlineBorder),
     ) {
         Column(
-            modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.padding(DASHBOARD_CARD_PADDING_DP.dp),
+            verticalArrangement = Arrangement.spacedBy(DASHBOARD_SHORTCUT_GRID_SPACING_DP.dp),
         ) {
             SectionHeading(
                 text = stringResource(R.string.dashboard_shortcuts_title),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.labelLarge,
             )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                shortcuts.forEach { shortcut ->
-                    val bitmap = remember(preparedVersion, shortcut.packageName) {
-                        ServerApp.iconCache.getPrepared(shortcut.packageName)
-                    }
-                    AccessibleSurfaceButton(
-                        onClick = { onLaunchApp(shortcut.packageName) },
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 56.dp),
-                        shape = RoundedCornerShape(10.dp),
-                        color = MaterialTheme.carColors.cardElevated,
-                    ) {
-                        Column(
+            shortcuts.chunked(DASHBOARD_SHORTCUT_GRID_COLUMNS).forEach { rowItems ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(DASHBOARD_SHORTCUT_GRID_SPACING_DP.dp),
+                ) {
+                    rowItems.forEach { shortcut ->
+                        val bitmap = remember(preparedVersion, shortcut.packageName) {
+                            ServerApp.iconCache.getPrepared(shortcut.packageName)
+                        }
+                        AccessibleSurfaceButton(
+                            onClick = { onLaunchApp(shortcut.packageName) },
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 4.dp, vertical = 6.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                                .weight(1f)
+                                .adaptiveMinHeight(56.dp),
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.carColors.cardElevated,
+                            border = BorderStroke(1.dp, MaterialTheme.carColors.outlineBorder),
                         ) {
-                            if (bitmap != null) {
-                                Image(
-                                    bitmap = bitmap,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(28.dp),
-                                )
-                            } else {
-                                Icon(
-                                    imageVector = Icons.Default.Apps,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(28.dp),
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 6.dp, vertical = 6.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                if (bitmap != null) {
+                                    Image(
+                                        bitmap = bitmap,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(28.dp),
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.Default.Apps,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(28.dp),
+                                    )
+                                }
+                                Text(
+                                    text = shortcut.appName,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    textAlign = TextAlign.Center,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                             }
-                            Text(
-                                text = shortcut.appName,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
                         }
+                    }
+                    if (rowItems.size < DASHBOARD_SHORTCUT_GRID_COLUMNS) {
+                        Spacer(Modifier.weight(1f))
                     }
                 }
             }
