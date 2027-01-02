@@ -15,6 +15,7 @@
     <string name="notification_waiting">Waiting for car connection…</string>
     <string name="notification_streaming_hidden">Streaming · Phone screen hidden (double-tap to show)</string>
     <string name="notification_streaming_shown">Streaming · Phone screen visible (auto-hides after 30s of inactivity)</string>
+    <string name="notification_streaming_shown_manual">Streaming · Phone screen visible (stays visible until hidden)</string>
     <string name="accessibility_description">DiLink Auto uses accessibility to forward touch events from the car display to your phone.</string>
 
     <!-- Main Screen -->
@@ -166,6 +167,7 @@
     <string name="phone_screen_auto_hide_disabled">Auto-hide is off in Settings</string>
     <string name="phone_screen_auto_hide_reset_hint">Touch resets timer</string>
     <string name="phone_screen_visible_hint">Automatically re-hides after 30s of inactivity. Double-tap the black screen to show it again.</string>
+    <string name="phone_screen_visible_hint_manual">Stays visible until you hide it. Double-tap the black screen to show it again.</string>
     <string name="phone_screen_mask_hint">Phone screen hidden · Double-tap to show</string>
     <string name="phone_screen_mask_reveal_a11y">Phone screen hidden. Double-tap to show the phone screen.</string>
 

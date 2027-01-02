@@ -22,6 +22,15 @@ class ClientThemeContrastTest {
             "UPDATE_RED_BTN on UPDATE_RED_BG" to (UPDATE_RED_BTN.toArgb() to UPDATE_RED_BG.toArgb()),
             "outline on background" to (UiPalette.OUTLINE to UiPalette.BACKGROUND),
             "MASK_HINT on pure black" to (UiPalette.MASK_HINT to PURE_BLACK_ARGB),
+            "ReadinessColors.AmberControlBorder on CardBackground" to (
+                ReadinessColors.AmberControlBorder.toArgb() to ReadinessColors.CardBackground.toArgb()
+                ),
+            "ReadinessColors.AmberProgressFill on AmberControlBorder" to (
+                ReadinessColors.AmberProgressFill.toArgb() to ReadinessColors.AmberControlBorder.toArgb()
+                ),
+            "ReadinessColors.AmberProgressFill on CardBackground" to (
+                ReadinessColors.AmberProgressFill.toArgb() to ReadinessColors.CardBackground.toArgb()
+                ),
         )
 
         for ((name, pair) in pairs) {

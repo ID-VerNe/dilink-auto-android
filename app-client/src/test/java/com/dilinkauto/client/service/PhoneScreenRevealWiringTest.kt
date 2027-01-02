@@ -80,4 +80,34 @@ class PhoneScreenRevealWiringTest {
                 mainActivitySource.contains("MaskedUnderlyingLayer(masked = masked)"),
         )
     }
+
+    @Test
+    fun `notification wires contentIntent, streaming-gated toggle action, and synced manual copy refreshes`() {
+        val notifierBlock = source.substringAfter("private val notifier:")
+            .substringBefore("override fun onBind(")
+        assertTrue(
+            "ConnectionService 通知必须挂载 MainActivity 的 contentIntent",
+            notifierBlock.contains(
+                "contentIntent = ForegroundNotifier.activityContentIntent(MainActivity::class.java)",
+            ),
+        )
+        assertTrue(
+            "ConnectionService 通知动作必须在非 STREAMING 状态返回 null",
+            notifierBlock.contains("_serviceState.value != State.STREAMING"),
+        )
+
+        val holdFn = source.substringAfter("private fun holdPhoneScreenVisibleInternal()")
+            .substringBefore("private fun onPhoneScreenAutoHidePrefChanged(")
+        assertTrue(
+            "holdPhoneScreenVisibleInternal 必须同步刷新前台通知文案",
+            holdFn.contains("updateNotification(") && holdFn.contains("streamingNotificationMessageRes("),
+        )
+
+        val prefFn = source.substringAfter("private fun onPhoneScreenAutoHidePrefChanged(")
+            .substringBefore("private fun launchPhoneScreenRevealAutoHideTimer(")
+        assertTrue(
+            "onPhoneScreenAutoHidePrefChanged 必须同步刷新前台通知文案",
+            prefFn.contains("updateNotification(") && prefFn.contains("streamingNotificationMessageRes("),
+        )
+    }
 }

@@ -21,4 +21,12 @@ class SessionStateTest {
         assertEquals(SessionState.STREAMING, state)
         assertTrue(state.isRunning)
     }
+
+    @Test
+    fun `shouldKeepScreenOn is true only during streaming`() {
+        assertFalse(shouldKeepScreenOn(SessionState.IDLE))
+        assertFalse(shouldKeepScreenOn(SessionState.WAITING))
+        assertFalse(shouldKeepScreenOn(SessionState.CONNECTED))
+        assertTrue(shouldKeepScreenOn(SessionState.STREAMING))
+    }
 }

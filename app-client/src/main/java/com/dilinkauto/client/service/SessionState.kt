@@ -10,7 +10,8 @@ enum class SessionState {
     IDLE,
     WAITING,
     CONNECTED,
-    STREAMING;
+    STREAMING,
+    ;
 
     val isRunning: Boolean
         get() = this != IDLE
@@ -22,3 +23,9 @@ enum class SessionState {
  */
 fun shouldShowPhoneScreenMask(state: SessionState, phoneScreenHidden: Boolean): Boolean =
     state == SessionState.STREAMING && phoneScreenHidden
+
+/**
+ * 仅在 STREAMING 期间保持屏幕常亮，避免 IDLE / WAITING / CONNECTED 阶段无谓耗电。
+ */
+fun shouldKeepScreenOn(state: SessionState): Boolean =
+    state == SessionState.STREAMING

@@ -24,6 +24,7 @@ import androidx.core.app.NotificationCompat
  * optional actions, title/text sources) stay as constructor parameters rather
  * than being guessed from a Service subclass.
  */
+@Suppress("LongParameterList")
 class ForegroundNotifier(
     context: Context,
     /** Must already be created via NotificationManager, or notify() is a no-op. */
@@ -41,11 +42,17 @@ class ForegroundNotifier(
     private val extraAction: ((Context) -> NotificationCompat.Action)? = null,
     /**
      * Additional dynamic actions (issue #338 phone screen show/hide toggle).
-     * Evaluated on every [buildNotification] so labels/intents can follow state.
+     * Evaluated on every [buildNotification] so labels/intents can follow state;
+     * returning `null` omits the action for the current state.
      */
-    private val extraActions: List<(Context) -> NotificationCompat.Action> = emptyList(),
+    private val extraActions: List<(Context) -> NotificationCompat.Action?> = emptyList(),
+    /**
+     * Optional PendingIntent fired when tapping the notification body.
+     * The phone passes a MainActivity launch intent; the car omits it.
+     */
+    private val contentIntent: ((Context) -> PendingIntent?)? = null,
     /** Auto-release after this long, so a leaked lock cannot pin the CPU forever. */
-    private val wakeLockTimeoutMs: Long = 4 * 60 * 60 * 1000L
+    private val wakeLockTimeoutMs: Long = 4 * 60 * 60 * 1000L,
 ) {
     private val appContext = context.applicationContext
 
@@ -79,8 +86,9 @@ class ForegroundNotifier(
             .setSmallIcon(android.R.drawable.ic_menu_share)
             .setOngoing(true)
             .apply {
+                contentIntent?.invoke(appContext)?.let { setContentIntent(it) }
                 extraAction?.let { addAction(it(appContext)) }
-                extraActions.forEach { addAction(it(appContext)) }
+                extraActions.forEach { builder -> builder(appContext)?.let { addAction(it) } }
             }
             .build()
 
@@ -106,12 +114,13 @@ class ForegroundNotifier(
             iconRes: Int,
             label: String,
             serviceClass: Class<out Service>,
-            action: String
+            action: String,
         ): (Context) -> NotificationCompat.Action = { ctx ->
             val pi = PendingIntent.getService(
-                ctx, 0,
+                ctx,
+                0,
                 Intent(ctx, serviceClass).apply { this.action = action },
-                PendingIntent.FLAG_IMMUTABLE
+                PendingIntent.FLAG_IMMUTABLE,
             )
             NotificationCompat.Action.Builder(iconRes, label, pi).build()
         }
@@ -126,17 +135,39 @@ class ForegroundNotifier(
             iconRes: Int,
             label: String,
             activityClass: Class<out Activity>,
-            action: String
+            action: String,
         ): (Context) -> NotificationCompat.Action = { ctx ->
             val intent = Intent(ctx, activityClass).apply {
                 this.action = action
                 addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
             }
             val pi = PendingIntent.getActivity(
-                ctx, 1, intent,
-                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+                ctx,
+                1,
+                intent,
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
             NotificationCompat.Action.Builder(iconRes, label, pi).build()
         }
+
+        /**
+         * Builds a PendingIntent that opens [activityClass] when the user taps the notification body.
+         * Uses a distinct request code (2) so it never collides with [stopAction] (0) or [activityAction] (1).
+         */
+        fun activityContentIntent(
+            activityClass: Class<out Activity>,
+        ): (Context) -> PendingIntent = { ctx ->
+            val intent = Intent(ctx, activityClass).apply {
+                addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            }
+            PendingIntent.getActivity(
+                ctx,
+                CONTENT_INTENT_REQUEST_CODE,
+                intent,
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
+        }
+
+        private const val CONTENT_INTENT_REQUEST_CODE = 2
     }
 }

@@ -1,5 +1,7 @@
 package com.dilinkauto.client.service
 
+import com.dilinkauto.client.R
+
 /**
  * 手机屏临时显露期间的自动重新遮罩状态快照，供 UI 展示倒计时与保持显示控制。
  *
@@ -11,7 +13,24 @@ data class PhoneScreenRevealState(
     val autoHideEnabled: Boolean = true,
     val heldVisible: Boolean = false,
     val autoHideDeadlineElapsedMs: Long? = null,
-)
+) {
+    /** 当前是否存在进行中的自动隐藏倒计时。 */
+    val isCountdownActive: Boolean
+        get() = autoHideEnabled && !heldVisible && autoHideDeadlineElapsedMs != null
+}
+
+/**
+ * 根据投屏期间手机屏遮罩状态与显露策略，选择前台通知文案资源 ID。
+ * 仅在存在活动倒计时时显示 30 秒自动隐藏文案；暂停、关闭或车机触发显露时显示手动隐藏文案。
+ */
+internal fun streamingNotificationMessageRes(
+    phoneScreenHidden: Boolean,
+    revealState: PhoneScreenRevealState,
+): Int = when {
+    phoneScreenHidden -> R.string.notification_streaming_hidden
+    revealState.isCountdownActive -> R.string.notification_streaming_shown
+    else -> R.string.notification_streaming_shown_manual
+}
 
 /**
  * issue #529：手机侧「临时显示手机屏」（`phone_action`）后的自动重新遮罩策略。
