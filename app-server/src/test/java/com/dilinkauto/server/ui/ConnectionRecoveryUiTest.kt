@@ -3,6 +3,9 @@ package com.dilinkauto.server.ui
 import android.content.Context
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -24,6 +27,7 @@ import com.dilinkauto.server.service.ConnectionFeedbackState
 import com.dilinkauto.server.ui.screen.ConnectionStatus
 import com.dilinkauto.server.ui.screen.HowToConnect
 import com.dilinkauto.server.ui.screen.VideoWaitOverlayContent
+import com.dilinkauto.server.ui.screen.rememberVideoWaitTimedOut
 import com.dilinkauto.server.ui.theme.CarTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -146,6 +150,89 @@ class ConnectionRecoveryUiTest {
         assertEquals(1, refreshClicks)
         assertEquals(1, reconnectClicks)
         assertEquals(1, continueClicks)
+    }
+
+    @Test
+    fun rememberVideoWaitTimedOutRearmsAfterResetAndCancelsPriorCountdown() {
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            val (timedOut, reset) = rememberVideoWaitTimedOut(
+                videoReady = false,
+                connectionFeedback = ConnectionFeedbackState.Idle,
+            )
+            androidx.compose.foundation.layout.Column {
+                androidx.compose.material3.Text(if (timedOut) "TIMED_OUT" else "WAITING")
+                androidx.compose.material3.Button(onClick = reset) {
+                    androidx.compose.material3.Text("RESET")
+                }
+            }
+        }
+
+        composeRule.mainClock.advanceTimeBy(4_900L)
+        composeRule.onNodeWithText("WAITING").assertIsDisplayed()
+
+        composeRule.mainClock.advanceTimeBy(200L)
+        composeRule.onNodeWithText("TIMED_OUT").assertIsDisplayed()
+
+        // 点击继续等待或重连触发 reset 后应立即清除并重新计时 5s
+        composeRule.onNodeWithText("RESET").performClick()
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.onNodeWithText("WAITING").assertIsDisplayed()
+
+        // 3s 后再次 reset：旧计时器应被取消，从最新 reset 起重新计算 5s
+        composeRule.mainClock.advanceTimeBy(3_000L)
+        composeRule.onNodeWithText("WAITING").assertIsDisplayed()
+
+        composeRule.onNodeWithText("RESET").performClick()
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.mainClock.advanceTimeBy(3_000L)
+        composeRule.onNodeWithText("WAITING").assertIsDisplayed()
+
+        composeRule.mainClock.advanceTimeBy(2_100L)
+        composeRule.onNodeWithText("TIMED_OUT").assertIsDisplayed()
+    }
+
+    @Test
+    fun rememberVideoWaitTimedOutStaysFalseWhenVideoReadyOrRecoverableFailure() {
+        val videoReadyState = mutableStateOf(false)
+        val feedbackState = mutableStateOf<ConnectionFeedbackState>(ConnectionFeedbackState.Idle)
+
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            val (timedOut, reset) = rememberVideoWaitTimedOut(
+                videoReady = videoReadyState.value,
+                connectionFeedback = feedbackState.value,
+            )
+            androidx.compose.foundation.layout.Column {
+                androidx.compose.material3.Text(if (timedOut) "TIMED_OUT" else "WAITING")
+                androidx.compose.material3.Button(onClick = reset) {
+                    androidx.compose.material3.Text("RESET")
+                }
+            }
+        }
+
+        composeRule.mainClock.advanceTimeBy(5_100L)
+        composeRule.onNodeWithText("TIMED_OUT").assertIsDisplayed()
+
+        // videoReady 变为 true 时应复位且即使调用 reset 也不再超时
+        composeRule.runOnIdle {
+            videoReadyState.value = true
+        }
+        composeRule.onNodeWithText("RESET").performClick()
+        composeRule.mainClock.advanceTimeBy(6_000L)
+        composeRule.onNodeWithText("WAITING").assertIsDisplayed()
+
+        // 切换到 RecoverableFailure 时即便 videoReady=false 也不应触发超时
+        composeRule.runOnIdle {
+            videoReadyState.value = false
+            feedbackState.value = ConnectionFeedbackState.RecoverableFailure(
+                message = "error",
+                kind = ConnectionFailureKind.PROJECTION,
+            )
+        }
+        composeRule.onNodeWithText("RESET").performClick()
+        composeRule.mainClock.advanceTimeBy(6_000L)
+        composeRule.onNodeWithText("WAITING").assertIsDisplayed()
     }
 
     @Test

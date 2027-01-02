@@ -15,7 +15,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -39,10 +42,14 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.dilinkauto.server.R
 import com.dilinkauto.server.data.ManualConnectState
+import com.dilinkauto.server.data.ManualEndpointError
+import com.dilinkauto.server.data.ManualEndpointResult
 import com.dilinkauto.server.service.CarConnectionService
 import com.dilinkauto.server.ui.AdaptiveScrollColumn
 import com.dilinkauto.server.ui.ScreenTitle
@@ -61,7 +68,7 @@ fun ConnectionStatus(
     state: CarConnectionService.State,
     modifier: Modifier,
     disconnectedByUser: Boolean = false,
-    onManualConnect: (String) -> Unit = {},
+    onManualConnect: (String, Int) -> Unit = { _, _ -> },
     onReconnect: () -> Unit = {},
     onCancelConnect: () -> Unit = {},
 ) {
@@ -187,14 +194,34 @@ fun ConnectionStatus(
  * [CarLaunchScreen]. Persists the last-used IP and pre-fills with the WiFi
  * gateway when no saved IP exists.
  */
+@Suppress("FunctionNaming", "LongMethod")
 @Composable
-fun ManualConnectBox(onConnect: (String) -> Unit, compact: Boolean = false) {
+fun ManualConnectBox(onConnect: (String, Int) -> Unit, compact: Boolean = false) {
     val context = LocalContext.current
-    // Prefs + gateway probing live in the state holder (SRP-08); this box only
-    // binds to its default and writes the last-used address back through it.
+    // Prefs + gateway probing live in the state holder (SRP-08); persistence
+    // happens in CarSessionCoordinator only after HANDSHAKE_RESPONSE succeeds.
     val manualConnect = remember(context) { ManualConnectState(context) }
     var ipAddress by remember { mutableStateOf(manualConnect.defaultIp) }
-    var ipError by remember { mutableStateOf(false) }
+    var validationError by remember { mutableStateOf<ManualEndpointError?>(null) }
+
+    val submit: () -> Unit = {
+        when (val result = ManualConnectState.parseEndpoint(ipAddress)) {
+            is ManualEndpointResult.Valid -> {
+                validationError = null
+                onConnect(result.endpoint.host, result.endpoint.port)
+            }
+            is ManualEndpointResult.Error -> {
+                validationError = result.reason
+            }
+        }
+    }
+
+    val errorResId = when (validationError) {
+        ManualEndpointError.BLANK -> R.string.status_blank_host
+        ManualEndpointError.INVALID_HOST -> R.string.status_invalid_host
+        ManualEndpointError.INVALID_PORT -> R.string.status_bad_port
+        null -> null
+    }
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -216,31 +243,42 @@ fun ManualConnectBox(onConnect: (String) -> Unit, compact: Boolean = false) {
                     value = ipAddress,
                     onValueChange = {
                         ipAddress = it
-                        ipError = false
+                        validationError = null
                     },
                     label = { Text(stringResource(R.string.manual_connect_ip_label)) },
-                    isError = ipError,
-                    supportingText = ipError.takeIf { it }?.let {
+                    isError = errorResId != null,
+                    trailingIcon = if (errorResId != null) {
+                        {
+                            Icon(
+                                imageVector = Icons.Default.ErrorOutline,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                    } else {
+                        null
+                    },
+                    supportingText = if (errorResId != null) {
                         {
                             Text(
-                                text = stringResource(R.string.status_blank_host),
+                                text = stringResource(errorResId),
                                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Assertive },
                             )
                         }
+                    } else {
+                        null
                     },
                     singleLine = true,
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Uri,
+                        imeAction = ImeAction.Go,
+                    ),
+                    keyboardActions = KeyboardActions(onGo = { submit() }),
                     modifier = Modifier.weight(1f),
                     colors = manualConnectTextFieldColors(),
                 )
                 Button(
-                    onClick = {
-                        val ip = ipAddress.trim()
-                        ipError = ip.isBlank()
-                        if (!ipError) {
-                            manualConnect.remember(ip)
-                            onConnect(ip)
-                        }
-                    },
+                    onClick = submit,
                     modifier = Modifier.adaptiveMinHeight(if (compact) 48.dp else 56.dp),
                     shape = RoundedCornerShape(12.dp),
                 ) {

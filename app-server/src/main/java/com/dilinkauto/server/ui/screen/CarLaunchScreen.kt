@@ -238,7 +238,7 @@ fun CarLaunchScreen(
                         ) {
                             Spacer(Modifier.height(if (isCompactHeight) 8.dp else 16.dp))
                             ManualConnectBox(
-                                onConnect = { ip -> service.connectManual(ip) },
+                                onConnect = { host, port -> service.connectManual(host, port) },
                                 compact = isCompactHeight,
                             )
                         }
@@ -282,7 +282,7 @@ fun CarLaunchScreen(
                         HowToConnect(devMode = devMode)
 
                         Spacer(Modifier.height(16.dp))
-                        ManualConnectBox(onConnect = { ip -> service.connectManual(ip) })
+                        ManualConnectBox(onConnect = { host, port -> service.connectManual(host, port) })
                     }
                 }
             }

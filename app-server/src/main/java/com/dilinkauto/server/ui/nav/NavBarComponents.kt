@@ -172,7 +172,7 @@ fun DockShortcutButton(
                     .background(categoryColor.copy(alpha = if (enabled) 0.22f else 0.10f))
                     .border(
                         width = 1.dp,
-                        color = categoryColor.copy(alpha = if (enabled) 0.55f else 0.22f),
+                        color = if (enabled) categoryColor else categoryColor.copy(alpha = 0.22f),
                         shape = badgeShape,
                     ),
             ) {

@@ -400,7 +400,7 @@ class AccessibleLayoutUiTest {
                         ConnectionStatus(
                             state = CarConnectionService.State.IDLE,
                             modifier = Modifier.fillMaxSize(),
-                            onManualConnect = { submitted.add(it) },
+                            onManualConnect = { host, _ -> submitted.add(host) },
                         )
                     }
                 }

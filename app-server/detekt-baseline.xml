@@ -41,7 +41,6 @@
     <ID>FunctionNaming:CarTextInputOverlay.kt$@Composable private fun TextInputField( draft: String, onDraftChange: (String) -&gt; Unit, focusRequester: FocusRequester, onSend: () -&gt; Unit, modifier: Modifier = Modifier, )</ID>
     <ID>FunctionNaming:CarTextInputOverlay.kt$@OptIn(ExperimentalComposeUiApi::class, ExperimentalLayoutApi::class) @Composable internal fun CarTextInputOverlay( service: CarConnectionService, visible: Boolean, textInputHolder: TextInputUiHolder, )</ID>
     <ID>FunctionNaming:CarTheme.kt$@Composable fun CarTheme( themeMode: CarThemeMode = CarThemeMode.AUTO, content: @Composable () -&gt; Unit, )</ID>
-    <ID>FunctionNaming:ConnectionStatusScreen.kt$@Composable fun ManualConnectBox(onConnect: (String) -&gt; Unit, compact: Boolean = false)</ID>
     <ID>FunctionNaming:HomeScreen.kt$@Composable fun AppGrid( apps: List&lt;AppInfo&gt;, pinnedApps: Set&lt;String&gt;, onTogglePin: (String) -&gt; Unit, onAppClick: (String) -&gt; Unit, onUninstall: (String) -&gt; Unit, onAppInfo: (String) -&gt; Unit, modifier: Modifier = Modifier, searchQuery: String = "", onClearSearch: () -&gt; Unit = {}, )</ID>
     <ID>FunctionNaming:HomeScreen.kt$@OptIn(ExperimentalFoundationApi::class) @Composable fun AppTile( data: AppTileData, onClick: (String) -&gt; Unit, onUninstall: (AppTileData) -&gt; Unit, onAppInfo: (String) -&gt; Unit, onTogglePin: (String) -&gt; Unit = {}, )</ID>
     <ID>FunctionNaming:InfoBar.kt$@Composable fun InfoBar(chips: InfoChipList, modifier: Modifier = Modifier)</ID>

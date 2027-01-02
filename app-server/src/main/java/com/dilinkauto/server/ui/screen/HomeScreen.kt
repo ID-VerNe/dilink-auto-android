@@ -140,7 +140,7 @@ fun HomeContent(
 
     val onUninstall = remember(service) { { pkg: String -> service.requestUninstall(pkg) } }
     val onAppInfo = remember(service) { { pkg: String -> service.requestAppInfo(pkg) } }
-    val onManualConnect = remember(service) { { ip: String -> service.connectManual(ip) } }
+    val onManualConnect = remember(service) { { host: String, port: Int -> service.connectManual(host, port) } }
     val onReconnect = remember(service) { { service.reconnect() } }
     val onCancelConnect = remember(service) { { service.cancelConnect() } }
     val disconnectedByUser = service.carPrefs.userDisconnected

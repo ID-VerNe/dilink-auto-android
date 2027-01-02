@@ -137,8 +137,8 @@ class HomeScreenLayoutTest {
             actionButton.contains(".adaptiveMinHeight(AcControlLayout.ACTION_BUTTON_HEIGHT_DP.dp)"),
         )
         assertTrue(
-            "AcActionButton 文本必须锁定单行并带省略号，防止 533dp 横屏双列下多语言胶囊折行撑高",
-            actionButton.contains("maxLines = 1") &&
+            "AcActionButton 文本必须允许最多 2 行并带省略号以适配 200% 字号缩放",
+            actionButton.contains("maxLines = 2") &&
                 actionButton.contains("overflow = TextOverflow.Ellipsis"),
         )
     }

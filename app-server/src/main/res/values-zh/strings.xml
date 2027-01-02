@@ -224,6 +224,7 @@
     <string name="mirror_touch_surface_role">触控画面</string>
     <string name="mirror_display_a11y">手机镜像画面，点击或滑动可操作手机</string>
     <string name="status_blank_host">请先输入手机地址</string>
+    <string name="status_invalid_host">请输入有效的 IP 地址或主机名</string>
     <string name="status_bad_port">端口号必须为 1–65535</string>
     <string name="ac_action_turn_on">开启</string>
     <string name="ac_action_turn_off">关闭</string>
@@ -288,7 +289,21 @@
     <string name="dock_position_right">右侧</string>
 
     <!-- 实时导航卡片与分屏仪表盘 -->
-    <string name="nav_card_icon_desc">导航转向指示</string>
+    <string name="nav_maneuver_straight">直行</string>
+    <string name="nav_maneuver_turn_left">左转</string>
+    <string name="nav_maneuver_turn_right">右转</string>
+    <string name="nav_maneuver_slight_left">向左前方行驶</string>
+    <string name="nav_maneuver_slight_right">向右前方行驶</string>
+    <string name="nav_maneuver_sharp_left">向左后方急转</string>
+    <string name="nav_maneuver_sharp_right">向右后方急转</string>
+    <string name="nav_maneuver_uturn">掉头</string>
+    <string name="nav_maneuver_roundabout">进入环岛</string>
+    <string name="nav_maneuver_arrive">到达目的地</string>
+    <string name="nav_maneuver_merge">并线汇入</string>
+    <string name="nav_maneuver_exit">驶出出口</string>
+    <string name="nav_maneuver_keep_left">靠左行驶</string>
+    <string name="nav_maneuver_keep_right">靠右行驶</string>
+    <string name="nav_maneuver_unknown">导航转向指示</string>
     <string name="nav_card_active_fallback">导航进行中</string>
     <string name="dashboard_title">仪表盘</string>
     <string name="dashboard_split_button">分屏</string>

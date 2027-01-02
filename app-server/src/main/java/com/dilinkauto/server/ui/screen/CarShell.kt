@@ -8,6 +8,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -52,6 +54,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -167,10 +170,26 @@ internal data class ReconnectSettingsSnapshot(
     }
 }
 
-/** 设置抽屉显隐状态容器，避免开关抽屉触发 [CarShell] 根部及镜像子树重组。 */
+/** 设置抽屉显隐状态与会话级重连设置基线容器，避免开关抽屉触发 [CarShell] 根部重组或丢失待生效变更计数。 */
 @Stable
-private class SettingsDrawerState {
+internal class SettingsDrawerState {
     var visible by mutableStateOf(false)
+    var sessionBaseline by mutableStateOf<ReconnectSettingsSnapshot?>(null)
+        private set
+
+    /**
+     * 按连接状态同步会话基线：首次进入已连接态时捕获一次快照并跨抽屉开关保留，
+     * 断开或重连离开已连接态时清空，确保下一会话从 0 待生效变更重新计数。
+     */
+    fun syncSessionBaseline(isConnected: Boolean, capture: () -> ReconnectSettingsSnapshot) {
+        if (isConnected) {
+            if (sessionBaseline == null) {
+                sessionBaseline = capture()
+            }
+        } else if (sessionBaseline != null) {
+            sessionBaseline = null
+        }
+    }
 }
 
 /** 车机壳层共享错误提示回调，由 [CarShell] 注入并路由至界面内 Assertive SnackbarHost。 */
@@ -435,6 +454,7 @@ fun CarShell(service: CarConnectionService) {
     SettingsDrawerHost(
         service = service,
         drawerState = settingsDrawerState,
+        isConnected = isConnected,
         isWide = isWide,
         topInsetForInfoBar = !showStreamingMode || !isLandscape,
         onDismiss = onDismissSettings,
@@ -961,26 +981,25 @@ private fun AcControlSheetHost(
  * 已连接会话打开时自动快照 6 项需重连设置，计算待生效变更数并展示「应用并重连」操作栏；
  * 若会话在抽屉打开期间独立断连，自动收起抽屉。
  */
-@Suppress("FunctionNaming", "LongMethod")
+@Suppress("FunctionNaming", "LongMethod", "LongParameterList")
 @Composable
 private fun SettingsDrawerHost(
     service: CarConnectionService,
     drawerState: SettingsDrawerState,
+    isConnected: Boolean,
     isWide: Boolean,
     topInsetForInfoBar: Boolean,
     onDismiss: () -> Unit,
 ) {
+    drawerState.syncSessionBaseline(isConnected) {
+        ReconnectSettingsSnapshot.capture(service.carPrefs)
+    }
     val visible = drawerState.visible
     if (!visible) return
 
     BackHandler(enabled = true, onBack = onDismiss)
-    val state by service.state.collectAsState()
-    val isConnected = state == CarConnectionService.State.STREAMING ||
-        state == CarConnectionService.State.CONNECTED
     val openedWhileConnected = remember(visible) { isConnected }
-    val baselineSnapshot = remember(visible) {
-        if (isConnected) ReconnectSettingsSnapshot.capture(service.carPrefs) else null
-    }
+    val baselineSnapshot = drawerState.sessionBaseline
     LaunchedEffect(isConnected, openedWhileConnected) {
         if (openedWhileConnected && !isConnected) {
             onDismiss()
@@ -1100,11 +1119,12 @@ internal fun CarContentArea(
     val isDashboard = effectiveScreen == Screen.DASHBOARD && isLandscape
     val isMirrorVisible = effectiveScreen == Screen.APP || isDashboard
 
-    Box(modifier = modifier) {
+    BoxWithConstraints(modifier = modifier) {
+        val companionWidthDp = computeDashboardCompanionWidthDp(maxWidth.value)
         Row(modifier = Modifier.fillMaxSize()) {
             Box(
                 modifier = Modifier
-                    .weight(if (isDashboard) DASHBOARD_MIRROR_WEIGHT else 1f)
+                    .weight(1f)
                     .fillMaxHeight(),
             ) {
                 mirrorContent(service, isMirrorVisible)
@@ -1137,7 +1157,7 @@ internal fun CarContentArea(
                     recentApps = recentApps,
                     onExitDashboard = { onScreenChange(Screen.APP) },
                     onLaunchApp = launchApp,
-                    modifier = Modifier.weight(DASHBOARD_COMPANION_WEIGHT),
+                    modifier = Modifier.width(companionWidthDp.dp),
                 )
             }
         }
@@ -1364,20 +1384,28 @@ private fun OverlayNowPlayingHost(
 }
 
 @Composable
-private fun rememberVideoWaitTimedOut(
+internal fun rememberVideoWaitTimedOut(
     videoReady: Boolean,
     connectionFeedback: ConnectionFeedbackState,
+    timeoutMs: Long = VIDEO_WAIT_RECOVERY_TIMEOUT_MS,
 ): Pair<Boolean, () -> Unit> {
     var waitTimedOut by remember { mutableStateOf(false) }
-    LaunchedEffect(videoReady, connectionFeedback) {
+    var resetGeneration by remember { mutableIntStateOf(0) }
+    val resetWaitTimedOut: () -> Unit = remember {
+        {
+            waitTimedOut = false
+            resetGeneration += 1
+        }
+    }
+    LaunchedEffect(videoReady, connectionFeedback, resetGeneration, timeoutMs) {
         if (videoReady || connectionFeedback is ConnectionFeedbackState.RecoverableFailure) {
             waitTimedOut = false
         } else {
-            delay(VIDEO_WAIT_RECOVERY_TIMEOUT_MS)
+            delay(timeoutMs)
             waitTimedOut = true
         }
     }
-    return waitTimedOut to { waitTimedOut = false }
+    return waitTimedOut to resetWaitTimedOut
 }
 
 /** 视频首帧等待与黑屏手动恢复遮罩叶子组件：独立收集 `videoReady`、`videoRecoveryAlert`、`connectionFeedback` 与 `statusMessage`。 */
@@ -1403,13 +1431,13 @@ private fun VideoWaitOverlay(
     val onRefreshFrame = remember(service, showAlert, throttledText) {
         { if (!service.requestManualSyncFrame()) showAlert(throttledText) }
     }
-    val onReconnect = remember(service) {
+    val onReconnect = remember(service, resetWaitTimedOut) {
         {
             resetWaitTimedOut()
             service.reconnectForBlackScreen()
         }
     }
-    val onContinueWatching = remember(service) {
+    val onContinueWatching = remember(service, resetWaitTimedOut) {
         {
             resetWaitTimedOut()
             service.dismissVideoRecoveryAlert()
