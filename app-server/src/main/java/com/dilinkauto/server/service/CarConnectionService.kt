@@ -186,6 +186,9 @@ class CarConnectionService : Service() {
     /** issue #202：手机端回传的实际生效 VD 密度 / 对应视口上限（0 = 尚未握手）。 */
     val effectiveVdDpi: StateFlow<Int> get() = sessionCoordinator.effectiveVdDpi
     val effectiveVdSafeMaxDpi: StateFlow<Int> get() = sessionCoordinator.effectiveVdSafeMaxDpi
+
+    /** 当前活跃虚拟显示分辨率（宽 x 高），供镜像容器按原生宽高比居中加黑边显示。 */
+    val vdSize: StateFlow<Pair<Int, Int>> get() = sessionCoordinator.vdSize
     val statusMessage: StateFlow<String> get() = sessionCoordinator.statusMessage
     val connectionFeedback: StateFlow<ConnectionFeedbackState> get() = sessionCoordinator.connectionFeedback
     val appInfoData: StateFlow<AppInfoDataMessage?> get() = appListReceiver.appInfoData

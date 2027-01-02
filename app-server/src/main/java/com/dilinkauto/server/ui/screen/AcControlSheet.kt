@@ -56,6 +56,7 @@ import com.dilinkauto.server.service.AcUiState
 import com.dilinkauto.server.service.AcWindMode
 import com.dilinkauto.server.ui.ScreenTitle
 import com.dilinkauto.server.ui.adaptiveMinHeight
+import com.dilinkauto.server.ui.adaptiveMinSize
 import com.dilinkauto.server.ui.theme.carColors
 import kotlinx.coroutines.delay
 
@@ -575,7 +576,10 @@ private fun AcStepButton(
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
-            .size(AcControlLayout.STEP_BUTTON_SIZE_DP.dp)
+            .adaptiveMinSize(
+                minWidth = AcControlLayout.STEP_BUTTON_SIZE_DP.dp,
+                minHeight = AcControlLayout.STEP_BUTTON_SIZE_DP.dp,
+            )
             .clip(CircleShape)
             .background(
                 if (enabled) {
@@ -594,7 +598,8 @@ private fun AcStepButton(
                 CircleShape,
             )
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = description },
+            .semantics { contentDescription = description }
+            .padding(4.dp),
     ) {
         Text(
             label,
@@ -681,7 +686,7 @@ private fun AcActionButton(
                 fontWeight = if (visualState == AcActionVisualState.ACTIVE) FontWeight.SemiBold else FontWeight.Medium,
             ),
             textAlign = TextAlign.Center,
-            maxLines = 1,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
     }
