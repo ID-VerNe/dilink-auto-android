@@ -363,8 +363,8 @@ class UsbAdbConnectionTest {
         for (name in mapFields) {
             val field = UsbAdbConnection::class.java.getDeclaredField(name)
             field.isAccessible = true
-            val map = field.get(conn) as java.util.Map<*, *>
-            assertEquals("建流失败后 $name 必须清空，避免内存泄漏", 0, map.size())
+            val map = field.get(conn) as Map<*, *>
+            assertEquals("建流失败后 $name 必须清空，避免内存泄漏", 0, map.size)
         }
     }
 

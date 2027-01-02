@@ -277,9 +277,7 @@ fun PersistentBottomNavBar(
         Row(
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 12.dp, vertical = 4.dp),
+            modifier = Modifier.fillMaxSize(),
         ) {
             DockShortcutButtons(
                 shortcuts = visibleShortcuts,

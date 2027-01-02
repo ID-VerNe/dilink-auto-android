@@ -35,6 +35,8 @@ import com.dilinkauto.protocol.VideoMsg
 import com.dilinkauto.server.CarCrashHandler
 import com.dilinkauto.server.R
 import com.dilinkauto.server.adb.WifiGatewayProbe
+import com.dilinkauto.server.data.ManualConnectState
+import com.dilinkauto.server.data.ManualEndpoint
 import com.dilinkauto.server.decoder.AudioPlayer
 import com.dilinkauto.server.decoder.RenderPipelinePolicy
 import com.dilinkauto.server.decoder.SurfaceWaitLogger
@@ -266,8 +268,21 @@ internal class CarSessionCoordinator(
     internal var gatewayPollInitialDelayMsOverride: Long? = null
     internal var gatewayPollIntervalMsOverride: Long? = null
     internal var monoClockMsProvider: (() -> Long)? = null
+    internal var manualEndpointRememberer: ((String) -> Unit)? = null
+
+    /** 待持久化的手动连接端点：仅在 HANDSHAKE_RESPONSE 成功后写入 last_manual_ip。 */
+    @Volatile internal var pendingManualEndpoint: String? = null
 
     private fun nowMonoMs(): Long = monoClockMsProvider?.invoke() ?: SystemClock.elapsedRealtime()
+
+    private fun persistManualEndpoint(endpoint: String) {
+        val override = manualEndpointRememberer
+        if (override != null) {
+            override(endpoint)
+        } else {
+            ManualConnectState(context).remember(endpoint)
+        }
+    }
 
     private fun cancelTrackedJobsLocked(cancelConnectionScope: Boolean = true) {
         if (cancelConnectionScope) {
@@ -339,6 +354,11 @@ internal class CarSessionCoordinator(
     private val _awaitingPairingConfirmation: MutableStateFlow<Boolean>? = MutableStateFlow(false)
     val awaitingPairingConfirmation: StateFlow<Boolean>
         get() = (_awaitingPairingConfirmation ?: MutableStateFlow(false)).asStateFlow()
+
+    /** 当前活跃虚拟显示分辨率（宽 x 高），供镜像容器等比居中加黑边显示。 */
+    private val _vdSize: MutableStateFlow<Pair<Int, Int>>? = MutableStateFlow(vdWidth to vdHeight)
+    val vdSize: StateFlow<Pair<Int, Int>>
+        get() = (_vdSize ?: MutableStateFlow(vdWidth to vdHeight)).asStateFlow()
 
     private val _phoneAudioSupported = MutableStateFlow(false)
     val phoneAudioSupported: StateFlow<Boolean> = _phoneAudioSupported.asStateFlow()
@@ -596,6 +616,7 @@ internal class CarSessionCoordinator(
         }
 
         teardownGuard.set(false)
+        pendingManualEndpoint = null
         blackScreenRebuilds = 0
         clearVideoRecoveryAlert()
         viewportGate.reset()
@@ -709,6 +730,9 @@ internal class CarSessionCoordinator(
             trigger == ConnectTrigger.USER_EXPLICIT_CONNECT,
     ) {
         if (!allowReconnect(trigger)) return
+        if (!manualAttempt) {
+            pendingManualEndpoint = null
+        }
         val parent = Job()
         withWifiTrackLock {
             connectionScope?.cancel()
@@ -730,6 +754,7 @@ internal class CarSessionCoordinator(
         // issue #201 评审意见：先过闸门再推进状态，避免出现「状态已 CONNECTING、
         // 却没有连接 Job」的中间态（用户触发一定放行，这里只是不让时序倒置）。
         if (!allowReconnect(ConnectTrigger.USER_MANUAL_IP)) return
+        pendingManualEndpoint = ManualEndpoint(host, port).toStorageString()
         _state.value = CarConnectionService.State.CONNECTING
         beginConnect(host, port, ConnectTrigger.USER_MANUAL_IP, manualAttempt = true)
     }
@@ -741,6 +766,7 @@ internal class CarSessionCoordinator(
     fun cancelConnect() {
         if (_state.value != CarConnectionService.State.CONNECTING) return
         carLogSend("User cancelled connect")
+        pendingManualEndpoint = null
         withWifiTrackLock {
             cancelTrackedJobsLocked()
         }
@@ -1030,6 +1056,7 @@ internal class CarSessionCoordinator(
                 }
             }
             if (manualAttempt) {
+                pendingManualEndpoint = null
                 setFailureFeedback(R.string.status_manual_connect_failed, ConnectionFailureKind.CONNECTION, host)
                 _state.value = CarConnectionService.State.IDLE
                 scope.launch { updateNotification(R.string.notification_searching) }
@@ -1138,6 +1165,12 @@ internal class CarSessionCoordinator(
 
         vdWidth = sanitizePeerDimension(response.displayWidth, vdWidth)
         vdHeight = sanitizePeerDimension(response.displayHeight, vdHeight)
+        _vdSize?.value = vdWidth to vdHeight
+        val manualEndpointToRemember = pendingManualEndpoint
+        if (manualEndpointToRemember != null) {
+            pendingManualEndpoint = null
+            persistManualEndpoint(manualEndpointToRemember)
+        }
         handshakeVdDpi = response.vdDpi
         // issue #21：建屏恢复的白名单随握手响应到达，供随后的 ADB 部署拼进 argv。
         handshakeAllowedPackages = response.allowedPackages
@@ -1649,6 +1682,7 @@ internal class CarSessionCoordinator(
         handshakeLifecycleToken = ""
         vdWidth = newVpW
         vdHeight = newVpH
+        _vdSize?.value = vdWidth to vdHeight
         _state.value = CarConnectionService.State.CONNECTING
         setStatusMessage(R.string.status_starting_vd)
 
@@ -1756,6 +1790,7 @@ internal class CarSessionCoordinator(
         // （session generation），与 media 状态「断开未清」同源，留到统一的「断开态清理」
         // 重构一起做；本单不引入局部守卫（无单测可钉住时序）。
         onPhoneStatus(null)
+        pendingManualEndpoint = null
         // 断连立即清空媒体元数据与播放状态，并递增会话代际，防止旧连接迟到帧回写陈旧曲目。
         clearMediaStateOnDisconnect()
         adbTracker.resetAdbReadiness()

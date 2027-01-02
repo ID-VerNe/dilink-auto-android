@@ -56,7 +56,7 @@ class AcControlSheetContractTest {
     }
 
     @Test
-    fun `AcControlSheet stacks fan label, adds header close button, and locks single-line pills`() {
+    fun `AcControlSheet stacks fan label, adds close button, wraps 2 lines, and uses adaptive steppers`() {
         assertTrue(
             "顶栏必须包含绑定 ac_action_close 的关闭按钮",
             acSheetSrc.contains("R.string.ac_action_close") && acSheetSrc.contains("AcCloseButton("),
@@ -68,10 +68,17 @@ class AcControlSheetContractTest {
             steppersSrc.contains("R.string.ac_wind_level") &&
                 steppersSrc.contains("MaterialTheme.typography.titleSmall"),
         )
+        val stepBtnSrc = acSheetSrc.substringAfter("private fun AcStepButton(")
+            .substringBefore("private fun AcActionButton(")
+        assertTrue(
+            "AcStepButton 必须使用 adaptiveMinSize 替代固定 size，避免 200% 字号下符号裁切",
+            stepBtnSrc.contains(".adaptiveMinSize(") &&
+                !stepBtnSrc.contains(".size(AcControlLayout.STEP_BUTTON_SIZE_DP.dp)"),
+        )
         val actionBtnSrc = acSheetSrc.substringAfter("private fun AcActionButton(")
         assertTrue(
-            "AcActionButton 文本必须锁定单行并带省略号防双行撑高",
-            actionBtnSrc.contains("maxLines = 1") &&
+            "AcActionButton 文本必须允许最多 2 行折行并带省略号（WCAG 2.2 SC 1.4.4）",
+            actionBtnSrc.contains("maxLines = 2") &&
                 actionBtnSrc.contains("overflow = TextOverflow.Ellipsis"),
         )
     }

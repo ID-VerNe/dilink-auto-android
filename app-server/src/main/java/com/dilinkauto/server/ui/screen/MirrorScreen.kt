@@ -1,6 +1,8 @@
 package com.dilinkauto.server.ui.screen
 
 import android.content.Context
+import android.graphics.Color
+import android.view.Gravity
 import android.view.MotionEvent
 import android.view.SurfaceHolder
 import android.view.SurfaceView
@@ -9,6 +11,8 @@ import android.widget.FrameLayout
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
@@ -20,6 +24,7 @@ import com.dilinkauto.protocol.InputMsg
 import com.dilinkauto.protocol.TouchEvent
 import com.dilinkauto.server.R
 import com.dilinkauto.server.service.CarConnectionService
+import kotlin.math.roundToInt
 
 /**
  * Mirror content — SurfaceView for video + touch forwarding.
@@ -59,6 +64,29 @@ import com.dilinkauto.server.service.CarConnectionService
 /** 供单测统计 [MirrorContent] 实际应用可见性变更次数的探针；生产环境恒为 null。 */
 internal val LocalMirrorUpdateProbe = staticCompositionLocalOf<((Boolean) -> Unit)?> { null }
 
+/**
+ * 计算按虚拟显示原生宽高比居中缩放后的最大画面尺寸（px），保证分屏镜像等比加黑边不拉伸。
+ */
+internal fun computeFittedMirrorSize(
+    containerWidth: Int,
+    containerHeight: Int,
+    vdWidth: Int,
+    vdHeight: Int,
+): Pair<Int, Int> = when {
+    containerWidth <= 0 || containerHeight <= 0 -> 0 to 0
+    vdWidth <= 0 || vdHeight <= 0 -> containerWidth to containerHeight
+    else -> {
+        val widthConstrainedHeight = (containerWidth.toLong() * vdHeight.toDouble() / vdWidth.toDouble()).roundToInt()
+        if (widthConstrainedHeight <= containerHeight) {
+            containerWidth to widthConstrainedHeight.coerceAtLeast(1)
+        } else {
+            val heightConstrainedWidth =
+                (containerHeight.toLong() * vdWidth.toDouble() / vdHeight.toDouble()).roundToInt()
+            heightConstrainedWidth.coerceIn(1, containerWidth) to containerHeight
+        }
+    }
+}
+
 @Composable
 internal fun MirrorContent(
     service: CarConnectionService,
@@ -68,11 +96,13 @@ internal fun MirrorContent(
     // update 与触摸回调之间共享的页面状态；两者都在主线程，不需要额外同步。
     val touchState = remember { MirrorTouchState() }
     val updateProbe = LocalMirrorUpdateProbe.current
+    val vdSize by service.vdSize.collectAsState()
 
     Box(Modifier.fillMaxSize()) {
         AndroidView(
             factory = { context -> createMirrorContainer(context, service, touchState) },
             update = { container ->
+                container.updateVideoAspect(vdSize.first, vdSize.second)
                 // 仅在 visible 实际变化时更新 View/无障碍属性与服务可见性回调，避免父级重组在主线程空转。
                 if (container.lastAppliedVisible == visible) return@AndroidView
                 container.lastAppliedVisible = visible
@@ -121,7 +151,7 @@ private class MirrorTouchState {
     var onAppScreen: Boolean = false
 }
 
-/** 镜像容器：直接持有 SurfaceView 与触摸代理引用，update 里不必按子 View 下标去取。 */
+/** 镜像容器：直接持有 SurfaceView 与触摸代理引用，按原生视频宽高比居中加黑边布局。 */
 private class MirrorContainer(
     context: Context,
     val surfaceView: SurfaceView,
@@ -131,24 +161,54 @@ private class MirrorContainer(
     /** 上一次已应用到子 View、无障碍与日志的可见性，避免相同 visible 重组重复执行 update。 */
     var lastAppliedVisible: Boolean? = null
 
+    private var videoWidth: Int = 0
+    private var videoHeight: Int = 0
+
     init {
+        setBackgroundColor(Color.BLACK)
         contentDescription = context.getString(R.string.mirror_display_a11y)
         // 容器本身不作为独立无障碍焦点节点，交互焦点由 [touchProxy] 承载。
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         addView(
             surfaceView,
             FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT,
-                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.CENTER,
             ),
         )
         addView(
             touchProxy,
             FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT,
-                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.CENTER,
             ),
         )
+    }
+
+    /** 更新虚拟显示原生分辨率，驱动等比居中黑边重新测量。 */
+    fun updateVideoAspect(width: Int, height: Int) {
+        if (videoWidth == width && videoHeight == height) return
+        videoWidth = width
+        videoHeight = height
+        requestLayout()
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val containerWidth = MeasureSpec.getSize(widthMeasureSpec)
+        val containerHeight = MeasureSpec.getSize(heightMeasureSpec)
+        val (fittedWidth, fittedHeight) = computeFittedMirrorSize(
+            containerWidth = containerWidth,
+            containerHeight = containerHeight,
+            vdWidth = videoWidth,
+            vdHeight = videoHeight,
+        )
+        val childWidthSpec = MeasureSpec.makeMeasureSpec(fittedWidth, MeasureSpec.EXACTLY)
+        val childHeightSpec = MeasureSpec.makeMeasureSpec(fittedHeight, MeasureSpec.EXACTLY)
+        surfaceView.measure(childWidthSpec, childHeightSpec)
+        touchProxy.measure(childWidthSpec, childHeightSpec)
+        setMeasuredDimension(containerWidth, containerHeight)
     }
 }
 
@@ -305,51 +365,42 @@ private fun createMirrorContainer(
  * 把 View 层的 MotionEvent 归一化后交给 [CarConnectionService]。
  * 返回 true 表示已消费；未知 action 返回 false，不吞事件。
  */
+private fun buildTouchEvent(
+    action: Byte,
+    event: MotionEvent,
+    idx: Int,
+    view: View,
+): TouchEvent = TouchEvent(
+    action = action,
+    pointerId = event.getPointerId(idx),
+    x = event.getX(idx) / view.width,
+    y = event.getY(idx) / view.height,
+    pressure = event.getPressure(idx),
+    timestamp = event.eventTime,
+)
+
 private fun forwardTouch(
     view: View,
     event: MotionEvent,
     service: CarConnectionService,
 ): Boolean {
-    when (event.actionMasked) {
+    if (view.width <= 0 || view.height <= 0) return false
+    return when (event.actionMasked) {
         MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
-            val idx = event.actionIndex
-            service.sendTouchEvent(
-                TouchEvent(
-                    action = InputMsg.TOUCH_DOWN,
-                    pointerId = event.getPointerId(idx),
-                    x = event.getX(idx) / view.width,
-                    y = event.getY(idx) / view.height,
-                    pressure = event.getPressure(idx),
-                    timestamp = event.eventTime,
-                ),
-            )
+            service.sendTouchEvent(buildTouchEvent(InputMsg.TOUCH_DOWN, event, event.actionIndex, view))
+            true
         }
         MotionEvent.ACTION_MOVE -> {
-            // BatchALL active pointers into one message (reduces syscalls for multi-touch)
+            // Batch ALL active pointers into one message (reduces syscalls for multi-touch)
             val pointers = (0 until event.pointerCount).map { i ->
-                TouchEvent(
-                    action = InputMsg.TOUCH_MOVE,
-                    pointerId = event.getPointerId(i),
-                    x = event.getX(i) / view.width,
-                    y = event.getY(i) / view.height,
-                    pressure = event.getPressure(i),
-                    timestamp = event.eventTime,
-                )
+                buildTouchEvent(InputMsg.TOUCH_MOVE, event, i, view)
             }
             service.sendTouchBatch(pointers)
+            true
         }
         MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> {
-            val idx = event.actionIndex
-            service.sendTouchEvent(
-                TouchEvent(
-                    action = InputMsg.TOUCH_UP,
-                    pointerId = event.getPointerId(idx),
-                    x = event.getX(idx) / view.width,
-                    y = event.getY(idx) / view.height,
-                    pressure = event.getPressure(idx),
-                    timestamp = event.eventTime,
-                ),
-            )
+            service.sendTouchEvent(buildTouchEvent(InputMsg.TOUCH_UP, event, event.actionIndex, view))
+            true
         }
         MotionEvent.ACTION_CANCEL -> {
             // 手势取消：发送单条 TOUCH_CANCEL，由手机端注入 ACTION_CANCEL 并清空活跃指针，避免误触发点击
@@ -365,8 +416,8 @@ private fun forwardTouch(
                     timestamp = event.eventTime,
                 ),
             )
+            true
         }
-        else -> return false
+        else -> false
     }
-    return true
 }

@@ -10,10 +10,10 @@ import java.security.Signature
 import java.security.cert.CertificateFactory
 import java.security.cert.X509Certificate
 import java.security.spec.ECGenParameterSpec
-import java.text.SimpleDateFormat
-import java.util.Date
+import java.time.Instant
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
 import java.util.Locale
-import java.util.TimeZone
 
 /**
  * 纯 Kotlin/JDK 实现的 X.509 v3 自签名 ECDSA P-256 证书生成器（无外部依赖，兼容 JVM 17 与 Android API 28+）。
@@ -43,7 +43,6 @@ object SelfSignedCertGenerator {
     private const val TAG_CONTEXT_0 = 0xA0
     private const val TAG_CONTEXT_3 = 0xA3
     private const val UTC_TIME_MAX_YEAR = 2049
-    private const val YEAR_OFFSET_1900 = 1900
     private const val LONG_LEN_MASK = 0x80
     private const val SHORT_LEN_MAX = 0x7F
     private const val TWO_BYTE_LEN_MAX = 0xFFFF
@@ -78,6 +77,12 @@ object SelfSignedCertGenerator {
     @Suppress("MagicNumber")
     private val OID_EKU_CLIENT_AUTH = byteArrayOf(0x2B, 0x06, 0x01, 0x05, 0x05, 0x07, 0x03, 0x02)
 
+    private val UTC_TIME_FORMATTER: DateTimeFormatter =
+        DateTimeFormatter.ofPattern("yyMMddHHmmss'Z'", Locale.US).withZone(ZoneOffset.UTC)
+
+    private val GENERALIZED_TIME_FORMATTER: DateTimeFormatter =
+        DateTimeFormatter.ofPattern("yyyyMMddHHmmss'Z'", Locale.US).withZone(ZoneOffset.UTC)
+
     private val secureRandom = SecureRandom()
 
     /** 生成新的 ECDSA P-256 密钥对及其自签名 X.509 v3 证书。 */
@@ -97,8 +102,8 @@ object SelfSignedCertGenerator {
     ): X509Certificate {
         val safeCn = commonName.trim().ifEmpty { "DiLinkAuto" }.take(MAX_CN_LENGTH)
         val serial = BigInteger(SERIAL_BITS, secureRandom).add(BigInteger.ONE)
-        val notBefore = Date(nowMs - CLOCK_SKEW_MS)
-        val notAfter = Date(nowMs + VALIDITY_YEARS_MS)
+        val notBefore = Instant.ofEpochMilli(nowMs - CLOCK_SKEW_MS)
+        val notAfter = Instant.ofEpochMilli(nowMs + VALIDITY_YEARS_MS)
 
         val sigAlgSeq = derSeq(derTlv(TAG_OID, OID_ECDSA_SHA256))
         val dn = buildCommonNameDn(safeCn)
@@ -160,16 +165,11 @@ object SelfSignedCertGenerator {
         return concat(basicConstraints, keyUsage, extKeyUsage)
     }
 
-    @Suppress("DEPRECATION")
-    private fun encodeTime(date: Date): ByteArray {
-        val year = date.year + YEAR_OFFSET_1900
-        val useUtc = year <= UTC_TIME_MAX_YEAR
-        val pattern = if (useUtc) "yyMMddHHmmss'Z'" else "yyyyMMddHHmmss'Z'"
-        val fmt = SimpleDateFormat(pattern, Locale.US).apply {
-            timeZone = TimeZone.getTimeZone("UTC")
-        }
+    private fun encodeTime(instant: Instant): ByteArray {
+        val useUtc = instant.atOffset(ZoneOffset.UTC).year <= UTC_TIME_MAX_YEAR
+        val formatter = if (useUtc) UTC_TIME_FORMATTER else GENERALIZED_TIME_FORMATTER
         val tag = if (useUtc) TAG_UTC_TIME else TAG_GENERALIZED_TIME
-        return derTlv(tag, fmt.format(date).toByteArray(Charsets.US_ASCII))
+        return derTlv(tag, formatter.format(instant).toByteArray(Charsets.US_ASCII))
     }
 
     private fun derBitString(bytes: ByteArray): ByteArray {
