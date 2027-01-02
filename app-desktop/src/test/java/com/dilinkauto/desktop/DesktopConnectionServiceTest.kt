@@ -2,6 +2,7 @@ package com.dilinkauto.desktop
 
 import com.dilinkauto.desktop.apps.AppCatalog
 import com.dilinkauto.desktop.apps.TestIcons
+import com.dilinkauto.desktop.config.DesktopTlsStore
 import com.dilinkauto.protocol.AppCategory
 import com.dilinkauto.protocol.AppInfo
 import com.dilinkauto.protocol.AppListMessage
@@ -19,6 +20,8 @@ import com.dilinkauto.protocol.InMemoryTrustedPeerStore
 import com.dilinkauto.protocol.InputMsg
 import com.dilinkauto.protocol.LaunchAppMessage
 import com.dilinkauto.protocol.PROTOCOL_VERSION
+import com.dilinkauto.protocol.PairedDevice
+import com.dilinkauto.protocol.PairingChallenge
 import com.dilinkauto.protocol.Ports
 import com.dilinkauto.protocol.SelfSignedCertGenerator
 import com.dilinkauto.protocol.TlsIdentity
@@ -71,9 +74,15 @@ class DesktopConnectionServiceTest {
     private val videoPort = 29638
     private val inputPort = 29639
 
+    private fun defaultTrustedStore(): InMemoryTrustedPeerStore =
+        InMemoryTrustedPeerStore(
+            listOf(PairedDevice(PHONE_TEST_IDENTITY.fingerprintSha256, "FakePhone", 1_000L)),
+        )
+
     private fun newService(
         scope: CoroutineScope,
-        peerStore: InMemoryTrustedPeerStore = InMemoryTrustedPeerStore(),
+        peerStore: InMemoryTrustedPeerStore = defaultTrustedStore(),
+        allowTofu: Boolean = false,
     ): DesktopConnectionService = DesktopConnectionService(
         scope = scope,
         config = config(),
@@ -81,7 +90,7 @@ class DesktopConnectionServiceTest {
             ControlTlsConfig(
                 identity = DESKTOP_TEST_IDENTITY,
                 peerTrustStore = peerStore,
-                allowTofu = true,
+                allowTofu = allowTofu,
             )
         },
         peerTrustStoreProvider = { peerStore },
@@ -417,9 +426,10 @@ class DesktopConnectionServiceTest {
         val phone = FakePhone(scope, controlPort, videoPort, inputPort)
         phone.start()
 
-        val service = newService(scope, peerStore)
+        val service = newService(scope, peerStore, allowTofu = true)
         val observedSas = CopyOnWriteArrayList<String?>()
         service.onPairingSasCode = { observedSas.add(it) }
+        service.onPairingConfirmationRequired = { true }
         val sessionJob = scope.launch { service.runSession() }
         try {
             withTimeout(5_000) { phone.inputAccepted.await() }
@@ -433,6 +443,88 @@ class DesktopConnectionServiceTest {
                 "握手通过后应持久化固定手机证书指纹",
                 peerStore.isTrusted(PHONE_TEST_IDENTITY.fingerprintSha256),
             )
+        } finally {
+            service.stop()
+            phone.stop()
+            sessionJob.cancel()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun desktopTlsStore_defaultsAllowTofuFalseWhenTrustedPeersExist() {
+        val home = java.nio.file.Files.createTempDirectory("dilink-desktop-tls-test").toFile()
+        try {
+            val firstCfg = DesktopTlsStore.buildClientTlsConfig(home = home)
+            assertTrue("首次无信任手机时应允许 TOFU", firstCfg.allowTofu)
+
+            DesktopTlsStore.pinPhone(PHONE_TEST_IDENTITY.fingerprintSha256, "FakePhone", home = home)
+            val strictCfg = DesktopTlsStore.buildClientTlsConfig(home = home)
+            assertFalse("存在已信任手机时默认 allowTofu 必须为 false", strictCfg.allowTofu)
+
+            val pairingCfg = DesktopTlsStore.buildClientTlsConfig(home = home, allowPairingMode = true)
+            assertTrue("显式 allowPairingMode=true 时应允许单次配对 TOFU", pairingCfg.allowTofu)
+        } finally {
+            home.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun unpinnedPhone_declinedOrMissingConfirmationFailsClosedWithoutPinning() = runBlocking {
+        val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+        val phone = FakePhone(scope, controlPort, videoPort, inputPort)
+        phone.start()
+
+        val emptyStore = InMemoryTrustedPeerStore()
+        val service = newService(scope, peerStore = emptyStore, allowTofu = true)
+        val challengeSeen = CompletableDeferred<PairingChallenge>()
+        service.onPairingConfirmationRequired = { challenge ->
+            challengeSeen.complete(challenge)
+            false
+        }
+
+        val sessionJob = scope.launch { service.runSession() }
+        try {
+            val challenge = withTimeout(5_000) { challengeSeen.await() }
+            assertEquals(PHONE_TEST_IDENTITY.fingerprintSha256, challenge.peerFingerprintSha256)
+            assertEquals(6, challenge.sasCode.length)
+            withTimeout(5_000) { sessionJob.join() }
+
+            assertFalse("用户拒绝配对后绝不得固定手机证书", emptyStore.isTrusted(PHONE_TEST_IDENTITY.fingerprintSha256))
+            assertFalse("拒绝配对后不得连接视频口", phone.videoAccepted.isCompleted)
+            assertFalse("拒绝配对后不得连接输入口", phone.inputAccepted.isCompleted)
+        } finally {
+            service.stop()
+            phone.stop()
+            sessionJob.cancel()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun unpinnedPhone_approvedConfirmationPinsAndStreams() = runBlocking {
+        val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+        val phone = FakePhone(scope, controlPort, videoPort, inputPort)
+        phone.start()
+
+        val emptyStore = InMemoryTrustedPeerStore()
+        val service = newService(scope, peerStore = emptyStore, allowTofu = true)
+        val approvalGate = CompletableDeferred<Boolean>()
+        val challengeSeen = CompletableDeferred<PairingChallenge>()
+        service.onPairingConfirmationRequired = { challenge ->
+            challengeSeen.complete(challenge)
+            approvalGate.await()
+        }
+
+        val sessionJob = scope.launch { service.runSession() }
+        try {
+            withTimeout(5_000) { challengeSeen.await() }
+            assertFalse("用户确认前不得提前固定证书", emptyStore.isTrusted(PHONE_TEST_IDENTITY.fingerprintSha256))
+            assertFalse("用户确认前不得提前连接视频口", phone.videoAccepted.isCompleted)
+
+            approvalGate.complete(true)
+            withTimeout(5_000) { phone.inputAccepted.await() }
+            assertTrue("用户确认后应固定手机证书指纹", emptyStore.isTrusted(PHONE_TEST_IDENTITY.fingerprintSha256))
         } finally {
             service.stop()
             phone.stop()

@@ -13,6 +13,7 @@ import com.dilinkauto.protocol.DataMsg
 import com.dilinkauto.protocol.FrameCodec
 import com.dilinkauto.protocol.HandshakeResponse
 import com.dilinkauto.protocol.PairedDevice
+import com.dilinkauto.protocol.PairingChallenge
 import com.dilinkauto.protocol.PeerTrustStore
 import com.dilinkauto.protocol.ProtocolDecodeException
 import com.dilinkauto.protocol.VdSessionAuth
@@ -74,6 +75,13 @@ class DesktopConnectionService(
     /** 首次 TOFU mTLS 配对等待手机确认时发布的 6 位短验证码（已配对重连或握手完成后清为 null）。 */
     @Volatile
     var onPairingSasCode: ((String?) -> Unit)? = null
+
+    /**
+     * 对端证书尚未固定时，在固定证书与激活推流前请求桌面端用户显式确认 SAS 码。
+     * 未配置或返回 false 时一律 fail-closed 拒连，绝不写入 `paired_phones.json`。
+     */
+    @Volatile
+    var onPairingConfirmationRequired: (suspend (PairingChallenge) -> Boolean)? = null
 
     /**
      * 会话异常终止的原因（2026-10-10）：连接被拒、握手被拒、部署失败、等待 VD
@@ -204,11 +212,35 @@ class DesktopConnectionService(
                 ),
             )
         }
+        confirmAndPinUnpinnedPeer(ctrl, response)
         onPairingSasCode?.invoke(null)
-        pinPhoneCertificateIfTls(ctrl, response.deviceName)
         log("handshake accepted: ${response.deviceName} vd=${response.displayWidth}x${response.displayHeight} method=${response.connectionMethod} vdDpi=${response.vdDpi}")
         onHandshakeResponse?.invoke(response)
         return response
+    }
+
+    private suspend fun confirmAndPinUnpinnedPeer(
+        ctrl: Connection,
+        response: HandshakeResponse,
+    ) {
+        val peerFp = ctrl.takeIf { it.isTls }?.peerCertificateFingerprint ?: return
+        if (peerTrustStoreProvider().isTrusted(peerFp)) return
+        val challenge = PairingChallenge(
+            deviceName = response.deviceName.ifBlank { config.phoneHost },
+            peerFingerprintSha256 = peerFp,
+            sasCode = ctrl.pairingSasCode.orEmpty(),
+        )
+        val confirmed = onPairingConfirmationRequired?.invoke(challenge) == true
+        if (!confirmed) {
+            onPairingSasCode?.invoke(null)
+            throw SessionErrorException(
+                SessionError.HandshakeRejected(
+                    deviceName = response.deviceName,
+                    technicalDetail = "unpinned phone certificate was not confirmed by user (fail-closed)",
+                ),
+            )
+        }
+        pinPhoneCertificateIfTls(ctrl, response.deviceName)
     }
 
     private fun pinPhoneCertificateIfTls(ctrl: Connection, deviceName: String) {

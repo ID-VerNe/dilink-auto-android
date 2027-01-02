@@ -301,4 +301,45 @@ class ControlTlsAndPairingTest {
             dir.deleteRecursively()
         }
     }
+
+    @Test
+    fun strictPinning_rejectsUnexpectedPhoneCertificate() = runBlocking {
+        val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+        val expectedPhone = newIdentity("ExpectedPhone")
+        val mitmPhone = newIdentity("MitmPhone")
+        val carId = newIdentity("BYD-Car")
+        val carTrust = InMemoryTrustedPeerStore(
+            listOf(PairedDevice(expectedPhone.fingerprintSha256, "ExpectedPhone", 1_000L)),
+        )
+        val port = freePort()
+        try {
+            val serverDeferred = async {
+                runCatching {
+                    Connection.acceptTls(
+                        port = port,
+                        tlsConfig = ControlTlsConfig(mitmPhone, InMemoryTrustedPeerStore(), allowTofu = true),
+                        scope = scope,
+                        handshakeTimeoutMs = 3_000L,
+                    )
+                }
+            }
+            delay(150)
+            val clientResult = runCatching {
+                Connection.connectTls(
+                    host = "127.0.0.1",
+                    port = port,
+                    tlsConfig = ControlTlsConfig(carId, carTrust, allowTofu = false),
+                    scope = scope,
+                    timeoutMs = 3_000L,
+                )
+            }
+            val serverResult = withTimeout(5_000) { serverDeferred.await() }
+            assertTrue("严格固定模式必须拒绝未受信任的伪造手机证书", clientResult.isFailure)
+            clientResult.getOrNull()?.disconnect()
+            serverResult.getOrNull()?.disconnect()
+        } finally {
+            scope.cancel()
+        }
+        Unit
+    }
 }

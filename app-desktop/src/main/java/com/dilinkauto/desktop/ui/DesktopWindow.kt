@@ -169,6 +169,7 @@ fun DesktopWindow(app: DesktopApp, onClose: () -> Unit) {
     val appList by (session?.apps ?: NoApps).collectAsState()
     val lastError by (session?.lastError ?: NoLastError).collectAsState()
     val pairingSasCode by app.pairingSasCode.collectAsState()
+    val pendingPairingChallenge by app.pendingPairingChallenge.collectAsState()
     val sessionState by (session?.state ?: NoState).collectAsState()
     val firstFrameReceived by (session?.firstFrameReceived ?: NoFirstFrameReceived).collectAsState()
     val inputConnected by (session?.inputConnected ?: NoInputConnected).collectAsState()
@@ -411,6 +412,9 @@ fun DesktopWindow(app: DesktopApp, onClose: () -> Unit) {
                                     firstFrameReceived = firstFrameReceived,
                                     sessionGeneration = current?.generation,
                                     pairingSasCode = pairingSasCode,
+                                    awaitingPairingConfirmation = pendingPairingChallenge != null,
+                                    onConfirmPairing = { app.confirmPairing() },
+                                    onDeclinePairing = { app.declinePairing() },
                                     onCancel = { app.disconnect() },
                                     onChangeHost = {
                                         app.disconnect()

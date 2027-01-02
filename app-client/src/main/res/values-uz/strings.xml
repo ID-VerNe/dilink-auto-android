@@ -253,4 +253,17 @@
     <string name="settings_paired_devices">Ulangan qurilmalar</string>
     <string name="paired_devices_empty">Ulangan qurilmalar yo\'q. Yangi qurilmalar ulanganda tasdiqlash so\'raladi.</string>
     <string name="paired_device_revoke">Bekor qilish</string>
+    <string name="notification_pairing_channel_name">Ulanish so\'rovlari</string>
+    <string name="notification_pairing_channel_description">Avtomobil yoki kompyuter ulanishni so\'raganda muhim bildirishnomalar</string>
+    <string name="notification_pairing_title">Ulanish so\'rovi</string>
+    <string name="notification_pairing_text">%1$s ulanishni so\'ramoqda (kod %2$s). Tasdiqlash uchun bosing.</string>
+    <string name="pairing_sas_code_cd">Tasdiqlash kodi: %1$s</string>
+    <string name="pairing_countdown_remaining">%1$d s ichida tugaydi</string>
+    <string name="pairing_expired_title">Ulanish so\'rovi muddati tugadi</string>
+    <string name="pairing_expired_message">%1$s qurilmasidan kelgan ulanish so\'rovi tasdiqlanishidan oldin tugadi. Avtomobil yoki kompyuterdan qayta urinib ko\'ring.</string>
+    <string name="action_dismiss">Yopish</string>
+    <string name="paired_device_revoke_cd">%1$s ishonchini bekor qilish</string>
+    <string name="paired_device_revoke_confirm_title">Ulangan qurilmani bekor qilasizmi?</string>
+    <string name="paired_device_revoke_confirm_body">%1$s (sertifikat %2$s) endi ishonchli bo\'lmaydi va qayta ulanish talab qilinadi.</string>
+    <string name="paired_device_revoke_active_warning">Bu qurilma hozir ulangan. Uni bekor qilish faol sessiyani darhol uzadi.</string>
 </resources>

@@ -373,14 +373,24 @@ fun SettingsScreen(
             Spacer(Modifier.height(32.dp))
 
             // Paired receivers (TOFU mTLS)
+            var pendingRevokeDevice by remember { mutableStateOf<com.dilinkauto.protocol.PairedDevice?>(null) }
             PairedDevicesSection(
                 devices = pairedDevices,
-                onRevoke = { device ->
-                    coroutineScope.launch(Dispatchers.IO) {
-                        ConnectionService.revokePairedDevice(context, device.fingerprintSha256)
-                    }
-                },
+                onRevoke = { device -> pendingRevokeDevice = device },
             )
+            pendingRevokeDevice?.let { targetDevice ->
+                RevokePairedDeviceDialog(
+                    device = targetDevice,
+                    isActivelyConnected = ConnectionService.isPeerActivelyConnected(targetDevice.fingerprintSha256),
+                    onConfirm = {
+                        pendingRevokeDevice = null
+                        coroutineScope.launch(Dispatchers.IO) {
+                            ConnectionService.revokePairedDevice(context, targetDevice.fingerprintSha256)
+                        }
+                    },
+                    onDismiss = { pendingRevokeDevice = null },
+                )
+            }
 
             Spacer(Modifier.height(32.dp))
 
@@ -449,7 +459,7 @@ fun SettingsScreen(
             onDismissRequest = { showIdleTimeoutDialog = false },
             title = { Text(stringResource(R.string.idle_timeout_title)) },
             text = {
-                Column(modifier = Modifier.selectableGroup()) {
+                ScrollableDialogBody(modifier = Modifier.selectableGroup()) {
                     listOf(5, 10, 15).forEach { minutes ->
                         LabeledRadioRow(
                             selected = idleTimeoutMin == minutes,

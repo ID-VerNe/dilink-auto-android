@@ -226,6 +226,22 @@ internal class CarSessionCoordinator(
 
     internal data class ConnectTarget(val host: String, val port: Int)
 
+    internal data class PendingPairingHandshake(
+        val response: HandshakeResponse,
+        val peerFingerprintSha256: String,
+    )
+
+    @Volatile private var pairingModeActive: Boolean = false
+
+    @Volatile private var handshakeResponseReceived: Boolean = false
+
+    @Volatile private var pendingPairingHandshake: PendingPairingHandshake? = null
+
+    @Volatile private var deferredVdPortsBound: Boolean = false
+
+    internal var phoneTrustChecker: ((String) -> Boolean)? = null
+    internal var phonePinner: ((String, String) -> Unit)? = null
+
     @Volatile private var connectionScope: Job? = null
 
     @Volatile private var gatewayPollJob: Job? = null
@@ -333,6 +349,11 @@ internal class CarSessionCoordinator(
     private val _pairingSasCode: MutableStateFlow<String?>? = MutableStateFlow(null)
     val pairingSasCode: StateFlow<String?>
         get() = (_pairingSasCode ?: MutableStateFlow(null)).asStateFlow()
+
+    /** 对端 TLS 证书尚未固定且已收到握手响应，等待车机端用户显式确认 SAS 码后才固定证书并激活会话。 */
+    private val _awaitingPairingConfirmation: MutableStateFlow<Boolean>? = MutableStateFlow(false)
+    val awaitingPairingConfirmation: StateFlow<Boolean>
+        get() = (_awaitingPairingConfirmation ?: MutableStateFlow(false)).asStateFlow()
 
     /** 当前活跃虚拟显示分辨率（宽 x 高），供镜像容器等比居中加黑边显示。 */
     private val _vdSize: MutableStateFlow<Pair<Int, Int>>? = MutableStateFlow(vdWidth to vdHeight)
@@ -750,6 +771,11 @@ internal class CarSessionCoordinator(
             cancelTrackedJobsLocked()
         }
         reHandshakeInFlight = false
+        pairingModeActive = false
+        handshakeResponseReceived = false
+        pendingPairingHandshake = null
+        deferredVdPortsBound = false
+        (_awaitingPairingConfirmation as MutableStateFlow<Boolean>?)?.value = false
         viewportGate.reset()
         disconnectAllConnections(clearListeners = true)
 
@@ -865,9 +891,34 @@ internal class CarSessionCoordinator(
     private fun discoverServicesFlow(): Flow<Discovery.DiscoveredService> =
         discoveryFlowProvider?.invoke() ?: Discovery.discoverServices(context)
 
-    private suspend fun openConnection(host: String, port: Int, connectionScope: CoroutineScope): Connection =
+    private suspend fun openConnection(
+        host: String,
+        port: Int,
+        connectionScope: CoroutineScope,
+        allowPairingMode: Boolean = false,
+    ): Connection =
         connectionOpener?.invoke(host, port, connectionScope)
-            ?: Connection.connectTls(host, port, CarTlsStore.buildClientTlsConfig(context), connectionScope)
+            ?: Connection.connectTls(
+                host,
+                port,
+                CarTlsStore.buildClientTlsConfig(context, allowPairingMode = allowPairingMode),
+                connectionScope,
+            )
+
+    /** 显式开启单次新手机配对模式，连接尝试结束或断开后自动恢复严格证书固定。 */
+    fun startPairingMode() {
+        carLogSend("User started explicit pairing mode (single attempt)")
+        pairingModeActive = true
+        startConnection(ConnectTrigger.USER_RECONNECT)
+    }
+
+    internal fun consumePairingModeForAttempt(manualAttempt: Boolean): Boolean {
+        val allowed = pairingModeActive && (manualAttempt || !CarTlsStore.hasTrustedPhones(context))
+        if (allowed) {
+            pairingModeActive = false
+        }
+        return allowed
+    }
 
     private fun getWifiGatewayIp(): String? {
         if (carPrefs.devMode) {
@@ -902,10 +953,11 @@ internal class CarSessionCoordinator(
             activeConnectTarget = null
             disconnectAllConnections()
 
+            val allowPairingMode = consumePairingModeForAttempt(manualAttempt)
             lateinit var newJob: Job
             newJob = scope.launch(Dispatchers.IO, start = CoroutineStart.LAZY) {
                 try {
-                    val ctrl = openConnection(host, port, scope)
+                    val ctrl = openConnection(host, port, scope, allowPairingMode = allowPairingMode)
                     if (!isActive) {
                         ctrl.disconnect()
                         throw CancellationException("connectJob cancelled after TCP connect")
@@ -1012,23 +1064,163 @@ internal class CarSessionCoordinator(
         }
     }
 
-    private fun updatePairingSasIfUnpinned(ctrl: Connection) {
-        if (!ctrl.isTls) {
-            _pairingSasCode?.value = null
-            return
-        }
-        val peerFp = ctrl.peerCertificateFingerprint
-        if (peerFp != null && !CarTlsStore.isTrustedPhone(context, peerFp)) {
-            _pairingSasCode?.value = ctrl.pairingSasCode
+    private fun isPhoneTrusted(peerFingerprint: String): Boolean =
+        phoneTrustChecker?.invoke(peerFingerprint) ?: CarTlsStore.isTrustedPhone(context, peerFingerprint)
+
+    private fun pinPhoneCertificate(peerFingerprint: String, deviceName: String) {
+        val pinner = phonePinner
+        if (pinner != null) {
+            pinner.invoke(peerFingerprint, deviceName)
         } else {
-            _pairingSasCode?.value = null
+            CarTlsStore.pinPhone(context, peerFingerprint, deviceName)
         }
     }
 
-    private fun pinPhoneCertificateIfTls(deviceName: String) {
-        val peerFp = controlConnection?.takeIf { it.isTls }?.peerCertificateFingerprint
-        if (peerFp != null) {
-            CarTlsStore.pinPhone(context, peerFp, deviceName)
+    private fun updatePairingSasIfUnpinned(ctrl: Connection) {
+        if (!ctrl.isTls) {
+            (_pairingSasCode as MutableStateFlow<String?>?)?.value = null
+            return
+        }
+        val peerFp = ctrl.peerCertificateFingerprint
+        if (peerFp != null && !isPhoneTrusted(peerFp)) {
+            (_pairingSasCode as MutableStateFlow<String?>?)?.value = ctrl.pairingSasCode
+        } else {
+            (_pairingSasCode as MutableStateFlow<String?>?)?.value = null
+        }
+    }
+
+    /** 车机端用户显式确认 6 位 SAS 码一致后，固定手机证书指纹并激活会话。 */
+    fun confirmPairing() {
+        val pending = pendingPairingHandshake ?: return
+        pendingPairingHandshake = null
+        (_awaitingPairingConfirmation as MutableStateFlow<Boolean>?)?.value = false
+        (_pairingSasCode as MutableStateFlow<String?>?)?.value = null
+        pairingModeActive = false
+        pinPhoneCertificate(pending.peerFingerprintSha256, pending.response.deviceName)
+        handshakeResponseReceived = true
+        activateHandshakeResponse(pending.response)
+        if (deferredVdPortsBound) {
+            deferredVdPortsBound = false
+            connectMediaChannelsOnVdPortsBound()
+        }
+    }
+
+    /** 车机端用户拒绝配对：绝不固定证书，立即断开并暂停自动重连。 */
+    fun declinePairing() {
+        pendingPairingHandshake = null
+        (_awaitingPairingConfirmation as MutableStateFlow<Boolean>?)?.value = false
+        (_pairingSasCode as MutableStateFlow<String?>?)?.value = null
+        pairingModeActive = false
+        deferredVdPortsBound = false
+        setFailureFeedback(R.string.status_pairing_failed, ConnectionFailureKind.CONNECTION)
+        handleDisconnect(scheduleAutoRetry = false)
+    }
+
+    internal fun handleHandshakeResponse(response: HandshakeResponse) {
+        if (!response.accepted || !VdSessionAuth.isValidAuthToken(response.sessionAuthToken)) {
+            val reason = if (!response.accepted) "rejected" else "missing/invalid sessionAuthToken"
+            carLogSend("Handshake failed ($reason) — fail-closed without pinning", "W")
+            pendingPairingHandshake = null
+            (_awaitingPairingConfirmation as MutableStateFlow<Boolean>?)?.value = false
+            (_pairingSasCode as MutableStateFlow<String?>?)?.value = null
+            pairingModeActive = false
+            deferredVdPortsBound = false
+            setFailureFeedback(R.string.status_pairing_failed, ConnectionFailureKind.CONNECTION)
+            handleDisconnect(scheduleAutoRetry = false)
+            return
+        }
+        val ctrl = controlConnection
+        val peerFp = ctrl?.takeIf { it.isTls }?.peerCertificateFingerprint
+        if (peerFp != null && !isPhoneTrusted(peerFp)) {
+            carLogSend(
+                "Handshake response from unpinned peer — awaiting explicit user SAS confirmation before pinning",
+            )
+            pendingPairingHandshake = PendingPairingHandshake(response, peerFp)
+            (_awaitingPairingConfirmation as MutableStateFlow<Boolean>?)?.value = true
+            return
+        }
+        (_pairingSasCode as MutableStateFlow<String?>?)?.value = null
+        handshakeResponseReceived = true
+        activateHandshakeResponse(response)
+    }
+
+    @Suppress("LongMethod")
+    private fun activateHandshakeResponse(response: HandshakeResponse) {
+        carLogSend(
+            "Handshake OK: ${response.deviceName} jarPath=${response.vdServerJarPath} " +
+                "connMethod=${response.connectionMethod} vdDpi=${response.vdDpi}",
+        )
+        _phoneName.value = response.deviceName
+        _phoneAudioSupported.value = phoneSupportsAudio(response.supportedFeatures)
+        _phoneTextInputSupported.value = phoneSupportsTextInput(response.supportedFeatures)
+        _phoneNavigationSupported.value = phoneSupportsNavigation(response.supportedFeatures)
+        _navigationState.value = null
+        _textInputState.value = TextInput.STATE_UNSUPPORTED
+        _foregroundApp.value = null
+        carLogSend(
+            "Peer features=0x${response.supportedFeatures.toString(16)} " +
+                "audioSupported=${_phoneAudioSupported.value} " +
+                "textInputSupported=${_phoneTextInputSupported.value}",
+        )
+
+        vdWidth = sanitizePeerDimension(response.displayWidth, vdWidth)
+        vdHeight = sanitizePeerDimension(response.displayHeight, vdHeight)
+        _vdSize?.value = vdWidth to vdHeight
+        val manualEndpointToRemember = pendingManualEndpoint
+        if (manualEndpointToRemember != null) {
+            pendingManualEndpoint = null
+            persistManualEndpoint(manualEndpointToRemember)
+        }
+        handshakeVdDpi = response.vdDpi
+        // issue #21：建屏恢复的白名单随握手响应到达，供随后的 ADB 部署拼进 argv。
+        handshakeAllowedPackages = response.allowedPackages
+        sessionAuthToken = response.sessionAuthToken
+        handshakeLifecycleToken = response.lifecycleToken
+        carLogSend(
+            "Handshake allowlist: " + if (response.allowedPackages.isEmpty()) {
+                "not handed down (recents restore unfiltered)"
+            } else {
+                "${response.allowedPackages.size} apps (recents restore bounded)"
+            } + ", sessionAuth=${if (VdSessionAuth.isValidAuthToken(sessionAuthToken)) "configured" else "MISSING"}",
+        )
+        // issue #202 评审第 2 条：设置页要显示"实际生效值 / 视口上限"，
+        // 两者都从这次握手响应里取（不新增协议）。
+        _effectiveVdDpi.value = response.vdDpi
+        _effectiveVdSafeMaxDpi.value = VideoConfig.maxSafeDpi(vdWidth, vdHeight)
+        vdServerJarSha256 = response.vdServerJarSha256
+        if (response.vdServerJarPath.isNotEmpty()) {
+            try {
+                vdServerJarPath = VdDeploy.sanitizeJarPath(response.vdServerJarPath)
+            } catch (e: IllegalArgumentException) {
+                carLogSend("ERROR: Rejected untrusted vdServerJarPath from peer: ${e.message}", "E")
+                vdServerJarPath = response.vdServerJarPath // 保留非法值让 VdServerDeployer fail-closed 拒绝启动
+            }
+        }
+
+        handshakeDone = true
+        flushPendingCrashReport()
+        if (response.connectionMethod == CONNECTION_METHOD_SHIZUKU) {
+            shizukuMode = true
+            carLogSend("Shizuku mode — phone will deploy VD server, waiting for VD_PORTS_BOUND")
+        } else {
+            if (adbTracker.isAdbAvailable() && !vdServerStarted) {
+                carLogSend("ADB available at handshake — deploying VD server")
+                deployVdServer()
+            } else if (!vdServerStarted) {
+                carLogSend("Handshake OK — attempting deploy/fallback to phone")
+                deployVdServer()
+            }
+        }
+    }
+
+    private fun connectMediaChannelsOnVdPortsBound() {
+        carLogSend("VD ports bound — connecting video and input directly to VD server")
+        val host = phoneHost
+        if (host != null) {
+            connectVideoAndInput(host)
+            connectAudioIfEnabled(host)
+        } else {
+            carLogSend("ERROR: phoneHost is null when VD_PORTS_BOUND received")
         }
     }
 
@@ -1238,80 +1430,14 @@ internal class CarSessionCoordinator(
     private fun handleControlFrame(frame: FrameCodec.Frame) {
         when (frame.messageType) {
             ControlMsg.HANDSHAKE_RESPONSE -> {
-                val response = HandshakeResponse.decode(frame.payload)
-                _pairingSasCode?.value = null
-                pinPhoneCertificateIfTls(response.deviceName)
-                carLogSend("Handshake OK: ${response.deviceName} jarPath=${response.vdServerJarPath} connMethod=${response.connectionMethod} vdDpi=${response.vdDpi}")
-                _phoneName.value = response.deviceName
-                _phoneAudioSupported.value = phoneSupportsAudio(response.supportedFeatures)
-                _phoneTextInputSupported.value = phoneSupportsTextInput(response.supportedFeatures)
-                _phoneNavigationSupported.value = phoneSupportsNavigation(response.supportedFeatures)
-                _navigationState.value = null
-                _textInputState.value = TextInput.STATE_UNSUPPORTED
-                _foregroundApp.value = null
-                carLogSend(
-                    "Peer features=0x${response.supportedFeatures.toString(16)} " +
-                        "audioSupported=${_phoneAudioSupported.value} " +
-                        "textInputSupported=${_phoneTextInputSupported.value}",
-                )
-
-                vdWidth = sanitizePeerDimension(response.displayWidth, vdWidth)
-                vdHeight = sanitizePeerDimension(response.displayHeight, vdHeight)
-                _vdSize?.value = vdWidth to vdHeight
-                val manualEndpointToRemember = pendingManualEndpoint
-                if (manualEndpointToRemember != null) {
-                    pendingManualEndpoint = null
-                    persistManualEndpoint(manualEndpointToRemember)
-                }
-                handshakeVdDpi = response.vdDpi
-                // issue #21：建屏恢复的白名单随握手响应到达，供随后的 ADB 部署拼进 argv。
-                handshakeAllowedPackages = response.allowedPackages
-                sessionAuthToken = response.sessionAuthToken
-                handshakeLifecycleToken = response.lifecycleToken
-                carLogSend(
-                    "Handshake allowlist: " + if (response.allowedPackages.isEmpty()) {
-                        "not handed down (recents restore unfiltered)"
-                    } else {
-                        "${response.allowedPackages.size} apps (recents restore bounded)"
-                    } + ", sessionAuth=${if (VdSessionAuth.isValidAuthToken(sessionAuthToken)) "configured" else "MISSING"}",
-                )
-                // issue #202 评审第 2 条：设置页要显示"实际生效值 / 视口上限"，
-                // 两者都从这次握手响应里取（不新增协议）。
-                _effectiveVdDpi.value = response.vdDpi
-                _effectiveVdSafeMaxDpi.value = VideoConfig.maxSafeDpi(vdWidth, vdHeight)
-                vdServerJarSha256 = response.vdServerJarSha256
-                if (response.vdServerJarPath.isNotEmpty()) {
-                    try {
-                        vdServerJarPath = VdDeploy.sanitizeJarPath(response.vdServerJarPath)
-                    } catch (e: IllegalArgumentException) {
-                        carLogSend("ERROR: Rejected untrusted vdServerJarPath from peer: ${e.message}", "E")
-                        vdServerJarPath = response.vdServerJarPath // 保留非法值让 VdServerDeployer fail-closed 拒绝启动
-                    }
-                }
-
-                handshakeDone = true
-                flushPendingCrashReport()
-                if (response.connectionMethod == CONNECTION_METHOD_SHIZUKU) {
-                    shizukuMode = true
-                    carLogSend("Shizuku mode — phone will deploy VD server, waiting for VD_PORTS_BOUND")
-                } else {
-                    if (adbTracker.isAdbAvailable() && !vdServerStarted) {
-                        carLogSend("ADB available at handshake — deploying VD server")
-                        deployVdServer()
-                    } else if (!vdServerStarted) {
-                        carLogSend("Handshake OK — attempting deploy/fallback to phone")
-                        deployVdServer()
-                    }
-                }
+                handleHandshakeResponse(HandshakeResponse.decode(frame.payload))
             }
             ControlMsg.VD_PORTS_BOUND -> {
-                carLogSend("VD ports bound — connecting video and input directly to VD server")
-                val host = phoneHost
-                if (host != null) {
-                    connectVideoAndInput(host)
-                    connectAudioIfEnabled(host)
+                if (pendingPairingHandshake != null) {
+                    carLogSend("VD_PORTS_BOUND deferred until user confirms pairing SAS")
+                    deferredVdPortsBound = true
                 } else {
-                    carLogSend("ERROR: phoneHost is null when VD_PORTS_BOUND received")
+                    connectMediaChannelsOnVdPortsBound()
                 }
             }
             ControlMsg.APP_STARTED -> {
@@ -1615,12 +1741,19 @@ internal class CarSessionCoordinator(
             carLogSend("handleDisconnect: already tearing down this generation — ignoring re-entry", "W")
             return
         }
+        val wasAwaitingPairing = !handshakeResponseReceived &&
+            ((_pairingSasCode as MutableStateFlow<String?>?)?.value != null || pendingPairingHandshake != null)
         carLogSend("handleDisconnect — state=${_state.value} usb=${adbTracker.usbReady} wifi=$wifiReady")
         captureReconnectSnapshotBeforeClear()
         withWifiTrackLock {
             cancelTrackedJobsLocked()
         }
         reHandshakeInFlight = false
+        pairingModeActive = false
+        handshakeResponseReceived = false
+        pendingPairingHandshake = null
+        deferredVdPortsBound = false
+        (_awaitingPairingConfirmation as MutableStateFlow<Boolean>?)?.value = false
         viewportGate.reset()
 
         stopDecoderAsync()
@@ -1673,6 +1806,13 @@ internal class CarSessionCoordinator(
         }
 
         _state.value = CarConnectionService.State.IDLE
+
+        if (wasAwaitingPairing) {
+            setFailureFeedback(R.string.status_pairing_failed, ConnectionFailureKind.CONNECTION)
+            carLogSend("Pairing timed out or declined before handshake — pausing auto-retry until manual retry")
+            scope.launch { updateNotification(R.string.notification_searching) }
+            return
+        }
 
         if (adbTracker.noAdbCount >= 3) {
             if (carPrefs.devMode) {

@@ -259,4 +259,42 @@ class AccessibleLayoutUiTest {
 
         composeRule.onNodeWithText(longName).assertIsDisplayed()
     }
+
+    @Test
+    fun stagedLoadingViewAnnouncesDigitByDigitSasAndPairingPanelHasNoDuplicateLiveRegion() {
+        composeRule.mainClock.autoAdvance = false
+        var confirmed = 0
+        var declined = 0
+        composeRule.setContent {
+            Box(Modifier.size(width = 640.dp, height = 480.dp)) {
+                StagedLoadingView(
+                    phoneHost = "192.168.43.1",
+                    sessionState = com.dilinkauto.desktop.SessionState.HANDSHAKING,
+                    firstFrameReceived = false,
+                    sessionGeneration = 1,
+                    pairingSasCode = "482915",
+                    awaitingPairingConfirmation = true,
+                    onConfirmPairing = { confirmed++ },
+                    onDeclinePairing = { declined++ },
+                )
+            }
+        }
+        composeRule.mainClock.advanceTimeByFrame()
+
+        val spoken = formatSasForSpeech("482915")
+        composeRule.onNodeWithContentDescription("配对验证码 $spoken")
+            .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.LiveRegion))
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("请在手机上确认配对")
+            .assert(isHeading)
+            .assertIsDisplayed()
+        composeRule.onNode(
+            SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite),
+        ).assertIsDisplayed()
+
+        composeRule.onNodeWithText("确认配对").performScrollTo().performClick()
+        composeRule.onNodeWithText("拒绝").performScrollTo().performClick()
+        assertEquals(1, confirmed)
+        assertEquals(1, declined)
+    }
 }

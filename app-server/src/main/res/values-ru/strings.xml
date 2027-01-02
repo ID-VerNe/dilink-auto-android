@@ -281,5 +281,9 @@
     <!-- TOFU mTLS Pairing SAS -->
     <string name="pairing_sas_title">Подтвердите сопряжение на телефоне</string>
     <string name="pairing_sas_hint">Убедитесь, что этот 6-значный код совпадает с кодом на телефоне</string>
+    <string name="pairing_sas_code_cd">Код подтверждения: %1$s</string>
+    <string name="pairing_confirm_btn">Подтвердить и доверять</string>
+    <string name="pairing_decline_btn">Отклонить</string>
+    <string name="status_pairing_failed">Время сопряжения истекло или запрос отклонён — нажмите «Повторить»</string>
 </resources>
 

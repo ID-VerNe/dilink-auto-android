@@ -315,5 +315,9 @@
     <!-- TOFU mTLS Pairing SAS -->
     <string name="pairing_sas_title">Confirm pairing on your phone</string>
     <string name="pairing_sas_hint">Verify this 6-digit code matches the dialog on your phone</string>
+    <string name="pairing_sas_code_cd">Verification code: %1$s</string>
+    <string name="pairing_confirm_btn">Confirm &amp; Trust</string>
+    <string name="pairing_decline_btn">Decline</string>
+    <string name="status_pairing_failed">Pairing timed out or declined — tap Retry to try again</string>
 </resources>
 

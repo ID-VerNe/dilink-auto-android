@@ -254,4 +254,17 @@
     <string name="settings_paired_devices">已配对设备</string>
     <string name="paired_devices_empty">暂无已配对接收端。新设备首次连接时会弹出确认。</string>
     <string name="paired_device_revoke">撤销</string>
+    <string name="notification_pairing_channel_name">配对请求</string>
+    <string name="notification_pairing_channel_description">车机或桌面端请求配对时的高优先级提醒</string>
+    <string name="notification_pairing_title">配对请求</string>
+    <string name="notification_pairing_text">%1$s 请求配对（验证码 %2$s），点击确认。</string>
+    <string name="pairing_sas_code_cd">验证码：%1$s</string>
+    <string name="pairing_countdown_remaining">剩余 %1$d 秒过期</string>
+    <string name="pairing_expired_title">配对请求已过期</string>
+    <string name="pairing_expired_message">来自 %1$s 的配对请求在确认前已过期，请在车机或桌面端重试。</string>
+    <string name="action_dismiss">关闭</string>
+    <string name="paired_device_revoke_cd">撤销 %1$s</string>
+    <string name="paired_device_revoke_confirm_title">撤销已配对设备？</string>
+    <string name="paired_device_revoke_confirm_body">%1$s（证书 %2$s）将不再受信任，之后需要重新配对。</string>
+    <string name="paired_device_revoke_active_warning">此设备当前已连接，撤销后将立即断开当前会话。</string>
 </resources>

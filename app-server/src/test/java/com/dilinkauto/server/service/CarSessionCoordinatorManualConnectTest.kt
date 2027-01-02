@@ -7,6 +7,7 @@ import com.dilinkauto.protocol.ControlMsg
 import com.dilinkauto.protocol.FrameCodec
 import com.dilinkauto.protocol.HandshakeResponse
 import com.dilinkauto.protocol.Ports
+import com.dilinkauto.protocol.VdSessionAuth
 import com.dilinkauto.server.R
 import com.dilinkauto.server.decoder.SurfaceWaitLogger
 import kotlinx.coroutines.CoroutineScope
@@ -64,6 +65,7 @@ class CarSessionCoordinatorManualConnectTest {
                 displayWidth = 1600,
                 displayHeight = 900,
                 vdDpi = 240,
+                sessionAuthToken = VdSessionAuth.newAuthToken(),
             )
             val frame = FrameCodec.Frame(
                 channel = Channel.CONTROL,

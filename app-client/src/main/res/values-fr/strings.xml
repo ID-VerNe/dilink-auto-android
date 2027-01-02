@@ -253,4 +253,17 @@
     <string name="settings_paired_devices">Appareils associés</string>
     <string name="paired_devices_empty">Aucun appareil associé. Les nouveaux récepteurs demanderont confirmation.</string>
     <string name="paired_device_revoke">Révoquer</string>
+    <string name="notification_pairing_channel_name">Demandes d\'appairage</string>
+    <string name="notification_pairing_channel_description">Alertes prioritaires lorsqu\'une voiture ou un ordinateur demande à s\'appairer</string>
+    <string name="notification_pairing_title">Demande d\'appairage</string>
+    <string name="notification_pairing_text">%1$s souhaite s\'appairer (code %2$s). Appuyez pour confirmer.</string>
+    <string name="pairing_sas_code_cd">Code de vérification : %1$s</string>
+    <string name="pairing_countdown_remaining">Expire dans %1$d s</string>
+    <string name="pairing_expired_title">Demande d\'appairage expirée</string>
+    <string name="pairing_expired_message">La demande d\'appairage de %1$s a expiré avant confirmation. Réessayez depuis votre voiture ou ordinateur.</string>
+    <string name="action_dismiss">Fermer</string>
+    <string name="paired_device_revoke_cd">Révoquer %1$s</string>
+    <string name="paired_device_revoke_confirm_title">Révoquer l\'appareil appairé ?</string>
+    <string name="paired_device_revoke_confirm_body">%1$s (certificat %2$s) ne sera plus approuvé et devra être appairé à nouveau.</string>
+    <string name="paired_device_revoke_active_warning">Cet appareil est actuellement connecté. Sa révocation interrompra immédiatement la session active.</string>
 </resources>

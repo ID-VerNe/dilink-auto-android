@@ -251,4 +251,17 @@
     <string name="settings_paired_devices">Dispositivos pareados</string>
     <string name="paired_devices_empty">Nenhum dispositivo pareado. Novos receptores pedirão confirmação ao conectar.</string>
     <string name="paired_device_revoke">Revogar</string>
+    <string name="notification_pairing_channel_name">Solicitações de pareamento</string>
+    <string name="notification_pairing_channel_description">Alertas de alta prioridade quando um carro ou computador solicita pareamento</string>
+    <string name="notification_pairing_title">Solicitação de pareamento</string>
+    <string name="notification_pairing_text">%1$s quer parear (código %2$s). Toque para confirmar.</string>
+    <string name="pairing_sas_code_cd">Código de verificação: %1$s</string>
+    <string name="pairing_countdown_remaining">Expira em %1$ds</string>
+    <string name="pairing_expired_title">Solicitação de pareamento expirada</string>
+    <string name="pairing_expired_message">A solicitação de pareamento de %1$s expirou antes da confirmação. Tente novamente no carro ou computador.</string>
+    <string name="action_dismiss">Dispensar</string>
+    <string name="paired_device_revoke_cd">Revogar %1$s</string>
+    <string name="paired_device_revoke_confirm_title">Revogar dispositivo pareado?</string>
+    <string name="paired_device_revoke_confirm_body">%1$s (certificado %2$s) não será mais confiável e precisará parear novamente.</string>
+    <string name="paired_device_revoke_active_warning">Este dispositivo está conectado no momento. Revogá-lo encerrará imediatamente a sessão ativa.</string>
 </resources>

@@ -281,5 +281,9 @@
     <!-- TOFU mTLS Pairing SAS -->
     <string name="pairing_sas_title">Пацвердзіце спалучэнне на тэлефоне</string>
     <string name="pairing_sas_hint">Пераканайцеся, што гэты 6-значны код супадае з кодам на тэлефоне</string>
+    <string name="pairing_sas_code_cd">Код пацвярджэння: %1$s</string>
+    <string name="pairing_confirm_btn">Пацвердзіць і давяраць</string>
+    <string name="pairing_decline_btn">Адхіліць</string>
+    <string name="status_pairing_failed">Час спалучэння скончыўся або запыт адхілены — націсніце «Паўтарыць»</string>
 </resources>
 

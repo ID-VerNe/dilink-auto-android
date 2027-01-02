@@ -12,7 +12,6 @@
     <ID>CyclomaticComplexMethod:CarLogWriterPacedFlushTest.kt$CarLogWriterPacedFlushTest$@OptIn(ExperimentalCoroutinesApi::class) @Test fun `flushing 10000 buffered lines preserves FIFO, writeQueue headroom, control frames, and heartbeat acks`()</ID>
     <ID>CyclomaticComplexMethod:CarSessionCoordinator.kt$CarSessionCoordinator$@Synchronized fun checkAndAdvance()</ID>
     <ID>CyclomaticComplexMethod:CarSessionCoordinator.kt$CarSessionCoordinator$internal fun handleDataFrame(frame: FrameCodec.Frame, sessionGen: Long = mediaSessionGeneration)</ID>
-    <ID>CyclomaticComplexMethod:CarSessionCoordinator.kt$CarSessionCoordinator$private fun handleControlFrame(frame: FrameCodec.Frame)</ID>
     <ID>CyclomaticComplexMethod:HomeScreen.kt$@OptIn(ExperimentalFoundationApi::class) @Composable fun AppTile( data: AppTileData, onClick: (String) -&gt; Unit, onUninstall: (AppTileData) -&gt; Unit, onAppInfo: (String) -&gt; Unit, onTogglePin: (String) -&gt; Unit = {}, )</ID>
     <ID>CyclomaticComplexMethod:VideoDecoder.kt$VideoDecoder$fun onFrameReceived(isConfig: Boolean, data: ByteArray)</ID>
     <ID>CyclomaticComplexMethod:VideoDecoder.kt$VideoDecoder$fun start( surface: Surface, width: Int, height: Int, fps: Int = VideoConfig.TARGET_FPS, requestIdrOnColdStart: Boolean = true, )</ID>
@@ -147,7 +146,6 @@
     <ID>LongMethod:CarConnectionService.kt$CarConnectionService$override fun onCreate()</ID>
     <ID>LongMethod:CarLaunchSettings.kt$@OptIn(ExperimentalLayoutApi::class) @Composable internal fun SettingSection( title: String, subtitle: String, hint: String, currentValueText: String, manualSeed: String, presets: List&lt;Pair&lt;String, Int&gt;&gt;, selectedPresetValue: Int, onValueChange: (Int) -&gt; Unit, coerceManualValue: (String) -&gt; Int, manualSuffix: String = "", /** * issue #202 评审第 2 条：输入框下方的"实际生效值 / 视口上限"提示。 * null = 这一段不需要（比特率/帧率/档位只有 DPI 会被视口上限削减）。 */ note: String? = null, )</ID>
     <ID>LongMethod:CarLogWriterPacedFlushTest.kt$CarLogWriterPacedFlushTest$@OptIn(ExperimentalCoroutinesApi::class) @Test fun `flushing 10000 buffered lines preserves FIFO, writeQueue headroom, control frames, and heartbeat acks`()</ID>
-    <ID>LongMethod:CarSessionCoordinator.kt$CarSessionCoordinator$private fun handleControlFrame(frame: FrameCodec.Frame)</ID>
     <ID>LongMethod:CarSessionCoordinatorConnectTest.kt$CarSessionCoordinatorConnectTest$@OptIn(ExperimentalCoroutinesApi::class) @Test fun `connectToPhone enqueues HANDSHAKE_REQUEST before full offline CAR_LOG burst`()</ID>
     <ID>LongMethod:CarSessionUserDisconnectTest.kt$CarSessionUserDisconnectTest$@Test fun `user disconnect tears the session down and returns to IDLE`()</ID>
     <ID>LongMethod:CarSessionWifiTrackGuardTest.kt$CarSessionWifiTrackGuardTest$@Test fun `handleDisconnect shutdown and rehandshakeOnExistingControlLocked cancel and clear gatewayPollJob`()</ID>
@@ -353,7 +351,6 @@
     <ID>MaxLineLength:CarPrefsThemeModeTest.kt$CarPrefsThemeModeTest.InMemorySharedPreferences$override fun unregisterOnSharedPreferenceChangeListener(listener: SharedPreferences.OnSharedPreferenceChangeListener?)</ID>
     <ID>MaxLineLength:CarSessionCoordinator.kt$CarSessionCoordinator$carLogSend("Car viewport changed -&gt; re-handshake ${target.width}x${target.height} (was ${vdWidth}x$vdHeight)")</ID>
     <ID>MaxLineLength:CarSessionCoordinator.kt$CarSessionCoordinator$carLogSend("Connecting video (${Ports.VIDEO_PORT}) and input (${Ports.INPUT_PORT}) with session auth...")</ID>
-    <ID>MaxLineLength:CarSessionCoordinator.kt$CarSessionCoordinator$carLogSend("Handshake OK: ${response.deviceName} jarPath=${response.vdServerJarPath} connMethod=${response.connectionMethod} vdDpi=${response.vdDpi}")</ID>
     <ID>MaxLineLength:CarSessionCoordinator.kt$CarSessionCoordinator$carLogSend("[BLACK] requesting VD rebuild via re-handshake (rebuild $blackScreenRebuilds/${CarConnectionService.MAX_BLACK_SCREEN_REBUILDS} this session)", "W")</ID>
     <ID>MaxLineLength:CarSessionCoordinator.kt$CarSessionCoordinator$carLogSend("[MirrorScreen] SurfaceView surface created, decoder.isRunning=${videoDecoder.isRunning} mirrorVisible=$mirrorScreenVisible")</ID>
     <ID>MaxLineLength:CarSessionCoordinator.kt$CarSessionCoordinator$carLogSend("[MirrorScreen] SurfaceView surface destroyed — decoder stays running, render gated off mirrorVisible=$mirrorScreenVisible")</ID>
@@ -365,7 +362,6 @@
     <ID>MaxLineLength:CarSessionCoordinator.kt$CarSessionCoordinator$scope.launch(Dispatchers.IO) { rehandshakeOnExistingControl(ctrl, target.width, target.height, target.dpi) }</ID>
     <ID>MaxLineLength:CarSessionCoordinator.kt$CarSessionCoordinator$val</ID>
     <ID>MaxLineLength:CarSessionCoordinator.kt$CarSessionCoordinator$while</ID>
-    <ID>MaxLineLength:CarSessionCoordinator.kt$CarSessionCoordinator$}</ID>
     <ID>MaxLineLength:CarSessionCoordinator.kt$CarSessionCoordinator.Companion$value.takeIf { it in CarConnectionService.MIN_PEER_DIMENSION..CarConnectionService.MAX_PEER_DIMENSION } ?: fallback</ID>
     <ID>MaxLineLength:CarSessionCoordinatorConnectTest.kt$CarSessionCoordinatorConnectTest$fun</ID>
     <ID>MaxLineLength:CarSessionCoordinatorConnectTest.kt$CarSessionCoordinatorConnectTest$val currentConnectJob = coordinator.javaClass.getDeclaredField("connectJob").apply { isAccessible = true }.get(coordinator)</ID>

@@ -38,6 +38,10 @@ import com.dilinkauto.client.AllowlistLoadingIndicator
 import com.dilinkauto.client.AllowlistScreen
 import com.dilinkauto.client.R
 import com.dilinkauto.client.service.InstallStatus
+import com.dilinkauto.client.service.PairingOutcome
+import com.dilinkauto.client.service.PairingPromptState
+import com.dilinkauto.protocol.PairedDevice
+import com.dilinkauto.protocol.PairingChallenge
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -483,6 +487,170 @@ class AccessibleLayoutUiTest {
 
         composeRule.onNodeWithText(res(R.string.share_car_apk)).performScrollTo().performClick()
         assertEquals(1, shareClicks)
+    }
+
+    @Test
+    fun pairingConfirmationDialogScrollsAt200PercentScaleAndSpeaksDigitsWithoutPerSecondLiveRegion() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val nowMs = android.os.SystemClock.elapsedRealtime()
+        val prompt = PairingPromptState(
+            challenge = PairingChallenge(
+                deviceName = "BYD Han",
+                sasCode = "482915",
+                peerFingerprintSha256 = "0123456789abcdef".repeat(4),
+            ),
+            deadlineElapsedMs = nowMs + 45_000L,
+            timeoutMs = 60_000L,
+            outcome = PairingOutcome.PENDING,
+        )
+        var approved = 0
+
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            DiLinkAutoTheme {
+                CompositionLocalProvider(LocalDensity provides Density(density = 1f, fontScale = 2.0f)) {
+                    Box(Modifier.size(width = 640.dp, height = 320.dp)) {
+                        PairingConfirmationDialog(
+                            state = prompt,
+                            onApprove = { approved++ },
+                            onDecline = {},
+                            onDismissExpired = {},
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.mainClock.advanceTimeByFrame()
+
+        val expectedSasCd = context.getString(R.string.pairing_sas_code_cd, formatSasForSpeech("482915"))
+        composeRule.onNodeWithContentDescription(expectedSasCd).performScrollTo().assertIsDisplayed()
+
+        // 倒计时文本不得附加 liveRegion，避免每秒打断 TalkBack
+        val remainingText = context.getString(R.string.pairing_countdown_remaining, 45)
+        composeRule.onNodeWithText(remainingText)
+            .performScrollTo()
+            .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.LiveRegion))
+            .assertIsDisplayed()
+
+        composeRule.onNodeWithText(res(R.string.pairing_approve_btn)).performClick()
+        assertEquals(1, approved)
+    }
+
+    @Test
+    fun pairingConfirmationDialogExpiredStateAnnouncesPolitelyAndDismisses() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val prompt = PairingPromptState(
+            challenge = PairingChallenge(
+                deviceName = "BYD Seal",
+                sasCode = "123456",
+                peerFingerprintSha256 = "abcdef0123456789".repeat(4),
+            ),
+            deadlineElapsedMs = 0L,
+            timeoutMs = 60_000L,
+            outcome = PairingOutcome.EXPIRED,
+        )
+        var dismissed = 0
+
+        composeRule.setContent {
+            DiLinkAutoTheme {
+                PairingConfirmationDialog(
+                    state = prompt,
+                    onApprove = {},
+                    onDecline = {},
+                    onDismissExpired = { dismissed++ },
+                )
+            }
+        }
+
+        val expiredMsg = context.getString(R.string.pairing_expired_message, "BYD Seal")
+        composeRule.onNodeWithText(expiredMsg)
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+            .assertIsDisplayed()
+        composeRule.onNodeWithText(res(R.string.action_dismiss)).performClick()
+        assertEquals(1, dismissed)
+    }
+
+    @Test
+    fun pairedDeviceRowAndRevokeDialogExposeDeviceScopedCdAndActiveWarning() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val device = PairedDevice(
+            fingerprintSha256 = "0123456789abcdef".repeat(4),
+            deviceName = "BYD Han",
+            pairedAtMs = 1_000L,
+        )
+        var revokeRequested = 0
+        var confirmed = 0
+        var cancelled = 0
+
+        composeRule.setContent {
+            DiLinkAutoTheme {
+                var showConfirm by remember { mutableStateOf(false) }
+                PairedDeviceRow(
+                    device = device,
+                    onRevoke = {
+                        revokeRequested++
+                        showConfirm = true
+                    },
+                )
+                if (showConfirm) {
+                    RevokePairedDeviceDialog(
+                        device = device,
+                        isActivelyConnected = true,
+                        onConfirm = {
+                            confirmed++
+                            showConfirm = false
+                        },
+                        onDismiss = {
+                            cancelled++
+                            showConfirm = false
+                        },
+                    )
+                }
+            }
+        }
+
+        val expectedRevokeCd = context.getString(R.string.paired_device_revoke_cd, "BYD Han")
+        composeRule.onNodeWithContentDescription(expectedRevokeCd).assertIsDisplayed().performClick()
+        assertEquals(1, revokeRequested)
+
+        // 活跃连接警告可见，取消不触发确认
+        composeRule.onNodeWithText(res(R.string.paired_device_revoke_active_warning)).assertIsDisplayed()
+        composeRule.onNodeWithText(res(R.string.action_cancel)).performClick()
+        assertEquals(1, cancelled)
+        assertEquals(0, confirmed)
+
+        // 再次打开并确认撤销
+        composeRule.onNodeWithContentDescription(expectedRevokeCd).performClick()
+        composeRule.onNodeWithText(res(R.string.paired_device_revoke_confirm_title)).assertIsDisplayed()
+        composeRule.onAllNodesWithText(res(R.string.paired_device_revoke)).let { nodes ->
+            nodes[nodes.fetchSemanticsNodes().lastIndex].performClick()
+        }
+        assertEquals(1, confirmed)
+    }
+
+    @Test
+    fun settingsIdleTimeoutDialogScrollsInLandscapeAt200PercentScale() {
+        composeRule.setContent {
+            DiLinkAutoTheme {
+                CompositionLocalProvider(LocalDensity provides Density(density = 1f, fontScale = 2.0f)) {
+                    Box(Modifier.size(width = 640.dp, height = 320.dp)) {
+                        SettingsScreen(
+                            onBack = {},
+                            onOpenBatteryExemption = {},
+                            onOpenDeveloperOptions = {},
+                            onOpenAllowlist = {},
+                        )
+                    }
+                }
+            }
+        }
+
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        composeRule.onNodeWithText(res(R.string.idle_timeout_title)).performScrollTo().performClick()
+        // 最后一个选项在 640x320 横屏 + 200% 字体缩放下可滚动触达
+        composeRule.onNodeWithText(context.getString(R.string.idle_timeout_minutes, 15))
+            .performScrollTo()
+            .assertIsDisplayed()
     }
 
     private fun launcherResolveInfo(pkg: String, label: String): ResolveInfo =
