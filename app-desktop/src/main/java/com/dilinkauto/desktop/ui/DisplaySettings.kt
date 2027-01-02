@@ -19,6 +19,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -32,6 +33,36 @@ import com.dilinkauto.desktop.display.DesktopScreen
 import com.dilinkauto.protocol.VdDeployArgs
 
 private const val MAX_DPI_DIGITS = 3
+private const val BANNER_BG_ALPHA = 0.12f
+
+/** 解码器显式状态：区分离线空闲、硬件加速生效、硬件回退软解与已配置软解。 */
+enum class DecodeStatus {
+    OFFLINE,
+    HARDWARE_ACTIVE,
+    SOFTWARE_FALLBACK,
+    SOFTWARE_CONFIGURED,
+}
+
+/** 根据活动会话与硬解状态推导 [DecodeStatus]，避免离线时误报"硬解已回退为软解"。 */
+internal fun resolveDecodeStatus(
+    hasActiveSession: Boolean,
+    sessionHwaccel: Boolean,
+    hardwareInUse: Boolean,
+): DecodeStatus = when {
+    !hasActiveSession -> DecodeStatus.OFFLINE
+    !sessionHwaccel -> DecodeStatus.SOFTWARE_CONFIGURED
+    hardwareInUse -> DecodeStatus.HARDWARE_ACTIVE
+    else -> DecodeStatus.SOFTWARE_FALLBACK
+}
+
+/** 生成面向用户的纯中文解码状态文案。 */
+internal fun formatDecodeStatusText(status: DecodeStatus, savedHwaccel: Boolean): String = when (status) {
+    DecodeStatus.OFFLINE ->
+        if (savedHwaccel) "当前解码：未连接（已偏好硬件加速解码）" else "当前解码：未连接（已偏好软件解码）"
+    DecodeStatus.HARDWARE_ACTIVE -> "当前解码：硬解"
+    DecodeStatus.SOFTWARE_FALLBACK -> "当前解码：硬解已回退为软解"
+    DecodeStatus.SOFTWARE_CONFIGURED -> "当前解码：软解"
+}
 
 /**
  * 显示面板要展示的全部状态。
@@ -50,7 +81,7 @@ data class DisplayPanelState(
     val dpi: Int,
     /** 当前配置是否启用硬件加速解码。 */
     val hwaccel: Boolean,
-    /** 解码器实际在用硬解吗（回退软解后为 false）。 */
+    /** 解码器实际在用硬解吗（回退软解后为 false；离线状态请以 [decodeStatus] 为准）。 */
     val hardwareInUse: Boolean,
     val keepAwake: Boolean,
     val keepAwakeSupported: Boolean,
@@ -62,6 +93,14 @@ data class DisplayPanelState(
     val phoneScreenHintIsError: Boolean = false,
     /** 是否有活动会话且输入通道就绪（未就绪时禁用开关）。 */
     val phoneScreenEnabled: Boolean,
+    /** 显式解码状态（默认兼容按在线/硬件开关推导，离线场景由宿主传入 [DecodeStatus.OFFLINE]）。 */
+    val decodeStatus: DecodeStatus = resolveDecodeStatus(
+        hasActiveSession = true,
+        sessionHwaccel = hwaccel,
+        hardwareInUse = hardwareInUse,
+    ),
+    /** 活动会话的画质参数是否与当前已保存偏好存在差异（仅为 true 时展示内联重连横幅）。 */
+    val hasPendingQualityReconnect: Boolean = false,
 )
 
 /**
@@ -85,8 +124,10 @@ internal fun DisplaySettingsView(
     onOpenConnectionSetup: () -> Unit,
     onApplyAndReconnect: (dpi: Int, hwaccel: Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    onCommitDpi: (Int) -> Unit = {},
+    onToggleHwaccel: (Boolean) -> Unit = {},
 ) {
-    // 面板自己的画质编辑态，初值来自当前配置；"应用并重连"或响应式流更新后同步。
+    // 面板 DPI 文本编辑态，初值来自当前配置；提交或响应式流更新后同步。
     var dpiText by remember(state.dpi) { mutableStateOf(state.dpi.toString()) }
     var hwaccel by remember(state.hwaccel) { mutableStateOf(state.hwaccel) }
 
@@ -114,8 +155,12 @@ internal fun DisplaySettingsView(
                 state = state,
                 dpiText = dpiText,
                 onDpiTextChange = { dpiText = it },
+                onCommitDpi = onCommitDpi,
                 hwaccel = hwaccel,
-                onHwaccelChange = { hwaccel = it },
+                onHwaccelChange = { enabled ->
+                    hwaccel = enabled
+                    onToggleHwaccel(enabled)
+                },
                 onApplyAndReconnect = onApplyAndReconnect,
             )
             WindowAndDeviceCard(
@@ -181,6 +226,7 @@ private fun DisplayQualityCard(
     state: DisplayPanelState,
     dpiText: String,
     onDpiTextChange: (String) -> Unit,
+    onCommitDpi: (Int) -> Unit,
     hwaccel: Boolean,
     onHwaccelChange: (Boolean) -> Unit,
     onApplyAndReconnect: (dpi: Int, hwaccel: Boolean) -> Unit,
@@ -188,24 +234,40 @@ private fun DisplayQualityCard(
     val hasValidHost = HostValidator.validate(state.phoneHost) is HostValidation.Valid
     val dpiLabel = dpiOverrideLabel()
     val dpiClampNotice = resolveDpiClampNotice(dpiText)
+    var dpiFieldHadFocus by remember { mutableStateOf(false) }
 
-    fun submitDisplayQuality() {
-        if (!hasValidHost) return
+    fun commitDpi(): Int {
         val coerced = VdDeployArgs.coerceDpiOverride(dpiText.toIntOrNull() ?: 0)
         onDpiTextChange(coerced.toString())
+        onCommitDpi(coerced)
+        return coerced
+    }
+
+    fun triggerReconnectNow() {
+        if (!hasValidHost) return
+        val coerced = commitDpi()
         onApplyAndReconnect(coerced, hwaccel)
     }
 
     SettingsCard {
-        SectionTitle("画质（改动需重连）")
+        SectionTitle("画质（改动已自动保存）")
         Body(dpiLabel)
         NumericTextField(
             value = dpiText,
             onValueChange = onDpiTextChange,
             contentDescription = dpiLabel,
             maxDigits = MAX_DPI_DIGITS,
-            onSubmit = { submitDisplayQuality() },
-            modifier = Modifier.widthIn(min = 72.dp, max = 140.dp),
+            onSubmit = { commitDpi() },
+            modifier = Modifier
+                .widthIn(min = 72.dp, max = 140.dp)
+                .onFocusChanged { focusState ->
+                    if (focusState.isFocused || focusState.hasFocus) {
+                        dpiFieldHadFocus = true
+                    } else if (dpiFieldHadFocus) {
+                        dpiFieldHadFocus = false
+                        commitDpi()
+                    }
+                },
         )
         dpiClampNotice?.let { notice ->
             LiveStatusText(
@@ -220,22 +282,46 @@ private fun DisplayQualityCard(
             checked = hwaccel,
             onCheckedChange = onHwaccelChange,
         )
-        ActionButton(
-            label = "应用并重连",
-            primary = true,
-            enabled = hasValidHost,
-            onClick = { submitDisplayQuality() },
-        )
+        if (state.hasPendingQualityReconnect && hasValidHost) {
+            PendingReconnectBanner(onReconnectNow = ::triggerReconnectNow)
+        }
         if (!hasValidHost) {
-            Body("请先前往「连接设置」配置手机 IP 地址后再应用画质设置。")
+            Body("已保存偏好将在前往「连接设置」配置手机 IP 并建立连接后生效。")
         }
         Body(
-            if (state.hwaccel) {
-                if (state.hardwareInUse) "当前解码：硬解" else "当前解码：硬解已回退为软解"
-            } else {
-                "当前解码：软解"
-            },
+            formatDecodeStatusText(state.decodeStatus, savedHwaccel = hwaccel),
             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+        )
+    }
+}
+
+@Suppress("FunctionNaming")
+@Composable
+private fun PendingReconnectBanner(onReconnectNow: () -> Unit) {
+    val bannerShape = RoundedCornerShape(8.dp)
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(bannerShape)
+            .background(Palette.Warning.copy(alpha = BANNER_BG_ALPHA))
+            .border(1.dp, Palette.Warning, bannerShape)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        BasicText(
+            text = "画质设置已保存，重新连接后对当前会话生效。",
+            style = TextStyle(
+                color = Palette.Text,
+                fontSize = 12.sp,
+                lineHeight = 17.sp,
+                fontWeight = FontWeight.Medium,
+            ),
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+        )
+        ActionButton(
+            label = "立即重连",
+            primary = true,
+            onClick = onReconnectNow,
         )
     }
 }

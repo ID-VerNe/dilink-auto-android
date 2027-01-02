@@ -107,9 +107,36 @@ class DesktopErrorPresenterTest {
             field = AdbValidationField.JAR_SHA256,
             technicalDetail = "SHA-256 摘要缺失或非法",
         ),
+        SessionError.PairingDeclined(technicalDetail = "手机端拒绝了配对请求"),
+        SessionError.PairingTimeout(technicalDetail = "等待手机端确认配对超时"),
         SessionError.Unexpected(stage = SessionState.CONNECTING, technicalDetail = "Connection refused"),
         null,
     )
+
+    @Test
+    fun `配对被拒绝与配对超时均展示中文标题与握手阶段高亮`() {
+        val declined = DesktopErrorPresenter.present(
+            error = SessionError.PairingDeclined(),
+            phoneHost = "192.168.1.42",
+            reachedStreaming = false,
+            streamingDurationSeconds = null,
+        )
+        assertEquals("手机端已拒绝配对", declined.title)
+        assertEquals(ConnectionStep.HANDSHAKE.ordinal, declined.failedStepIndex)
+        assertEquals(RecoveryAction.RECONNECT, declined.primaryAction)
+        assertTrue(declined.explanation.contains("拒绝"))
+
+        val timeout = DesktopErrorPresenter.present(
+            error = SessionError.PairingTimeout(),
+            phoneHost = "192.168.1.42",
+            reachedStreaming = false,
+            streamingDurationSeconds = null,
+        )
+        assertEquals("配对确认已超时", timeout.title)
+        assertEquals(ConnectionStep.HANDSHAKE.ordinal, timeout.failedStepIndex)
+        assertEquals(RecoveryAction.RECONNECT, timeout.primaryAction)
+        assertTrue(timeout.explanation.contains("60 秒"))
+    }
 
     @Test
     fun `开发者模式未开启时高亮虚拟显示步骤并推荐前往连接页`() {

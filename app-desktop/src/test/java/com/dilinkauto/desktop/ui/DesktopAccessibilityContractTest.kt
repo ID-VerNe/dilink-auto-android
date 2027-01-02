@@ -47,8 +47,8 @@ class DesktopAccessibilityContractTest {
             uiPrimitivesSrc.contains(".clickable(enabled = enabled, role = Role.Button, onClick = onClick)"),
         )
         assertTrue(
-            "桌面端 AppTile 必须向 clickable 传入 Role.Button",
-            appGridSrc.contains(".clickable(role = Role.Button, onClick = onClick)"),
+            "桌面端 AppTile 必须向 clickable 传入 enabled 与 Role.Button",
+            appGridSrc.contains(".clickable(enabled = enabled, role = Role.Button, onClick = onClick)"),
         )
         assertTrue(
             "桌面端 AppIcon 位图必须设置 contentDescription = null 避免与下方应用名重复播报",

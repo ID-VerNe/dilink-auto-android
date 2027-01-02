@@ -54,6 +54,7 @@ private const val FAILED_STEP_BG_ALPHA = 0.2f
 private const val FAILED_CONNECTOR_ALPHA = 0.6f
 private const val ACTIVE_STEP_BG_ALPHA = 0.2f
 private const val SAS_GROUP_SIZE = 3
+internal const val PAIRING_COUNTDOWN_SECONDS = 60L
 
 /** 镜像页当前应当呈现的表面模式（确保 SwingPanel 与 Compose 恢复/加载卡片严格互斥）。 */
 internal enum class MirrorSurfaceMode {
@@ -110,10 +111,14 @@ internal fun activeStepIndex(state: SessionState, firstFrameReceived: Boolean): 
 }
 
 /** 当前阶段的纯中文可读标签（供可见字幕与读屏实时区域共用）。 */
-internal fun phaseLabel(state: SessionState, firstFrameReceived: Boolean): String = when (state) {
+internal fun phaseLabel(
+    state: SessionState,
+    firstFrameReceived: Boolean,
+    awaitingPairing: Boolean = false,
+): String = when (state) {
     SessionState.IDLE -> "准备连接"
     SessionState.CONNECTING -> "正在建立控制连接"
-    SessionState.HANDSHAKING -> "正在协商连接参数"
+    SessionState.HANDSHAKING -> if (awaitingPairing) "正在等待手机确认配对" else "正在协商连接参数"
     SessionState.WAITING_VD -> "正在等待手机虚拟显示就绪"
     SessionState.STREAMING -> if (firstFrameReceived) "正在投屏" else "正在等待首帧画面"
     SessionState.DISCONNECTED -> "连接已断开"
@@ -153,8 +158,9 @@ internal fun StagedLoadingView(
         }
     }
 
+    val awaitingPairing = !pairingSasCode.isNullOrBlank() && sessionState == SessionState.HANDSHAKING
     val currentStep = activeStepIndex(sessionState, firstFrameReceived)
-    val currentPhaseLabel = phaseLabel(sessionState, firstFrameReceived)
+    val currentPhaseLabel = phaseLabel(sessionState, firstFrameReceived, awaitingPairing = awaitingPairing)
 
     MirrorCardBackdrop(modifier = modifier) {
         MirrorCardContainer {
@@ -183,10 +189,18 @@ internal fun StagedLoadingView(
     }
 }
 
-@Suppress("FunctionNaming")
+@Suppress("FunctionNaming", "LongMethod")
 @Composable
 private fun PairingSasPanel(sasCode: String) {
     val formatted = sasCode.chunked(SAS_GROUP_SIZE).joinToString(" ")
+    var remainingSeconds by remember(sasCode) { mutableLongStateOf(PAIRING_COUNTDOWN_SECONDS) }
+    LaunchedEffect(sasCode) {
+        remainingSeconds = PAIRING_COUNTDOWN_SECONDS
+        while (remainingSeconds > 0L) {
+            delay(1_000L)
+            remainingSeconds = (remainingSeconds - 1L).coerceAtLeast(0L)
+        }
+    }
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -197,31 +211,50 @@ private fun PairingSasPanel(sasCode: String) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        BasicText(
-            text = "请在手机上确认配对",
-            style = TextStyle(
-                color = Palette.Text,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold,
-                textAlign = TextAlign.Center,
-            ),
-        )
-        BasicText(
-            text = formatted,
-            style = TextStyle(
-                color = Palette.Accent,
-                fontSize = 24.sp,
-                fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 4.sp,
-                textAlign = TextAlign.Center,
-            ),
-        )
+        // 断言级实时区域仅绑定稳定的配对提示与 6 位验证码，避免每秒倒计时反复打断读屏器（WCAG 4.1.3）。
+        Column(
+            modifier = Modifier.semantics(mergeDescendants = true) {
+                liveRegion = LiveRegionMode.Assertive
+                contentDescription = "请在手机上确认配对，验证码 $formatted"
+            },
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            BasicText(
+                text = "请在手机上确认配对",
+                style = TextStyle(
+                    color = Palette.Text,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    textAlign = TextAlign.Center,
+                ),
+            )
+            BasicText(
+                text = formatted,
+                style = TextStyle(
+                    color = Palette.Accent,
+                    fontSize = 24.sp,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 4.sp,
+                    textAlign = TextAlign.Center,
+                ),
+            )
+        }
         BasicText(
             text = "核对此 6 位验证码与手机端弹窗一致后点击信任",
             style = TextStyle(
                 color = Palette.TextDim,
                 fontSize = 11.sp,
+                textAlign = TextAlign.Center,
+            ),
+        )
+        BasicText(
+            text = "请在 60 秒内完成确认（剩余 ${remainingSeconds}s）",
+            style = TextStyle(
+                color = Palette.TextDim,
+                fontSize = 11.sp,
+                fontFamily = FontFamily.Monospace,
                 textAlign = TextAlign.Center,
             ),
         )
@@ -789,6 +822,7 @@ private fun TechnicalDetailsHeaderRow(
             modifier = Modifier
                 .accessibleFocusRing(buttonShape)
                 .clip(buttonShape)
+                .semantics { stateDescription = if (expanded) "已展开" else "已收起" }
                 .clickable(role = Role.Button, onClick = onToggleExpanded)
                 .padding(horizontal = 4.dp, vertical = 4.dp),
         ) {

@@ -646,6 +646,92 @@ class DesktopAppTest {
         }
     }
 
+    @Test
+    fun `离线单独修改 ADB 开关、DPI 与硬件解码立即持久化且不启动会话`() {
+        val app = newApp(controlPort = freePort(), phoneHost = "")
+        try {
+            assertNull("初始未配置主机时不应存在会话", app.session.value)
+
+            app.setDevMode(true)
+            app.setStartupDpi(999) // 应夹紧到 480
+            app.setStartupHwaccel(false)
+
+            awaitCondition("离线设置写入 config.json") {
+                val saved = DesktopSettingsStore(configFile).load {}
+                saved.devMode && saved.startupDpi == 480 && !saved.startupHwaccel
+            }
+            assertNull("独立保存设置不得隐式启动会话", app.session.value)
+            assertTrue(app.devModeFlow.value)
+            assertEquals(480, app.startupDpiFlow.value)
+            assertFalse(app.startupHwaccelFlow.value)
+        } finally {
+            app.stop()
+        }
+    }
+
+    @Test
+    fun `会话记录 activeDpi 与 activeHwaccel，在线修改偏好不自动重连直到手动触发`() {
+        val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+        val videoPort = freePort()
+        val inputPort = freePort()
+        val phone = StreamingPhone(scope, videoPort, inputPort)
+        val app = newApp(
+            controlPort = phone.port,
+            videoPort = videoPort,
+            inputPort = inputPort,
+            settings = DesktopSettings(startupDpi = 240, startupHwaccel = true),
+        )
+        try {
+            app.start()
+            val session = awaitSession(app)
+            awaitCondition("会话进入 STREAMING") { session.state.value == SessionState.STREAMING }
+
+            assertEquals(240, session.activeDpi)
+            assertTrue(session.activeHwaccel)
+
+            app.setStartupDpi(320)
+            app.setStartupHwaccel(false)
+            awaitCondition("偏好流已更新") { app.startupDpiFlow.value == 320 && !app.startupHwaccelFlow.value }
+
+            // 不自动重连：仍为第 1 代会话，且 activeDpi/activeHwaccel 反映正在运行的会话
+            assertEquals(1, app.session.value?.generation)
+            assertEquals(240, app.session.value?.activeDpi)
+            assertTrue(app.session.value?.activeHwaccel == true)
+        } finally {
+            app.stop()
+            phone.close()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun `revokePairedDevice 移除本地信任并断开当前匹配会话`() {
+        val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+        val videoPort = freePort()
+        val inputPort = freePort()
+        val phone = StreamingPhone(scope, videoPort, inputPort)
+        val app = newApp(controlPort = phone.port, videoPort = videoPort, inputPort = inputPort)
+        try {
+            app.start()
+            val session = awaitSession(app)
+            awaitCondition("会话进入 STREAMING") { session.state.value == SessionState.STREAMING }
+
+            val pairedFp = app.pairedDevicesFlow.value.firstOrNull()?.fingerprintSha256
+            assertNotNull("握手完成后应有已配对手机记录", pairedFp)
+
+            app.revokePairedDevice(pairedFp!!)
+            awaitCondition("撤销配对后列表清空且活动会话断开") {
+                app.pairedDevicesFlow.value.none { it.fingerprintSha256 == pairedFp } &&
+                    app.session.value == null
+            }
+            assertTrue("撤销当前连接手机后应标记 manuallyDisconnected", app.manuallyDisconnected.value)
+        } finally {
+            app.stop()
+            phone.close()
+            scope.cancel()
+        }
+    }
+
     // ─── 辅助 ───
 
     private val configFile: File get() = File(tmp.root, "config.json")
@@ -679,6 +765,7 @@ class DesktopAppTest {
                 inputPort = inputPort,
                 viewportWidth = 1280,
                 viewportHeight = 720,
+                dpiOverride = settings.startupDpi,
                 connectTimeoutMs = 3_000,
             ),
             openFileWithOs = openFileWithOs,

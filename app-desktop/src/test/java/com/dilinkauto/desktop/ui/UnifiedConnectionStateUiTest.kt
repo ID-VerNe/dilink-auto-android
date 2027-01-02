@@ -297,6 +297,77 @@ class UnifiedConnectionStateUiTest {
     }
 
     @Test
+    fun `AppGridView 离线保留缓存应用列表，展示恢复横幅并禁用磁贴点击`() {
+        val sampleApps = listOf(
+            AppEntry("com.autonavi.minimap", "高德地图", AppCategory.NAVIGATION),
+            AppEntry("com.tencent.qqmusic", "QQ音乐", AppCategory.MUSIC),
+        )
+        val launched = mutableListOf<String>()
+        var reconnectClicks = 0
+        val disconnectedState = deriveDesktopConnectionUiState(
+            phoneHost = "192.168.43.1",
+            hasSession = false,
+            sessionState = SessionState.DISCONNECTED,
+            firstFrameReceived = false,
+            inputConnected = false,
+        )
+
+        composeRule.setContent {
+            Box(Modifier.size(width = 900.dp, height = 600.dp)) {
+                AppGridView(
+                    apps = sampleApps,
+                    onLaunch = { launched += it },
+                    connectionState = disconnectedState,
+                    onReconnect = { reconnectClicks++ },
+                )
+            }
+        }
+
+        // 保留应用列表可浏览、可筛选，同时展示内联离线横幅与重新连接按钮
+        composeRule.onNodeWithText("高德地图").assertIsDisplayed().assertIsNotEnabled()
+        composeRule.onNodeWithText("QQ音乐").assertIsDisplayed().assertIsNotEnabled()
+        composeRule.onNodeWithText("当前未连接到手机").assertIsDisplayed()
+        composeRule.onNodeWithText("高德地图").performClick()
+        assertTrue("离线状态下点击缓存应用磁贴不得触发 onLaunch", launched.isEmpty())
+
+        composeRule.onNodeWithText("重新连接").assertIsDisplayed().performClick()
+        assertEquals(1, reconnectClicks)
+    }
+
+    @Test
+    fun `AppGridView 连接中禁用缓存磁贴并支持查看连接进度，已连接支持启动与失败内联提示`() {
+        val sampleApps = listOf(
+            AppEntry("com.autonavi.minimap", "高德地图", AppCategory.NAVIGATION),
+        )
+        var progressClicks = 0
+        val connectingState = deriveDesktopConnectionUiState(
+            phoneHost = "192.168.43.1",
+            hasSession = true,
+            sessionState = SessionState.WAITING_VD,
+            firstFrameReceived = false,
+            inputConnected = false,
+        )
+
+        composeRule.setContent {
+            Box(Modifier.size(width = 900.dp, height = 600.dp)) {
+                AppGridView(
+                    apps = sampleApps,
+                    onLaunch = {},
+                    connectionState = connectingState,
+                    onInspectProgress = { progressClicks++ },
+                    launchHint = "「高德地图」启动未发送：控制通道暂未就绪，请稍后重试",
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("高德地图").assertIsDisplayed().assertIsNotEnabled()
+        composeRule.onNodeWithText("正在连接手机").assertIsDisplayed()
+        composeRule.onNodeWithText("「高德地图」启动未发送：控制通道暂未就绪，请稍后重试").assertIsDisplayed()
+        composeRule.onNodeWithText("查看连接进度").assertIsDisplayed().performClick()
+        assertEquals(1, progressClicks)
+    }
+
+    @Test
     fun renderAppsConnectedView_succeeds() {
         val connectedState = deriveDesktopConnectionUiState(
             phoneHost = "192.168.43.1",
@@ -384,6 +455,38 @@ class UnifiedConnectionStateUiTest {
                 )
                 Box(Modifier.fillMaxSize()) {
                     AppGridView(apps = emptyList(), onLaunch = {}, connectionState = disconnectedState)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun renderAppsCachedOffline_succeeds() {
+        val disconnectedState = deriveDesktopConnectionUiState(
+            phoneHost = "192.168.43.1",
+            hasSession = false,
+            sessionState = SessionState.DISCONNECTED,
+            firstFrameReceived = false,
+            inputConnected = false,
+        )
+        renderAndSave("dilink-apps-cached-offline.png") {
+            val cachedApps = listOf(
+                AppEntry("com.autonavi.minimap", "高德地图", AppCategory.NAVIGATION),
+                AppEntry("com.tencent.qqmusic", "QQ音乐", AppCategory.MUSIC),
+                AppEntry("com.tencent.mm", "微信", AppCategory.COMMUNICATION),
+                AppEntry("tv.danmaku.bili", "哔哩哔哩", AppCategory.OTHER),
+            )
+            Row(Modifier.fillMaxSize().background(Palette.Backdrop)) {
+                NavRail(
+                    view = DesktopView.APPS,
+                    onSelectView = {},
+                    onGoHome = {},
+                    onGoBack = {},
+                    onGoRecent = {},
+                    connectionState = disconnectedState,
+                )
+                Box(Modifier.fillMaxSize()) {
+                    AppGridView(apps = cachedApps, onLaunch = {}, connectionState = disconnectedState)
                 }
             }
         }

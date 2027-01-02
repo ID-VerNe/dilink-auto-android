@@ -9,6 +9,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -66,14 +69,18 @@ class DisconnectRecoveryCardUiTest {
         composeRule.onNodeWithText("前往连接页开启").assertIsDisplayed().performClick()
         assertEquals(1, openSetupCount)
 
-        // 默认折叠：不显示技术详情与复制按钮
-        composeRule.onNodeWithText("展开技术详情 ▸").assertIsDisplayed()
+        // 默认折叠：不显示技术详情与复制按钮，并向辅助技术声明「已收起」状态
+        composeRule.onNodeWithText("展开技术详情 ▸")
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "已收起"))
         composeRule.onNodeWithText("复制详情").assertDoesNotExist()
         composeRule.onNodeWithText("打开日志文件").assertDoesNotExist()
 
-        // 点击展开
+        // 点击展开：状态切换为「已展开」
         composeRule.onNodeWithText("展开技术详情 ▸").performClick()
-        composeRule.onNodeWithText("收起技术详情 ▾").assertIsDisplayed()
+        composeRule.onNodeWithText("收起技术详情 ▾")
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "已展开"))
 
         // 验证复制回调及 1.5s 反馈文案
         composeRule.mainClock.autoAdvance = false

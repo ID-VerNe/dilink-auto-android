@@ -136,6 +136,7 @@ class MirrorStateViewsTest {
         }
         assertTrue(phaseLabel(SessionState.STREAMING, false).contains("首帧"))
         assertTrue(phaseLabel(SessionState.STREAMING, true).contains("投屏"))
+        assertEquals("正在等待手机确认配对", phaseLabel(SessionState.HANDSHAKING, false, awaitingPairing = true))
     }
 
     @Test

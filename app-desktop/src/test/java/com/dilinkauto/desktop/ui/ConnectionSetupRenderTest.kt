@@ -12,6 +12,7 @@ import com.dilinkauto.desktop.SessionError
 import com.dilinkauto.desktop.SessionState
 import com.dilinkauto.desktop.config.ProbeResult
 import com.dilinkauto.desktop.display.DesktopScreen
+import com.dilinkauto.protocol.PairedDevice
 import org.jetbrains.skia.EncodedImageFormat
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -44,6 +45,13 @@ class ConnectionSetupRenderTest {
                         initialHost = "192.168.43.1",
                         initialDevMode = false,
                         recentHosts = listOf("192.168.43.1", "192.168.1.104"),
+                        pairedDevices = listOf(
+                            PairedDevice(
+                                fingerprintSha256 = "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90",
+                                deviceName = "Xiaomi 14 Pro",
+                                pairedAtMs = 1_760_000_000_000L,
+                            ),
+                        ),
                         onConnect = { _, _ -> },
                         onOpenDisplaySettings = {},
                         initialProbeState = ConnectionProbeUiState.Done(
@@ -81,9 +89,11 @@ class ConnectionSetupRenderTest {
                                 ),
                             ),
                             fullscreen = false,
-                            dpi = 240,
+                            dpi = 320,
                             hwaccel = true,
                             hardwareInUse = true,
+                            decodeStatus = DecodeStatus.HARDWARE_ACTIVE,
+                            hasPendingQualityReconnect = true,
                             keepAwake = true,
                             keepAwakeSupported = true,
                             phoneScreenOn = false,
@@ -112,6 +122,18 @@ class ConnectionSetupRenderTest {
         }
         assertTrue("StagedLoadingView 渲染输出不应为空", loadingBytes.isNotEmpty())
         outDir?.let { File(it, "dilink-staged-loading.png").writeBytes(loadingBytes) }
+
+        val pairingBytes = renderScene(1280, 800) {
+            StagedLoadingView(
+                phoneHost = "192.168.43.1",
+                sessionState = SessionState.HANDSHAKING,
+                firstFrameReceived = false,
+                sessionGeneration = 1,
+                pairingSasCode = "482913",
+            )
+        }
+        assertTrue("PairingSasPanel 渲染输出不应为空", pairingBytes.isNotEmpty())
+        outDir?.let { File(it, "dilink-pairing-sas.png").writeBytes(pairingBytes) }
 
         val recoveryBytes = renderScene(1280, 800) {
             DisconnectRecoveryCard(

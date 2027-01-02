@@ -866,7 +866,7 @@ class ConnectionService : Service() {
             peerFingerprint = conn.peerCertificateFingerprint,
             sasCode = conn.pairingSasCode,
             deviceName = deviceName,
-            requestPairingApproval = { challenge -> awaitUserPairingDecision(challenge) },
+            requestPairingApproval = { challenge -> awaitUserPairingDecision(conn, challenge) },
         )
         if (approved) {
             ClientTlsStore.refresh(this)
@@ -874,13 +874,33 @@ class ConnectionService : Service() {
         return approved
     }
 
-    private suspend fun awaitUserPairingDecision(challenge: PairingChallenge): Boolean {
+    private suspend fun awaitUserPairingDecision(conn: Connection, challenge: PairingChallenge): Boolean {
         FileLog.i(
             TAG,
             "Awaiting user TOFU pairing confirmation for ${challenge.deviceName} " +
                 "(fp=${TlsIdentity.formatShortFingerprint(challenge.peerFingerprintSha256)})",
         )
-        return PairingApprovalCoordinator.requestApproval(challenge)
+        sendPairingStatusBestEffort(conn, com.dilinkauto.protocol.PairingStatus.PAIRING_REQUIRED)
+        val outcome = PairingApprovalCoordinator.requestApprovalOutcome(challenge)
+        return when (outcome) {
+            PairingApprovalOutcome.APPROVED -> true
+            PairingApprovalOutcome.DECLINED -> {
+                sendPairingStatusBestEffort(conn, com.dilinkauto.protocol.PairingStatus.PAIRING_DECLINED)
+                false
+            }
+            PairingApprovalOutcome.TIMED_OUT -> {
+                sendPairingStatusBestEffort(conn, com.dilinkauto.protocol.PairingStatus.PAIRING_TIMEOUT)
+                false
+            }
+        }
+    }
+
+    private fun sendPairingStatusBestEffort(conn: Connection, status: Byte) {
+        try {
+            conn.sendControl(ControlMsg.PAIRING_STATUS, com.dilinkauto.protocol.PairingStatus.encode(status))
+        } catch (e: Exception) {
+            FileLog.w(TAG, "Failed to send PAIRING_STATUS ($status): ${e.message}")
+        }
     }
 
     /**

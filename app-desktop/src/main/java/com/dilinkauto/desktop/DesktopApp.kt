@@ -15,6 +15,8 @@ import com.dilinkauto.desktop.ui.SwingVideoView
 import com.dilinkauto.desktop.video.FrameDumper
 import com.dilinkauto.desktop.video.VideoDecodePipeline
 import com.dilinkauto.protocol.HandshakeResponse
+import com.dilinkauto.protocol.PairedDevice
+import com.dilinkauto.protocol.TlsIdentity
 import com.dilinkauto.protocol.VdDeployArgs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -88,6 +90,7 @@ class DesktopApp(
      * 一次连接的全部运行时对象。重启后整代替换 —— UI 收集 [session] 拿到当前代，
      * 用 [generation] 当 key 决定是否重建 Swing 视频组件。
      */
+    @Suppress("LongParameterList")
     class Session internal constructor(
         val generation: Int,
         val videoView: SwingVideoView,
@@ -102,6 +105,10 @@ class DesktopApp(
         val streamingDurationSeconds: StateFlow<Long?>,
         /** 当前是否真在用硬解；回退软解后变 false（Phase 5b）。 */
         val hardwareDecode: StateFlow<Boolean>,
+        /** 本代会话建连时协商的 DPI 覆盖值（用于检测待重连漂移）。 */
+        val activeDpi: Int,
+        /** 本代会话建连时配置的硬解开关（用于检测待重连漂移）。 */
+        val activeHwaccel: Boolean,
         /** 会话异常终止或中断的结构化原因（恢复卡片显示用）；取消/主动停机保持 null。 */
         val lastError: StateFlow<SessionError?>,
         private val input: InputSender,
@@ -179,6 +186,14 @@ class DesktopApp(
 
     private val _startupHwaccel = MutableStateFlow(settings.startupHwaccel)
     val startupHwaccelFlow: StateFlow<Boolean> = _startupHwaccel.asStateFlow()
+
+    private val tlsHome: File = configFile.parentFile ?: DesktopPaths.home()
+
+    private val _pairedDevices = MutableStateFlow(DesktopTlsStore.peerStore(tlsHome).listTrusted())
+
+    /** 已通过 TOFU mTLS 固定指纹的配对手机列表（供连接设置页展示与撤销）。 */
+    val pairedDevicesFlow: StateFlow<List<PairedDevice>> = _pairedDevices.asStateFlow()
+    val pairedDevices: List<PairedDevice> get() = _pairedDevices.value
 
     /** 握手视口尺寸（窗口初始尺寸用）。 */
     val viewportWidth: Int get() = config.viewportWidth
@@ -286,6 +301,58 @@ class DesktopApp(
         _startupHwaccel.value = next.startupHwaccel
     }
 
+    /** 仅持久化 ADB 开发者模式开关，不主动重连或新建会话。 */
+    fun setDevMode(enabled: Boolean) {
+        lifecycle.execute {
+            if (settings.devMode == enabled) return@execute
+            val next = settings.copy(devMode = enabled)
+            persistAndApply(next, targetHost = config.phoneHost)
+            log.info(TAG, "已保存 ADB 开发者模式：$enabled")
+        }
+    }
+
+    /** 仅持久化 DPI 覆盖值（经协议区间夹紧），不主动重连。 */
+    fun setStartupDpi(dpiOverride: Int) {
+        lifecycle.execute {
+            val coerced = VdDeployArgs.coerceDpiOverride(dpiOverride)
+            if (settings.startupDpi == coerced) return@execute
+            val next = settings.copy(startupDpi = coerced)
+            persistAndApply(next, targetHost = config.phoneHost)
+            log.info(TAG, "已保存 DPI 覆盖：$coerced")
+        }
+    }
+
+    /** 仅持久化硬件加速解码开关，不主动重连。 */
+    fun setStartupHwaccel(enabled: Boolean) {
+        lifecycle.execute {
+            if (settings.startupHwaccel == enabled) return@execute
+            val next = settings.copy(startupHwaccel = enabled)
+            persistAndApply(next, targetHost = config.phoneHost)
+            log.info(TAG, "已保存硬件加速解码：$enabled")
+        }
+    }
+
+    /**
+     * 撤销指定已配对手机的证书指纹信任，刷新列表；若当前活跃会话正连接该手机，立即断开。
+     */
+    fun revokePairedDevice(fingerprintSha256: String) {
+        lifecycle.execute {
+            val normalized = TlsIdentity.normalizeFingerprint(fingerprintSha256) ?: return@execute
+            val store = DesktopTlsStore.peerStore(tlsHome)
+            val removed = store.revoke(normalized)
+            _pairedDevices.value = store.listTrusted()
+            if (removed) {
+                log.info(TAG, "已取消配对手机：fp=${TlsIdentity.formatShortFingerprint(normalized)}")
+            }
+            val activePeerFp = service?.peerFingerprint?.let(TlsIdentity::normalizeFingerprint)
+            if (activePeerFp == normalized) {
+                log.info(TAG, "当前活跃会话对应手机已取消配对，立即断开会话")
+                _manuallyDisconnected.value = true
+                closeSession()
+            }
+        }
+    }
+
     /** 切换"会话期间保持本机常亮"（Phase 5d）。 */
     fun setKeepAwake(enabled: Boolean) {
         // 与 [restart] 一样走 [lifecycle] 单线程（audit D-02）：settings 的读写
@@ -372,7 +439,8 @@ class DesktopApp(
 
         val currentGeneration = ++generation
         val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
-        val tlsHome = configFile.parentFile ?: DesktopPaths.home()
+        val activeDpi = config.dpiOverride
+        val activeHwaccel = hwaccel
         val service = DesktopConnectionService(
             scope = scope,
             config = config,
@@ -397,7 +465,10 @@ class DesktopApp(
         service.onAppList = { catalog.onAppList(it) }
         service.onAppUninstalled = { catalog.onUninstalled(it) }
         service.onLog = { log.info("session", it) }
-        service.onHandshakeResponse = { logHandshake(log, it) }
+        service.onHandshakeResponse = {
+            logHandshake(log, it)
+            _pairedDevices.value = DesktopTlsStore.peerStore(tlsHome).listTrusted()
+        }
 
         val sessionEnded = MutableStateFlow(false)
         val stateFlow = MutableStateFlow(SessionState.IDLE)
@@ -471,6 +542,8 @@ class DesktopApp(
             reachedStreaming = reachedStreamingFlow,
             streamingDurationSeconds = streamingDurationFlow,
             hardwareDecode = hardwareFlow,
+            activeDpi = activeDpi,
+            activeHwaccel = activeHwaccel,
             lastError = errorFlow,
             input = service.inputSender,
         )

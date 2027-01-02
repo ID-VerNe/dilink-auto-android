@@ -26,6 +26,7 @@ class PaletteContrastTest {
             "TextDim on Rail" to (Palette.TextDim to Palette.Rail),
             "Backdrop text on Accent primary button" to (Palette.Backdrop to Palette.Accent),
             "OnPrimaryContainer on PrimaryContainer" to (Palette.OnPrimaryContainer to Palette.PrimaryContainer),
+            "OnDangerContainer on DangerContainer" to (Palette.OnDangerContainer to Palette.DangerContainer),
         )
 
         for ((name, pair) in textPairs) {

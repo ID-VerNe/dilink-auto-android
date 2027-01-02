@@ -32,6 +32,8 @@ import com.dilinkauto.desktop.SessionChannel
 import com.dilinkauto.desktop.SessionError
 import com.dilinkauto.desktop.SessionState
 import com.dilinkauto.desktop.config.ProbeResult
+import com.dilinkauto.protocol.PairedDevice
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -433,5 +435,69 @@ class DesktopCardsAccessibilityTest {
         val inputBounds = composeRule.onNodeWithTag("text-input").getBoundsInRoot()
         val inputHeight = inputBounds.bottom - inputBounds.top
         assertTrue("200% 缩放下 TextInputField 高度应大于 40dp 避免裁切，实际=$inputHeight", inputHeight > 40.dp)
+    }
+
+    @Test
+    fun connectionSetupSupportsPairedPhonesTwoStepRevocationAndImmediateDevModeToggle() {
+        val revoked = mutableListOf<String>()
+        val devModes = mutableListOf<Boolean>()
+        val fp = "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90"
+        val peers = listOf(
+            PairedDevice(fingerprintSha256 = fp, deviceName = "Xiaomi 14 Pro", pairedAtMs = 1_760_000_000_000L),
+        )
+
+        composeRule.setContent {
+            Box(Modifier.size(width = 720.dp, height = 800.dp)) {
+                ConnectionSetupView(
+                    initialHost = "192.168.43.1",
+                    initialDevMode = false,
+                    recentHosts = emptyList(),
+                    pairedDevices = peers,
+                    onDevModeChange = { devModes += it },
+                    onRevokePairedDevice = { revoked += it },
+                    onConnect = { _, _ -> },
+                    onOpenDisplaySettings = {},
+                )
+            }
+        }
+
+        // ADB 开关切换立即触发 onDevModeChange 持久化
+        composeRule.onNodeWithText("启用 ADB 开发者模式", substring = true).performClick()
+        assertEquals(listOf(true), devModes)
+
+        // 已配对手机列表支持两步内联确认取消配对
+        composeRule.onNodeWithText("已配对手机").performScrollTo().assert(isHeading).assertIsDisplayed()
+        composeRule.onNodeWithText("Xiaomi 14 Pro").performScrollTo().assertIsDisplayed()
+
+        composeRule.onNodeWithText("取消配对").performScrollTo().assert(hasButtonRole).performClick()
+        composeRule.onNodeWithText("确认取消").performScrollTo().assert(hasButtonRole).assertIsDisplayed()
+        composeRule.onNodeWithText("取消").performScrollTo().assert(hasButtonRole).performClick()
+        assertTrue("点击取消不得触发撤销回调", revoked.isEmpty())
+
+        composeRule.onNodeWithText("取消配对").performScrollTo().performClick()
+        composeRule.onNodeWithText("确认取消").performScrollTo().performClick()
+        assertEquals(listOf(fp), revoked)
+    }
+
+    @Test
+    fun pairingSasPanelExposesAssertiveLiveRegionAndCountdown() {
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            Box(Modifier.size(width = 800.dp, height = 640.dp)) {
+                StagedLoadingView(
+                    phoneHost = "192.168.43.1",
+                    sessionState = SessionState.HANDSHAKING,
+                    firstFrameReceived = false,
+                    sessionGeneration = 1,
+                    pairingSasCode = "482913",
+                )
+            }
+        }
+        composeRule.mainClock.advanceTimeByFrame()
+
+        composeRule.onNodeWithContentDescription("正在等待手机确认配对", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("482 913").assertIsDisplayed()
+        composeRule.onNodeWithText("剩余 60s", substring = true).assertIsDisplayed()
+        composeRule.onNode(hasLiveRegion(LiveRegionMode.Assertive)).assertIsDisplayed()
     }
 }

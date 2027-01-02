@@ -163,9 +163,10 @@ fun DesktopWindow(app: DesktopApp, onClose: () -> Unit) {
     val recentHosts by app.recentHostsFlow.collectAsState()
     val startupDpi by app.startupDpiFlow.collectAsState()
     val startupHwaccel by app.startupHwaccelFlow.collectAsState()
+    val pairedDevices by app.pairedDevicesFlow.collectAsState()
     val ended by (session?.sessionEnded ?: NoSessionEnded).collectAsState()
     val keepAwake by app.keepAwakeOn.collectAsState()
-    val hardwareInUse by (session?.hardwareDecode ?: NoHardwareDecode).collectAsState()
+    val hardwareInUse by (session?.hardwareDecode ?: NoHardwareDecodeState).collectAsState()
     val appList by (session?.apps ?: NoApps).collectAsState()
     val lastError by (session?.lastError ?: NoLastError).collectAsState()
     val pairingSasCode by app.pairingSasCode.collectAsState()
@@ -176,6 +177,16 @@ fun DesktopWindow(app: DesktopApp, onClose: () -> Unit) {
     val reachedStreaming by (session?.reachedStreaming ?: NoReachedStreaming).collectAsState()
     val streamingDurationSeconds by (session?.streamingDurationSeconds ?: NoStreamingDuration).collectAsState()
     val selfHealAlert by app.selfHealAlert.collectAsState()
+    val hasActiveSession = session != null && sessionState != SessionState.DISCONNECTED
+    val decodeStatus = resolveDecodeStatus(
+        hasActiveSession = hasActiveSession,
+        sessionHwaccel = session?.activeHwaccel ?: startupHwaccel,
+        hardwareInUse = hardwareInUse == true,
+    )
+    val hasPendingQualityReconnect = hasActiveSession &&
+        (
+            session?.activeDpi != startupDpi || session?.activeHwaccel != startupHwaccel
+            )
     val connectionState = deriveDesktopConnectionUiState(
         phoneHost = phoneHost,
         hasSession = session != null,
@@ -186,10 +197,17 @@ fun DesktopWindow(app: DesktopApp, onClose: () -> Unit) {
 
     var logNotice by remember(session?.generation, sessionState, selfHealAlert) { mutableStateOf<String?>(null) }
     var navControlHint by remember(session?.generation) { mutableStateOf<String?>(null) }
+    var appLaunchHint by remember(session?.generation) { mutableStateOf<String?>(null) }
     LaunchedEffect(navControlHint) {
         if (navControlHint != null) {
             delay(NAV_CONTROL_HINT_DURATION_MS)
             navControlHint = null
+        }
+    }
+    LaunchedEffect(appLaunchHint) {
+        if (appLaunchHint != null) {
+            delay(NAV_CONTROL_HINT_DURATION_MS)
+            appLaunchHint = null
         }
     }
 
@@ -344,6 +362,9 @@ fun DesktopWindow(app: DesktopApp, onClose: () -> Unit) {
                                 view = DesktopView.MIRROR
                             },
                             onOpenDisplaySettings = { view = DesktopView.DISPLAY },
+                            onDevModeChange = { app.setDevMode(it) },
+                            pairedDevices = pairedDevices,
+                            onRevokePairedDevice = { app.revokePairedDevice(it) },
                             modifier = Modifier.fillMaxSize(),
                         )
                     } else if (view == DesktopView.MIRROR && current == null && manuallyDisconnected) {
@@ -458,18 +479,23 @@ fun DesktopWindow(app: DesktopApp, onClose: () -> Unit) {
                                 view = DesktopView.MIRROR
                             },
                             onOpenDisplaySettings = { view = DesktopView.DISPLAY },
+                            onDevModeChange = { app.setDevMode(it) },
+                            pairedDevices = pairedDevices,
+                            onRevokePairedDevice = { app.revokePairedDevice(it) },
                             modifier = Modifier.fillMaxSize(),
                         )
 
                         DesktopView.APPS -> AppGridView(
                             apps = appList,
                             onLaunch = { pkg ->
-                                session?.launchApp(pkg)
-                                // 点击后自动切回"镜像"页：启动命令走输入通道到手机侧
-                                // vd-server，app 出现在镜像里而不是本页 —— 留在本页就是
-                                // "点了没反应"的体感（2026-10-09 实测：用户点高德后以为
-                                // 失败，手动切到镜像页才发现早已成功）。
-                                view = DesktopView.MIRROR
+                                if (session?.launchApp(pkg) == true) {
+                                    appLaunchHint = null
+                                    // 点击后自动切回"镜像"页：启动命令走输入通道到手机侧
+                                    // vd-server，app 出现在镜像里而不是本页。
+                                    view = DesktopView.MIRROR
+                                } else {
+                                    appLaunchHint = "应用启动未发送：输入通道已断开，请稍后重试"
+                                }
                             },
                             connectionState = connectionState,
                             onConfigureHost = { view = DesktopView.SETUP },
@@ -478,6 +504,7 @@ fun DesktopWindow(app: DesktopApp, onClose: () -> Unit) {
                                 app.restart(dpiOverride = null, hwaccelEnabled = null)
                                 view = DesktopView.MIRROR
                             },
+                            launchHint = appLaunchHint,
                             modifier = Modifier.fillMaxSize().background(Palette.Backdrop),
                         )
 
@@ -489,13 +516,15 @@ fun DesktopWindow(app: DesktopApp, onClose: () -> Unit) {
                                 fullscreen = fullscreen,
                                 dpi = startupDpi,
                                 hwaccel = startupHwaccel,
-                                hardwareInUse = hardwareInUse,
+                                hardwareInUse = hardwareInUse == true,
                                 keepAwake = keepAwake,
                                 keepAwakeSupported = app.keepAwakeSupported,
                                 phoneScreenOn = phoneScreenOn,
                                 phoneScreenHint = phoneScreenHint,
                                 phoneScreenHintIsError = phoneScreenHintIsError,
                                 phoneScreenEnabled = connectionState.phoneControlsEnabled,
+                                decodeStatus = decodeStatus,
+                                hasPendingQualityReconnect = hasPendingQualityReconnect,
                             ),
                             onToggleFullscreen = ::setFullscreen,
                             onMoveToScreen = { screen ->
@@ -543,6 +572,8 @@ fun DesktopWindow(app: DesktopApp, onClose: () -> Unit) {
                                     view = DesktopView.MIRROR
                                 }
                             },
+                            onCommitDpi = { app.setStartupDpi(it) },
+                            onToggleHwaccel = { app.setStartupHwaccel(it) },
                             modifier = Modifier.fillMaxSize(),
                         )
 
