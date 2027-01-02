@@ -134,11 +134,20 @@ object ClientTlsStore {
 }
 
 /**
+ * 手机端首次 TOFU 配对审批结果：区分用户同意、用户拒绝与 60 秒超时。
+ */
+enum class PairingApprovalOutcome {
+    APPROVED,
+    DECLINED,
+    TIMED_OUT,
+}
+
+/**
  * 手机端首次 TOFU 配对审批桥接：在 `ConnectionService` 与 `MainActivity` 弹窗之间传递
  * [PairingChallenge] 并等待用户批准/拒绝或超时（60s）。
  */
 object PairingApprovalCoordinator {
-    private const val PAIRING_APPROVAL_TIMEOUT_MS = 60_000L
+    internal const val PAIRING_APPROVAL_TIMEOUT_MS = 60_000L
 
     private val lock = Any()
     private var pendingDecision: Pair<String, CompletableDeferred<Boolean>>? = null
@@ -146,7 +155,13 @@ object PairingApprovalCoordinator {
     private val _pendingRequest = MutableStateFlow<PairingChallenge?>(null)
     val pendingRequest: StateFlow<PairingChallenge?> = _pendingRequest.asStateFlow()
 
-    suspend fun requestApproval(challenge: PairingChallenge): Boolean {
+    suspend fun requestApproval(challenge: PairingChallenge): Boolean =
+        requestApprovalOutcome(challenge) == PairingApprovalOutcome.APPROVED
+
+    suspend fun requestApprovalOutcome(
+        challenge: PairingChallenge,
+        timeoutMs: Long = PAIRING_APPROVAL_TIMEOUT_MS,
+    ): PairingApprovalOutcome {
         val decision = CompletableDeferred<Boolean>()
         val fp = challenge.peerFingerprintSha256
         synchronized(lock) {
@@ -155,7 +170,11 @@ object PairingApprovalCoordinator {
             _pendingRequest.value = challenge
         }
         return try {
-            withTimeoutOrNull(PAIRING_APPROVAL_TIMEOUT_MS) { decision.await() } ?: false
+            when (withTimeoutOrNull(timeoutMs) { decision.await() }) {
+                true -> PairingApprovalOutcome.APPROVED
+                false -> PairingApprovalOutcome.DECLINED
+                null -> PairingApprovalOutcome.TIMED_OUT
+            }
         } finally {
             synchronized(lock) {
                 if (pendingDecision?.first == fp) {

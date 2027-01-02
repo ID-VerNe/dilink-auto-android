@@ -13,7 +13,6 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -75,7 +74,7 @@ class AccessibleLayoutUiTest {
         }
 
         // 主标题与五个小节标题全部暴露 Heading 语义
-        listOf("显示设置", "连接", "窗口", "画质（改动需重连）", "本机", "手机").forEach { title ->
+        listOf("显示设置", "连接", "窗口", "画质（改动已自动保存）", "本机", "手机").forEach { title ->
             composeRule.onNodeWithText(title).assert(isHeading)
         }
 
@@ -146,9 +145,9 @@ class AccessibleLayoutUiTest {
     }
 
     @Test
-    fun displaySettingsValidatesDpiInlineSyncsOnSubmitAndDisablesApplyWhenHostBlank() {
-        var appliedDpi: Int? = null
-        var appliedHwaccel: Boolean? = null
+    fun displaySettingsSavesDpiAndHwaccelImmediatelyAndShowsReconnectBannerOnlyWhenPending() {
+        var toggledHwaccel: Boolean? = null
+        var reconnectClicks = 0
         var panelState by mutableStateOf(
             DisplayPanelState(
                 phoneHost = "192.168.43.1",
@@ -158,13 +157,14 @@ class AccessibleLayoutUiTest {
                 dpi = 240,
                 hwaccel = true,
                 hardwareInUse = true,
+                decodeStatus = DecodeStatus.HARDWARE_ACTIVE,
+                hasPendingQualityReconnect = false,
                 keepAwake = false,
                 keepAwakeSupported = true,
                 phoneScreenOn = false,
                 phoneScreenEnabled = false,
             ),
         )
-
         composeRule.setContent {
             Box(Modifier.size(width = 640.dp, height = 800.dp)) {
                 DisplaySettingsView(
@@ -174,34 +174,71 @@ class AccessibleLayoutUiTest {
                     onToggleKeepAwake = {},
                     onTogglePhoneScreen = {},
                     onOpenConnectionSetup = {},
-                    onApplyAndReconnect = { dpi, hwaccel ->
-                        appliedDpi = dpi
-                        appliedHwaccel = hwaccel
+                    onCommitDpi = { dpi -> panelState = panelState.copy(dpi = dpi, hasPendingQualityReconnect = true) },
+                    onToggleHwaccel = { hwaccel ->
+                        toggledHwaccel = hwaccel
+                        panelState = panelState.copy(hwaccel = hwaccel, hasPendingQualityReconnect = true)
                     },
+                    onApplyAndReconnect = { _, _ -> reconnectClicks++ },
                 )
             }
         }
-
+        composeRule.onNodeWithText("立即重连").assertDoesNotExist()
+        composeRule.onNodeWithText("当前解码：硬解").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("硬件加速解码", substring = true).performScrollTo().performClick()
+        assertEquals(false, toggledHwaccel)
+        composeRule.onNodeWithText("立即重连").performScrollTo().assertIsDisplayed().performClick()
+        assertEquals(1, reconnectClicks)
         val dpiField = composeRule.onNodeWithContentDescription(dpiOverrideLabel()).performScrollTo()
         dpiField.performTextClearance()
         dpiField.performTextInput("999")
-
-        composeRule.onNodeWithText("应用时将自动调整为 480", substring = true)
+        composeRule.onNodeWithText("将自动调整为 480", substring = true)
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
             .assertIsDisplayed()
-
-        composeRule.onNodeWithText("应用并重连").performScrollTo().performClick()
-        assertEquals(480, appliedDpi)
-        assertEquals(true, appliedHwaccel)
-        composeRule.onNodeWithText("480").assertIsDisplayed()
-
-        // 响应式更新 state.dpi 立即刷新输入框；主机为空时禁用应用按钮并提示
-        panelState = panelState.copy(phoneHost = "", dpi = 320)
+        panelState = panelState.copy(
+            phoneHost = "",
+            dpi = 320,
+            hwaccel = true,
+            decodeStatus = DecodeStatus.OFFLINE,
+            hasPendingQualityReconnect = false,
+        )
         composeRule.onNodeWithText("320").assertIsDisplayed()
-        composeRule.onNodeWithText("应用并重连").performScrollTo().assertIsNotEnabled()
-        composeRule.onNodeWithText("请先前往「连接设置」配置手机 IP 地址后再应用画质设置。")
-            .performScrollTo()
-            .assertIsDisplayed()
+        composeRule.onNodeWithText("当前解码：未连接（已偏好硬件加速解码）").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("回退为软解", substring = true).assertDoesNotExist()
+        composeRule.onNodeWithText("立即重连").assertDoesNotExist()
+    }
+
+    @Test
+    fun appSearchFieldKeepsPersistentVisibleLabelAfterTypingAt320DpAnd200PercentScale() {
+        composeRule.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(density = 1f, fontScale = 2.0f)) {
+                Box(Modifier.size(width = 320.dp, height = 640.dp)) {
+                    AppGridView(
+                        apps = listOf(AppEntry("com.autonavi.minimap", "高德地图", AppCategory.NAVIGATION)),
+                        onLaunch = {},
+                        connectionState = deriveDesktopConnectionUiState(
+                            phoneHost = "192.168.43.1",
+                            hasSession = true,
+                            sessionState = com.dilinkauto.desktop.SessionState.STREAMING,
+                            firstFrameReceived = true,
+                            inputConnected = true,
+                        ),
+                    )
+                }
+            }
+        }
+
+        // 未输入前，可见标签「搜索应用」与占位提示「输入应用名筛选」均展示
+        composeRule.onNodeWithText("搜索应用").assertIsDisplayed()
+        composeRule.onNodeWithText("输入应用名筛选").assertIsDisplayed()
+
+        // 输入内容后，占位提示消失但持久化标签「搜索应用」依然可见且不溢出 320dp 宽度
+        val searchField = composeRule.onNodeWithContentDescription("搜索应用")
+        searchField.performTextInput("高德")
+        composeRule.onNodeWithText("输入应用名筛选").assertDoesNotExist()
+        val labelNode = composeRule.onNodeWithText("搜索应用").assertIsDisplayed()
+        val bounds = labelNode.getBoundsInRoot()
+        assertTrue("320dp + 200% 缩放下搜索标签不应超出右边界，实际 right=${bounds.right}", bounds.right <= 320.dp)
     }
 
     @Test
@@ -252,6 +289,13 @@ class AccessibleLayoutUiTest {
                     AppGridView(
                         apps = listOf(AppEntry("com.example.nav", longName, AppCategory.NAVIGATION, null)),
                         onLaunch = {},
+                        connectionState = deriveDesktopConnectionUiState(
+                            phoneHost = "192.168.43.1",
+                            hasSession = true,
+                            sessionState = com.dilinkauto.desktop.SessionState.STREAMING,
+                            firstFrameReceived = true,
+                            inputConnected = true,
+                        ),
                     )
                 }
             }

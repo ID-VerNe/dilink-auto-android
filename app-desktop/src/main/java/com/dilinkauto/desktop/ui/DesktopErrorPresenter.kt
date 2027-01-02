@@ -44,6 +44,8 @@ internal object DesktopErrorPresenter {
             is SessionError.InvalidAdbValidationField,
             -> presentAdbError(error, hostDisplay)
             is SessionError.HandshakeRejected,
+            is SessionError.PairingDeclined,
+            is SessionError.PairingTimeout,
             is SessionError.InvalidAuthToken,
             -> presentHandshakeError(error, hostDisplay)
             is SessionError.ConnectionTimeout,
@@ -137,6 +139,32 @@ private fun presentHandshakeError(
             host = hostDisplay,
             stage = "协议握手",
             reason = "手机拒绝连接请求",
+            raw = error.technicalDetail,
+        ),
+    )
+    is SessionError.PairingDeclined -> PresentedSessionError(
+        title = "手机端已拒绝配对",
+        explanation = "手机端拒绝了本次电脑配对请求。如需连接，请点击重新连接并在手机弹窗中核对 6 位验证码后选择信任。",
+        failedStepIndex = STEP_HANDSHAKE,
+        primaryAction = RecoveryAction.RECONNECT,
+        primaryActionLabel = "重新连接",
+        technicalDetails = buildDetails(
+            host = hostDisplay,
+            stage = "安全配对",
+            reason = "手机端用户拒绝配对",
+            raw = error.technicalDetail,
+        ),
+    )
+    is SessionError.PairingTimeout -> PresentedSessionError(
+        title = "配对确认已超时",
+        explanation = "手机端在 60 秒内未确认本次配对请求。请解锁手机并保持 DiLink 在前台，点击重新连接后再次核对验证码。",
+        failedStepIndex = STEP_HANDSHAKE,
+        primaryAction = RecoveryAction.RECONNECT,
+        primaryActionLabel = "重新连接",
+        technicalDetails = buildDetails(
+            host = hostDisplay,
+            stage = "安全配对",
+            reason = "手机端配对确认超时",
             raw = error.technicalDetail,
         ),
     )

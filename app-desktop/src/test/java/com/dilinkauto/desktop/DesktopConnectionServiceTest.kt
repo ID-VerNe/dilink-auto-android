@@ -19,6 +19,8 @@ import com.dilinkauto.protocol.InMemoryTrustedPeerStore
 import com.dilinkauto.protocol.InputMsg
 import com.dilinkauto.protocol.LaunchAppMessage
 import com.dilinkauto.protocol.PROTOCOL_VERSION
+import com.dilinkauto.protocol.PairedDevice
+import com.dilinkauto.protocol.PairingStatus
 import com.dilinkauto.protocol.Ports
 import com.dilinkauto.protocol.SelfSignedCertGenerator
 import com.dilinkauto.protocol.TlsIdentity
@@ -74,6 +76,7 @@ class DesktopConnectionServiceTest {
     private fun newService(
         scope: CoroutineScope,
         peerStore: InMemoryTrustedPeerStore = InMemoryTrustedPeerStore(),
+        pairingFallbackDelayMs: Long = 1_500L,
     ): DesktopConnectionService = DesktopConnectionService(
         scope = scope,
         config = config(),
@@ -85,6 +88,7 @@ class DesktopConnectionServiceTest {
             )
         },
         peerTrustStoreProvider = { peerStore },
+        pairingFallbackDelayMs = pairingFallbackDelayMs,
     )
 
     private fun config() = DesktopConfig(
@@ -441,6 +445,132 @@ class DesktopConnectionServiceTest {
         }
     }
 
+    @Test
+    fun pairingRequiredFromPhone_revealsSasEvenWhenDesktopAlreadyTrustsPhone() = runBlocking {
+        val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+        val peerStore = InMemoryTrustedPeerStore().apply {
+            trust(
+                PairedDevice(
+                    fingerprintSha256 = PHONE_TEST_IDENTITY.fingerprintSha256,
+                    deviceName = "FakePhone",
+                    pairedAtMs = 1_000L,
+                ),
+            )
+        }
+        val phone = FakePhone(
+            scope = scope,
+            controlPort = controlPort,
+            videoPort = videoPort,
+            inputPort = inputPort,
+            preHandshakePairingStatuses = listOf(PairingStatus.PAIRING_REQUIRED),
+        )
+        phone.start()
+
+        val service = newService(scope, peerStore)
+        val observedSas = CopyOnWriteArrayList<String?>()
+        service.onPairingSasCode = { observedSas.add(it) }
+        val sessionJob = scope.launch { service.runSession() }
+        try {
+            withTimeout(5_000) { phone.inputAccepted.await() }
+            val expectedSas = TlsIdentity.deriveSasCode(
+                DESKTOP_TEST_IDENTITY.certificate,
+                PHONE_TEST_IDENTITY.certificate,
+            )
+            assertTrue(
+                "手机单侧撤销信任并下发 PAIRING_REQUIRED 时桌面端必须展示 6 位 SAS（actual=$observedSas）",
+                observedSas.contains(expectedSas),
+            )
+            assertNull("握手通过后应清空 SAS 显示", observedSas.lastOrNull())
+        } finally {
+            service.stop()
+            phone.stop()
+            sessionJob.cancel()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun olderPhoneWithoutPairingSignal_revealsSasAfterFallbackDelay() = runBlocking {
+        val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+        val peerStore = InMemoryTrustedPeerStore().apply {
+            trust(
+                PairedDevice(
+                    fingerprintSha256 = PHONE_TEST_IDENTITY.fingerprintSha256,
+                    deviceName = "OlderPhone",
+                    pairedAtMs = 1_000L,
+                ),
+            )
+        }
+        val phone = FakePhone(
+            scope = scope,
+            controlPort = controlPort,
+            videoPort = videoPort,
+            inputPort = inputPort,
+            handshakeDelayMs = 250L,
+        )
+        phone.start()
+
+        val service = newService(scope, peerStore, pairingFallbackDelayMs = 80L)
+        val observedSas = CopyOnWriteArrayList<String?>()
+        service.onPairingSasCode = { observedSas.add(it) }
+        val sessionJob = scope.launch { service.runSession() }
+        try {
+            withTimeout(5_000) { phone.inputAccepted.await() }
+            val expectedSas = TlsIdentity.deriveSasCode(
+                DESKTOP_TEST_IDENTITY.certificate,
+                PHONE_TEST_IDENTITY.certificate,
+            )
+            assertTrue(
+                "旧版手机阻塞握手超过回退阈值后应兜底展示 6 位 SAS（actual=$observedSas）",
+                observedSas.contains(expectedSas),
+            )
+            assertNull("握手完成后应清空兜底 SAS 显示", observedSas.lastOrNull())
+        } finally {
+            service.stop()
+            phone.stop()
+            sessionJob.cancel()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun pairingDeclinedAndTimeout_mapToDedicatedSessionErrors() = runBlocking {
+        for (
+        (status, checkError) in listOf(
+            PairingStatus.PAIRING_DECLINED to { e: SessionError? -> e is SessionError.PairingDeclined },
+            PairingStatus.PAIRING_TIMEOUT to { e: SessionError? -> e is SessionError.PairingTimeout },
+        )
+        ) {
+            val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+            val phone = FakePhone(
+                scope = scope,
+                controlPort = controlPort,
+                videoPort = videoPort,
+                inputPort = inputPort,
+                preHandshakePairingStatuses = listOf(PairingStatus.PAIRING_REQUIRED, status),
+                disconnectAfterPairingStatuses = true,
+            )
+            phone.start()
+
+            val service = newService(scope)
+            var observedError: SessionError? = null
+            service.onSessionError = { observedError = it }
+            val sessionJob = scope.launch { service.runSession() }
+            try {
+                withTimeout(5_000) { sessionJob.join() }
+                assertTrue(
+                    "状态码 $status 应映射为对应 SessionError，实际=$observedError",
+                    checkError(observedError),
+                )
+            } finally {
+                service.stop()
+                phone.stop()
+                sessionJob.cancel()
+                scope.cancel()
+            }
+        }
+    }
+
     companion object {
         internal val DESKTOP_TEST_IDENTITY: TlsIdentity = SelfSignedCertGenerator.generate("DesktopTest")
             .let { (kp, cert) -> TlsIdentity(kp.private, cert) }
@@ -457,6 +587,7 @@ class DesktopConnectionServiceTest {
  *  视频口：接受连接后按目标帧率持续推假帧（Phase 1a 不需要合法 H.264）
  *  输入口：接受连接即可（事件校验留给 Phase 2）
  */
+@Suppress("LongParameterList")
 private class FakePhone(
     private val scope: CoroutineScope,
     private val controlPort: Int,
@@ -470,6 +601,9 @@ private class FakePhone(
     private val vdServerJarSha256: String = "0123456789abcdef".repeat(4),
     private val sessionAuthToken: String = VdSessionAuth.newAuthToken(),
     private val lifecycleToken: String = VdLifecycle.encodeAuthTokenHex(VdLifecycle.generateAuthToken()),
+    private val preHandshakePairingStatuses: List<Byte> = emptyList(),
+    private val disconnectAfterPairingStatuses: Boolean = false,
+    private val handshakeDelayMs: Long = 0L,
 ) {
     val handshakeRequest = CompletableDeferred<HandshakeRequest>()
     val videoAccepted = CompletableDeferred<Unit>()
@@ -566,25 +700,45 @@ private class FakePhone(
             if (frame.messageType != ControlMsg.HANDSHAKE_REQUEST) return@onFrames
             val req = HandshakeRequest.decode(frame.payload)
             handshakeRequest.complete(req)
-            conn.sendControl(
-                ControlMsg.HANDSHAKE_RESPONSE,
-                HandshakeResponse(
-                    accepted = acceptHandshake,
-                    deviceName = "FakePhone",
-                    displayWidth = req.screenWidth,
-                    displayHeight = req.screenHeight,
-                    virtualDisplayId = 7,
-                    adbPort = adbPort,
-                    vdServerJarPath = vdServerJarPath,
-                    vdServerJarSha256 = vdServerJarSha256,
-                    connectionMethod = connectionMethod,
-                    vdDpi = 240,
-                    sessionAuthToken = sessionAuthToken,
-                    lifecycleToken = lifecycleToken,
-                ).encode(),
-            )
-            if (acceptHandshake) {
-                conn.sendControl(ControlMsg.VD_PORTS_BOUND, ByteArray(0))
+            for (status in preHandshakePairingStatuses) {
+                conn.sendControl(ControlMsg.PAIRING_STATUS, PairingStatus.encode(status))
+            }
+            if (disconnectAfterPairingStatuses) {
+                scope.launch {
+                    delay(50)
+                    conn.disconnect()
+                }
+                return@onFrames
+            }
+            val sendHandshake = {
+                conn.sendControl(
+                    ControlMsg.HANDSHAKE_RESPONSE,
+                    HandshakeResponse(
+                        accepted = acceptHandshake,
+                        deviceName = "FakePhone",
+                        displayWidth = req.screenWidth,
+                        displayHeight = req.screenHeight,
+                        virtualDisplayId = 7,
+                        adbPort = adbPort,
+                        vdServerJarPath = vdServerJarPath,
+                        vdServerJarSha256 = vdServerJarSha256,
+                        connectionMethod = connectionMethod,
+                        vdDpi = 240,
+                        sessionAuthToken = sessionAuthToken,
+                        lifecycleToken = lifecycleToken,
+                    ).encode(),
+                )
+                if (acceptHandshake) {
+                    conn.sendControl(ControlMsg.VD_PORTS_BOUND, ByteArray(0))
+                }
+            }
+            if (handshakeDelayMs > 0L) {
+                scope.launch {
+                    delay(handshakeDelayMs)
+                    sendHandshake()
+                }
+            } else {
+                sendHandshake()
             }
         }
         conn.start(enableHeartbeat = false)

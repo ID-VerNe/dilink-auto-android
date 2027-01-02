@@ -43,7 +43,7 @@ import kotlin.math.roundToInt
  * 键盘无障碍（WCAG 2.2 SC 2.1.1 / 2.1.2 / 2.4.7 / 1.4.11）：
  *  - 开启 `isFocusable` 与 `focusTraversalKeysEnabled`，保证 `Tab` / `Shift+Tab` 可顺畅进出 AWT 组件；
  *  - 区分输入模态：鼠标点击获取焦点后快捷键立即可用但不绘制准星；`Tab` 切入或按下方向键时
- *    绘制 2px `#FFFFFF` 焦点边框与归一化准星；
+ *    绘制双层焦点边框（外层 2px `#000000` 衬底 + 内缩 2px `#FFFFFF` 内框）与归一化准星；
  *  - 鼠标支持左键点击/拖拽、滚轮纵向滑动（EDT 合并串行化）、右键返回、中键主页；
  *  - 方向键（`Shift+方向键` 精细步进）移动准星，仅在键盘准星模式下 `Enter`/`Space` 发送点击，
  *    `PageUp`/`PageDown` 发送纵向滑动，`Escape` 优先关闭快捷键面板否则触发返回，
@@ -113,7 +113,7 @@ class SwingVideoView(
     /**
      * 焦点是否处于键盘导航模态（Tab 切入或按下方向键）。
      * 鼠标点击获取焦点时为 false，使快捷键立即可用且不在画面上叠加准星；
-     * 键盘导航时为 true，按 WCAG 2.2 SC 2.4.7 绘制 2px 纯白焦点边框与准星。
+     * 键盘导航时为 true，按 WCAG 2.2 SC 2.4.7 / 1.4.11 绘制双层黑白焦点边框与准星。
      */
     internal var keyboardFocusMode: Boolean = false
         private set
@@ -471,16 +471,35 @@ class SwingVideoView(
         }
     }
 
-    /** 绘制 2px 纯白焦点边框（相对 Color.BLACK 达到 21.0:1 对比度）。 */
+    /**
+     * 绘制双层焦点边框：外层 2px `#000000` 衬底 + 内缩 2px `#FFFFFF` 内框。
+     *
+     * 双层自对比度固定为 21.0:1，确保在纯白或深色镜像画面上均满足 WCAG 2.2 SC 1.4.11 与 SC 2.4.7。
+     */
     private fun paintFocusBorder(g2: Graphics2D) {
         val w = width
         val h = height
-        if (w < FOCUS_BORDER_PX || h < FOCUS_BORDER_PX) return
+        val outer = FOCUS_BORDER_OUTER_PX
+        if (w < outer * 2 || h < outer * 2) return
+
+        // 外层 2px 纯黑衬底描边
+        g2.color = Color.BLACK
+        g2.fillRect(0, 0, w, outer)
+        g2.fillRect(0, h - outer, w, outer)
+        g2.fillRect(0, 0, outer, h)
+        g2.fillRect(w - outer, 0, outer, h)
+
+        // 画布足以容纳完整双层边框时，内缩绘制 2px 纯白内框
+        val total = FOCUS_BORDER_TOTAL_PX
+        if (w < total * 2 || h < total * 2) return
+        val inner = FOCUS_BORDER_INNER_PX
+        val innerW = w - outer * 2
+        val innerH = h - outer * 2
         g2.color = Color.WHITE
-        g2.fillRect(0, 0, w, FOCUS_BORDER_PX)
-        g2.fillRect(0, h - FOCUS_BORDER_PX, w, FOCUS_BORDER_PX)
-        g2.fillRect(0, 0, FOCUS_BORDER_PX, h)
-        g2.fillRect(w - FOCUS_BORDER_PX, 0, FOCUS_BORDER_PX, h)
+        g2.fillRect(outer, outer, innerW, inner)
+        g2.fillRect(outer, h - total, innerW, inner)
+        g2.fillRect(outer, outer, inner, innerH)
+        g2.fillRect(w - total, outer, inner, innerH)
     }
 
     /** 在等比缩放后的视频内容区内绘制高对比度键盘准星（黑底描边 + 白前景，深浅画面均清晰可见）。 */
@@ -651,7 +670,9 @@ class SwingVideoView(
         private const val WHEEL_SWIPE_MIN_SPAN = 0.16f
         private const val WHEEL_SWIPE_MAX_SPAN = 0.55f
         private const val SWIPE_MOVE_STEPS = 4
-        private const val FOCUS_BORDER_PX = 2
+        private const val FOCUS_BORDER_OUTER_PX = 2
+        private const val FOCUS_BORDER_INNER_PX = 2
+        private const val FOCUS_BORDER_TOTAL_PX = FOCUS_BORDER_OUTER_PX + FOCUS_BORDER_INNER_PX
         private const val RETICLE_RADIUS_PX = 8
         private const val RETICLE_ARM_PX = 14
     }

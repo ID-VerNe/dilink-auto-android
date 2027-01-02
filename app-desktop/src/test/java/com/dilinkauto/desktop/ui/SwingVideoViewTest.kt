@@ -361,7 +361,7 @@ class SwingVideoViewTest {
     }
 
     @Test
-    fun `聚焦时绘制 2px 纯白焦点边框与准星，未聚焦时不绘制`() {
+    fun `聚焦时绘制外黑内白双层焦点边框与准星，未聚焦时不绘制`() {
         val view = SwingVideoView()
         view.setSize(100, 80)
 
@@ -373,16 +373,63 @@ class SwingVideoViewTest {
         assertEquals(0x000000, unfocused.getRGB(0, 0) and 0xFFFFFF)
         assertEquals(0x000000, unfocused.getRGB(50, 40) and 0xFFFFFF)
 
-        // 聚焦：外缘 2px 为 #FFFFFF，中心处绘有准星
+        // 聚焦：外层 2px 为 #000000 衬底，内缩 2px 为 #FFFFFF 焦点环，中心绘有准星
         view.forceFocusOverlayForTest = true
         val focused = BufferedImage(100, 80, BufferedImage.TYPE_INT_RGB)
         val g2 = focused.createGraphics()
         view.paint(g2)
         g2.dispose()
-        assertEquals("左上角外缘应为纯白焦点边框", 0xFFFFFF, focused.getRGB(0, 0) and 0xFFFFFF)
-        assertEquals("第 2 像素仍应属于 2px 焦点边框", 0xFFFFFF, focused.getRGB(1, 1) and 0xFFFFFF)
-        assertEquals("右下角外缘应为纯白焦点边框", 0xFFFFFF, focused.getRGB(99, 79) and 0xFFFFFF)
+        assertEquals("左上角外层 2px 应为纯黑衬底", 0x000000, focused.getRGB(0, 0) and 0xFFFFFF)
+        assertEquals("外层第 2 像素仍为纯黑衬底", 0x000000, focused.getRGB(1, 1) and 0xFFFFFF)
+        assertEquals("内缩 2px 应为纯白焦点环", 0xFFFFFF, focused.getRGB(2, 2) and 0xFFFFFF)
+        assertEquals("内层第 2 像素仍应为纯白焦点环", 0xFFFFFF, focused.getRGB(3, 3) and 0xFFFFFF)
+        assertEquals("右下角外缘应为纯黑衬底", 0x000000, focused.getRGB(99, 79) and 0xFFFFFF)
+        assertEquals("右下角内缩 2px 应为纯白焦点环", 0xFFFFFF, focused.getRGB(97, 77) and 0xFFFFFF)
         assertEquals("中心十字线应绘制白色准星", 0xFFFFFF, focused.getRGB(50, 40) and 0xFFFFFF)
+    }
+
+    @Test
+    fun `纯白视频帧聚焦时四边均同时绘制外层纯黑与内层纯白焦点环`() {
+        val view = SwingVideoView()
+        view.setSize(100, 80)
+        view.setFrame(image(100, 80, Color.WHITE.rgb))
+        view.forceFocusOverlayForTest = true
+
+        val canvas = BufferedImage(100, 80, BufferedImage.TYPE_INT_RGB)
+        val g = canvas.createGraphics()
+        view.paint(g)
+        g.dispose()
+
+        // 顶部中点：y=0..1 纯黑，y=2..3 纯白
+        assertEquals("顶部外层 y=0 应为纯黑", 0x000000, canvas.getRGB(50, 0) and 0xFFFFFF)
+        assertEquals("顶部外层 y=1 应为纯黑", 0x000000, canvas.getRGB(50, 1) and 0xFFFFFF)
+        assertEquals("顶部内层 y=2 应为纯白", 0xFFFFFF, canvas.getRGB(50, 2) and 0xFFFFFF)
+        assertEquals("顶部内层 y=3 应为纯白", 0xFFFFFF, canvas.getRGB(50, 3) and 0xFFFFFF)
+
+        // 底部中点：y=78..79 纯黑，y=76..77 纯白
+        assertEquals("底部外层 y=79 应为纯黑", 0x000000, canvas.getRGB(50, 79) and 0xFFFFFF)
+        assertEquals("底部外层 y=78 应为纯黑", 0x000000, canvas.getRGB(50, 78) and 0xFFFFFF)
+        assertEquals("底部内层 y=77 应为纯白", 0xFFFFFF, canvas.getRGB(50, 77) and 0xFFFFFF)
+        assertEquals("底部内层 y=76 应为纯白", 0xFFFFFF, canvas.getRGB(50, 76) and 0xFFFFFF)
+
+        // 左侧中点：x=0..1 纯黑，x=2..3 纯白
+        assertEquals("左侧外层 x=0 应为纯黑", 0x000000, canvas.getRGB(0, 40) and 0xFFFFFF)
+        assertEquals("左侧外层 x=1 应为纯黑", 0x000000, canvas.getRGB(1, 40) and 0xFFFFFF)
+        assertEquals("左侧内层 x=2 应为纯白", 0xFFFFFF, canvas.getRGB(2, 40) and 0xFFFFFF)
+        assertEquals("左侧内层 x=3 应为纯白", 0xFFFFFF, canvas.getRGB(3, 40) and 0xFFFFFF)
+
+        // 右侧中点：x=98..99 纯黑，x=96..97 纯白
+        assertEquals("右侧外层 x=99 应为纯黑", 0x000000, canvas.getRGB(99, 40) and 0xFFFFFF)
+        assertEquals("右侧外层 x=98 应为纯黑", 0x000000, canvas.getRGB(98, 40) and 0xFFFFFF)
+        assertEquals("右侧内层 x=97 应为纯白", 0xFFFFFF, canvas.getRGB(97, 40) and 0xFFFFFF)
+        assertEquals("右侧内层 x=96 应为纯白", 0xFFFFFF, canvas.getRGB(96, 40) and 0xFFFFFF)
+
+        // 极小容器尺寸保护：不抛出异常
+        view.setSize(4, 4)
+        val tiny = BufferedImage(4, 4, BufferedImage.TYPE_INT_RGB)
+        val gTiny = tiny.createGraphics()
+        view.paint(gTiny)
+        gTiny.dispose()
     }
 
     @Test
@@ -509,14 +556,15 @@ class SwingVideoViewTest {
         assertEquals("指针聚焦时左上角不应绘制焦点边框", 0x000000, pointerFocused.getRGB(0, 0) and 0xFFFFFF)
         assertEquals("指针聚焦时中心不应绘制准星", 0x000000, pointerFocused.getRGB(50, 40) and 0xFFFFFF)
 
-        // 2. 指针聚焦后按方向键：切换为键盘模态并绘制 2px 白色边框与准星
+        // 2. 指针聚焦后按方向键：切换为键盘模态并绘制外黑内白双层焦点边框与准星
         view.handleKeyPressed(keyEvent(view, KeyEvent.VK_RIGHT))
         assertTrue("按方向键应进入键盘准星模态", view.keyboardFocusMode)
         val arrowFocused = BufferedImage(100, 80, BufferedImage.TYPE_INT_RGB)
         val gArrow = arrowFocused.createGraphics()
         view.paint(gArrow)
         gArrow.dispose()
-        assertEquals("方向键后左上角应绘制白色焦点边框", 0xFFFFFF, arrowFocused.getRGB(0, 0) and 0xFFFFFF)
+        assertEquals("方向键后左上角外层应为纯黑衬底", 0x000000, arrowFocused.getRGB(0, 0) and 0xFFFFFF)
+        assertEquals("方向键后内缩 2px 应绘制纯白焦点边框", 0xFFFFFF, arrowFocused.getRGB(2, 2) and 0xFFFFFF)
 
         // 3. 失焦后通过 Tab 切入（handleFocusGained）：直接进入键盘模态
         view.handleFocusLost()

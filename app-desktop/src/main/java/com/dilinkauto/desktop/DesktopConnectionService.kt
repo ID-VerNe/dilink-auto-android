@@ -13,6 +13,7 @@ import com.dilinkauto.protocol.DataMsg
 import com.dilinkauto.protocol.FrameCodec
 import com.dilinkauto.protocol.HandshakeResponse
 import com.dilinkauto.protocol.PairedDevice
+import com.dilinkauto.protocol.PairingStatus
 import com.dilinkauto.protocol.PeerTrustStore
 import com.dilinkauto.protocol.ProtocolDecodeException
 import com.dilinkauto.protocol.VdSessionAuth
@@ -22,6 +23,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import java.io.IOException
@@ -46,6 +49,7 @@ class DesktopConnectionService(
     private val config: DesktopConfig,
     private val tlsConfigProvider: () -> ControlTlsConfig = { DesktopTlsStore.buildClientTlsConfig() },
     private val peerTrustStoreProvider: () -> PeerTrustStore = { DesktopTlsStore.peerStore() },
+    private val pairingFallbackDelayMs: Long = DEFAULT_PAIRING_FALLBACK_DELAY_MS,
 ) {
     @Volatile
     var state: SessionState = SessionState.IDLE
@@ -107,6 +111,10 @@ class DesktopConnectionService(
     val localHost: String?
         get() = control?.localAddress
 
+    /** 当前控制连接对端手机证书 SHA-256 指纹（未建连或非 TLS 时为 null）。 */
+    val peerFingerprint: String?
+        get() = control?.takeIf { it.isTls }?.peerCertificateFingerprint
+
     /** 本次会话的 vd-server 认证密钥（来自 `HandshakeResponse`，绝不打日志）。 */
     @Volatile
     private var sessionAuthToken: String = ""
@@ -133,6 +141,8 @@ class DesktopConnectionService(
     private val tornDown = CompletableDeferred<Unit>()
     private val runStarted = AtomicBoolean(false)
     private val runJob = AtomicReference<Job?>(null)
+    private val pairingFallbackJob = AtomicReference<Job?>(null)
+    private val pairingSasEmitted = AtomicBoolean(false)
 
     /**
      * 跑一次完整会话，挂起直到会话结束（断开 / 取消 / 出错）。
@@ -184,8 +194,13 @@ class DesktopConnectionService(
         val request = HandshakeFactory.build(config)
         ctrl.sendControl(ControlMsg.HANDSHAKE_REQUEST, request.encode())
         log("handshake sent: ${request.deviceName} ${request.screenWidth}x${request.screenHeight} @${request.screenDpi}dpi fps=${request.targetFps} bitrate=${request.bitrate}")
+        schedulePairingSasFallbackIfNeeded(ctrl)
 
-        val response = handshakeResponse.await()
+        val response = try {
+            handshakeResponse.await()
+        } finally {
+            cancelPairingSasFallback()
+        }
         if (!response.accepted) {
             val target = response.deviceName.ifBlank { config.phoneHost }
             throw SessionErrorException(
@@ -309,10 +324,39 @@ class DesktopConnectionService(
     private fun emitPairingSasIfUnpinned(ctrl: Connection) {
         val peerFp = ctrl.takeIf { it.isTls }?.peerCertificateFingerprint
         if (peerFp != null && !peerTrustStoreProvider().isTrusted(peerFp)) {
-            onPairingSasCode?.invoke(ctrl.pairingSasCode)
+            emitPairingSas(ctrl.pairingSasCode)
         } else {
+            pairingSasEmitted.set(false)
             onPairingSasCode?.invoke(null)
         }
+    }
+
+    private fun emitPairingSas(sasCode: String?) {
+        if (sasCode.isNullOrBlank()) return
+        if (pairingSasEmitted.compareAndSet(false, true)) {
+            onPairingSasCode?.invoke(sasCode)
+        }
+    }
+
+    /**
+     * 兼容老版本手机 APK（不发送 [ControlMsg.PAIRING_STATUS]）：当桌面端已固定手机指纹但手机侧
+     * 已撤销电脑信任时，握手会停在手机确认弹窗；若超过 [pairingFallbackDelayMs] 仍未收到握手响应，
+     * 主动展示 6 位 SAS 验证码供用户核对。
+     */
+    private fun schedulePairingSasFallbackIfNeeded(ctrl: Connection) {
+        if (pairingSasEmitted.get()) return
+        val sasCode = ctrl.takeIf { it.isTls }?.pairingSasCode ?: return
+        val job = scope.launch {
+            delay(pairingFallbackDelayMs)
+            if (!handshakeResponse.isCompleted && !stoppedByCaller.get()) {
+                emitPairingSas(sasCode)
+            }
+        }
+        pairingFallbackJob.getAndSet(job)?.cancel()
+    }
+
+    private fun cancelPairingSasFallback() {
+        pairingFallbackJob.getAndSet(null)?.cancel()
     }
 
     private suspend fun connectVideoAndInput() {
@@ -406,13 +450,43 @@ class DesktopConnectionService(
 
     private fun onControlFrame(frame: FrameCodec.Frame) {
         when (frame.messageType) {
-            ControlMsg.HANDSHAKE_RESPONSE -> handshakeResponse.complete(HandshakeResponse.decode(frame.payload))
+            ControlMsg.HANDSHAKE_RESPONSE -> {
+                cancelPairingSasFallback()
+                handshakeResponse.complete(HandshakeResponse.decode(frame.payload))
+            }
             ControlMsg.VD_PORTS_BOUND -> vdPortsBound.complete(Unit)
+            ControlMsg.PAIRING_STATUS -> handlePairingStatus(frame.payload)
             ControlMsg.DISCONNECT -> endSession(
                 SessionError.PhoneDisconnected(
                     technicalDetail = "phone sent DISCONNECT on control channel",
                 ),
             )
+            else -> Unit
+        }
+    }
+
+    private fun handlePairingStatus(payload: ByteArray) {
+        when (PairingStatus.decode(payload)) {
+            PairingStatus.PAIRING_REQUIRED -> {
+                cancelPairingSasFallback()
+                emitPairingSas(control?.pairingSasCode)
+            }
+            PairingStatus.PAIRING_DECLINED -> {
+                cancelPairingSasFallback()
+                endSession(
+                    SessionError.PairingDeclined(
+                        technicalDetail = "phone declined pairing confirmation",
+                    ),
+                )
+            }
+            PairingStatus.PAIRING_TIMEOUT -> {
+                cancelPairingSasFallback()
+                endSession(
+                    SessionError.PairingTimeout(
+                        technicalDetail = "phone pairing confirmation timed out",
+                    ),
+                )
+            }
             else -> Unit
         }
     }
@@ -460,6 +534,7 @@ class DesktopConnectionService(
     }
 
     private fun teardown() {
+        cancelPairingSasFallback()
         // 先摘掉输入通道，避免断开后仍有帧被投进已关闭的连接。
         inputSender.transport = null
         inputSender.reset()
@@ -470,6 +545,7 @@ class DesktopConnectionService(
         input = null
         control = null
         sessionAuthToken = ""
+        pairingSasEmitted.set(false)
         onPairingSasCode?.invoke(null)
         setState(SessionState.DISCONNECTED)
     }
@@ -502,5 +578,8 @@ class DesktopConnectionService(
          * "IO 协程被取消到跑不到 finally"的病态情况。
          */
         const val TEARDOWN_TIMEOUT_MS = 5_000L
+
+        /** 老版本手机 APK 未发送 PAIRING_STATUS 时的桌面端 SAS 兜底展示延时（1.5 秒）。 */
+        const val DEFAULT_PAIRING_FALLBACK_DELAY_MS = 1_500L
     }
 }

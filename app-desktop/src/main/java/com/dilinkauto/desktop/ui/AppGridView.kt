@@ -1,3 +1,5 @@
+@file:Suppress("TooManyFunctions")
+
 package com.dilinkauto.desktop.ui
 
 import androidx.compose.foundation.Image
@@ -18,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.selection.selectableGroup
@@ -30,6 +33,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -38,12 +42,51 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dilinkauto.desktop.apps.AppEntry
 import com.dilinkauto.protocol.AppCategory
+
+private const val DISABLED_TILE_ALPHA = 0.5f
+private const val STATUS_BANNER_BG_ALPHA = 0.12f
+
+/** 应用列表非空但输入通道尚未就绪时的内联恢复横幅文案与按钮。 */
+internal data class AppGridStatusBanner(
+    val title: String,
+    val description: String,
+    val actionLabel: String,
+)
+
+/** 根据当前连接状态推导缓存应用列表上方的内联恢复横幅（输入通道就绪时返回 null）。 */
+internal fun resolveAppGridStatusBanner(connectionState: DesktopConnectionUiState): AppGridStatusBanner? {
+    if (connectionState.phoneControlsEnabled) return null
+    val host = connectionState.phoneHost.orEmpty()
+    return when (connectionState.phase) {
+        ConnectionPhase.UNCONFIGURED -> AppGridStatusBanner(
+            title = "尚未配置手机主机",
+            description = "当前仅可浏览已缓存应用，配置并连接手机后即可启动。",
+            actionLabel = "连接设置",
+        )
+        ConnectionPhase.CONNECTING -> AppGridStatusBanner(
+            title = "正在连接手机",
+            description = "正在与 $host 建立输入通道，就绪后即可点击启动应用。",
+            actionLabel = "查看连接进度",
+        )
+        ConnectionPhase.DISCONNECTED -> AppGridStatusBanner(
+            title = "当前未连接到手机",
+            description = "与 $host 的会话已断开，当前仅可浏览已缓存应用，重新连接后可启动。",
+            actionLabel = "重新连接",
+        )
+        ConnectionPhase.CONNECTED -> AppGridStatusBanner(
+            title = "输入通道尚未就绪",
+            description = "正在等待 $host 的触控输入通道连接完成，就绪后即可启动应用。",
+            actionLabel = "查看连接进度",
+        )
+    }
+}
 
 /** 应用启动器分类筛选芯片定义（与协议层 [AppCategory] 一一对应）。 */
 internal enum class AppCategoryFilter(val label: String, val category: AppCategory?) {
@@ -111,7 +154,7 @@ internal fun filterApps(
  * 这里用 `toComposeImageBitmap()` 转成 Compose 位图。转换按 [AppEntry.icon]
  * 的实例缓存（`remember`）——手机抑制重复图标时图标实例不变，不会反复转换。
  */
-@Suppress("FunctionNaming", "LongParameterList")
+@Suppress("FunctionNaming", "LongParameterList", "LongMethod")
 @Composable
 fun AppGridView(
     apps: List<AppEntry>,
@@ -121,18 +164,20 @@ fun AppGridView(
     onConfigureHost: () -> Unit = {},
     onInspectProgress: () -> Unit = {},
     onReconnect: () -> Unit = {},
+    launchHint: String? = null,
 ) {
+    val onRecoveryAction: () -> Unit = when (connectionState.phase) {
+        ConnectionPhase.UNCONFIGURED -> onConfigureHost
+        ConnectionPhase.CONNECTING -> onInspectProgress
+        ConnectionPhase.DISCONNECTED -> onReconnect
+        ConnectionPhase.CONNECTED -> onInspectProgress
+    }
+
     if (apps.isEmpty()) {
         val emptyState = resolveAppGridEmptyState(connectionState)
-        val onEmptyAction: () -> Unit = when (connectionState.phase) {
-            ConnectionPhase.UNCONFIGURED -> onConfigureHost
-            ConnectionPhase.CONNECTING -> onInspectProgress
-            ConnectionPhase.DISCONNECTED -> onReconnect
-            ConnectionPhase.CONNECTED -> onInspectProgress
-        }
         AppGridEmptyStateCard(
             emptyState = emptyState,
-            onAction = onEmptyAction,
+            onAction = onRecoveryAction,
             statusLiveRegionModifier = Modifier.semantics(mergeDescendants = true) {
                 liveRegion = LiveRegionMode.Polite
             },
@@ -146,6 +191,8 @@ fun AppGridView(
     val filteredApps = remember(apps, searchQuery, selectedCategory) {
         filterApps(apps, searchQuery, selectedCategory)
     }
+    val statusBanner = resolveAppGridStatusBanner(connectionState)
+    val tilesEnabled = connectionState.phoneControlsEnabled
 
     Column(modifier = modifier.fillMaxSize()) {
         AppGridToolbar(
@@ -156,6 +203,15 @@ fun AppGridView(
         )
 
         if (filteredApps.isEmpty()) {
+            if (statusBanner != null) {
+                AppGridConnectionBanner(
+                    banner = statusBanner,
+                    onAction = onRecoveryAction,
+                )
+            }
+            if (!launchHint.isNullOrBlank()) {
+                AppLaunchHintBanner(hint = launchHint)
+            }
             AppGridNoMatchesState(
                 onClearFilters = {
                     searchQuery = ""
@@ -171,10 +227,128 @@ fun AppGridView(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+                if (statusBanner != null) {
+                    item(key = "__connection_banner__", span = { GridItemSpan(maxLineSpan) }) {
+                        AppGridConnectionBanner(
+                            banner = statusBanner,
+                            onAction = onRecoveryAction,
+                            insetPadding = false,
+                        )
+                    }
+                }
+                if (!launchHint.isNullOrBlank()) {
+                    item(key = "__launch_hint__", span = { GridItemSpan(maxLineSpan) }) {
+                        AppLaunchHintBanner(hint = launchHint, insetPadding = false)
+                    }
+                }
                 items(filteredApps, key = { it.packageName }) { app ->
-                    AppTile(app = app, onClick = { onLaunch(app.packageName) })
+                    AppTile(
+                        app = app,
+                        enabled = tilesEnabled,
+                        onClick = { onLaunch(app.packageName) },
+                    )
                 }
             }
+        }
+    }
+}
+
+@Suppress("FunctionNaming")
+@Composable
+private fun AppGridConnectionBanner(
+    banner: AppGridStatusBanner,
+    onAction: () -> Unit,
+    insetPadding: Boolean = true,
+) {
+    val shape = RoundedCornerShape(10.dp)
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(
+                if (insetPadding) {
+                    Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp)
+                } else {
+                    Modifier
+                },
+            ),
+    ) {
+        WrappingActionRow(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(shape)
+                .background(Palette.Warning.copy(alpha = STATUS_BANNER_BG_ALPHA))
+                .border(1.dp, Palette.Warning, shape)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            horizontalSpacing = 12.dp,
+            verticalSpacing = 10.dp,
+        ) {
+            Column(
+                modifier = Modifier
+                    .widthIn(min = 200.dp)
+                    .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                BasicText(
+                    text = banner.title,
+                    style = TextStyle(
+                        color = Palette.Text,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    ),
+                )
+                BasicText(
+                    text = banner.description,
+                    style = TextStyle(
+                        color = Palette.TextDim,
+                        fontSize = 12.sp,
+                        lineHeight = 18.sp,
+                    ),
+                )
+            }
+            ActionButton(
+                label = banner.actionLabel,
+                onClick = onAction,
+                primary = true,
+            )
+        }
+    }
+}
+
+@Suppress("FunctionNaming")
+@Composable
+private fun AppLaunchHintBanner(
+    hint: String,
+    insetPadding: Boolean = true,
+) {
+    val shape = RoundedCornerShape(8.dp)
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(
+                if (insetPadding) {
+                    Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp)
+                } else {
+                    Modifier
+                },
+            ),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(shape)
+                .background(Palette.SurfaceLow)
+                .border(1.dp, Palette.Warning, shape)
+                .padding(horizontal = 14.dp, vertical = 10.dp)
+                .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Assertive },
+        ) {
+            BasicText(
+                text = hint,
+                style = TextStyle(
+                    color = Palette.Warning,
+                    fontSize = 12.sp,
+                    lineHeight = 17.sp,
+                ),
+            )
         }
     }
 }
@@ -302,13 +476,26 @@ private fun AppSearchField(
     onValueChange: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    TextInputField(
-        value = value,
-        onValueChange = onValueChange,
-        contentDescription = "搜索应用",
-        placeholder = "搜索应用",
+    Column(
         modifier = modifier,
-    )
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        BasicText(
+            text = "搜索应用",
+            style = TextStyle(
+                color = Palette.Text,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium,
+            ),
+        )
+        TextInputField(
+            value = value,
+            onValueChange = onValueChange,
+            contentDescription = "搜索应用",
+            placeholder = "输入应用名筛选",
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
 }
 
 @Suppress("FunctionNaming")
@@ -325,16 +512,22 @@ private fun CategoryFilterChip(
     )
 }
 
+@Suppress("FunctionNaming")
 @Composable
-private fun AppTile(app: AppEntry, onClick: () -> Unit) {
+private fun AppTile(
+    app: AppEntry,
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+) {
     val shape = RoundedCornerShape(10.dp)
     Column(
         modifier = Modifier
+            .alpha(if (enabled) 1f else DISABLED_TILE_ALPHA)
             .accessibleFocusRing(shape)
             .clip(shape)
             .background(Palette.Card)
             .border(1.dp, Palette.Border, shape)
-            .clickable(role = Role.Button, onClick = onClick)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp),

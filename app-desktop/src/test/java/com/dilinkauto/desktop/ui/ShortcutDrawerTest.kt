@@ -165,6 +165,15 @@ class ShortcutDrawerTest {
         val bounds = closeNode.getBoundsInRoot()
         val height = bounds.bottom - bounds.top
         assertTrue("200% 缩放下关闭按钮高度应扩展至 > 28dp 避免裁切，实际=$height", height > 28.dp)
+        assertTrue(
+            "200% 缩放下关闭按钮不得超出抽屉右边界（${SHORTCUT_DRAWER_WIDTH}），实际 right=${bounds.right}",
+            bounds.right <= SHORTCUT_DRAWER_WIDTH,
+        )
+        val headingBounds = composeRule.onNodeWithText("操控与快捷键").getBoundsInRoot()
+        assertTrue(
+            "200% 缩放下标题与关闭按钮不得重叠（heading.right=${headingBounds.right}, close.left=${bounds.left}）",
+            headingBounds.right <= bounds.left,
+        )
         closeNode.performClick()
         assertEquals(1, closeCount)
     }

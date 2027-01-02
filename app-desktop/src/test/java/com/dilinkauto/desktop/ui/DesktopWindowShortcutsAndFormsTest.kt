@@ -226,7 +226,8 @@ class DesktopWindowShortcutsAndFormsTest {
     }
 
     @Test
-    fun `DisplaySettingsView 有效主机时 DPI 输入框按 Enter 夹紧并触发应用重连`() {
+    fun `DisplaySettingsView DPI 输入框按 Enter 夹紧并立即保存，不自动触发重连`() {
+        val committed = mutableListOf<Int>()
         val applied = mutableListOf<Pair<Int, Boolean>>()
         val state = DisplayPanelState(
             phoneHost = "192.168.43.1",
@@ -236,6 +237,7 @@ class DesktopWindowShortcutsAndFormsTest {
             dpi = 240,
             hwaccel = true,
             hardwareInUse = true,
+            decodeStatus = DecodeStatus.HARDWARE_ACTIVE,
             keepAwake = true,
             keepAwakeSupported = true,
             phoneScreenOn = false,
@@ -251,6 +253,7 @@ class DesktopWindowShortcutsAndFormsTest {
                         onToggleKeepAwake = {},
                         onTogglePhoneScreen = {},
                         onOpenConnectionSetup = {},
+                        onCommitDpi = { committed += it },
                         onApplyAndReconnect = { dpi, hwaccel -> applied += dpi to hwaccel },
                     )
                 }
@@ -262,11 +265,13 @@ class DesktopWindowShortcutsAndFormsTest {
         dpiField.performTextClearance()
         dpiField.performTextInput("999")
         dpiField.performKeyPress(enterKeyEvent())
-        assertEquals(listOf(480 to true), applied)
+        assertEquals(listOf(480), committed)
+        assertTrue("按 Enter 仅立即持久化 DPI，不自动强制重连", applied.isEmpty())
     }
 
     @Test
-    fun `DisplaySettingsView 无效主机时 DPI 输入框按 Enter 不触发应用重连`() {
+    fun `DisplaySettingsView 离线未配置主机时 DPI 输入框按 Enter 仍可离线保存且不触发重连`() {
+        val committed = mutableListOf<Int>()
         val applied = mutableListOf<Pair<Int, Boolean>>()
         val state = DisplayPanelState(
             phoneHost = "bad host",
@@ -276,6 +281,7 @@ class DesktopWindowShortcutsAndFormsTest {
             dpi = 240,
             hwaccel = true,
             hardwareInUse = false,
+            decodeStatus = DecodeStatus.OFFLINE,
             keepAwake = false,
             keepAwakeSupported = true,
             phoneScreenOn = false,
@@ -291,6 +297,7 @@ class DesktopWindowShortcutsAndFormsTest {
                         onToggleKeepAwake = {},
                         onTogglePhoneScreen = {},
                         onOpenConnectionSetup = {},
+                        onCommitDpi = { committed += it },
                         onApplyAndReconnect = { dpi, hwaccel -> applied += dpi to hwaccel },
                     )
                 }
@@ -299,7 +306,10 @@ class DesktopWindowShortcutsAndFormsTest {
 
         val dpiField = composeRule.onNodeWithContentDescription(dpiOverrideLabel())
         dpiField.performClick()
+        dpiField.performTextClearance()
+        dpiField.performTextInput("320")
         dpiField.performKeyPress(enterKeyEvent())
+        assertEquals(listOf(320), committed)
         assertTrue("未配置有效主机时按 Enter 不得触发 onApplyAndReconnect", applied.isEmpty())
     }
 

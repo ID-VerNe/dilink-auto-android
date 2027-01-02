@@ -32,6 +32,12 @@ internal object Palette {
     val AccentText = Accent
     val OnAccent = Backdrop
     val Error = Color(0xFFFFB4AB)
+
+    @Suppress("MagicNumber")
+    val DangerContainer = Color(0xFFB91C1C)
+
+    @Suppress("MagicNumber")
+    val OnDangerContainer = Color(0xFFFFFFFF)
     val PrimaryContainer = Color(0xFF2563EB)
     val OnPrimaryContainer = Color(0xFFEEEFFF)
     val Warning = Color(0xFFFFB95F)

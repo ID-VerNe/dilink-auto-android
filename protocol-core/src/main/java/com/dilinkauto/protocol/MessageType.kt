@@ -82,6 +82,15 @@ object ControlMsg {
      * 老版本 vd-server 忽略未知 opcode，不影响会话。
      */
     const val TRIGGER_VOICE_ASSIST: Byte = 0x37
+
+    /**
+     * Phone → Car/PC: 控制通道 TOFU mTLS 配对状态通知（1 字节载荷，见 [PairingStatus]）。
+     *
+     * 手机端在弹出配对确认框前发送 [PairingStatus.PAIRING_REQUIRED]，并在用户拒绝或 60 秒超时后
+     * 断开前发送 [PairingStatus.PAIRING_DECLINED] / [PairingStatus.PAIRING_TIMEOUT]。
+     * 老版本接收端忽略未知类型，不影响向后兼容。
+     */
+    const val PAIRING_STATUS: Byte = 0x38
 }
 
 /** Video channel message types */

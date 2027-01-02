@@ -39,6 +39,10 @@ class LiveRegionSemanticsTest {
         assertTrue("SelfHealRecoveryCard 必须声明 LiveRegionMode.Assertive", selfHealCard.contains("LiveRegionMode.Assertive"))
         assertTrue("DisconnectedIdleCard 必须声明 LiveRegionMode.Polite", idleCard.contains("LiveRegionMode.Polite"))
         assertFalse("DisconnectedIdleCard 不得声明 LiveRegionMode.Assertive", idleCard.contains("LiveRegionMode.Assertive"))
+        val sasPanel = viewsSrc
+            .substringAfter("private fun PairingSasPanel")
+            .substringBefore("private fun MirrorCardBackdrop")
+        assertTrue("PairingSasPanel 必须声明 LiveRegionMode.Assertive", sasPanel.contains("LiveRegionMode.Assertive"))
     }
 
     @Test

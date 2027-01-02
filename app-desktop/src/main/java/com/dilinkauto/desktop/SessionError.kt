@@ -33,6 +33,16 @@ sealed interface SessionError {
         override val technicalDetail: String? = null,
     ) : SessionError
 
+    /** 手机端用户拒绝了配对确认请求。 */
+    data class PairingDeclined(
+        override val technicalDetail: String? = null,
+    ) : SessionError
+
+    /** 手机端配对确认超时（60 秒内未确认）。 */
+    data class PairingTimeout(
+        override val technicalDetail: String? = null,
+    ) : SessionError
+
     /** 握手响应缺少或返回了非法的会话安全认证密钥。 */
     data class InvalidAuthToken(
         val stage: SessionState,

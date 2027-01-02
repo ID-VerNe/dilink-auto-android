@@ -27,6 +27,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -34,9 +35,13 @@ import com.dilinkauto.desktop.config.HostValidation
 import com.dilinkauto.desktop.config.HostValidator
 import com.dilinkauto.desktop.config.PortReachabilityProbe
 import com.dilinkauto.desktop.config.ProbeResult
+import com.dilinkauto.protocol.PairedDevice
 import com.dilinkauto.protocol.Ports
+import com.dilinkauto.protocol.TlsIdentity
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import java.time.Instant
+import java.time.ZoneId
 
 /** 连接向导内部的网络检测状态。 */
 internal sealed class ConnectionProbeUiState {
@@ -52,6 +57,7 @@ internal sealed class ConnectionProbeUiState {
  *  - 居中卡片（最大宽度 520dp），含手机 IP 输入与校验、端口 9637 实时连通性测试、
  *    最近连接列表一键回填、ADB 开发者模式显式同意开关，以及主操作「连接」和次级入口「打开显示设置」。
  */
+@Suppress("FunctionNaming", "LongParameterList", "LongMethod", "CyclomaticComplexMethod")
 @Composable
 internal fun ConnectionSetupView(
     initialHost: String,
@@ -60,6 +66,9 @@ internal fun ConnectionSetupView(
     onConnect: (host: String, devMode: Boolean) -> Unit,
     onOpenDisplaySettings: () -> Unit,
     modifier: Modifier = Modifier,
+    onDevModeChange: (Boolean) -> Unit = {},
+    pairedDevices: List<PairedDevice> = emptyList(),
+    onRevokePairedDevice: (fingerprintSha256: String) -> Unit = {},
     probeHost: suspend (String) -> ProbeResult = { PortReachabilityProbe.probe(it) },
     initialProbeState: ConnectionProbeUiState = ConnectionProbeUiState.Idle,
 ) {
@@ -67,6 +76,7 @@ internal fun ConnectionSetupView(
     var devMode by remember(initialDevMode) { mutableStateOf(initialDevMode) }
     var probeState by remember(initialHost, initialProbeState) { mutableStateOf(initialProbeState) }
     var showValidationError by remember { mutableStateOf(false) }
+    var confirmingRevokeFp by remember(pairedDevices) { mutableStateOf<String?>(null) }
 
     val coroutineScope = rememberCoroutineScope()
     var probeJob by remember { mutableStateOf<Job?>(null) }
@@ -250,12 +260,29 @@ internal fun ConnectionSetupView(
                 }
             }
 
-            // ADB 开发者模式显式同意开关
+            // 已配对手机列表（支持查看指纹、配对日期及两步内联取消配对）
+            if (pairedDevices.isNotEmpty()) {
+                PairedPhonesSection(
+                    pairedDevices = pairedDevices,
+                    confirmingFingerprint = confirmingRevokeFp,
+                    onRequestRevoke = { confirmingRevokeFp = it },
+                    onCancelRevoke = { confirmingRevokeFp = null },
+                    onConfirmRevoke = { fp ->
+                        confirmingRevokeFp = null
+                        onRevokePairedDevice(fp)
+                    },
+                )
+            }
+
+            // ADB 开发者模式显式同意开关（切换即刻落盘，避免切页丢失）
             LabeledToggleRow(
                 title = "启用 ADB 开发者模式",
                 description = "仅当手机未运行 Shizuku 时需要。开启后将调用电脑端调试工具部署服务。",
                 checked = devMode,
-                onCheckedChange = { devMode = it },
+                onCheckedChange = { enabled ->
+                    devMode = enabled
+                    onDevModeChange(enabled)
+                },
             )
 
             // 底部主操作与次级入口
@@ -288,5 +315,142 @@ internal fun ConnectionSetupView(
                 }
             }
         }
+    }
+}
+
+/** 格式化已配对手机的短 SHA-256 指纹与配对日期（如 `A4:9F:2C:81 · 配对于 2026-12-28`）。 */
+internal fun formatPairedDeviceMeta(device: PairedDevice): String {
+    val shortFp = TlsIdentity.formatShortFingerprint(device.fingerprintSha256)
+    if (device.pairedAtMs <= 0L) return shortFp
+    val date = Instant.ofEpochMilli(device.pairedAtMs)
+        .atZone(ZoneId.systemDefault())
+        .toLocalDate()
+        .toString()
+    return "$shortFp · 配对于 $date"
+}
+
+@Suppress("FunctionNaming", "LongParameterList")
+@Composable
+private fun PairedPhonesSection(
+    pairedDevices: List<PairedDevice>,
+    confirmingFingerprint: String?,
+    onRequestRevoke: (String) -> Unit,
+    onCancelRevoke: () -> Unit,
+    onConfirmRevoke: (String) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SectionTitle(
+            text = "已配对手机",
+            style = TextStyle(color = Palette.TextDim, fontSize = 12.sp, fontWeight = FontWeight.Medium),
+        )
+        val listShape = RoundedCornerShape(8.dp)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(listShape)
+                .background(Palette.ListSurface)
+                .border(1.dp, Palette.Border, listShape),
+        ) {
+            pairedDevices.forEachIndexed { index, device ->
+                if (index > 0) {
+                    Box(Modifier.fillMaxWidth().height(1.dp).background(Palette.Divider))
+                }
+                PairedPhoneRow(
+                    device = device,
+                    isConfirming = confirmingFingerprint == device.fingerprintSha256,
+                    onRequestRevoke = { onRequestRevoke(device.fingerprintSha256) },
+                    onCancelRevoke = onCancelRevoke,
+                    onConfirmRevoke = { onConfirmRevoke(device.fingerprintSha256) },
+                )
+            }
+        }
+    }
+}
+
+@Suppress("FunctionNaming")
+@Composable
+private fun PairedPhoneRow(
+    device: PairedDevice,
+    isConfirming: Boolean,
+    onRequestRevoke: () -> Unit,
+    onCancelRevoke: () -> Unit,
+    onConfirmRevoke: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(
+            modifier = Modifier.weight(1f).padding(end = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            BasicText(
+                text = device.deviceName,
+                style = TextStyle(color = Palette.Text, fontSize = 13.sp, fontWeight = FontWeight.Medium),
+            )
+            BasicText(
+                text = formatPairedDeviceMeta(device),
+                style = TextStyle(
+                    color = Palette.TextDim,
+                    fontSize = 12.sp,
+                    fontFamily = FontFamily.Monospace,
+                ),
+            )
+        }
+        if (isConfirming) {
+            WrappingActionRow(horizontalSpacing = 8.dp, verticalSpacing = 6.dp) {
+                InlineRevokeConfirmButton(
+                    label = "确认取消",
+                    danger = true,
+                    onClick = onConfirmRevoke,
+                )
+                InlineRevokeConfirmButton(
+                    label = "取消",
+                    danger = false,
+                    onClick = onCancelRevoke,
+                )
+            }
+        } else {
+            InlineRevokeConfirmButton(
+                label = "取消配对",
+                danger = false,
+                onClick = onRequestRevoke,
+            )
+        }
+    }
+}
+
+@Suppress("FunctionNaming")
+@Composable
+private fun InlineRevokeConfirmButton(
+    label: String,
+    danger: Boolean,
+    onClick: () -> Unit,
+) {
+    val shape = RoundedCornerShape(8.dp)
+    val bgColor = if (danger) Palette.DangerContainer else Palette.Button
+    val textColor = if (danger) Palette.OnDangerContainer else Palette.Text
+    Box(
+        modifier = Modifier
+            .defaultMinSize(minHeight = 32.dp)
+            .accessibleFocusRing(shape, showInnerGap = danger)
+            .clip(shape)
+            .background(bgColor)
+            .then(if (danger) Modifier else Modifier.border(1.dp, Palette.Border, shape))
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        BasicText(
+            text = label,
+            style = TextStyle(
+                color = textColor,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium,
+            ),
+        )
     }
 }
