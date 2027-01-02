@@ -183,9 +183,10 @@ fun DesktopWindow(app: DesktopApp, onClose: () -> Unit) {
         sessionHwaccel = session?.activeHwaccel ?: startupHwaccel,
         hardwareInUse = hardwareInUse == true,
     )
-    val hasPendingQualityReconnect = hasActiveSession && (
-        session?.activeDpi != startupDpi || session?.activeHwaccel != startupHwaccel
-        )
+    val hasPendingQualityReconnect = hasActiveSession &&
+        (
+            session?.activeDpi != startupDpi || session?.activeHwaccel != startupHwaccel
+            )
     val connectionState = deriveDesktopConnectionUiState(
         phoneHost = phoneHost,
         hasSession = session != null,
