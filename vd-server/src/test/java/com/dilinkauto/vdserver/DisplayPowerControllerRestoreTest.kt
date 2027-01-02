@@ -404,4 +404,34 @@ class DisplayPowerControllerRestoreTest {
             baseDir.deleteRecursively()
         }
     }
+
+    @Test
+    fun `timeout snapshot refuses symlinks on read and write`() {
+        val baseDir = Files.createTempDirectory("timeout-snapshot-symlink").toFile()
+        try {
+            val victim = File(baseDir, "victim.txt").apply { writeText("300000") }
+            val fileLink = File(baseDir, "screen-timeout.snapshot").toPath()
+            val createdFileLink = runCatching { Files.createSymbolicLink(fileLink, victim.toPath()) }.isSuccess
+            if (createdFileLink) {
+                val snap = TimeoutSnapshotFile(fileLink.toString())
+                assertNull("符号链接文件不得被 read() 读取", snap.read())
+                snap.write("600000")
+                assertEquals("符号链接目标不得被 write() 覆盖", "300000", victim.readText())
+                assertTrue("符号链接本身在拒绝路径中不得被跟随", Files.isSymbolicLink(fileLink))
+            }
+
+            val realDir = File(baseDir, "real-dir").apply { mkdirs() }
+            val dirLink = File(baseDir, "link-dir").toPath()
+            val createdDirLink = runCatching { Files.createSymbolicLink(dirLink, realDir.toPath()) }.isSuccess
+            if (createdDirLink) {
+                val snapInLinkDir = TimeoutSnapshotFile(File(dirLink.toFile(), "screen-timeout.snapshot").absolutePath)
+                snapInLinkDir.write("300000")
+                assertFalse("父目录为符号链接时不得写入", File(realDir, "screen-timeout.snapshot").exists())
+                File(realDir, "screen-timeout.snapshot").writeText("300000")
+                assertNull("父目录为符号链接时不得读取", snapInLinkDir.read())
+            }
+        } finally {
+            baseDir.deleteRecursively()
+        }
+    }
 }
