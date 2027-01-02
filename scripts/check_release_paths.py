@@ -12,8 +12,8 @@ import argparse
 import re
 import subprocess
 import sys
+from collections.abc import Iterable, Sequence
 from pathlib import Path
-from typing import Iterable, Sequence
 
 # 与原 .github/workflows/build-release.yml on.push.paths 保持严格一致的白名单，
 # 并额外包含本脚本自身。排除 src/test/**、src/debug/**、detekt/lint baseline、
