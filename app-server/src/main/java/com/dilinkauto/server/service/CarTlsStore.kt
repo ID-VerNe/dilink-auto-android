@@ -31,6 +31,7 @@ import javax.security.auth.x500.X500Principal
  * 旧版车机固件或 JVM 单测环境下自动回落到应用私有目录 `filesDir/tls`（0700/0600）。
  * 严禁在日志中输出私钥材料。
  */
+@Suppress("TooManyFunctions")
 internal object CarTlsStore {
     private const val TAG = "CarTlsStore"
     private const val KEYSTORE_PROVIDER = "AndroidKeyStore"
@@ -51,11 +52,27 @@ internal object CarTlsStore {
     @Volatile
     private var cachedPeerStore: FileTrustedPeerStore? = null
 
-    fun buildClientTlsConfig(context: Context): ControlTlsConfig = ControlTlsConfig(
-        identity = loadOrCreateIdentity(context),
-        peerTrustStore = peerStore(context),
-        allowTofu = true,
-    )
+    fun buildClientTlsConfig(
+        context: Context,
+        allowPairingMode: Boolean = false,
+    ): ControlTlsConfig {
+        val store = peerStore(context)
+        return ControlTlsConfig(
+            identity = loadOrCreateIdentity(context),
+            peerTrustStore = store,
+            allowTofu = allowPairingMode || store.listTrusted().isEmpty(),
+        )
+    }
+
+    fun hasTrustedPhones(context: Context): Boolean =
+        peerStore(context).listTrusted().isNotEmpty()
+
+    internal fun resetForTesting() {
+        synchronized(lock) {
+            cachedIdentity = null
+            cachedPeerStore = null
+        }
+    }
 
     fun peerStore(context: Context): PeerTrustStore {
         cachedPeerStore?.let { return it }

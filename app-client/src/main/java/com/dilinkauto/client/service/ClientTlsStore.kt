@@ -2,6 +2,7 @@ package com.dilinkauto.client.service
 
 import android.content.Context
 import android.os.Build
+import android.os.SystemClock
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import com.dilinkauto.client.FileLog
@@ -12,6 +13,7 @@ import com.dilinkauto.protocol.PairedDevice
 import com.dilinkauto.protocol.PairingChallenge
 import com.dilinkauto.protocol.PeerTrustStore
 import com.dilinkauto.protocol.TlsIdentity
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -133,36 +135,85 @@ object ClientTlsStore {
     }
 }
 
+/** 配对审批生命周期状态：区分待确认、已批准、已拒绝与 60 秒超时过期。 */
+enum class PairingOutcome {
+    PENDING,
+    APPROVED,
+    DECLINED,
+    EXPIRED,
+}
+
+/** 供手机端配对弹窗展示的完整状态快照（含倒计时截止单调时钟与结果态）。 */
+data class PairingPromptState(
+    val challenge: PairingChallenge,
+    val deadlineElapsedMs: Long,
+    val timeoutMs: Long = PairingApprovalCoordinator.PAIRING_APPROVAL_TIMEOUT_MS,
+    val outcome: PairingOutcome = PairingOutcome.PENDING,
+)
+
 /**
  * 手机端首次 TOFU 配对审批桥接：在 `ConnectionService` 与 `MainActivity` 弹窗之间传递
- * [PairingChallenge] 并等待用户批准/拒绝或超时（60s）。
+ * [PairingChallenge] 并等待用户批准/拒绝或超时（60s），超时后保留过期状态供 UI 明确提示与播报。
  */
 object PairingApprovalCoordinator {
-    private const val PAIRING_APPROVAL_TIMEOUT_MS = 60_000L
+    const val PAIRING_APPROVAL_TIMEOUT_MS = 60_000L
 
     private val lock = Any()
     private var pendingDecision: Pair<String, CompletableDeferred<Boolean>>? = null
 
+    internal var clockElapsedMsProvider: () -> Long = { SystemClock.elapsedRealtime() }
+    internal var timeoutMsOverride: Long? = null
+
     private val _pendingRequest = MutableStateFlow<PairingChallenge?>(null)
     val pendingRequest: StateFlow<PairingChallenge?> = _pendingRequest.asStateFlow()
+
+    private val _promptState = MutableStateFlow<PairingPromptState?>(null)
+    val promptState: StateFlow<PairingPromptState?> = _promptState.asStateFlow()
 
     suspend fun requestApproval(challenge: PairingChallenge): Boolean {
         val decision = CompletableDeferred<Boolean>()
         val fp = challenge.peerFingerprintSha256
+        val timeoutMs = timeoutMsOverride ?: PAIRING_APPROVAL_TIMEOUT_MS
+        val deadlineMs = clockElapsedMsProvider() + timeoutMs
         synchronized(lock) {
             pendingDecision?.second?.complete(false)
             pendingDecision = fp to decision
             _pendingRequest.value = challenge
+            _promptState.value = PairingPromptState(
+                challenge = challenge,
+                deadlineElapsedMs = deadlineMs,
+                timeoutMs = timeoutMs,
+                outcome = PairingOutcome.PENDING,
+            )
         }
         return try {
-            withTimeoutOrNull(PAIRING_APPROVAL_TIMEOUT_MS) { decision.await() } ?: false
-        } finally {
+            val result = withTimeoutOrNull(timeoutMs) { decision.await() }
+            if (result == null) {
+                synchronized(lock) {
+                    if (pendingDecision?.first == fp) {
+                        pendingDecision = null
+                        _pendingRequest.value = null
+                        val current = _promptState.value
+                        if (current?.challenge?.peerFingerprintSha256 == fp) {
+                            _promptState.value = current.copy(outcome = PairingOutcome.EXPIRED)
+                        }
+                    }
+                }
+                false
+            } else {
+                result
+            }
+        } catch (e: CancellationException) {
             synchronized(lock) {
                 if (pendingDecision?.first == fp) {
                     pendingDecision = null
                     _pendingRequest.value = null
+                    if (_promptState.value?.challenge?.peerFingerprintSha256 == fp) {
+                        _promptState.value = null
+                    }
                 }
             }
+            throw e
         }
     }
 
@@ -172,7 +223,30 @@ object PairingApprovalCoordinator {
                 pendingDecision?.second?.complete(approved)
                 pendingDecision = null
                 _pendingRequest.value = null
+                if (_promptState.value?.challenge?.peerFingerprintSha256 == fingerprintSha256) {
+                    _promptState.value = null
+                }
             }
+        }
+    }
+
+    /** 用户关闭已过期的配对提示弹窗。 */
+    fun dismissExpired() {
+        synchronized(lock) {
+            if (_promptState.value?.outcome == PairingOutcome.EXPIRED) {
+                _promptState.value = null
+            }
+        }
+    }
+
+    internal fun resetForTesting() {
+        synchronized(lock) {
+            pendingDecision?.second?.complete(false)
+            pendingDecision = null
+            _pendingRequest.value = null
+            _promptState.value = null
+            clockElapsedMsProvider = { SystemClock.elapsedRealtime() }
+            timeoutMsOverride = null
         }
     }
 }

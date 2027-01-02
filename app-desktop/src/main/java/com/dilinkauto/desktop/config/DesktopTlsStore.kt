@@ -31,11 +31,20 @@ object DesktopTlsStore {
     @Volatile
     private var cachedPeerStore: FileTrustedPeerStore? = null
 
-    fun buildClientTlsConfig(home: File = DesktopPaths.home()): ControlTlsConfig = ControlTlsConfig(
-        identity = loadOrCreateIdentity(home),
-        peerTrustStore = peerStore(home),
-        allowTofu = true,
-    )
+    fun buildClientTlsConfig(
+        home: File = DesktopPaths.home(),
+        allowPairingMode: Boolean = false,
+    ): ControlTlsConfig {
+        val store = peerStore(home)
+        return ControlTlsConfig(
+            identity = loadOrCreateIdentity(home),
+            peerTrustStore = store,
+            allowTofu = allowPairingMode || store.listTrusted().isEmpty(),
+        )
+    }
+
+    fun isTrustedPhone(fingerprintSha256: String, home: File = DesktopPaths.home()): Boolean =
+        peerStore(home).isTrusted(fingerprintSha256)
 
     fun peerStore(home: File = DesktopPaths.home()): PeerTrustStore {
         val canonical = home.absolutePath

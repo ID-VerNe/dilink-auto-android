@@ -158,6 +158,7 @@ class CarConnectionService : Service() {
     val state: StateFlow<State> get() = sessionCoordinator.state
     val phoneName: StateFlow<String> get() = sessionCoordinator.phoneName
     val pairingSasCode: StateFlow<String?> get() = sessionCoordinator.pairingSasCode
+    val awaitingPairingConfirmation: StateFlow<Boolean> get() = sessionCoordinator.awaitingPairingConfirmation
     val phoneAudioSupported: StateFlow<Boolean> get() = sessionCoordinator.phoneAudioSupported
 
     /** issue #337：手机端是否支持文本输入桥（握手响应 FEATURE_TEXT_INPUT）。 */
@@ -248,6 +249,9 @@ class CarConnectionService : Service() {
     // ─── External UI Facade Methods ───
     fun setStartupFps(value: Int) = sessionCoordinator.setStartupFps(value)
     fun connectManual(host: String, port: Int = Ports.DEFAULT_PORT) = sessionCoordinator.connectManual(host, port)
+    fun startPairingMode() = sessionCoordinator.startPairingMode()
+    fun confirmPairing() = sessionCoordinator.confirmPairing()
+    fun declinePairing() = sessionCoordinator.declinePairing()
     fun cancelConnect() = sessionCoordinator.cancelConnect()
     fun onUsbDeviceFromActivity(device: UsbDevice) = adbTracker.onUsbDeviceFromActivity(device)
 

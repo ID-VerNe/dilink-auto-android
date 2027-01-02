@@ -34,11 +34,21 @@ class ClientApp : Application() {
             description = getString(R.string.notification_channel_description)
             setShowBadge(false)
         }
+        val pairingChannel = NotificationChannel(
+            CHANNEL_PAIRING,
+            getString(R.string.notification_pairing_channel_name),
+            NotificationManager.IMPORTANCE_HIGH,
+        ).apply {
+            description = getString(R.string.notification_pairing_channel_description)
+            setShowBadge(true)
+        }
         manager.createNotificationChannel(serviceChannel)
+        manager.createNotificationChannel(pairingChannel)
     }
 
     companion object {
         const val CHANNEL_SERVICE = "dilinkauto_service"
+        const val CHANNEL_PAIRING = "dilinkauto_pairing"
 
         /**
          * Byte budget for the encoded-PNG memo (audit A-M12).

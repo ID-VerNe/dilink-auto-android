@@ -119,7 +119,7 @@ class MainActivity : ComponentActivity() {
                 val installStatusKind by ConnectionService.installStatusKindFlow.collectAsState()
                 val serviceState by ConnectionService.serviceState.collectAsState()
                 val phoneScreenHidden by ConnectionService.phoneScreenHidden.collectAsState()
-                val pendingPairing by ConnectionService.pendingPairingRequest.collectAsState()
+                val pairingPrompt by ConnectionService.pairingPromptState.collectAsState()
                 val isSharingCarApk by shareActionController.isSharingCarApk.collectAsState()
                 val isSharingLogs by shareActionController.isSharingLogs.collectAsState()
                 // issue #338：遮罩只在 STREAMING 且状态为隐藏时渲染；断连/待机自动消失。
@@ -174,14 +174,23 @@ class MainActivity : ComponentActivity() {
                             },
                         )
                     }
-                    pendingPairing?.let { challenge ->
+                    pairingPrompt?.let { prompt ->
                         PairingConfirmationDialog(
-                            challenge = challenge,
+                            state = prompt,
                             onApprove = {
-                                PairingApprovalCoordinator.resolve(challenge.peerFingerprintSha256, approved = true)
+                                PairingApprovalCoordinator.resolve(
+                                    prompt.challenge.peerFingerprintSha256,
+                                    approved = true,
+                                )
                             },
                             onDecline = {
-                                PairingApprovalCoordinator.resolve(challenge.peerFingerprintSha256, approved = false)
+                                PairingApprovalCoordinator.resolve(
+                                    prompt.challenge.peerFingerprintSha256,
+                                    approved = false,
+                                )
+                            },
+                            onDismissExpired = {
+                                PairingApprovalCoordinator.dismissExpired()
                             },
                         )
                     }

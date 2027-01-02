@@ -251,4 +251,17 @@
     <string name="settings_paired_devices">Жұпталған құрылғылар</string>
     <string name="paired_devices_empty">Жұпталған құрылғылар жоқ. Жаңа құрылғылар қосылғанда растау сұрайды.</string>
     <string name="paired_device_revoke">Жою</string>
+    <string name="notification_pairing_channel_name">Жұптау сұраулары</string>
+    <string name="notification_pairing_channel_description">Көлік немесе компьютер жұптау сұрағанда жоғары басымдықты ескертулер</string>
+    <string name="notification_pairing_title">Жұптау сұрауы</string>
+    <string name="notification_pairing_text">%1$s жұптауды сұрайды (код %2$s). Растау үшін түртіңіз.</string>
+    <string name="pairing_sas_code_cd">Растау коды: %1$s</string>
+    <string name="pairing_countdown_remaining">%1$d с кейін аяқталады</string>
+    <string name="pairing_expired_title">Жұптау сұрауының мерзімі бітті</string>
+    <string name="pairing_expired_message">%1$s құрылғысынан келген жұптау сұрауы расталмай тұрып мерзімі бітті. Көліктен немесе компьютерден қайталаңыз.</string>
+    <string name="action_dismiss">Жабу</string>
+    <string name="paired_device_revoke_cd">%1$s сенімін жою</string>
+    <string name="paired_device_revoke_confirm_title">Жұпталған құрылғыны жою керек пе?</string>
+    <string name="paired_device_revoke_confirm_body">%1$s (сертификат %2$s) енді сенімді болмайды және қайта жұптауды қажет етеді.</string>
+    <string name="paired_device_revoke_active_warning">Бұл құрылғы қазір қосылған. Оны жою белсенді сессияны бірден үзеді.</string>
 </resources>

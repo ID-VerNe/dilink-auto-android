@@ -1,3 +1,5 @@
+@file:Suppress("TooManyFunctions")
+
 package com.dilinkauto.server.ui
 
 import androidx.compose.foundation.BorderStroke
@@ -27,9 +29,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -207,3 +211,18 @@ fun Modifier.adaptiveMinWidth(minWidth: Dp, maxWidth: Dp = Dp.Unspecified): Modi
 /** 同时约束最小宽高，替代固定 `.size(...)` 以免大字号数字被裁切。 */
 fun Modifier.adaptiveMinSize(minWidth: Dp = Dp.Unspecified, minHeight: Dp = Dp.Unspecified): Modifier =
     sizeIn(minWidth = minWidth, minHeight = minHeight)
+
+/** 将 6 位 SAS 验证码拆成逐位播报字符串（如 `"482910"` -> `"4 8 2 9 1 0"`），避免屏幕阅读器念成百位数。 */
+fun formatSasForSpeech(sasCode: String): String =
+    sasCode.filterNot(Char::isWhitespace).toCharArray().joinToString(" ")
+
+/** 为状态区域挂载无障碍实时播报语义（默认 Polite，不抢占焦点，满足 WCAG 2.2 SC 4.1.3）。 */
+fun Modifier.liveStatusRegion(
+    mode: LiveRegionMode = LiveRegionMode.Polite,
+    description: String? = null,
+): Modifier = semantics {
+    liveRegion = mode
+    if (description != null) {
+        contentDescription = description
+    }
+}

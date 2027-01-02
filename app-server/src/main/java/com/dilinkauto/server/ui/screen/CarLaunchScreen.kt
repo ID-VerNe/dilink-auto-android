@@ -100,6 +100,7 @@ fun CarLaunchScreen(
     val state by service.state.collectAsState()
     val phoneName by service.phoneName.collectAsState()
     val pairingSasCode by service.pairingSasCode.collectAsState()
+    val awaitingPairingConfirmation by service.awaitingPairingConfirmation.collectAsState()
     val statusMessage by service.statusMessage.collectAsState()
     val connectionFeedback by service.connectionFeedback.collectAsState()
     // Observed, not shadowed — CarPrefs owns the persisted values (SRP-06).
@@ -216,7 +217,12 @@ fun CarLaunchScreen(
                     ) {
                         val activeSas = pairingSasCode
                         if (activeSas != null && state == CarConnectionService.State.CONNECTING) {
-                            PairingSasBanner(sasCode = activeSas)
+                            PairingSasBanner(
+                                sasCode = activeSas,
+                                awaitingConfirmation = awaitingPairingConfirmation,
+                                onConfirm = { service.confirmPairing() },
+                                onDecline = { service.declinePairing() },
+                            )
                             Spacer(Modifier.height(if (isCompactHeight) 8.dp else 12.dp))
                         }
                         ConnectionStatusCard(
@@ -258,7 +264,12 @@ fun CarLaunchScreen(
                     Spacer(Modifier.height(20.dp))
                     val activeSas = pairingSasCode
                     if (activeSas != null && state == CarConnectionService.State.CONNECTING) {
-                        PairingSasBanner(sasCode = activeSas)
+                        PairingSasBanner(
+                            sasCode = activeSas,
+                            awaitingConfirmation = awaitingPairingConfirmation,
+                            onConfirm = { service.confirmPairing() },
+                            onDecline = { service.declinePairing() },
+                        )
                         Spacer(Modifier.height(12.dp))
                     }
                     ConnectionStatusCard(

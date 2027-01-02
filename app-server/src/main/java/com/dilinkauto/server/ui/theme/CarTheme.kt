@@ -55,8 +55,12 @@ fun resolveDarkTheme(mode: CarThemeMode, systemInDarkTheme: Boolean): Boolean = 
 
 /** WCAG 2.2 AA 深色主题错误色（在 surfaceVariant #1E2430 上对比度 5.30:1）。 */
 private const val DARK_ERROR_HEX = 0xFFF46B68L
+private const val DARK_PRIMARY_CONTAINER_HEX = 0xFF0E2A3AL
+private const val DARK_ON_PRIMARY_CONTAINER_HEX = 0xFFE6F4FAL
 
 /** WCAG 2.2 AA 浅色主题高对比度色值常量（仅文件内使用，不对外暴露）。 */
+private const val LIGHT_PRIMARY_CONTAINER_HEX = 0xFFDCEEFFL
+private const val LIGHT_ON_PRIMARY_CONTAINER_HEX = 0xFF001E30L
 private const val LIGHT_OUTLINE_HEX = 0xFF64748BL
 private const val LIGHT_WARNING_HEX = 0xFF92400EL
 private const val LIGHT_CATEGORY_NAVIGATION_HEX = 0xFF1B6E35L
@@ -67,6 +71,8 @@ private const val LIGHT_CATEGORY_OTHER_HEX = 0xFF4B5563L
 val CarDark = darkColorScheme(
     primary = Color(UiPalette.PRIMARY),
     onPrimary = Color(UiPalette.ON_PRIMARY),
+    primaryContainer = Color(DARK_PRIMARY_CONTAINER_HEX),
+    onPrimaryContainer = Color(DARK_ON_PRIMARY_CONTAINER_HEX),
     secondary = Color(UiPalette.SECONDARY),
     onSecondary = Color(UiPalette.ON_SECONDARY),
     tertiary = Color(0xFF4CAF50),
@@ -84,6 +90,8 @@ val CarDark = darkColorScheme(
 val CarLight = lightColorScheme(
     primary = Color(UiPalette.LIGHT_PRIMARY),
     onPrimary = Color(UiPalette.LIGHT_ON_PRIMARY),
+    primaryContainer = Color(LIGHT_PRIMARY_CONTAINER_HEX),
+    onPrimaryContainer = Color(LIGHT_ON_PRIMARY_CONTAINER_HEX),
     secondary = Color(UiPalette.LIGHT_SECONDARY),
     onSecondary = Color(0xFFFFFFFF),
     tertiary = Color(0xFF2E7D32),

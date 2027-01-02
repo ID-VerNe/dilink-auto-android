@@ -251,4 +251,17 @@
     <string name="settings_paired_devices">Спалучаныя прылады</string>
     <string name="paired_devices_empty">Няма спалучаных прылад. Новыя прылады запатрабуюць пацвярджэння.</string>
     <string name="paired_device_revoke">Адклікаць</string>
+    <string name="notification_pairing_channel_name">Запыты на спалучэнне</string>
+    <string name="notification_pairing_channel_description">Важныя апавяшчэнні, калі аўто ці ПК запытвае спалучэнне</string>
+    <string name="notification_pairing_title">Запыт на спалучэнне</string>
+    <string name="notification_pairing_text">%1$s запытвае спалучэнне (код %2$s). Націсніце для пацвярджэння.</string>
+    <string name="pairing_sas_code_cd">Код пацвярджэння: %1$s</string>
+    <string name="pairing_countdown_remaining">Сканчаецца праз %1$d с</string>
+    <string name="pairing_expired_title">Запыт на спалучэнне састарэў</string>
+    <string name="pairing_expired_message">Запыт на спалучэнне ад %1$s скончыўся да пацвярджэння. Паўтарыце спробу з аўто ці ПК.</string>
+    <string name="action_dismiss">Закрыць</string>
+    <string name="paired_device_revoke_cd">Адклікаць %1$s</string>
+    <string name="paired_device_revoke_confirm_title">Адклікаць спалучаную прыладу?</string>
+    <string name="paired_device_revoke_confirm_body">%1$s (сертыфікат %2$s) больш не будзе даверанай і запатрабуе паўторнага спалучэння.</string>
+    <string name="paired_device_revoke_active_warning">Гэта прылада зараз падключана. Адкліканне неадкладна разарве актыўную сесію.</string>
 </resources>

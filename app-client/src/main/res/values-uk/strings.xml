@@ -251,4 +251,17 @@
     <string name="settings_paired_devices">Спарені пристрої</string>
     <string name="paired_devices_empty">Немає спарених пристроїв. Нові приймачі вимагатимуть підтвердження.</string>
     <string name="paired_device_revoke">Відкликати</string>
+    <string name="notification_pairing_channel_name">Запити на сполучення</string>
+    <string name="notification_pairing_channel_description">Важливі сповіщення, коли авто або ПК запитує сполучення</string>
+    <string name="notification_pairing_title">Запит на сполучення</string>
+    <string name="notification_pairing_text">%1$s запитує сполучення (код %2$s). Натисніть для підтвердження.</string>
+    <string name="pairing_sas_code_cd">Код підтвердження: %1$s</string>
+    <string name="pairing_countdown_remaining">Спливає через %1$d с</string>
+    <string name="pairing_expired_title">Запит на сполучення прострочено</string>
+    <string name="pairing_expired_message">Запит на сполучення від %1$s сплив до підтвердження. Повторіть спробу з авто або ПК.</string>
+    <string name="action_dismiss">Закрити</string>
+    <string name="paired_device_revoke_cd">Відкликати %1$s</string>
+    <string name="paired_device_revoke_confirm_title">Відкликати сполучений пристрій?</string>
+    <string name="paired_device_revoke_confirm_body">%1$s (сертифікат %2$s) більше не буде довіреним і потребуватиме повторного сполучення.</string>
+    <string name="paired_device_revoke_active_warning">Цей пристрій зараз підключено. Відкликання негайно розірве активну сесію.</string>
 </resources>

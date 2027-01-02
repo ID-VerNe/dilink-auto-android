@@ -251,4 +251,17 @@
     <string name="settings_paired_devices">Сопряжённые устройства</string>
     <string name="paired_devices_empty">Нет сопряжённых устройств. Новые приёмники запросят подтверждение при подключении.</string>
     <string name="paired_device_revoke">Отозвать</string>
+    <string name="notification_pairing_channel_name">Запросы на сопряжение</string>
+    <string name="notification_pairing_channel_description">Важные уведомления, когда автомобиль или ПК запрашивает сопряжение</string>
+    <string name="notification_pairing_title">Запрос на сопряжение</string>
+    <string name="notification_pairing_text">%1$s запрашивает сопряжение (код %2$s). Нажмите для подтверждения.</string>
+    <string name="pairing_sas_code_cd">Код подтверждения: %1$s</string>
+    <string name="pairing_countdown_remaining">Истекает через %1$d с</string>
+    <string name="pairing_expired_title">Запрос на сопряжение истёк</string>
+    <string name="pairing_expired_message">Запрос на сопряжение от %1$s истёк до подтверждения. Повторите попытку с автомобиля или ПК.</string>
+    <string name="action_dismiss">Закрыть</string>
+    <string name="paired_device_revoke_cd">Отозвать %1$s</string>
+    <string name="paired_device_revoke_confirm_title">Отозвать сопряжённое устройство?</string>
+    <string name="paired_device_revoke_confirm_body">%1$s (сертификат %2$s) больше не будет доверенным и потребует повторного сопряжения.</string>
+    <string name="paired_device_revoke_active_warning">Это устройство сейчас подключено. Отзыв немедленно разорвёт текущую сессию.</string>
 </resources>

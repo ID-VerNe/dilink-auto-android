@@ -143,6 +143,9 @@ internal fun StagedLoadingView(
     onCancel: () -> Unit = {},
     onChangeHost: () -> Unit = {},
     pairingSasCode: String? = null,
+    awaitingPairingConfirmation: Boolean = false,
+    onConfirmPairing: (() -> Unit)? = null,
+    onDeclinePairing: (() -> Unit)? = null,
 ) {
     var elapsedSeconds by remember(sessionGeneration) { mutableLongStateOf(0L) }
     LaunchedEffect(sessionGeneration) {
@@ -155,10 +158,16 @@ internal fun StagedLoadingView(
 
     val currentStep = activeStepIndex(sessionState, firstFrameReceived)
     val currentPhaseLabel = phaseLabel(sessionState, firstFrameReceived)
+    val activePairingSas = pairingSasCode?.takeIf { it.isNotBlank() && sessionState == SessionState.HANDSHAKING }
+    val cardLiveDescription = if (activePairingSas != null) {
+        "正在建立镜像连接，目标主机 $phoneHost，$currentPhaseLabel，配对验证码 ${formatSasForSpeech(activePairingSas)}"
+    } else {
+        "正在建立镜像连接，目标主机 $phoneHost，$currentPhaseLabel"
+    }
 
     MirrorCardBackdrop(modifier = modifier) {
         MirrorCardContainer {
-            // 仅按阶段变更以 Polite 播报，剥离每秒递增的已耗时计数，避免每秒打断屏幕阅读器（WCAG 4.1.3）。
+            // 仅按阶段变更或配对码出现时以 Polite 播报，剥离每秒递增的已耗时计数，避免每秒打断屏幕阅读器（WCAG 4.1.3）。
             CardHeader(
                 badgeGlyph = "◌",
                 badgeAccent = Palette.Accent,
@@ -166,14 +175,19 @@ internal fun StagedLoadingView(
                 title = "正在建立镜像连接",
                 subtitle = "目标主机 $phoneHost · $currentPhaseLabel · 已耗时 ${formatElapsed(elapsedSeconds)}",
                 liveRegionMode = LiveRegionMode.Polite,
-                liveRegionDescription = "正在建立镜像连接，目标主机 $phoneHost，$currentPhaseLabel",
+                liveRegionDescription = cardLiveDescription,
             )
             ConnectionStepsStrip(
                 activeStep = currentStep,
                 isActiveLoading = true,
             )
-            if (!pairingSasCode.isNullOrBlank() && sessionState == SessionState.HANDSHAKING) {
-                PairingSasPanel(sasCode = pairingSasCode)
+            if (activePairingSas != null) {
+                PairingSasPanel(
+                    sasCode = activePairingSas,
+                    awaitingConfirmation = awaitingPairingConfirmation,
+                    onConfirm = onConfirmPairing,
+                    onDecline = onDeclinePairing,
+                )
             }
             WrappingActionRow {
                 ActionButton("取消连接", onClick = onCancel)
@@ -185,8 +199,14 @@ internal fun StagedLoadingView(
 
 @Suppress("FunctionNaming")
 @Composable
-private fun PairingSasPanel(sasCode: String) {
+private fun PairingSasPanel(
+    sasCode: String,
+    awaitingConfirmation: Boolean = false,
+    onConfirm: (() -> Unit)? = null,
+    onDecline: (() -> Unit)? = null,
+) {
     val formatted = sasCode.chunked(SAS_GROUP_SIZE).joinToString(" ")
+    val spokenDigits = formatSasForSpeech(sasCode)
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -197,7 +217,7 @@ private fun PairingSasPanel(sasCode: String) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        BasicText(
+        SectionTitle(
             text = "请在手机上确认配对",
             style = TextStyle(
                 color = Palette.Text,
@@ -216,6 +236,9 @@ private fun PairingSasPanel(sasCode: String) {
                 letterSpacing = 4.sp,
                 textAlign = TextAlign.Center,
             ),
+            modifier = Modifier.semantics {
+                contentDescription = "配对验证码 $spokenDigits"
+            },
         )
         BasicText(
             text = "核对此 6 位验证码与手机端弹窗一致后点击信任",
@@ -225,6 +248,12 @@ private fun PairingSasPanel(sasCode: String) {
                 textAlign = TextAlign.Center,
             ),
         )
+        if (awaitingConfirmation && onConfirm != null && onDecline != null) {
+            WrappingActionRow(modifier = Modifier.padding(top = 6.dp)) {
+                ActionButton("确认配对", onClick = onConfirm, primary = true)
+                ActionButton("拒绝", onClick = onDecline)
+            }
+        }
     }
 }
 

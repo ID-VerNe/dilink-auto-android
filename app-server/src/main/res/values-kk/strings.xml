@@ -266,5 +266,9 @@
     <!-- TOFU mTLS Pairing SAS -->
     <string name="pairing_sas_title">Телефонда жұптастыруды растаңыз</string>
     <string name="pairing_sas_hint">Осы 6 таңбалы код телефоныңыздағы кодпен сәйкес келетініне көз жеткізіңіз</string>
+    <string name="pairing_sas_code_cd">Растау коды: %1$s</string>
+    <string name="pairing_confirm_btn">Растау және сену</string>
+    <string name="pairing_decline_btn">Бас тарту</string>
+    <string name="status_pairing_failed">Жұптау уақыты бітті немесе бас тартылды — «Қайталау» түймесін басыңыз</string>
 </resources>
 

@@ -15,7 +15,9 @@ import com.dilinkauto.desktop.ui.SwingVideoView
 import com.dilinkauto.desktop.video.FrameDumper
 import com.dilinkauto.desktop.video.VideoDecodePipeline
 import com.dilinkauto.protocol.HandshakeResponse
+import com.dilinkauto.protocol.PairingChallenge
 import com.dilinkauto.protocol.VdDeployArgs
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -143,6 +145,15 @@ class DesktopApp(
 
     /** 首次 TOFU mTLS 配对等待手机确认期间显示的 6 位短验证码；已配对或握手完成后为 null。 */
     val pairingSasCode: StateFlow<String?> = _pairingSasCode.asStateFlow()
+
+    private val _pendingPairingChallenge = MutableStateFlow<PairingChallenge?>(null)
+
+    /** 收到未固定证书手机的握手响应后，等待桌面端用户显式确认 SAS 码。 */
+    val pendingPairingChallenge: StateFlow<PairingChallenge?> = _pendingPairingChallenge.asStateFlow()
+
+    private val pairingLock = Any()
+    private var pendingPairingDecision: CompletableDeferred<Boolean>? = null
+    private val pendingPairingMode = AtomicBoolean(false)
 
     private val keepAwake = KeepAwake()
 
@@ -302,6 +313,49 @@ class DesktopApp(
         }
     }
 
+    /** 用户在桌面端显式确认 6 位 SAS 码一致，允许固定新手机证书并继续建连。 */
+    fun confirmPairing() = resolvePairingConfirmation(approved = true)
+
+    /** 用户在桌面端拒绝未固定证书的新手机。 */
+    fun declinePairing() = resolvePairingConfirmation(approved = false)
+
+    /** 显式开启单次配对模式以添加新手机，尝试结束后自动恢复严格证书固定。 */
+    fun startPairingMode(host: String? = null, devMode: Boolean? = null) {
+        pendingPairingMode.set(true)
+        if (!host.isNullOrBlank()) {
+            connect(host = host, devMode = devMode)
+        } else {
+            restart(dpiOverride = null, hwaccelEnabled = null, devMode = devMode)
+        }
+    }
+
+    private suspend fun awaitPairingConfirmation(challenge: PairingChallenge): Boolean {
+        val deferred = CompletableDeferred<Boolean>()
+        synchronized(pairingLock) {
+            pendingPairingDecision?.complete(false)
+            pendingPairingDecision = deferred
+            _pendingPairingChallenge.value = challenge
+        }
+        return try {
+            deferred.await()
+        } finally {
+            synchronized(pairingLock) {
+                if (pendingPairingDecision === deferred) {
+                    pendingPairingDecision = null
+                    _pendingPairingChallenge.value = null
+                }
+            }
+        }
+    }
+
+    private fun resolvePairingConfirmation(approved: Boolean) {
+        synchronized(pairingLock) {
+            pendingPairingDecision?.complete(approved)
+            pendingPairingDecision = null
+            _pendingPairingChallenge.value = null
+        }
+    }
+
     /** 用户在自愈恢复提示里选择"继续观看"时，关闭提示并恢复当前视频画面。 */
     fun dismissSelfHealAlert() {
         _selfHealAlert.value = null
@@ -373,10 +427,11 @@ class DesktopApp(
         val currentGeneration = ++generation
         val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
         val tlsHome = configFile.parentFile ?: DesktopPaths.home()
+        val allowPairingMode = pendingPairingMode.getAndSet(false)
         val service = DesktopConnectionService(
             scope = scope,
             config = config,
-            tlsConfigProvider = { DesktopTlsStore.buildClientTlsConfig(tlsHome) },
+            tlsConfigProvider = { DesktopTlsStore.buildClientTlsConfig(tlsHome, allowPairingMode = allowPairingMode) },
             peerTrustStoreProvider = { DesktopTlsStore.peerStore(tlsHome) },
         )
         // SwingVideoView 必须在 EDT 上创建（audit D-L5）：它内部设 opaque、加
@@ -410,6 +465,7 @@ class DesktopApp(
         _pairingSasCode.value = null
         service.onSessionError = { errorFlow.value = it }
         service.onPairingSasCode = { _pairingSasCode.value = it }
+        service.onPairingConfirmationRequired = { challenge -> awaitPairingConfirmation(challenge) }
         val reachedStreaming = java.util.concurrent.atomic.AtomicBoolean(false)
         val streamingStartedAtNanos = java.util.concurrent.atomic.AtomicLong(0L)
         service.onStateChanged = { state ->
@@ -507,6 +563,7 @@ class DesktopApp(
         // 与协程侧的代际守卫一起把误关窗的窗口压到最小。
         _session.value = null
         _pairingSasCode.value = null
+        resolvePairingConfirmation(approved = false)
         // 顺序：先停会话（手机侧据此回收 VD），再停解码，然后**让设备侧引擎优雅
         // 退出**，最后收掉 adb 与协程域。
         runCatching { service?.stop() }

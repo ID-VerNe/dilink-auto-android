@@ -266,5 +266,9 @@
     <!-- TOFU mTLS Pairing SAS -->
     <string name="pairing_sas_title">Confirmez l\'appairage sur votre téléphone</string>
     <string name="pairing_sas_hint">Vérifiez que ce code à 6 chiffres correspond à celui affiché sur votre téléphone</string>
+    <string name="pairing_sas_code_cd">Code de vérification : %1$s</string>
+    <string name="pairing_confirm_btn">Confirmer et faire confiance</string>
+    <string name="pairing_decline_btn">Refuser</string>
+    <string name="status_pairing_failed">Appairage expiré ou refusé — appuyez sur Réessayer</string>
 </resources>
 

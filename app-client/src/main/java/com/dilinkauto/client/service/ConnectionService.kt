@@ -1,11 +1,15 @@
 package com.dilinkauto.client.service
 
+import android.Manifest
 import android.app.Notification
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.app.Service
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.PackageManager
 import android.media.AudioManager
 import android.net.ConnectivityManager
 import android.net.Network
@@ -16,6 +20,7 @@ import android.os.SystemClock
 import android.util.DisplayMetrics
 import android.view.KeyEvent
 import android.view.WindowManager
+import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.dilinkauto.client.BuildConfig
 import com.dilinkauto.client.ClientApp
@@ -269,6 +274,25 @@ class ConnectionService : Service() {
      */
     @Volatile private var vdSessionToken: String? = null
 
+    /**
+     * 已通过 [authorizePeerBeforeHandshake] 认证的会话代际 ID；0 表示当前连接尚未完成对端授权。
+     * 与 [sessionCleanupGate] 绑定，防止上一代迟到协程误将新会话标记为已授权。
+     */
+    @Volatile internal var authorizedSessionId: Int = 0
+
+    internal fun onSessionAcceptedForTest(sessionId: Int) {
+        sessionCleanupGate.onSessionAccepted(sessionId)
+    }
+
+    internal fun isSessionAuthorized(sessionId: Int = sessionCleanupGate.activeSessionId): Boolean =
+        sessionId != 0 && authorizedSessionId == sessionId && sessionCleanupGate.isActive(sessionId)
+
+    internal fun isPeerAuthorizedForActiveSession(): Boolean =
+        isSessionAuthorized(sessionCleanupGate.activeSessionId)
+
+    internal fun isBatteryTelemetryReady(): Boolean =
+        isPeerAuthorizedForActiveSession() && handshakeReceived && controlConnection?.isConnected == true
+
     override fun onCreate() {
         super.onCreate()
         FileLog.init(this)
@@ -286,11 +310,8 @@ class ConnectionService : Service() {
         PhoneBatteryReporter(
             scope = serviceScope,
             context = applicationContext,
-            // issue #245-C：isReady 的判据是「已收到 HANDSHAKE_REQUEST」而不是
-            // 「HANDSHAKE_RESPONSE 已发出」—— 本端在收帧回调里置 handshakeReceived，
-            // RESPONSE 随后异步发。这样 PHONE_STATUS 最多与 RESPONSE 同批上线，
-            // 老车机对未知类型静默忽略，不会造成误解析。
-            isReady = { handshakeReceived && controlConnection?.isConnected == true },
+            // 仅在对端通过 TOFU 授权且已收到握手请求后才允许上报电池遥测，防止未授权局域网对端嗅探状态。
+            isReady = { isBatteryTelemetryReady() },
             // issue #245-A：`sendData` 只把入队动作交给派发器就返回 true，队列满/已关闭
             // 的丢弃拿不到结果；这里用同步返回真实入队结果的 `trySendData`，
             // 连接为空（判定后被断开）也按 false 处理，由 reporter 决定是否重试。
@@ -386,7 +407,7 @@ class ConnectionService : Service() {
     /** issue #337：把文本桥状态（0/1/2）经控制通道上报车机。 */
     private fun sendTextInputState(state: Int) {
         val c = controlConnection
-        if (c?.isConnected == true) {
+        if (isPeerAuthorizedForActiveSession() && c?.isConnected == true) {
             try {
                 c.sendControl(ControlMsg.TEXT_INPUT_STATE, TextInput.encodeState(state))
             } catch (e: Exception) {
@@ -401,7 +422,7 @@ class ConnectionService : Service() {
      */
     private fun sendPhoneScreenState(hidden: Boolean) {
         val c = controlConnection
-        if (c?.isConnected == true) {
+        if (isPeerAuthorizedForActiveSession() && c?.isConnected == true) {
             try {
                 c.sendControl(ControlMsg.PHONE_SCREEN_STATE, PhoneScreenState.encodeHidden(hidden))
             } catch (e: Exception) {
@@ -425,7 +446,7 @@ class ConnectionService : Service() {
                     if (replacing) return // ignore updates (app is reinstalled immediately)
                     FileLog.i(TAG, "Package removed: $pkg — notifying car")
                     val conn = controlConnection
-                    if (conn != null && conn.isConnected) {
+                    if (isPeerAuthorizedForActiveSession() && conn != null && conn.isConnected) {
                         try {
                             conn.sendData(DataMsg.APP_UNINSTALLED, pkg.toByteArray(Charsets.UTF_8))
                         } catch (e: Exception) {
@@ -577,10 +598,12 @@ class ConnectionService : Service() {
             }
             ACTION_ALLOWLIST_UPDATED -> {
                 // Allowlist screen changed the selection — debounce bursts before rebuilding & sending.
-                appListBuilder.sendAppList(
-                    controlConnection,
-                    debounceMs = AppListBuilder.ALLOWLIST_DEBOUNCE_MS,
-                )
+                if (isPeerAuthorizedForActiveSession()) {
+                    appListBuilder.sendAppList(
+                        controlConnection,
+                        debounceMs = AppListBuilder.ALLOWLIST_DEBOUNCE_MS,
+                    )
+                }
             }
             ACTION_SET_PHONE_SCREEN -> {
                 val hidden = intent.getBooleanExtra(EXTRA_PHONE_SCREEN_HIDDEN, true)
@@ -706,6 +729,8 @@ class ConnectionService : Service() {
             // previous generation is rejected by the gate.
             sessionId = sessionSeq.incrementAndGet()
             sessionCleanupGate.onSessionAccepted(sessionId)
+            authorizedSessionId = 0
+            activeConnectionAuthorized = false
             handshakeReceived = false
             carLogClock = null
             pendingPhoneScreenHidden = null
@@ -718,7 +743,6 @@ class ConnectionService : Service() {
             FileLog.i(TAG, "Car connected (control, session #$sessionId), waiting for handshake")
 
             ctrl.onFrames(Channel.CONTROL) { frame -> handleControlFrame(frame, ctrl, sessionId) }
-            ctrl.onFrames(Channel.DATA) { frame -> handleDataFrame(frame) }
 
             val disconnected = CompletableDeferred<Unit>()
             ctrl.onLog { msg -> FileLog.w(TAG, "ControlConn: $msg") }
@@ -782,15 +806,8 @@ class ConnectionService : Service() {
                     teardownFailedHandshake(conn, sessionId)
                     return
                 }
-                // issue #276：在读到握手的同一刻采样手机时钟，建立 CarLog 跨端基准。
-                // 首连与旋转重握手都走这里；老车机不带时钟尾字段 → 返回 null，原样透传。
-                carLogClock = CarLogClockBridge.fromHandshake(
-                    carMonoAtHandshakeMs = req.carMonoAtHandshakeMs,
-                    carWallAtHandshakeMs = req.carWallAtHandshakeMs,
-                    phoneMonoAtHandshakeMs = SystemClock.elapsedRealtime(),
-                    phoneWallAtHandshakeMs = System.currentTimeMillis(),
-                )
-                carLogClock?.let { FileLog.i(TAG, it.describe()) }
+                val handshakePhoneMonoMs = SystemClock.elapsedRealtime()
+                val handshakePhoneWallMs = System.currentTimeMillis()
                 FileLog.i(TAG, "Handshake from car: ${req.deviceName} ${req.screenWidth}x${req.screenHeight}")
                 // A-02: handleHandshake does disk I/O (jar CRC), a bind (19647)
                 // and package enumeration — all far too heavy for the reader
@@ -803,10 +820,29 @@ class ConnectionService : Service() {
                     try {
                         previousHandshake?.join()
                         if (!authorizePeerBeforeHandshake(conn, req.deviceName)) {
+                            if (authorizedSessionId == sessionId) {
+                                authorizedSessionId = 0
+                                activeConnectionAuthorized = false
+                            }
                             FileLog.w(TAG, "Peer not authorized for handshake (session #$sessionId) — closing")
                             teardownFailedHandshake(conn, sessionId)
                             return@launch
                         }
+                        if (!sessionCleanupGate.isActive(sessionId) || controlConnection !== conn) {
+                            FileLog.d(TAG, "Session #$sessionId superseded before authorization completed")
+                            return@launch
+                        }
+                        authorizedSessionId = sessionId
+                        activeConnectionAuthorized = true
+                        conn.onFrames(Channel.DATA) { dataFrame -> handleDataFrame(dataFrame, sessionId) }
+                        // issue #276：仅在对端通过授权后再建立 CarLog 跨端时钟基准。
+                        carLogClock = CarLogClockBridge.fromHandshake(
+                            carMonoAtHandshakeMs = req.carMonoAtHandshakeMs,
+                            carWallAtHandshakeMs = req.carWallAtHandshakeMs,
+                            phoneMonoAtHandshakeMs = handshakePhoneMonoMs,
+                            phoneWallAtHandshakeMs = handshakePhoneWallMs,
+                        )
+                        carLogClock?.let { FileLog.i(TAG, it.describe()) }
                         handleHandshake(req)
                     } catch (e: CancellationException) {
                         throw e
@@ -875,7 +911,55 @@ class ConnectionService : Service() {
             "Awaiting user TOFU pairing confirmation for ${challenge.deviceName} " +
                 "(fp=${TlsIdentity.formatShortFingerprint(challenge.peerFingerprintSha256)})",
         )
-        return PairingApprovalCoordinator.requestApproval(challenge)
+        postPairingNotification(challenge)
+        return try {
+            PairingApprovalCoordinator.requestApproval(challenge)
+        } finally {
+            cancelPairingNotification()
+        }
+    }
+
+    private fun postPairingNotification(challenge: PairingChallenge) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            FileLog.w(TAG, "POST_NOTIFICATIONS denied — pairing alert will show in-app when foregrounded")
+            return
+        }
+        val manager = getSystemService(NotificationManager::class.java) ?: return
+        val formattedSas = challenge.sasCode.chunked(SAS_GROUP_SIZE).joinToString(" ")
+        val openAppIntent = Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val pendingIntent = PendingIntent.getActivity(
+            this,
+            PAIRING_NOTIFICATION_ID,
+            openAppIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val notification = NotificationCompat.Builder(this, ClientApp.CHANNEL_PAIRING)
+            .setSmallIcon(android.R.drawable.ic_lock_lock)
+            .setContentTitle(getString(R.string.notification_pairing_title))
+            .setContentText(getString(R.string.notification_pairing_text, challenge.deviceName, formattedSas))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            .setAutoCancel(true)
+            .setTimeoutAfter(PairingApprovalCoordinator.PAIRING_APPROVAL_TIMEOUT_MS)
+            .setContentIntent(pendingIntent)
+            .build()
+        try {
+            manager.notify(PAIRING_NOTIFICATION_ID, notification)
+        } catch (e: SecurityException) {
+            FileLog.w(TAG, "Failed to post pairing notification: ${e.message}")
+        }
+    }
+
+    private fun cancelPairingNotification() {
+        val manager = getSystemService(NotificationManager::class.java) ?: return
+        manager.cancel(PAIRING_NOTIFICATION_ID)
     }
 
     /**
@@ -1383,7 +1467,17 @@ class ConnectionService : Service() {
 
     // ─── Data (from car) ───
 
-    private fun handleDataFrame(frame: FrameCodec.Frame) {
+    internal fun handleDataFrame(
+        frame: FrameCodec.Frame,
+        sessionId: Int = sessionCleanupGate.activeSessionId,
+    ) {
+        if (!isSessionAuthorized(sessionId)) {
+            FileLog.w(
+                TAG,
+                "Dropping unauthorized DATA frame type=0x${frame.messageType.toString(16)} (session #$sessionId)",
+            )
+            return
+        }
         when (frame.messageType) {
             DataMsg.CAR_LOG -> {
                 // A-05: the DATA dispatch is asynchronous (the reader does not
@@ -1489,6 +1583,9 @@ class ConnectionService : Service() {
     private fun cleanupSession(sessionId: Int = sessionCleanupGate.activeSessionId) {
         if (!beginCleanup(sessionId)) return
         FileLog.i(TAG, "cleanupSession: tearing down session #$sessionId")
+        authorizedSessionId = 0
+        activeConnectionAuthorized = false
+        cancelPairingNotification()
         handshakeJob?.cancel()
         handshakeJob = null
         // issue #276：会话结束丢弃时钟基准，下个会话必须重新握手采样。
@@ -1752,6 +1849,7 @@ class ConnectionService : Service() {
 
     override fun onDestroy() {
         stopEverything()
+        cancelPairingNotification()
         networkMonitor?.stop()
         networkMonitor = null
         phoneBatteryReporter?.stop()
@@ -1806,6 +1904,8 @@ class ConnectionService : Service() {
         const val ACTION_PHONE_SCREEN_AUTO_HIDE_CHANGED = "com.dilinkauto.client.PHONE_SCREEN_AUTO_HIDE_CHANGED"
         const val EXTRA_PHONE_SCREEN_AUTO_HIDE = "com.dilinkauto.client.extra.PHONE_SCREEN_AUTO_HIDE"
         const val NOTIFICATION_ID = 1001
+        const val PAIRING_NOTIFICATION_ID = 1002
+        private const val SAS_GROUP_SIZE = 3
 
         /** Propagate log toggle to car. Called from settings UI and onCreate. */
         fun setLogEnabled(context: android.content.Context, enabled: Boolean) {
@@ -1815,7 +1915,7 @@ class ConnectionService : Service() {
                 .edit().putBoolean(AppPrefs.LOG_ENABLED, enabled)
                 .putBoolean(AppPrefs.LOG_ENABLED_USER_SET, true).apply()
             val conn = activeConnection
-            if (conn != null && conn.isConnected) {
+            if (activeConnectionAuthorized && conn != null && conn.isConnected) {
                 try {
                     conn.sendData(DataMsg.LOG_TOGGLE, byteArrayOf(if (enabled) 1 else 0))
                 } catch (_: Exception) {}
@@ -1904,8 +2004,24 @@ class ConnectionService : Service() {
         var activeConnection: Connection? = null
             private set
 
+        @Volatile
+        private var activeConnectionAuthorized: Boolean = false
+
         val pendingPairingRequest: StateFlow<PairingChallenge?>
             get() = PairingApprovalCoordinator.pendingRequest
+
+        val pairingPromptState: StateFlow<PairingPromptState?>
+            get() = PairingApprovalCoordinator.promptState
+
+        /** 指定已配对接收端当前是否正处于活跃控制连接中（供设置页撤销确认弹窗提示中断风险）。 */
+        fun isPeerActivelyConnected(fingerprintSha256: String): Boolean {
+            val normalized = TlsIdentity.normalizeFingerprint(fingerprintSha256)
+            val conn = activeConnection
+            return normalized != null &&
+                conn != null &&
+                conn.isConnected &&
+                conn.peerCertificateFingerprint == normalized
+        }
 
         /** 撤销已配对设备：立即从持久化白名单移除，并断开当前正使用该指纹的活跃连接。 */
         fun revokePairedDevice(context: Context, fingerprintSha256: String): Boolean {

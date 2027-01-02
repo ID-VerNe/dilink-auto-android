@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -47,9 +49,12 @@ import com.dilinkauto.server.ui.screen.ConnectionStatus
 import com.dilinkauto.server.ui.screen.HomeLayoutBudget
 import com.dilinkauto.server.ui.screen.HowToConnect
 import com.dilinkauto.server.ui.screen.NowPlayingBar
+import com.dilinkauto.server.ui.screen.PairingSasBanner
 import com.dilinkauto.server.ui.screen.SettingSection
 import com.dilinkauto.server.ui.screen.ThemeModeSection
 import com.dilinkauto.server.ui.screen.WifiAdbSetupCard
+import com.dilinkauto.server.ui.theme.CarDark
+import com.dilinkauto.server.ui.theme.CarLight
 import com.dilinkauto.server.ui.theme.CarTheme
 import com.dilinkauto.server.ui.theme.CarThemeMode
 import org.junit.Assert.assertEquals
@@ -495,5 +500,46 @@ class AccessibleLayoutUiTest {
             assertTrue("ThemeModeSection 按钮[$label] 高必须 >= 48dp，实测=$height", height >= 48.dp)
         }
         composeRule.onNode(hasText(res(R.string.theme_mode_dark)) and isRadioButton).assertIsSelected()
+    }
+
+    @Test
+    fun pairingSasBannerExposesHeadingPoliteLiveRegionDigitByDigitSasAndActions() {
+        var confirmed = 0
+        var declined = 0
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        composeRule.setContent {
+            CarTheme {
+                PairingSasBanner(
+                    sasCode = "482915",
+                    awaitingConfirmation = true,
+                    onConfirm = { confirmed++ },
+                    onDecline = { declined++ },
+                )
+            }
+        }
+
+        composeRule.onNodeWithText(res(R.string.pairing_sas_title)).assert(isHeading).assertIsDisplayed()
+        composeRule.onNode(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+            .assertIsDisplayed()
+        val expectedCd = context.getString(R.string.pairing_sas_code_cd, formatSasForSpeech("482915"))
+        composeRule.onNodeWithContentDescription(expectedCd).assertIsDisplayed()
+        composeRule.onNodeWithText(res(R.string.pairing_confirm_btn)).assertIsDisplayed().performClick()
+        composeRule.onNodeWithText(res(R.string.pairing_decline_btn)).assertIsDisplayed().performClick()
+        assertEquals(1, confirmed)
+        assertEquals(1, declined)
+    }
+
+    @Test
+    fun carThemePrimaryContainerColorsMeetWcagContrast() {
+        fun contrastRatio(fg: Color, bg: Color): Double {
+            val l1 = maxOf(fg.luminance(), bg.luminance()).toDouble()
+            val l2 = minOf(fg.luminance(), bg.luminance()).toDouble()
+            return (l1 + 0.05) / (l2 + 0.05)
+        }
+
+        val darkRatio = contrastRatio(CarDark.onPrimaryContainer, CarDark.primaryContainer)
+        val lightRatio = contrastRatio(CarLight.onPrimaryContainer, CarLight.primaryContainer)
+        assertTrue("CarDark primaryContainer 对比度必须 >= 4.5，实测=$darkRatio", darkRatio >= 4.5)
+        assertTrue("CarLight primaryContainer 对比度必须 >= 4.5，实测=$lightRatio", lightRatio >= 4.5)
     }
 }

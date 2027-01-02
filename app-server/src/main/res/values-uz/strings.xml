@@ -266,5 +266,9 @@
     <!-- TOFU mTLS Pairing SAS -->
     <string name="pairing_sas_title">Telefoningizda ulanishni tasdiqlang</string>
     <string name="pairing_sas_hint">Ushbu 6 xonali kod telefoningizdagi kod bilan bir xilligini tekshiring</string>
+    <string name="pairing_sas_code_cd">Tasdiqlash kodi: %1$s</string>
+    <string name="pairing_confirm_btn">Tasdiqlash va ishonish</string>
+    <string name="pairing_decline_btn">Rad etish</string>
+    <string name="status_pairing_failed">Ulanish vaqti tugadi yoki rad etildi — qayta urinish uchun bosing</string>
 </resources>
 

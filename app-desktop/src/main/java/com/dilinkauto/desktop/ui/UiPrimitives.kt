@@ -153,6 +153,10 @@ internal class TextInputFocusTracker {
 /** 桌面窗口向共享输入原语提供的焦点追踪器（未提供时为 null）。 */
 internal val LocalTextInputFocusTracker = compositionLocalOf<TextInputFocusTracker?> { null }
 
+/** 将 6 位 SAS 验证码拆成逐位播报字符串（如 `"482910"` -> `"4 8 2 9 1 0"`），避免屏幕阅读器念成百位数。 */
+internal fun formatSasForSpeech(sasCode: String): String =
+    sasCode.filterNot(Char::isWhitespace).toCharArray().joinToString(" ")
+
 /**
  * 单行输入框的 `Tab` / `Shift+Tab` 焦点移动处理（WCAG 2.2 SC 2.1.2 / Technique G21）。
  *
@@ -227,11 +231,12 @@ internal fun NumericTextField(
                     eventType = event.type,
                     isShiftPressed = event.isShiftPressed,
                     moveFocus = focusManager::moveFocus,
-                ) || handleSubmitKey(
-                    key = event.key,
-                    eventType = event.type,
-                    onSubmit = onSubmit,
-                )
+                ) ||
+                    handleSubmitKey(
+                        key = event.key,
+                        eventType = event.type,
+                        onSubmit = onSubmit,
+                    )
             }
             .semantics {
                 this.contentDescription = contentDescription
@@ -562,11 +567,12 @@ internal fun TextInputField(
                         eventType = event.type,
                         isShiftPressed = event.isShiftPressed,
                         moveFocus = focusManager::moveFocus,
-                    ) || handleSubmitKey(
-                        key = event.key,
-                        eventType = event.type,
-                        onSubmit = onSubmit,
-                    )
+                    ) ||
+                        handleSubmitKey(
+                            key = event.key,
+                            eventType = event.type,
+                            onSubmit = onSubmit,
+                        )
                 }
                 .semantics {
                     this.contentDescription = contentDescription
